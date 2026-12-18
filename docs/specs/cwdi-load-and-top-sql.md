@@ -163,7 +163,7 @@ the fleet view; Windows.
   still work.
 - [ ] **AC17** Leaving a view or pressing `Esc` cancels its in-flight calls
   through context. A test checks the fake client sees the cancellation.
-- [ ] **AC18** `q` or `Ctrl-C` exits with code 0 and restores the terminal,
+- [x] **AC18** `q` or `Ctrl-C` exits with code 0 and restores the terminal,
   even when calls are in flight.
 
 ### Read-only and privacy
@@ -195,7 +195,7 @@ the fleet view; Windows.
 - [ ] **AC23** Every string from AWS passes through one sanitiser before
   it's drawn. A `Fuzz` test checks that its output never contains `ESC`,
   `BEL` or C1 control bytes.
-- [ ] **AC24** When the endpoint isn't AWS's own (an override is set), the
+- [x] **AC24** When the endpoint isn't AWS's own (an override is set), the
   header shows it.
 
 ## 4. Interfaces
@@ -429,7 +429,7 @@ clean exit, against an interface the TUI package defines and a fake.
 - [ ] AC2, AC5 (navigation into an empty view), AC16, AC17, AC18, AC21
   (list marker), AC23, AC24.
 - [ ] F8, F9, F10, F15.
-- [ ] The not-a-terminal check (section 4), run after `--version`, `--help`
+- [x] The not-a-terminal check (section 4), run after `--version`, `--help`
   and flag validation, with its exit code and message.
 
 **Depends on:** M1, ADR 0008. Can run in parallel with M2: the TUI defines
