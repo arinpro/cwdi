@@ -188,8 +188,8 @@ the fleet view; Windows.
   line, or `kms:Decrypt` for a customer-managed key).
   If the listing call itself is denied, cwdi shows
   `rds:DescribeDBInstances`. Otherwise it shows the raw error code.
-  Fixtures use each service's real denial shape, since the emulator may
-  answer every service with the same code (ADR 0012).
+  Fixtures use each service's real denial shape, since the emulator never
+  returns policy denials (ADR 0012).
 
 ### From the threat model
 - [ ] **AC23** Every string from AWS passes through one sanitiser before
@@ -338,8 +338,10 @@ Flags, keys and exit codes count as public behaviour for
    Performance Insights API returns within 7 days? If not, the mode column
    is shown for information only.
 6. ~~Which Performance Insights operations does the AWS Emulator actually
-   implement?~~ Settled in ADR 0012: all four reads, but grouped
-   `GetResourceMetrics` returns 501 and OS counters return 0.
+   implement?~~ ~~Settled in ADR 0012: all four reads, but grouped
+   `GetResourceMetrics` returns 501 and OS counters return 0.~~ Reopened
+   by ADR 0012's amendment: the M2 spike records which reads the pinned
+   emulator serves, and the result goes in ADR 0012's Consequences.
 7. Where does the minimal IAM policy live, the README or a policy file that
    tests read? ADR 0009 makes the allow-list plus its named extras
    (`kms:Decrypt`) its source and requires a test that they match; the

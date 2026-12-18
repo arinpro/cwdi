@@ -50,13 +50,13 @@ Almost everything cwdi does depends on AWS responses. The spec's tests need:
   - STS `AssumeRole` isn't documented; only `AssumeRoleWithWebIdentity`
     is named.
   - On start it writes fresh credentials, a config file and its CA into a
-    per-port folder under `HOME`, so tests run it with `HOME` set to a
-    temporary directory.
+    per-port folder under `HOME`.
   - Unimplemented operations answer `501 NotImplemented`.
 - **Gaps:**
   - `GetResourceMetrics` with `GroupBy` (load by wait, AC6) returns
     **501**.
   - OS counters such as `os.general.numVCPUs` return **0**.
+  - *Amended:* both gaps are unverified too; the M2 spike checks them.
   - It isn't confirmed which engines' data planes it runs.
 - **Running it:**
   - Linux: a deb or RPM package, so CI is straightforward.
@@ -90,7 +90,7 @@ to reality per engine; hand-built ones need no account.
 - **Pros:**
   - A fast, offline `make check`.
   - Real wire behaviour where it matters most: the read-only guarantee and
-    the IAM errors.
+    the IAM errors. *Amended:* not the IAM errors (see Context).
   - Each gap has a named owner.
 - **Cons:**
   - Two test styles to maintain.
@@ -132,7 +132,9 @@ text, identifiers and account IDs, and reviewed in the PR.
 AWS Emulator, pinned under `tools/` and started with `--telemetry off`.
 Their setup (creating instances, generating activity) lives in
 `test/integration` with plain SDK clients, under ADR 0009's one exception,
-and refuses to run unless the endpoint is loopback. They cover:
+and refuses to run unless the endpoint is loopback. *Amended:* they run
+the emulator with `HOME` set to a temporary directory, so its generated
+credentials never land in the developer's home. They cover:
 - the allow-list middleware against real signing (AC19);
 - the endpoint override (AC24);
 - listing and paging (AC4);
@@ -160,8 +162,11 @@ Load by wait (AC6) and the vCPU count (AC8) are fixture-tested until the
 emulator implements grouped `GetResourceMetrics` and OS counters. Product
 code never special-cases the emulator (F14).
 
-B was rejected because nothing would exercise real signing or IAM
-evaluation, and the read-only promise deserves a real wire. C was rejected
+B was rejected because nothing would exercise real signing ~~or IAM
+evaluation~~, and the read-only promise deserves a real wire. *Amended:*
+IAM evaluation was a reason only before the Context was corrected; B
+stays rejected for real signing and the middleware's place before it
+(AC19). C was rejected
 because AC6 can't run on the emulator, and putting Docker and a
 daily-changing tool in `make check` would make the gate slow and flaky.
 
@@ -175,6 +180,8 @@ daily-changing tool in `make check` would make the gate slow and flaky.
   - Two test styles.
   - A pinned emulator to bump deliberately.
   - macOS developers need Docker for local integration runs.
+  - *Amended:* no test proves the documented IAM policy (ADR 0009) is
+    sufficient; denials and their messages rest on fixtures.
 - **Watch:**
   - Fixture drift. When real AWS behaviour disagrees with a fixture, fix
     the fixture and add a test.
@@ -182,3 +189,5 @@ daily-changing tool in `make check` would make the gate slow and flaky.
     integration.
   - Emulator bumps that break integration tests without any AWS change.
     Those mean the pin is moving too fast.
+  - *Amended:* emulator bumps can change which reads it serves; rerun the
+    spike's checks when bumping.
