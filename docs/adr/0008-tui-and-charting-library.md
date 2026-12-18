@@ -134,5 +134,7 @@ detail panes.
     tagged release, and take it when Bubble Tea does.
   - Bubbles' `textinput` and `textarea` read the system clipboard by
     running pbpaste or xclip, which ADR 0011 keeps inside
-    `internal/tui/clipboard`. cwdi doesn't use them: the list filter is
-    its own small input, and depguard denies both widgets.
+    `internal/tui/clipboard`, and `list` reaches them through its filter.
+    cwdi uses none of them: the list filter is its own small input.
+    depguard denies the three by name, and a test in `cmd/cwdi` checks
+    the binary's whole dependency graph, which depguard can't see.
