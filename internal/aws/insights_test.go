@@ -2,6 +2,7 @@ package aws
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
@@ -212,8 +213,8 @@ func TestTopSQLAsksForAtMost25AndSplitsByWait(t *testing.T) {
 func TestTopSQLRefusesAnUnsupportedEngine(t *testing.T) {
 	rt := &fixtureTransport{}
 	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "docdb", Span: time.Hour})
-	if err == nil || rt.count("") != 0 {
-		t.Fatalf("TopSQL(docdb) = %v after %d calls, want an error and no call", err, rt.count(""))
+	if e, ok := errors.AsType[*Error](err); !ok || e.Kind != KindUnsupported || rt.count("") != 0 {
+		t.Fatalf("TopSQL(docdb) = %v after %d calls, want KindUnsupported and no call", err, rt.count(""))
 	}
 }
 
@@ -276,5 +277,86 @@ func TestInsightsErrorsAreClassified(t *testing.T) {
 	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "mysql", Span: time.Hour})
 	if e, ok := errors.AsType[*Error](err); !ok || e.Action != "pi:DescribeDimensionKeys" {
 		t.Fatalf("error = %v, want a denial naming pi:DescribeDimensionKeys", err)
+	}
+}
+
+func TestLoadAsksForStartAlignedPoints(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), hour); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	// The API defaults to END_TIME; Point.Time is the start of its period,
+	// and end-aligned stamps would put the newest point after now.
+	if a, _ := piRequest(t, rt.reqs[0])["PeriodAlignment"].(cbor.String); a != "START_TIME" {
+		t.Errorf("PeriodAlignment = %q, want START_TIME", a)
+	}
+}
+
+func TestSevenDayWindowStartsInsideRetention(t *testing.T) {
+	week := 7 * 24 * time.Hour
+	wantStart := fixedNow.Add(-week + time.Hour) // one period inside the API's 7-day limit
+	t.Run("load", func(t *testing.T) {
+		rt := piFixture(t, "pi/load.json")
+		q := hour
+		q.Span, q.Period = week, time.Hour
+		if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if start := cborTime(t, piRequest(t, rt.reqs[0])["StartTime"]); !start.Equal(wantStart) {
+			t.Errorf("StartTime = %v, want %v", start, wantStart)
+		}
+	})
+	t.Run("top SQL", func(t *testing.T) {
+		rt := piFixture(t, "pi/topsql-postgres.json")
+		q := TopSQLQuery{ResourceID: "db-X", Engine: "postgres", Span: week, Period: time.Hour}
+		if _, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), q); err != nil {
+			t.Fatalf("TopSQL() error = %v", err)
+		}
+		if start := cborTime(t, piRequest(t, rt.reqs[0])["StartTime"]); !start.Equal(wantStart) {
+			t.Errorf("StartTime = %v, want %v", start, wantStart)
+		}
+	})
+}
+
+func TestShortWindowIsNotClamped(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), hour); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if start := cborTime(t, piRequest(t, rt.reqs[0])["StartTime"]); !start.Equal(fixedNow.Add(-time.Hour)) {
+		t.Errorf("StartTime = %v, want now - 1h", start)
+	}
+}
+
+func TestLoadAsksForEverySeriesInOnePage(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	q := hour
+	q.WithVCPUs = true
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	// total + 10 waits + vCPUs = 12 series.
+	if m := cborInt(t, piRequest(t, rt.reqs[0])["MaxResults"]); m < 12 {
+		t.Errorf("MaxResults = %d, want room for all 12 series (AC9: one call)", m)
+	}
+}
+
+func TestLoadWithAnotherPageIsAnError(t *testing.T) {
+	var doc map[string]any
+	if err := json.Unmarshal(readFixture(t, "pi/load.json"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["NextToken"] = "more"
+	body, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
+	_, err = newTestSession(t, rt).Insights().Load(context.Background(), hour)
+	if err == nil {
+		t.Fatal("Load() succeeded with series left on a second page, want an error, not a partial chart")
+	}
+	if n := rt.count(""); n != 1 {
+		t.Errorf("%d calls, want 1 (AC9)", n)
 	}
 }

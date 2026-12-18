@@ -31,6 +31,9 @@ const (
 	// KindRefused means cwdi itself refused the call because the operation
 	// isn't on its read-only allow-list (spec AC19, ADR 0009).
 	KindRefused
+	// KindUnsupported means the instance's engine isn't one cwdi supports
+	// (spec AC3); Code holds the engine name.
+	KindUnsupported
 )
 
 // Error is the error every AWS call returns. Its message never contains
@@ -63,6 +66,8 @@ func (e *Error) Error() string {
 		return fmt.Sprintf("%s: timed out", e.Op)
 	case KindNotFound:
 		return fmt.Sprintf("%s: not found (%s)", e.Op, e.Code)
+	case KindUnsupported:
+		return fmt.Sprintf("%s: engine %q is not supported by cwdi", e.Op, e.Code)
 	case KindOther:
 		return e.otherMessage()
 	default:

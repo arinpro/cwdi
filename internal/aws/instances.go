@@ -100,7 +100,12 @@ func (in instances) Describe(ctx context.Context, id string) (Instance, error) {
 	if len(out.DBInstances) == 0 {
 		return Instance{}, &Error{Kind: KindNotFound, Op: opListInstances, Code: "DBInstanceNotFound"}
 	}
-	return toInstance(out.DBInstances[0]), nil
+	found := toInstance(out.DBInstances[0])
+	// --instance must refuse what the list skips (spec AC3).
+	if _, ok := EngineFor(found.Engine); !ok {
+		return Instance{}, &Error{Kind: KindUnsupported, Op: opListInstances, Code: found.Engine}
+	}
+	return found, nil
 }
 
 func toInstance(d rdstypes.DBInstance) Instance {

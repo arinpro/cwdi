@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -191,5 +192,18 @@ func TestEngineTableCoversEverySupportedEngine(t *testing.T) {
 		if _, ok := EngineFor(name); ok {
 			t.Errorf("EngineFor(%q) is supported, want unsupported (AC3)", name)
 		}
+	}
+}
+
+func TestDescribeUnsupportedEngineIsUnsupported(t *testing.T) {
+	body := bytes.Replace(readFixture(t, "rds/describe-one.xml"), []byte("<Engine>aurora-postgresql</Engine>"), []byte("<Engine>docdb</Engine>"), 1)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return rdsReply(http.StatusOK, body) }}
+	_, err := newTestSession(t, rt).Instances().Describe(context.Background(), "orders-writer")
+	e, ok := errors.AsType[*Error](err)
+	if !ok || e.Kind != KindUnsupported {
+		t.Fatalf("Describe(docdb) error = %v, want KindUnsupported, as List skips it (AC3)", err)
+	}
+	if !strings.Contains(e.Error(), "docdb") {
+		t.Errorf("Error() = %q, want it to name the engine", e.Error())
 	}
 }

@@ -18,6 +18,16 @@ const (
 	topSQLRows = 25
 )
 
+// loadPageSize is the most series one GetResourceMetrics page may hold:
+// the API's maximum, well above the 12 a load asks for (total, 10 waits,
+// vCPUs), so the load stays one call (AC9).
+const loadPageSize = 25
+
+// retention is how far back the API accepts a StartTime by default.
+// Performance Insights refuses an earlier start, and its clock runs a
+// little ahead of ours, so a window keeps one period clear of the limit.
+const retention = 7 * 24 * time.Hour
+
 // Performance Insights metric and dimension names cwdi uses.
 const (
 	metricLoad  = "db.load.avg"
@@ -149,14 +159,17 @@ func (s *Session) Insights() Insights { return insights{s} }
 
 type insights struct{ s *Session }
 
-// window returns the start and end of a span that ends now.
-func (in insights) window(span time.Duration) (start, end time.Time) {
+// window returns the start and end of a span that ends now. The start
+// stays at least one period (a minute, if none is set) inside retention,
+// so the 7d preset isn't refused.
+func (in insights) window(span, period time.Duration) (start, end time.Time) {
 	end = in.s.now().UTC()
-	return end.Add(-span), end
+	margin := max(period, time.Minute)
+	return end.Add(-min(span, retention-margin)), end
 }
 
 func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
-	start, end := in.window(q.Span)
+	start, end := in.window(q.Span, q.Period)
 	queries := []pitypes.MetricQuery{
 		{Metric: awssdk.String(metricLoad)},
 		{Metric: awssdk.String(metricLoad), GroupBy: &pitypes.DimensionGroup{Group: awssdk.String(groupWait), Limit: awssdk.Int32(topWaits)}},
@@ -171,12 +184,20 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
 			StartTime: awssdk.Time(start), EndTime: awssdk.Time(end),
 			PeriodInSeconds: awssdk.Int32(periodSeconds(q.Period)),
+			// Point.Time is a period's start; the API defaults to its end.
+			PeriodAlignment: pitypes.PeriodAlignmentStartTime,
 			MetricQueries:   queries,
+			MaxResults:      awssdk.Int32(loadPageSize),
 		})
 		return err
 	})
 	if err != nil {
 		return Load{}, err
+	}
+	if out.NextToken != nil {
+		// A chart missing some series would look right and be wrong.
+		return Load{}, &Error{Kind: KindOther, Op: opLoad, Code: "IncompleteResponse",
+			err: fmt.Errorf("series continue on another page despite MaxResults %d", loadPageSize)}
 	}
 	var l Load
 	for _, m := range out.MetricList {
@@ -244,10 +265,9 @@ func other(total []Point, waits []Series) []Point {
 func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 	engine, ok := EngineFor(q.Engine)
 	if !ok {
-		return TopSQL{}, &Error{Kind: KindOther, Op: opTopSQL, Code: "UnsupportedEngine",
-			err: fmt.Errorf("engine %q is not supported", q.Engine)}
+		return TopSQL{}, &Error{Kind: KindUnsupported, Op: opTopSQL, Code: q.Engine}
 	}
-	start, end := in.window(q.Span)
+	start, end := in.window(q.Span, q.Period)
 	input := &pi.DescribeDimensionKeysInput{
 		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
 		StartTime: awssdk.Time(start), EndTime: awssdk.Time(end), Metric: awssdk.String(metricLoad),
