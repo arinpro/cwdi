@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/aws/aws-sdk-go-v2/service/pi"
 	pitypes "github.com/aws/aws-sdk-go-v2/service/pi/types"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
@@ -34,6 +36,14 @@ var refusedCalls = []refusedCall{
 	}},
 	{"unlisted RDS read", "rds:DescribeDBClusters", func(ctx context.Context, s *Session) error {
 		_, err := s.rds.DescribeDBClusters(ctx, &rds.DescribeDBClustersInput{})
+		return err
+	}},
+	{"mutating EC2 operation", "ec2:TerminateInstances", func(ctx context.Context, s *Session) error {
+		_, err := s.ec2.TerminateInstances(ctx, &ec2.TerminateInstancesInput{InstanceIds: []string{"i-0123456789abcdef0"}})
+		return err
+	}},
+	{"unlisted EC2 read", "ec2:DescribeInstances", func(ctx context.Context, s *Session) error {
+		_, err := s.ec2.DescribeInstances(ctx, &ec2.DescribeInstancesInput{})
 		return err
 	}},
 	{"unlisted PI read", "pi:ListAvailableResourceMetrics", func(ctx context.Context, s *Session) error {
@@ -87,6 +97,12 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 			})
 			return err
 		},
+		"DescribeInstanceTypes": func(ctx context.Context, s *Session) error {
+			_, err := s.ec2.DescribeInstanceTypes(ctx, &ec2.DescribeInstanceTypesInput{
+				InstanceTypes: []ec2types.InstanceType{"r6g.large"},
+			})
+			return err
+		},
 		"GetDimensionKeyDetails": func(ctx context.Context, s *Session) error {
 			_, err := s.pi.GetDimensionKeyDetails(ctx, &pi.GetDimensionKeyDetailsInput{
 				ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String("db-X"),
@@ -116,7 +132,7 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 }
 
 func TestAllowListCoversExactlyTheReadsCwdiMakes(t *testing.T) {
-	want := []string{"PI DescribeDimensionKeys", "PI GetDimensionKeyDetails", "PI GetResourceMetrics", "RDS DescribeDBInstances"}
+	want := []string{"EC2 DescribeInstanceTypes", "PI DescribeDimensionKeys", "PI GetDimensionKeyDetails", "PI GetResourceMetrics", "RDS DescribeDBInstances"}
 	var got []string
 	for svc, ops := range allowed {
 		for op := range ops {

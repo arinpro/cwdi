@@ -1,0 +1,10 @@
+<!-- Hand-built from the EC2 API reference (Common client errors); not captured. -->
+<Response>
+  <Errors>
+    <Error>
+      <Code>UnauthorizedOperation</Code>
+      <Message>You are not authorized to perform this operation. User: arn:aws:iam::123456789012:user/reader is not authorized to perform: ec2:DescribeInstanceTypes because no identity-based policy allows the ec2:DescribeInstanceTypes action</Message>
+    </Error>
+  </Errors>
+  <RequestID>7a2c5b1e-0000-0000-0000-000000000003</RequestID>
+</Response>

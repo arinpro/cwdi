@@ -11,7 +11,7 @@ import (
 	"github.com/arinpro/cwdi/internal/aws"
 )
 
-// Fake implements aws.Instances and aws.Insights. Set its fields before
+// Fake implements aws.Instances, aws.Insights and aws.VCPUs. Set its fields before
 // use; its methods are safe for concurrent use.
 type Fake struct {
 	// Pages are the instance pages List delivers, in order.
@@ -25,6 +25,9 @@ type Fake struct {
 	TopSQLResult aws.TopSQL
 	// SQLTexts answers SQLText by SQL id.
 	SQLTexts map[string]aws.SQLText
+	// VCPUsByClass answers ForClass; a missing class is a miss (0). Unlike
+	// the real lookup, the fake caches nothing, so every call counts.
+	VCPUsByClass map[string]int
 	// Errs makes a method fail, keyed by method name ("List", "Load", ...).
 	Errs map[string]error
 	// Block, when not nil, holds every call until it is closed or the
@@ -119,4 +122,12 @@ func (f *Fake) SQLText(ctx context.Context, _, sqlID string) (aws.SQLText, error
 		return aws.SQLText{}, err
 	}
 	return f.SQLTexts[sqlID], nil
+}
+
+// ForClass implements aws.VCPUs.
+func (f *Fake) ForClass(ctx context.Context, class string) (int, error) {
+	if err := f.enter(ctx, "ForClass"); err != nil {
+		return 0, err
+	}
+	return f.VCPUsByClass[class], nil
 }

@@ -50,3 +50,19 @@ func ExampleError() {
 	// missing permission: pi:GetResourceMetrics
 	// pi:GetResourceMetrics: access denied: missing permission pi:GetResourceMetrics
 }
+
+// ForClass needs AWS credentials, so this example is compiled but not run.
+func ExampleVCPUs() {
+	s, err := aws.Open(context.Background(), aws.Settings{Region: "eu-west-1", Now: time.Now})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	in := aws.Instance{Class: "db.r6g.large"}
+	n, askLoad := in.KnownVCPUs()
+	if n == 0 && !askLoad && !in.Serverless() {
+		// One EC2 call for the class at most; a later lookup is cached.
+		n, err = s.VCPUs().ForClass(context.Background(), in.Class)
+	}
+	fmt.Println(n, err)
+}

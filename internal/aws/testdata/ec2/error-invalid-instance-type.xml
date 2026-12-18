@@ -1,0 +1,10 @@
+<!-- Hand-built from the EC2 API reference (Common client errors); not captured. -->
+<Response>
+  <Errors>
+    <Error>
+      <Code>InvalidInstanceType</Code>
+      <Message>The following supplied instance types do not exist: [x2iedn.metal]</Message>
+    </Error>
+  </Errors>
+  <RequestID>7a2c5b1e-0000-0000-0000-000000000004</RequestID>
+</Response>

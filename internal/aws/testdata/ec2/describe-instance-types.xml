@@ -1,0 +1,14 @@
+<!-- Hand-built from the EC2 API reference (DescribeInstanceTypes); not captured. -->
+<DescribeInstanceTypesResponse xmlns="http://ec2.amazonaws.com/doc/2016-11-15/">
+  <requestId>7a2c5b1e-0000-0000-0000-000000000001</requestId>
+  <instanceTypeSet>
+    <item>
+      <instanceType>r6g.large</instanceType>
+      <vCpuInfo>
+        <defaultVCpus>2</defaultVCpus>
+        <defaultCores>2</defaultCores>
+        <defaultThreadsPerCore>1</defaultThreadsPerCore>
+      </vCpuInfo>
+    </item>
+  </instanceTypeSet>
+</DescribeInstanceTypesResponse>

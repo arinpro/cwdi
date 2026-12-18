@@ -14,7 +14,20 @@ import (
 var (
 	_ aws.Instances = (*awstest.Fake)(nil)
 	_ aws.Insights  = (*awstest.Fake)(nil)
+	_ aws.VCPUs     = (*awstest.Fake)(nil)
 )
+
+func TestFakeAnswersForClassAndCountsIt(t *testing.T) {
+	f := &awstest.Fake{VCPUsByClass: map[string]int{"db.r6g.large": 2}}
+	for class, want := range map[string]int{"db.r6g.large": 2, "db.unknown": 0} {
+		if n, err := f.ForClass(context.Background(), class); err != nil || n != want {
+			t.Errorf("ForClass(%s) = %d, %v; want %d, nil", class, n, err, want)
+		}
+	}
+	if n := f.Calls("ForClass"); n != 2 {
+		t.Errorf("Calls(ForClass) = %d, want 2", n)
+	}
+}
 
 func TestFakeListsInPagesAndCountsCalls(t *testing.T) {
 	f := &awstest.Fake{

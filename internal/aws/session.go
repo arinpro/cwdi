@@ -14,6 +14,7 @@ import (
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/pi"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 )
@@ -55,6 +56,8 @@ type Session struct {
 	timeout time.Duration
 	rds     *rds.Client
 	pi      *pi.Client
+	ec2     *ec2.Client
+	vcpus   classCache
 }
 
 // Open loads the AWS configuration for s. It reads only the environment
@@ -115,6 +118,11 @@ func newSession(cfg awssdk.Config, profile string, now func() time.Time) *Sessio
 			o.RetryMaxAttempts = maxAttempts
 			o.APIOptions = append(o.APIOptions, addAllowList)
 		}),
+		ec2: ec2.NewFromConfig(cfg, func(o *ec2.Options) {
+			o.RetryMaxAttempts = maxAttempts
+			o.APIOptions = append(o.APIOptions, addAllowList)
+		}),
+		vcpus: classCache{counts: map[string]int{}},
 	}
 }
 

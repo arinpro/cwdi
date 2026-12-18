@@ -17,6 +17,9 @@ var allowed = map[string]map[string]bool{
 		"DescribeDimensionKeys":  true,
 		"GetDimensionKeyDetails": true,
 	},
+	// The vCPU line's last source when the instance and its load don't
+	// give the count (ADR 0010).
+	"EC2": {"DescribeInstanceTypes": true},
 }
 
 // allowListID names the middleware in the SDK's stack.
