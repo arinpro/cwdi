@@ -13,6 +13,7 @@ import (
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/cli"
+	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
 
 // Minimum terminal size the UI draws in (spec F10).
@@ -178,19 +179,19 @@ func (m *Model) render() string {
 // header names where cwdi is looking: region, profile, window, and the
 // endpoint when it isn't AWS's own (AC24), plus a spinner while calls are
 // in flight (AC16). The values come from configuration, which can hold
-// anything, so they are cleaned like AWS strings.
+// anything, so they are sanitised like AWS strings.
 func (m *Model) header() string {
 	profile := m.cfg.Profile
 	if profile == "" {
 		profile = "default chain"
 	}
-	line := fmt.Sprintf("cwdi · %s · profile %s · window %s", clean(m.cfg.Region), clean(profile), m.cfg.Window.Name)
+	line := fmt.Sprintf("cwdi · %s · profile %s · window %s", sanitize.String(m.cfg.Region), sanitize.String(profile), m.cfg.Window.Name)
 	if len(m.fetches) > 0 {
 		line += " " + m.spinner.View()
 	}
 	out := headerStyle.Render(line)
 	if m.cfg.Endpoint != "" {
-		out += "\n" + dimStyle.Render("endpoint: "+clean(m.cfg.Endpoint))
+		out += "\n" + dimStyle.Render("endpoint: "+sanitize.String(m.cfg.Endpoint))
 	}
 	return out
 }

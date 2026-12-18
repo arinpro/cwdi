@@ -1,11 +1,12 @@
-package tui
+package sanitize
 
 import (
+	"strings"
 	"testing"
 	"unicode/utf8"
 )
 
-func TestCleanEscapesControlAndInvalidBytes(t *testing.T) {
+func TestStringEscapesControlAndInvalidBytes(t *testing.T) {
 	for _, tc := range []struct {
 		name, in, want string
 	}{
@@ -25,28 +26,39 @@ func TestCleanEscapesControlAndInvalidBytes(t *testing.T) {
 		{"backslash stays as is", `a\x1b`, `a\x1b`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := clean(tc.in); got != tc.want {
-				t.Errorf("clean(%q) = %q, want %q", tc.in, got, tc.want)
+			if got := String(tc.in); got != tc.want {
+				t.Errorf("String(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}
 }
 
-// FuzzClean checks that nothing clean returns can drive a terminal: no C0
+// FuzzString checks that nothing String returns can drive a terminal: no C0
 // or C1 control, no DEL, and only valid UTF-8 (spec AC23).
-func FuzzClean(f *testing.F) {
+func FuzzString(f *testing.F) {
 	for _, s := range []string{"", "db-1", "\x1b[2J", "\x1b]52;c;eA==\x07", "\u009b", "\xff\xfe", "a\x00\x7f"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		got := clean(s)
+		got := String(s)
 		if !utf8.ValidString(got) {
-			t.Fatalf("clean(%q) = %q, not valid UTF-8", s, got)
+			t.Fatalf("String(%q) = %q, not valid UTF-8", s, got)
 		}
 		for _, r := range got {
 			if isControl(r) {
-				t.Fatalf("clean(%q) = %q, contains control %U", s, got, r)
+				t.Fatalf("String(%q) = %q, contains control %U", s, got, r)
 			}
 		}
 	})
+}
+
+// BenchmarkStringHostile1MB measures the worst case spec F11 allows: a
+// megabyte of SQL text that is all control and invalid bytes.
+func BenchmarkStringHostile1MB(b *testing.B) {
+	in := strings.Repeat("\x1b[2J\xff\u009b", 1<<20/8)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(in)))
+	for b.Loop() {
+		String(in)
+	}
 }
