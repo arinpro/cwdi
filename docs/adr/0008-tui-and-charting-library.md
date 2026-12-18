@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-18
 - Deciders: @arinpro
+- Amended: 2026-12-18, when building M3: a note that Bubble Tea itself pins a pseudo-version of `ultraviolet`, and that Bubbles' text widgets read the clipboard; the decision is unchanged (chosen by the author)
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
 
 ## Context
@@ -123,3 +124,15 @@ detail panes.
   - The chart package growing past about 500 lines, or R3 needing several
     chart types. If either happens, revisit ntcharts.
   - A Charm major version that breaks `internal/tui` within 6 months of v2.
+- **Noted when building M3:**
+  - Bubble Tea v2.4.1 and Lip Gloss v2.1.1 themselves require
+    `github.com/charmbracelet/ultraviolet` at a pseudo-version, and
+    Bubbles requires one of `rivo/uniseg`. So option A carries the same
+    kind of pin this ADR counted against ntcharts. B is still rejected:
+    ntcharts adds `bubblezone` and `golang.org/x/image` on top, for a
+    chart we'd still have to bend. Watch for `ultraviolet` reaching a
+    tagged release, and take it when Bubble Tea does.
+  - Bubbles' `textinput` and `textarea` read the system clipboard by
+    running pbpaste or xclip, which ADR 0011 keeps inside
+    `internal/tui/clipboard`. cwdi doesn't use them: the list filter is
+    its own small input, and depguard denies both widgets.
