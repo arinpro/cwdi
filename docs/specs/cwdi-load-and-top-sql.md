@@ -359,11 +359,11 @@ check`, `smoke` and `test-integration` exercise that binary.
 **Acceptance criteria**
 - [ ] HTTP server, OpenAPI contract, Helm chart, alerts, load test,
   telemetry and their CI jobs, scripts and docs are removed (per ADR 0007).
-- [ ] `cmd/cwdi` parses the flags in section 4 and validates them
+- [x] `cmd/cwdi` parses the flags in section 4 and validates them
   (`--window` and `--refresh` validation, exit 2 with a message), and
   `--version` prints build info; no TUI or AWS SDK yet. Region resolution
   (AC1) needs the SDK chain, so it's in M2.
-- [ ] `make smoke` and `make test-integration` run the binary
+- [x] `make smoke` and `make test-integration` run the binary
   (`--version`, `--help`, exit codes for bad flags).
 - [ ] The Readiness checklist in `.github/pull_request_template.md` no
   longer asks about `docs/rollout.md` or runbooks; `## Readiness` stays.
