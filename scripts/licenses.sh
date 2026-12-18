@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Licence policy (ADR 0003).
-#   - Shipped (compiled into cmd/server): every licence must be in the
+#   - Shipped (compiled into cmd/cwdi): every licence must be in the
 #     allowlist, or covered by a valid exception in licenses/exceptions.yaml.
 #     Unknown licences fail.
 #   - Test-only and tool dependencies: reported; only AGPL, SSPL and BUSL
@@ -35,13 +35,13 @@ golicenses() { "$bin" report "$@" 2>"$tmp/err"; }
 shipped=${LICENSES_SHIPPED:-}
 if [ -z "$shipped" ]; then
   shipped=$tmp/shipped.csv
-  GOOS=linux GOARCH=amd64 CGO_ENABLED=0 golicenses ./cmd/server >"$shipped" ||
-    { cat "$tmp/err" >&2; echo "go-licenses failed on ./cmd/server" >&2; exit 1; }
+  GOOS=linux GOARCH=amd64 CGO_ENABLED=0 golicenses ./cmd/cwdi >"$shipped" ||
+    { cat "$tmp/err" >&2; echo "go-licenses failed on ./cmd/cwdi" >&2; exit 1; }
 fi
 testonly=${LICENSES_TESTONLY:-}
 if [ -z "$testonly" ]; then
   testonly=$tmp/testonly.csv
-  GOOS=linux CGO_ENABLED=0 go list -deps ./cmd/server >"$tmp/shipped.pkgs"
+  GOOS=linux CGO_ENABLED=0 go list -deps ./cmd/cwdi >"$tmp/shipped.pkgs"
   pkgs=$(GOOS=linux CGO_ENABLED=0 go list -deps -test -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... |
     grep -v ' \[' | grep -vE '\.test$' | grep -vE "^${own//./\\.}(/|$)" | grep -vxF -f "$tmp/shipped.pkgs" || true)
   : >"$testonly"

@@ -5,7 +5,7 @@ SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
-BIN        := bin/server
+BIN        := bin/cwdi
 PKG        := github.com/arinpro/cwdi
 VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT     ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
@@ -16,8 +16,7 @@ LDFLAGS    := -s -w -X $(PKG)/internal/version.version=$(VERSION) \
 COVERAGE_MIN ?= 70
 
 # Every tool version is pinned under tools/: Go tools in tools/go.mod (run
-# with $(GOTOOL)), container tools in tools/images.Dockerfile, binaries in
-# tools/versions.env.
+# with $(GOTOOL)), binaries in tools/versions.env.
 GOTOOL := go tool -modfile=tools/go.mod
 
 TOOLS := golangci-lint gitleaks
@@ -28,7 +27,7 @@ help: ## Show targets
 
 .PHONY: setup
 setup: ## Install the tools the targets need (macOS: Homebrew)
-	@if command -v brew >/dev/null; then brew install golangci-lint gitleaks goreleaser syft cosign helm yq; fi
+	@if command -v brew >/dev/null; then brew install golangci-lint gitleaks goreleaser syft cosign yq; fi
 	go -C tools mod download
 	@if git rev-parse --git-dir >/dev/null 2>&1; then git config core.hooksPath .githooks && echo "git hooks enabled (.githooks)"; fi
 
@@ -97,19 +96,14 @@ secrets: tools ## Scan the working tree for secrets
 
 .PHONY: build
 build: ## Build the binary into bin/
-	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/server
+	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/cwdi
 
 .PHONY: test-integration
 test-integration: ## Integration tests against the real binary (race-built)
 	go test -race -count=1 -tags integration ./test/integration/...
 
-.PHONY: load
-load: build ## Load gate: 200 req/s for 60s; fails if p99 >= 300ms or errors >= 0.1% (docs/slo.md)
-	scripts/load_test.sh
-	scripts/load.sh $(BIN)
-
 .PHONY: smoke
-smoke: build ## Start the binary and exercise it for real
+smoke: build ## Run the real binary: flags, exit codes, output
 	scripts/smoke.sh $(BIN)
 
 .PHONY: release-check
@@ -117,25 +111,11 @@ release-check: ## Validate the release config and build a full snapshot release 
 	goreleaser check
 	goreleaser release --snapshot --clean --skip=sign
 	scripts/release_contents.sh
-	scripts/image_scan.sh
-	$(MAKE) load
 	@echo "Snapshot artifacts in dist/. Nothing was published or signed."
 
 .PHONY: notices
 notices: ## Write THIRD_PARTY_NOTICES (releases do this automatically)
 	scripts/notices.sh
-
-.PHONY: image-scan
-image-scan: ## Scan the last snapshot's images (or IMAGES="a b") with Trivy; fails on fixable HIGH/CRITICAL
-	scripts/image_scan.sh $(IMAGES)
-
-.PHONY: helm-lint
-helm-lint: ## Lint the Helm chart and test its rendered output
-	@for chart in deploy/helm/*/; do helm lint --strict "$$chart" && scripts/helm_test.sh "$$chart" || exit 1; done
-
-.PHONY: alerts-check
-alerts-check: ## Check and unit-test the Prometheus alert rules (needs Docker)
-	scripts/alerts_test.sh
 
 .PHONY: licenses
 licenses: ## Check dependency licences against the policy (ADR 0003); tests the policy first
@@ -143,12 +123,12 @@ licenses: ## Check dependency licences against the policy (ADR 0003); tests the 
 	scripts/licenses.sh
 
 .PHONY: pins-check
-pins-check: ## Check actions, tools and images are pinned (SHA/version/digest), lint workflows
+pins-check: ## Check actions and tools are pinned (SHA/version/digest), lint workflows
 	scripts/pins_test.sh
 
 .PHONY: run
-run: ## Run locally
-	go run ./cmd/server
+run: ## Run locally (pass flags with ARGS="--window 15m")
+	go run ./cmd/cwdi $(ARGS)
 
 .PHONY: check-fast
 check-fast: fmt-check ## Quick gate while working: format, vet, lint on changes vs BASE, race tests

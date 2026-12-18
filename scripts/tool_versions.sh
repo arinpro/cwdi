@@ -17,7 +17,6 @@ check() {
 }
 check golangci-lint "$GOLANGCI_LINT_VERSION" golangci-lint version
 check goreleaser "$GORELEASER_VERSION" goreleaser --version
-check helm "$HELM_VERSION" helm version --short
 check syft "$SYFT_VERSION" syft version
 check cosign "$COSIGN_VERSION" cosign version
 check gitleaks "$GITLEAKS_VERSION" gitleaks version

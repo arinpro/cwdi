@@ -11,7 +11,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 # Built for this machine; GOOS=linux below applies to the analysis only.
 go build -modfile="$PWD/tools/go.mod" -o "$tmp/go-licenses" github.com/google/go-licenses/v2
-report() { GOOS=linux GOARCH=amd64 CGO_ENABLED=0 "$tmp/go-licenses" report "$@" ./cmd/server 2>"$tmp/err"; }
+report() { GOOS=linux GOARCH=amd64 CGO_ENABLED=0 "$tmp/go-licenses" report "$@" ./cmd/cwdi 2>"$tmp/err"; }
 report --template tools/notices.tpl >"$tmp/notices" || { cat "$tmp/err" >&2; exit 1; }
 report >"$tmp/csv" || { cat "$tmp/err" >&2; exit 1; }
 
@@ -19,6 +19,12 @@ report >"$tmp/csv" || { cat "$tmp/err" >&2; exit 1; }
 own=$(go list -m)
 want=$(grep -cvE "^${own//./\\.}(/[^,]*)?," "$tmp/csv" || true)
 got=$(grep -c '^Licence: ' "$tmp/notices" || true)
+# A standard-library-only binary has nothing to list, which is valid.
+if [ "$want" -eq 0 ] && [ "$got" -eq 0 ]; then
+  printf 'cwdi links no third-party packages.\n' >"$out"
+  echo "wrote $out: no third-party packages"
+  exit 0
+fi
 [ "$want" -gt 0 ] && [ "$got" -eq "$want" ] ||
   { echo "notices: $got entries, want $want (one per third-party package and licence)" >&2; exit 1; }
 if grep -q NOTICES-MISSING-LICENCE-TEXT "$tmp/notices"; then
@@ -27,9 +33,9 @@ fi
 # Apache-2.0 4(d): each shipped module's NOTICE file travels too.
 # go list writes to a file first so its failure stops the script.
 own_dir=$(go list -m -f '{{.Dir}}')
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go list -deps -f '{{with .Module}}{{.Path}}|{{.Dir}}{{end}}' ./cmd/server >"$tmp/deps"
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go list -deps -f '{{with .Module}}{{.Path}}|{{.Dir}}{{end}}' ./cmd/cwdi >"$tmp/deps"
 sort -u "$tmp/deps" | grep -v -e '^$' -e "|$own_dir\$" >"$tmp/modules" || true
-[ -s "$tmp/modules" ] || { echo "notices: found no third-party modules in ./cmd/server" >&2; exit 1; }
+[ -s "$tmp/modules" ] || { echo "notices: found no third-party modules in ./cmd/cwdi" >&2; exit 1; }
 
 # Count the NOTICE files on disk, append them, then count what was written.
 want_notices=0

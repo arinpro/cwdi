@@ -7,9 +7,9 @@ run:
 linters:
   default: standard # errcheck, govet, ineffassign, staticcheck, unused
   enable:
+    # depguard returns in M2 to keep the AWS SDK inside internal/aws (ADR 0009).
     - bodyclose      # HTTP response bodies are closed
     - contextcheck   # context is passed down, not replaced
-    - depguard       # OTel stays in internal/telemetry (ADR 0002)
     - errorlint      # errors.Is/As and %w wrapping
     - exhaustive     # switch statements cover every enum value
     - gocritic       # broad correctness and style checks
@@ -24,25 +24,6 @@ linters:
     - unparam
     - usestdlibvars
   settings:
-    depguard:
-      rules:
-        telemetry-only:
-          files: ["$all", "!**/internal/telemetry/**"]
-          deny:
-            - pkg: go.opentelemetry.io
-              desc: "only internal/telemetry imports OpenTelemetry (ADR 0002); use its hooks"
-            - pkg: github.com/prometheus
-              desc: "only internal/telemetry imports the Prometheus client (ADR 0002)"
-        apitest-only:
-          files: ["$all", "!**/internal/apitest/**"]
-          deny:
-            - pkg: github.com/getkin/kin-openapi
-              desc: "only internal/apitest imports kin-openapi (test-only; ADR 0002)"
-        apitest-in-tests:
-          files: ["$all", "!$test"]
-          deny:
-            - pkg: github.com/arinpro/cwdi/internal/apitest
-              desc: "internal/apitest is for tests only; kin-openapi must not ship (ADR 0002)"
     nolintlint:
       require-explanation: true
       require-specific: true
