@@ -2,11 +2,13 @@ package aws
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -108,7 +110,13 @@ var fixedNow = time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 // credentials and a fixed clock.
 func newTestSession(t *testing.T, rt http.RoundTripper) *Session {
 	t.Helper()
-	cfg := awssdk.Config{
+	return newSession(newTestConfig(rt), "", func() time.Time { return fixedNow })
+}
+
+// newTestConfig is the config newTestSession uses, for tests that change
+// one part of it before building a session.
+func newTestConfig(rt http.RoundTripper) awssdk.Config {
+	return awssdk.Config{
 		Region:      "us-east-1",
 		Credentials: credentials.NewStaticCredentialsProvider("AKIDTEST", "SECRETTEST", ""),
 		HTTPClient:  &http.Client{Transport: rt},
@@ -120,5 +128,22 @@ func newTestSession(t *testing.T, rt http.RoundTripper) *Session {
 			})
 		},
 	}
-	return newSession(cfg, "", func() time.Time { return fixedNow })
+}
+
+// countingCreds counts how often the SDK asks for credentials. Only the
+// signer asks, so a call that never asked was never signed.
+type countingCreds struct{ n atomic.Int32 }
+
+func (c *countingCreds) Retrieve(context.Context) (awssdk.Credentials, error) {
+	c.n.Add(1)
+	return awssdk.Credentials{AccessKeyID: "AKIDTEST", SecretAccessKey: "SECRETTEST", Source: "test"}, nil
+}
+
+// newSigningCountedSession is newTestSession with credentials that count
+// each signing.
+func newSigningCountedSession(rt http.RoundTripper) (*Session, *countingCreds) {
+	creds := &countingCreds{}
+	cfg := newTestConfig(rt)
+	cfg.Credentials = creds
+	return newSession(cfg, "", func() time.Time { return fixedNow }), creds
 }

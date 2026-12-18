@@ -20,10 +20,12 @@ const (
 
 // Performance Insights metric and dimension names cwdi uses.
 const (
-	metricLoad    = "db.load.avg"
-	metricVCPUs   = "os.general.numVCPUs.avg"
-	groupWait     = "db.wait_event" //nolint:gosec // G101 false positive: a PI dimension group name, not a credential
-	dimWaitName   = "db.wait_event.name"
+	metricLoad  = "db.load.avg"
+	metricVCPUs = "os.general.numVCPUs.avg"
+	groupWait   = "db.wait_event" //nolint:gosec // G101 false positive: a PI dimension group name, not a credential
+	dimWaitName = "db.wait_event.name"
+	// groupSQL is where full SQL text lives for every engine: the M2 spike
+	// found GetDimensionKeyDetails serves no other group.
 	groupSQL      = "db.sql"
 	dimStatement  = "statement"
 	statusPartial = "AVAILABLE_PARTIAL_DATA"
@@ -52,31 +54,43 @@ type LoadQuery struct {
 // Point is one sample. Missing is true where Performance Insights has no
 // value, which a chart draws as a gap, never as zero (spec F5).
 type Point struct {
-	Time    time.Time
-	Value   float64
+	// Time is the start of the point's period, in UTC.
+	Time time.Time
+	// Value is the average over the period; 0 when Missing.
+	Value float64
+	// Missing is true where Performance Insights returned no value.
 	Missing bool
 }
 
 // Series is the load for one wait event.
 type Series struct {
-	Wait   string
+	// Wait is the wait event's name, such as "CPU" or "IO:DataFileRead".
+	Wait string
+	// Points are the load for that wait, in time order.
 	Points []Point
 }
 
 // Load is average active sessions over the window: the total, the top
 // waits, the rest as Other, and the vCPU counter when asked for.
 type Load struct {
-	Total  []Point
+	// Total is db.load.avg for the whole instance.
+	Total []Point
+	// ByWait is the load of the top waits (at most 10, spec AC6).
 	ByWait []Series
-	Other  []Point
-	VCPUs  []Point
+	// Other is Total less the top waits, at Total's times.
+	Other []Point
+	// VCPUs is os.general.numVCPUs, or nil when not asked for.
+	VCPUs []Point
 }
 
 // TopSQLQuery asks for the statements that carried the most load.
 type TopSQLQuery struct {
+	// ResourceID is the instance's DbiResourceId.
 	ResourceID string
 	// Engine picks the dimension group from the engine table (AC11).
-	Engine       string
+	Engine string
+	// Span is the window's length, and Period the resolution Performance
+	// Insights averages over.
 	Span, Period time.Duration
 }
 
@@ -84,20 +98,29 @@ type TopSQLQuery struct {
 type TopSQL struct {
 	// Waits names the partitions; each row's ByWait follows this order.
 	Waits []string
-	Rows  []SQLRow
+	// Rows are the statements, heaviest first, as Performance Insights
+	// returns them.
+	Rows []SQLRow
 }
 
 // SQLRow is one tokenized statement. Text is untrusted: anyone who can
 // run SQL on the database controls it, so it must be sanitised before it
 // is drawn (spec AC23).
 type SQLRow struct {
-	ID, Text string
-	Total    float64
-	ByWait   []float64
+	// ID is the db.sql_tokenized id. It is not a db.sql id, so it can't
+	// be passed to Insights.SQLText.
+	ID string
+	// Text is the tokenized statement: literals replaced by placeholders.
+	Text string
+	// Total is the statement's average load over the window, in sessions.
+	Total float64
+	// ByWait splits Total by wait event, in TopSQL.Waits order.
+	ByWait []float64
 }
 
 // SQLText is a statement's full text as Performance Insights stores it.
 type SQLText struct {
+	// Text is the statement; untrusted, like SQLRow.Text.
 	Text string
 	// Status is AVAILABLE, AVAILABLE_PARTIAL_DATA, PROCESSING or
 	// UNAVAILABLE (spec AC12).
@@ -113,7 +136,11 @@ type Insights interface {
 	Load(ctx context.Context, q LoadQuery) (Load, error)
 	// TopSQL makes one DescribeDimensionKeys call (AC9, AC10).
 	TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error)
-	// SQLText makes one GetDimensionKeyDetails call for a db.sql id.
+	// SQLText makes one GetDimensionKeyDetails call for a db.sql id: the
+	// id of one concrete statement. It is not SQLRow.ID, which is a
+	// db.sql_tokenized id that Performance Insights keeps no full text
+	// for; how a top-SQL row finds its db.sql id is decided with AC12 in
+	// milestone M5.
 	SQLText(ctx context.Context, resourceID, sqlID string) (SQLText, error)
 }
 

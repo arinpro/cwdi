@@ -154,6 +154,16 @@ func TestDescribeFiltersByIdentifierInOneCall(t *testing.T) {
 	}
 }
 
+func TestDescribeEmptyResultIsNotFound(t *testing.T) {
+	empty := []byte(`<DescribeDBInstancesResponse xmlns="http://rds.amazonaws.com/doc/2014-10-31/">
+<DescribeDBInstancesResult><DBInstances/></DescribeDBInstancesResult></DescribeDBInstancesResponse>`)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return rdsReply(http.StatusOK, empty) }}
+	_, err := newTestSession(t, rt).Instances().Describe(context.Background(), "gone-db")
+	if e, ok := errors.AsType[*Error](err); !ok || e.Kind != KindNotFound {
+		t.Fatalf("Describe() error = %v, want KindNotFound for an empty result", err)
+	}
+}
+
 func TestDescribeUnknownInstanceIsNotFound(t *testing.T) {
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
 		return rdsReply(http.StatusNotFound, readFixture(t, "rds/error-not-found.xml"))
@@ -173,8 +183,8 @@ func TestEngineTableCoversEverySupportedEngine(t *testing.T) {
 	}
 	for _, name := range supported {
 		e, ok := EngineFor(name)
-		if !ok || e.TopSQLGroup != "db.sql_tokenized" || e.TextGroup != "db.sql" {
-			t.Errorf("EngineFor(%q) = %+v, %v; want supported with db.sql_tokenized and db.sql", name, e, ok)
+		if !ok || e.TopSQLGroup != "db.sql_tokenized" {
+			t.Errorf("EngineFor(%q) = %+v, %v; want supported with db.sql_tokenized", name, e, ok)
 		}
 	}
 	for _, name := range []string{"docdb", "neptune", "aurora", "", "POSTGRES"} {

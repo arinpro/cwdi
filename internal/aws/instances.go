@@ -15,7 +15,16 @@ const pageSize = 100
 
 // Instance is one RDS or Aurora DB instance as cwdi shows it.
 type Instance struct {
-	ID, ResourceID, Engine, Class, Status string
+	// ID is the DB instance identifier.
+	ID string
+	// ResourceID is the DbiResourceId Performance Insights is keyed by.
+	ResourceID string
+	// Engine is the RDS engine name; see EngineFor.
+	Engine string
+	// Class is the instance class, such as "db.r6g.large".
+	Class string
+	// Status is the RDS status, such as "available".
+	Status string
 	// Cluster is the Aurora cluster, or "".
 	Cluster string
 	// InsightsMode is the Database Insights mode: "standard" or "advanced".

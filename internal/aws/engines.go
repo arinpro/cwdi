@@ -6,9 +6,6 @@ type Engine struct {
 	Name string
 	// TopSQLGroup is the dimension group top SQL is grouped by.
 	TopSQLGroup string
-	// TextGroup is the dimension group GetDimensionKeyDetails serves full
-	// SQL text for (the M2 spike confirmed only db.sql works).
-	TextGroup string
 }
 
 // engines lists every engine cwdi supports (spec AC3): all that
@@ -22,7 +19,7 @@ var engines = func() map[string]Engine {
 	}
 	m := make(map[string]Engine, len(names))
 	for _, n := range names {
-		m[n] = Engine{Name: n, TopSQLGroup: "db.sql_tokenized", TextGroup: "db.sql"}
+		m[n] = Engine{Name: n, TopSQLGroup: "db.sql_tokenized"}
 	}
 	return m
 }()

@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
@@ -43,17 +44,21 @@ var refusedCalls = []refusedCall{
 	}},
 }
 
-func TestAllowListRefusesOperationsBeforeTheyReachTheWire(t *testing.T) {
+func TestAllowListRefusesOperationsBeforeSigning(t *testing.T) {
 	for _, tc := range refusedCalls {
 		t.Run(tc.name, func(t *testing.T) {
 			rt := &fixtureTransport{}
-			err := tc.call(context.Background(), newTestSession(t, rt))
+			s, creds := newSigningCountedSession(rt)
+			err := tc.call(context.Background(), s)
 			awsErr, ok := errors.AsType[*Error](err)
 			if !ok || awsErr.Kind != KindRefused || awsErr.Action != tc.action {
 				t.Fatalf("error = %v, want a KindRefused *Error naming %s", err, tc.action)
 			}
 			if n := rt.count(""); n != 0 {
 				t.Errorf("%d requests reached the wire, want 0", n)
+			}
+			if n := creds.n.Load(); n != 0 {
+				t.Errorf("credentials fetched %d times, want 0: a refused call must stop before signing (AC19)", n)
 			}
 		})
 	}
@@ -93,12 +98,18 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 	for op, call := range calls {
 		t.Run(op, func(t *testing.T) {
 			rt := &fixtureTransport{}
-			err := call(context.Background(), newTestSession(t, rt))
+			s, creds := newSigningCountedSession(rt)
+			err := call(context.Background(), s)
 			if awsErr, ok := errors.AsType[*Error](err); ok && awsErr.Kind == KindRefused {
 				t.Fatalf("%s was refused: %v", op, err)
 			}
 			if rt.count(op) == 0 {
 				t.Errorf("%s never reached the wire", op)
+			}
+			// Shows the signing counter works, so the refusal test's 0 means
+			// something.
+			if creds.n.Load() == 0 {
+				t.Errorf("%s was sent unsigned", op)
 			}
 		})
 	}
@@ -106,13 +117,14 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 
 func TestAllowListCoversExactlyTheReadsCwdiMakes(t *testing.T) {
 	want := []string{"PI DescribeDimensionKeys", "PI GetDimensionKeyDetails", "PI GetResourceMetrics", "RDS DescribeDBInstances"}
-	got := allowedOperations()
-	if len(got) != len(want) {
-		t.Fatalf("allowedOperations() = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("allowedOperations() = %v, want %v", got, want)
+	var got []string
+	for svc, ops := range allowed {
+		for op := range ops {
+			got = append(got, svc+" "+op)
 		}
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Fatalf("allow-list = %v, want %v", got, want)
 	}
 }

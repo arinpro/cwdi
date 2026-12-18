@@ -216,3 +216,20 @@ func FuzzDeniedAction(f *testing.F) {
 		}
 	})
 }
+
+func TestRetriesStayCappedWhenTheUserAsksForMore(t *testing.T) {
+	// AWS_MAX_ATTEMPTS or a profile's max_attempts end up here; cwdi's cap
+	// must win so a throttled API isn't hammered (F1).
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piError(t, http.StatusBadRequest, "ThrottlingException", "Rate exceeded")
+	}}
+	cfg := newTestConfig(rt)
+	cfg.RetryMaxAttempts = 10
+	s := newSession(cfg, "", func() time.Time { return fixedNow })
+	if err := loadCall(context.Background(), s); err == nil {
+		t.Fatal("loadCall() succeeded, want a throttling error")
+	}
+	if n := rt.count("GetResourceMetrics"); n != maxAttempts {
+		t.Errorf("%d attempts with max_attempts 10, want the cap of %d", n, maxAttempts)
+	}
+}

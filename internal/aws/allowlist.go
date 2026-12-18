@@ -2,7 +2,6 @@ package aws
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/aws/smithy-go/middleware"
@@ -18,19 +17,6 @@ var allowed = map[string]map[string]bool{
 		"DescribeDimensionKeys":  true,
 		"GetDimensionKeyDetails": true,
 	},
-}
-
-// allowedOperations lists the allow-list as sorted "SERVICE Operation"
-// strings, for tests and docs.
-func allowedOperations() []string {
-	var ops []string
-	for svc, set := range allowed {
-		for op := range set {
-			ops = append(ops, svc+" "+op)
-		}
-	}
-	slices.Sort(ops)
-	return ops
 }
 
 // allowListID names the middleware in the SDK's stack.
