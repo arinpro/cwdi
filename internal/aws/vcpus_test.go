@@ -125,7 +125,8 @@ func TestForClassConcurrentLookupsShareOneCall(t *testing.T) {
 		<-release
 		return ec2Reply(t, http.StatusOK, "describe-instance-types.xml")
 	}}
-	v := newTestSession(t, rt).VCPUs()
+	s := newTestSession(t, rt)
+	v := s.VCPUs()
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
@@ -134,10 +135,7 @@ func TestForClassConcurrentLookupsShareOneCall(t *testing.T) {
 			}
 		})
 	}
-	for rt.count("") == 0 {
-		time.Sleep(time.Millisecond)
-	}
-	time.Sleep(50 * time.Millisecond) // the other lookups reach ForClass meanwhile
+	waitUntil(t, func() bool { return s.vcpus.waitingFor() == 7 }) // one asks, seven wait
 	close(release)
 	wg.Wait()
 	if n := rt.count("DescribeInstanceTypes"); n != 1 {
@@ -147,20 +145,77 @@ func TestForClassConcurrentLookupsShareOneCall(t *testing.T) {
 
 func TestForClassWaiterGivesUpWithItsContext(t *testing.T) {
 	release := make(chan struct{})
-	defer close(release)
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
 		<-release
 		return ec2Reply(t, http.StatusOK, "describe-instance-types.xml")
 	}}
 	v := newTestSession(t, rt).VCPUs()
-	go func() { _, _ = v.ForClass(context.Background(), "db.r6g.large") }() // holds the lookup
-	for rt.count("") == 0 {
-		time.Sleep(time.Millisecond)
-	}
+	held := make(chan struct{})
+	go func() { // holds the lookup until the test ends
+		defer close(held)
+		_, _ = v.ForClass(context.Background(), "db.r6g.large")
+	}()
+	defer func() { // let the holder finish, and wait for it: nothing outlives the test
+		close(release)
+		<-held
+	}()
+	waitUntil(t, func() bool { return rt.count("") > 0 })
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := v.ForClass(ctx, "db.r6g.large"); !errors.Is(err, context.Canceled) {
 		t.Errorf("waiting ForClass() with a cancelled context = %v, want context.Canceled", err)
+	}
+}
+
+func TestForClassWaiterRetriesAfterAFailedLookup(t *testing.T) {
+	release := make(chan struct{})
+	var mu sync.Mutex
+	asked := 0
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		mu.Lock()
+		asked++
+		first := asked <= maxAttempts
+		mu.Unlock()
+		if first { // every attempt of the first lookup fails, once released
+			<-release
+			return reply(http.StatusInternalServerError, "text/xml", nil)
+		}
+		return ec2Reply(t, http.StatusOK, "describe-instance-types.xml")
+	}}
+	s := newTestSession(t, rt)
+	v := s.VCPUs()
+	failed := make(chan error, 1)
+	go func() { _, err := v.ForClass(context.Background(), "db.r6g.large"); failed <- err }()
+	waitUntil(t, func() bool { return rt.count("") > 0 })
+	waited := make(chan int, 1)
+	go func() { n, _ := v.ForClass(context.Background(), "db.r6g.large"); waited <- n }()
+	waitUntil(t, func() bool { return s.vcpus.waitingFor() == 1 })
+	close(release)
+	if err := <-failed; err == nil {
+		t.Error("the first lookup succeeded; want it to fail")
+	}
+	if n := <-waited; n != 2 {
+		t.Errorf("the waiting lookup = %d, want 2: it retries after the first fails", n)
+	}
+}
+
+func TestForClassSkipsServerless(t *testing.T) {
+	rt := &fixtureTransport{}
+	if n, err := newTestSession(t, rt).VCPUs().ForClass(context.Background(), "db.serverless"); err != nil || n != 0 {
+		t.Errorf("ForClass(db.serverless) = %d, %v; want 0, nil", n, err)
+	}
+	if n := rt.count(""); n != 0 {
+		t.Errorf("calls = %d, want 0: serverless is always unknown (AC8)", n)
+	}
+}
+
+// waitUntil polls cond until it holds, failing the test after 5s.
+func waitUntil(t *testing.T, cond func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !cond(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("condition not met within 5s")
+		}
 	}
 }
 

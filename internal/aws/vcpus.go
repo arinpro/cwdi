@@ -42,6 +42,15 @@ type classCache struct {
 	mu      sync.Mutex
 	counts  map[string]int
 	pending map[string]chan struct{} // closed when that lookup ends
+	waiting int                      // lookups waiting on another's
+}
+
+// waitingFor reports how many lookups are waiting on another's, so tests
+// can tell when concurrent lookups have queued.
+func (c *classCache) waitingFor() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.waiting
 }
 
 // claim returns the cached count for class (cached true), or claims the
@@ -61,10 +70,16 @@ func (c *classCache) claim(ctx context.Context, class string) (n int, cached boo
 			c.mu.Unlock()
 			return 0, false, nil
 		}
+		c.waiting++
 		c.mu.Unlock()
 		select {
 		case <-wait: // it ended: cached, or failed and free to try again
 		case <-ctx.Done():
+		}
+		c.mu.Lock()
+		c.waiting--
+		c.mu.Unlock()
+		if ctx.Err() != nil {
 			return 0, false, ctx.Err()
 		}
 	}
@@ -85,9 +100,9 @@ func (c *classCache) done(class string, n int, failed bool) {
 func (v vcpus) ForClass(ctx context.Context, class string) (n int, err error) {
 	// EC2 has no ".tpc" classes: they are RDS's customised Oracle ones.
 	// Nor does it have a class without "db.": asking for an empty type
-	// would list every type.
+	// would list every type. And serverless is always unknown (AC8).
 	name, isDB := strings.CutPrefix(class, "db.")
-	if !isDB || name == "" || strings.Contains(class, ".tpc") {
+	if !isDB || name == "" || strings.Contains(class, ".tpc") || class == serverlessClass {
 		return 0, nil
 	}
 	n, cached, err := v.s.vcpus.claim(ctx, class)
