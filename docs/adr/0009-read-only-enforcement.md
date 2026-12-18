@@ -114,7 +114,7 @@ rejected because self-assuming a role fails for most SSO users, and
   - A mutating call needs two deliberate edits plus a lint exception, so it
     can't happen by accident.
   - AC19 is a direct unit test.
-  - The IAM policy is generated from code and can't drift.
+  - The IAM policy is checked against the code by a test, so it can't drift.
 - **Harder:**
   - Each new AWS operation (R3's CloudWatch, the vCPU source of ADR 0010)
     means editing the interface, the allow-list and the policy, all in one

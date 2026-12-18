@@ -36,8 +36,8 @@ text ever being written to disk, logs or a cache.
    `List*` actions. Anything else is rejected before it reaches the network,
    and tests check this.
 2. **Few, predictable API calls.**
-   - Opening or refreshing an instance view makes at most 3 Performance
-     Insights calls.
+   - Opening or refreshing an instance view makes at most 3 AWS calls: 2
+     Performance Insights calls, plus at most 1 for the vCPU count.
    - Listing makes one `DescribeDBInstances` call per 100 instances.
    - Full SQL text costs one call, only when you open or copy a statement,
      and is held in memory for the session.
@@ -126,7 +126,8 @@ the fleet view; Windows.
 - [ ] **AC14** `y` copies the full text per ADR 0011. In a local session
   it runs the first native tool found (`pbcopy`, `wl-copy`, `xclip`,
   `xsel`) with the text on stdin and no shell, and says "copied" only on
-  exit 0. Over SSH, with no tool, or when the tool fails, it sends OSC 52
+  exit 0, with a 2 s timeout; the tool's stdout and stderr are discarded.
+  Over SSH, with no tool, or when the tool fails, it sends OSC 52
   and says "sent to terminal (OSC 52)". When `TERM_PROGRAM=Apple_Terminal`
   needs OSC 52, or the text is over 100 KB, it shows why and doesn't claim
   it copied. Tests cover each path through an injected command runner and
@@ -146,13 +147,14 @@ the fleet view; Windows.
   even when calls are in flight.
 
 ### Read-only and privacy
-- [ ] **AC19** The AWS client layer allows only `Describe*`, `Get*` and
-  `List*` operations (plus `sts:GetCallerIdentity` if used). Any other
-  operation fails before it's signed. A test tries a mutating operation and
-  checks the call is refused.
+- [ ] **AC19** The AWS client layer allows only the operations on ADR
+  0009's explicit allow-list of service and operation pairs, all of them
+  reads. Any other operation fails before it's signed. Tests try a mutating
+  operation and an unlisted read operation and check both are refused.
 - [ ] **AC20** SQL text never reaches the logger, error messages or the
   filesystem. A test runs a session with a sentinel statement, then greps
-  the captured logs and the temporary directory for it.
+  the captured stderr, every error string and the temporary directory for
+  it (cwdi has no log; ADR 0007).
 
 ### Instances that can't be read
 - [ ] **AC21** Instances with Performance Insights off show `PI off` in the
@@ -314,6 +316,10 @@ Flags, keys and exit codes count as public behaviour for
 7. Where does the minimal IAM policy live, the README or a policy file that
    tests read? ADR 0009 makes the allow-list its source and requires a
    test that they match; the location is decided in milestone 5.
+8. Does the CLI still ship a container image? M1 must decide whether
+   `Dockerfile`, `deploy/` and the image scan go, and with them which parts
+   of the readiness criteria on base-image pinning (today 11) and image
+   scanning (today 13) survive. Settle in M1's plan.
 
 ## Milestones
 
@@ -340,8 +346,9 @@ check`, `smoke` and `test-integration` exercise that binary.
   supply-chain and integration-test criteria kept, plus terminal restored
   on exit and panic, read-only allow-list, nothing written to disk.
 - [ ] References to the retired ADRs are updated: the Readiness item on
-  dependencies cites ADR 0007 and 0003, and the contributor docs' Layout and
-  Conventions no longer describe telemetry or the HTTP server.
+  dependencies cites ADR 0007 and 0003, and the contributor docs' Commands, Layout
+  and Conventions no longer describe telemetry, the HTTP server, `make
+  load`, `helm-lint` or `alerts-check`.
 
 **Depends on:** ADR 0007 accepted.
 
@@ -359,10 +366,14 @@ text for every supported engine, and can only make read calls.
   before signing, read-only interfaces as the package's only exports, and
   a `depguard` rule keeping `aws-sdk-go-v2/service/*` inside
   `internal/aws`.
-
+- [ ] F14: a `501 NotImplemented` is shown like any other AWS error, and
+  product code has no emulator-specific path.
+- [ ] The endpoint override is detected and exposed through the interface
+  the TUI consumes (AC24's data; the header itself is M3).
 - [ ] Per ADR 0012: fakes and per-engine fixtures in `make check`; the
   pinned AWS Emulator (`--telemetry off`) in `make test-integration` and
-  Linux CI, covering AC4, AC10, AC12, AC19, AC22 and AC24.
+  Linux CI, covering AC4, AC10, AC12, AC19, AC22 and the endpoint
+  override.
 
 **Depends on:** M1, ADR 0009, ADR 0012.
 
@@ -384,7 +395,10 @@ chosen window, with refresh.
 
 **Acceptance criteria**
 - [ ] AC1 end to end, AC6, AC7, AC8, AC10, AC15, AC21 (the open message).
-- [ ] F3, F4, F5, F6, F7, F12.
+- [ ] F1 and F2 in the UI (the throttle message, last data kept and
+  marked stale with its fetch time, no exit), F3, F4, F5, F6, F7, F12.
+- [ ] AC9's vCPU call bound (at most one call, cached per class) and AC22's
+  `ec2:DescribeInstanceTypes` message, once the EC2 call exists.
 - [ ] `--instance` and `--window` open the view directly.
 - [ ] The vCPU source per ADR 0010, with `ec2:DescribeInstanceTypes` added
   to the allow-list and its interface in `internal/aws`.

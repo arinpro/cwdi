@@ -22,7 +22,7 @@ What's available:
 - **Performance Insights `os.general.numVCPUs`.** An OS counter, reported only
   when Enhanced Monitoring is on. It can be asked for in the *same*
   `GetResourceMetrics` call as `db.load.avg`, so it costs no extra call. (To
-  confirm per engine in M2.)
+  confirm per engine in M4.)
 - **`rds:DescribeDBInstances`** gives the instance class (`db.r6g.large`) but
   no vCPU count. `ProcessorFeatures` is filled in only when cores or threads
   were customised (mainly Oracle).
