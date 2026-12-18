@@ -26,7 +26,8 @@ import (
 // readPolicy grants exactly the reads cwdi makes: the documented IAM
 // policy (spec AC22).
 const readPolicy = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":[` +
-	`"rds:DescribeDBInstances","pi:GetResourceMetrics","pi:DescribeDimensionKeys","pi:GetDimensionKeyDetails"],"Resource":"*"}]}`
+	`"rds:DescribeDBInstances","pi:GetResourceMetrics","pi:DescribeDimensionKeys","pi:GetDimensionKeyDetails",` +
+	`"ec2:DescribeInstanceTypes"],"Resource":"*"}]}`
 
 // These tests run cwdi's AWS layer against the pinned AWS Emulator, over
 // real SigV4 signing and TLS (ADR 0012). Setup that changes state goes

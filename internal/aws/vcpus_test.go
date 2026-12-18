@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"sync"
 	"testing"
+	"time"
 )
 
 // ec2Reply answers with an EC2 XML fixture.
@@ -91,6 +93,74 @@ func TestForClassDenialNamesTheActionAndIsNotCached(t *testing.T) {
 	}
 	if n := rt.count("DescribeInstanceTypes"); n != 2 {
 		t.Errorf("DescribeInstanceTypes calls = %d, want 2: a denial is retried once granted", n)
+	}
+}
+
+func TestForClassShortDenialStillNamesTheAction(t *testing.T) {
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return ec2Reply(t, http.StatusForbidden, "error-unauthorized-short.xml")
+	}}
+	_, err := newTestSession(t, rt).VCPUs().ForClass(context.Background(), "db.r6g.large")
+	if awsErr, ok := errors.AsType[*Error](err); !ok || awsErr.Action != "ec2:DescribeInstanceTypes" {
+		t.Fatalf("ForClass() error = %v, want a denial naming ec2:DescribeInstanceTypes: it's the only action the call needs (AC22)", err)
+	}
+}
+
+func TestForClassWithoutADBClassMakesNoCall(t *testing.T) {
+	rt := &fixtureTransport{}
+	v := newTestSession(t, rt).VCPUs()
+	for _, class := range []string{"", "r6g.large", "db."} {
+		if n, err := v.ForClass(context.Background(), class); err != nil || n != 0 {
+			t.Errorf("ForClass(%q) = %d, %v; want 0, nil", class, n, err)
+		}
+	}
+	if n := rt.count(""); n != 0 {
+		t.Errorf("calls = %d, want 0: EC2 would list every type for an empty one", n)
+	}
+}
+
+func TestForClassConcurrentLookupsShareOneCall(t *testing.T) {
+	release := make(chan struct{})
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		<-release
+		return ec2Reply(t, http.StatusOK, "describe-instance-types.xml")
+	}}
+	v := newTestSession(t, rt).VCPUs()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if n, err := v.ForClass(context.Background(), "db.r6g.large"); err != nil || n != 2 {
+				t.Errorf("ForClass() = %d, %v; want 2, nil", n, err)
+			}
+		})
+	}
+	for rt.count("") == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond) // the other lookups reach ForClass meanwhile
+	close(release)
+	wg.Wait()
+	if n := rt.count("DescribeInstanceTypes"); n != 1 {
+		t.Errorf("DescribeInstanceTypes calls = %d for 8 concurrent lookups of one class, want 1", n)
+	}
+}
+
+func TestForClassWaiterGivesUpWithItsContext(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		<-release
+		return ec2Reply(t, http.StatusOK, "describe-instance-types.xml")
+	}}
+	v := newTestSession(t, rt).VCPUs()
+	go func() { _, _ = v.ForClass(context.Background(), "db.r6g.large") }() // holds the lookup
+	for rt.count("") == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := v.ForClass(ctx, "db.r6g.large"); !errors.Is(err, context.Canceled) {
+		t.Errorf("waiting ForClass() with a cancelled context = %v, want context.Canceled", err)
 	}
 }
 

@@ -122,7 +122,7 @@ func newSession(cfg awssdk.Config, profile string, now func() time.Time) *Sessio
 			o.RetryMaxAttempts = maxAttempts
 			o.APIOptions = append(o.APIOptions, addAllowList)
 		}),
-		vcpus: classCache{counts: map[string]int{}},
+		vcpus: classCache{counts: map[string]int{}, pending: map[string]chan struct{}{}},
 	}
 }
 
@@ -144,11 +144,11 @@ func (s *Session) do(ctx context.Context, op string, call func(context.Context) 
 // Endpoint reports where requests go when that isn't AWS's own endpoint:
 // the override from AWS_ENDPOINT_URL, a service-specific variable or the
 // profile, so the UI can show it (spec AC24). It returns "" for AWS's own
-// endpoints, and lists each distinct override when RDS and Performance
-// Insights differ.
+// endpoints, and lists each distinct override when RDS, Performance
+// Insights and EC2 differ: every client that signs a request is checked.
 func (s *Session) Endpoint() string {
 	var out []string
-	for _, e := range []*string{s.rds.Options().BaseEndpoint, s.pi.Options().BaseEndpoint} {
+	for _, e := range []*string{s.rds.Options().BaseEndpoint, s.pi.Options().BaseEndpoint, s.ec2.Options().BaseEndpoint} {
 		if v := awssdk.ToString(e); v != "" && !slices.Contains(out, v) {
 			out = append(out, v)
 		}

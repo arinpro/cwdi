@@ -1,0 +1,10 @@
+<!-- Hand-built: the short form of EC2's denial, which names no action. -->
+<Response>
+  <Errors>
+    <Error>
+      <Code>UnauthorizedOperation</Code>
+      <Message>You are not authorized to perform this operation.</Message>
+    </Error>
+  </Errors>
+  <RequestID>7a2c5b1e-0000-0000-0000-000000000005</RequestID>
+</Response>

@@ -25,7 +25,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", creds)
 	for _, k := range []string{
 		"AWS_REGION", "AWS_DEFAULT_REGION", "AWS_PROFILE", "AWS_DEFAULT_PROFILE",
-		"AWS_ENDPOINT_URL", "AWS_ENDPOINT_URL_RDS", "AWS_ENDPOINT_URL_PI",
+		"AWS_ENDPOINT_URL", "AWS_ENDPOINT_URL_RDS", "AWS_ENDPOINT_URL_PI", "AWS_ENDPOINT_URL_EC2",
 		"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
 	} {
 		t.Setenv(k, "")
@@ -100,6 +100,7 @@ func TestEndpointReportsOverrideOnlyWhenSet(t *testing.T) {
 		{name: "AWS's own endpoints", want: ""},
 		{name: "one override for every service", env: map[string]string{"AWS_ENDPOINT_URL": "https://127.0.0.1:9297"}, want: "https://127.0.0.1:9297"},
 		{name: "an override for one service", env: map[string]string{"AWS_ENDPOINT_URL_PI": "https://pi.example.test"}, want: "https://pi.example.test"},
+		{name: "an override for EC2 only", env: map[string]string{"AWS_ENDPOINT_URL_EC2": "https://ec2.example.test"}, want: "https://ec2.example.test"},
 		{
 			name: "different overrides per service",
 			env:  map[string]string{"AWS_ENDPOINT_URL_RDS": "https://rds.example.test", "AWS_ENDPOINT_URL_PI": "https://pi.example.test"},
