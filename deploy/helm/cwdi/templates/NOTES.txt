@@ -1,0 +1,5 @@
+{{ include "app.fullname" . }} is installed.
+
+Try it:
+  kubectl port-forward svc/{{ include "app.fullname" . }} 8080:{{ .Values.service.port }}
+  curl localhost:8080/healthz

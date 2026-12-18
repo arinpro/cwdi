@@ -1,0 +1,14 @@
+# Licence exceptions (ADR 0003). The allowlist (MIT, BSD-2-Clause,
+# BSD-3-Clause, Apache-2.0, ISC, MPL-2.0) covers everything compiled into
+# the service; anything else needs an entry here, checked by make licenses:
+#
+#   - module: example.com/some/module   # covers its packages too
+#     licence: LGPL-3.0                 # exactly as go-licenses reports it
+#     reason: why it is acceptable, and what was reviewed
+#     approver: who decided
+#     date: 2026-12-07                  # YYYY-MM-DD
+#     review_by: 2027-06-07             # at most 12 months after date
+#
+# An expired entry fails the build; one that matches nothing shipped is
+# reported as stale.
+exceptions: []

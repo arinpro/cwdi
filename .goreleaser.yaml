@@ -1,0 +1,133 @@
+# GoReleaser v2. Check locally with `make release-check` (no tag, nothing
+# published). Real releases run in .github/workflows/release.yml on a v* tag.
+#
+# Every release gets: binaries for linux/darwin × amd64/arm64, a source
+# tarball, SBOMs (SPDX, via syft), a checksums file signed with cosign
+# (keyless, Sigstore bundle), a multi-arch image on GHCR signed with cosign,
+# and build-provenance attestations (added by the workflow).
+version: 2
+
+before:
+  hooks:
+    - go mod tidy
+    # Third-party licences and their texts (ADR 0003), shipped in every
+    # archive and image.
+    - scripts/notices.sh
+
+builds:
+  - id: server
+    main: ./cmd/server
+    binary: server
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    mod_timestamp: "{{ .CommitTimestamp }}" # reproducible builds
+    ldflags:
+      - -s -w
+      - -X github.com/arinpro/cwdi/internal/version.version={{ .Version }}
+      - -X github.com/arinpro/cwdi/internal/version.commit={{ .ShortCommit }}
+      - -X github.com/arinpro/cwdi/internal/version.date={{ .CommitDate }}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md, THIRD_PARTY_NOTICES]
+
+source:
+  enabled: true
+  name_template: "{{ .ProjectName }}_{{ .Version }}_source"
+
+checksum:
+  name_template: checksums.txt
+
+sboms:
+  - artifacts: archive
+  - id: source
+    artifacts: source
+
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
+    artifacts: checksum
+    output: true
+
+dockers_v2:
+  - extra_files: [THIRD_PARTY_NOTICES]
+    images:
+      - "ghcr.io/arinpro/{{ .ProjectName }}"
+    tags:
+      - "{{ .Version }}"
+      - "{{ if not .Prerelease }}latest{{ end }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    labels:
+      org.opencontainers.image.title: "{{ .ProjectName }}"
+      org.opencontainers.image.source: "{{ .GitURL }}"
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.created: "{{ .CommitDate }}"
+      org.opencontainers.image.licenses: Apache-2.0
+
+docker_signs:
+  - cmd: cosign
+    args:
+      - sign
+      - "${artifact}"
+      - "--yes"
+    output: true
+
+snapshot:
+  # "+" (semver build metadata) is not allowed in an image tag.
+  version_template: "{{ incpatch .Version }}-snapshot.{{ .ShortCommit }}"
+
+changelog:
+  use: git
+  sort: asc
+  groups:
+    - title: Breaking changes
+      regexp: '^\w+(\(.+\))?!:'
+      order: 0
+    - title: Features
+      regexp: '^feat(\(.+\))?:'
+      order: 1
+    - title: Bug fixes
+      regexp: '^fix(\(.+\))?:'
+      order: 2
+    - title: Performance
+      regexp: '^perf(\(.+\))?:'
+      order: 3
+    - title: Other changes
+      order: 999
+  filters:
+    exclude:
+      - '^docs(\(.+\))?:'
+      - '^test(\(.+\))?:'
+      - '^chore(\(.+\))?:'
+      - '^ci(\(.+\))?:'
+
+release:
+  footer: |
+    ## Verify this release
+    ```bash
+    # Signature on the checksums file (then check archives against it)
+    cosign verify-blob --bundle checksums.txt.sigstore.json \
+      --certificate-identity-regexp '^https://github.com/arinpro/cwdi/' \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      checksums.txt
+    sha256sum --ignore-missing -c checksums.txt
+
+    # Build provenance of any downloaded archive
+    gh attestation verify <archive>.tar.gz --repo arinpro/cwdi
+
+    # Container image signature
+    cosign verify ghcr.io/arinpro/cwdi:{{ .Version }} \
+      --certificate-identity-regexp '^https://github.com/arinpro/cwdi/' \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com
+    ```

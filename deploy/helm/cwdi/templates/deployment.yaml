@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "app.fullname" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "app.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "app.selectorLabels" . | nindent 8 }}
+      {{- $metricsPort := include "app.metricsPort" . }}
+      {{- if and $metricsPort .Values.metrics.podAnnotations }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ $metricsPort | quote }}
+        prometheus.io/path: /metrics
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "app.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ include "app.graceSeconds" . }}
+      containers:
+        - name: server
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: APP_ADDR
+              value: ":8080"
+            - name: APP_LOG_LEVEL
+              value: {{ .Values.config.logLevel | quote }}
+            - name: APP_SHUTDOWN_TIMEOUT
+              value: {{ .Values.config.shutdownTimeout | quote }}
+            - name: APP_READ_HEADER_TIMEOUT
+              value: {{ .Values.config.readHeaderTimeout | quote }}
+            - name: APP_SHUTDOWN_DRAIN
+              value: {{ .Values.config.shutdownDrain | quote }}
+            - name: APP_READ_TIMEOUT
+              value: {{ .Values.config.readTimeout | quote }}
+            - name: APP_WRITE_TIMEOUT
+              value: {{ .Values.config.writeTimeout | quote }}
+            - name: APP_IDLE_TIMEOUT
+              value: {{ .Values.config.idleTimeout | quote }}
+            - name: APP_MAX_HEADER_BYTES
+              value: {{ .Values.config.maxHeaderBytes | quote }}
+            - name: APP_MAX_BODY_BYTES
+              value: {{ .Values.config.maxBodyBytes | quote }}
+            - name: APP_METRICS_ADDR
+              value: {{ .Values.config.metricsAddr | default "" | quote }}
+            {{- with dig "limits" "memory" "" (.Values.resources | default dict) }}
+            # 90% of the memory limit, so Go's GC works harder before the
+            # kernel's OOM killer would act. Omitted when there is no limit.
+            - name: GOMEMLIMIT
+              value: "{{ div (mul (include "app.quantityBytes" . | int64) 9) 10 }}B"
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            {{- with include "app.metricsPort" . }}
+            # Internal only: not on the Service, so it is never exposed.
+            - name: metrics
+              containerPort: {{ . }}
+              protocol: TCP
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- $spread := .Values.topologySpreadConstraints }}
+      {{- if kindIs "invalid" $spread }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: {{ if dig "strict" false (.Values.spread | default dict) }}DoNotSchedule{{ else }}ScheduleAnyway{{ end }}
+          labelSelector:
+            matchLabels:
+              {{- include "app.selectorLabels" . | nindent 14 }}
+      {{- else if $spread }}
+      topologySpreadConstraints:
+        {{- toYaml $spread | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

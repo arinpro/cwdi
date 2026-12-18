@@ -1,0 +1,7 @@
+exceptions:
+  - module: github.com/l/lgpl/v2
+    licence: LGPL-3.0
+    reason: Dynamically isolated; legal reviewed 2026-11.
+    approver: owner
+    date: 2029-12-01
+    review_by: 2030-06-01

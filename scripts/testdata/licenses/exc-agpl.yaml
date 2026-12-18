@@ -1,0 +1,7 @@
+exceptions:
+  - module: github.com/x/agpl
+    licence: AGPL-3.0
+    reason: Dynamically isolated; legal reviewed 2026-11.
+    approver: owner
+    date: 2026-12-01
+    review_by: 2027-06-01

@@ -1,0 +1,3 @@
+example.com/own,https://x,Unknown
+example.com/own/internal/x,https://x,GPL-3.0
+github.com/a/mit,https://x,MIT

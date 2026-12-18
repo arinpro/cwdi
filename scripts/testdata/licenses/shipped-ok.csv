@@ -1,0 +1,7 @@
+example.com/own/cmd,https://x/LICENSE,Apache-2.0
+github.com/a/mit,https://x,MIT
+github.com/b/apache/sub,https://x,Apache-2.0
+go.opentelemetry.io/otel,https://x,BSD-3-Clause
+github.com/c/isc,https://x,ISC
+github.com/d/mpl,https://x,MPL-2.0
+github.com/e/bsd2,https://x,BSD-2-Clause

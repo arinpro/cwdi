@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Fast checks on every commit: formatting of staged Go
+# files and secrets in the staged changes. Full checks run in `make check`
+# and CI. Installed by `make setup` (git config core.hooksPath .githooks).
+set -euo pipefail
+
+staged_go=$(git diff --cached --name-only --diff-filter=ACMR -- '*.go')
+if [ -n "$staged_go" ]; then
+  # shellcheck disable=SC2086 # word splitting on file names is intended
+  unformatted=$(gofmt -l $staged_go)
+  if [ -n "$unformatted" ]; then
+    echo "pre-commit: these files need gofmt (run: make fmt):"
+    echo "$unformatted"
+    exit 1
+  fi
+fi
+
+if command -v gitleaks >/dev/null; then
+  if gitleaks git --help >/dev/null 2>&1; then
+    gitleaks git --pre-commit --staged --redact --no-banner
+  else
+    gitleaks protect --staged --redact --no-banner
+  fi
+else
+  echo "pre-commit: gitleaks not installed, secrets not checked (run: make setup)" >&2
+fi

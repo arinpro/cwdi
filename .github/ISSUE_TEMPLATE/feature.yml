@@ -1,0 +1,25 @@
+name: Feature request
+description: Propose a change in behaviour or a new capability
+labels: [enhancement, needs-triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can't you do today, and who is affected?
+    validations: { required: true }
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Proposed outcome
+      description: What would be true after this is built?
+    validations: { required: true }
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      description: Numbered, each one testable.
+  - type: textarea
+    id: nongoals
+    attributes:
+      label: Non-goals

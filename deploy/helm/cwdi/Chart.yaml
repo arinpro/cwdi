@@ -1,0 +1,9 @@
+apiVersion: v2
+name: cwdi
+description: Helm chart for cwdi
+type: application
+version: 0.4.3      # chart version; bump on chart changes
+appVersion: "0.2.3" # image tag used when values.image.tag is empty
+home: https://github.com/arinpro/cwdi
+sources:
+  - https://github.com/arinpro/cwdi
