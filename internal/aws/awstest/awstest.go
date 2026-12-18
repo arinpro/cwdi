@@ -1,0 +1,122 @@
+// Package awstest provides a fake of internal/aws's read interfaces for
+// tests of the packages that consume them, such as the TUI. It counts
+// calls (spec AC9), can block until a call is cancelled (AC16, AC17), and
+// returns configured results or errors. It never talks to AWS.
+package awstest
+
+import (
+	"context"
+	"sync"
+
+	"github.com/arinpro/cwdi/internal/aws"
+)
+
+// Fake implements aws.Instances and aws.Insights. Set its fields before
+// use; its methods are safe for concurrent use.
+type Fake struct {
+	// Pages are the instance pages List delivers, in order.
+	Pages [][]aws.Instance
+	// Skipped is what List reports as unsupported engines.
+	Skipped int
+	// Described answers Describe by identifier; a missing one is NotFound.
+	Described map[string]aws.Instance
+	// LoadResult and TopSQLResult answer Load and TopSQL.
+	LoadResult   aws.Load
+	TopSQLResult aws.TopSQL
+	// SQLTexts answers SQLText by SQL id.
+	SQLTexts map[string]aws.SQLText
+	// Errs makes a method fail, keyed by method name ("List", "Load", ...).
+	Errs map[string]error
+	// Block, when not nil, holds every call until it is closed or the
+	// call's context is done.
+	Block chan struct{}
+
+	mu        sync.Mutex
+	calls     map[string]int
+	cancelled int
+}
+
+// Calls returns how many times method was called.
+func (f *Fake) Calls(method string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls[method]
+}
+
+// Cancelled returns how many calls ended because their context was done.
+func (f *Fake) Cancelled() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cancelled
+}
+
+// enter records a call to method, waits on Block, and returns the error the
+// call should end with, if any.
+func (f *Fake) enter(ctx context.Context, method string) error {
+	f.mu.Lock()
+	if f.calls == nil {
+		f.calls = map[string]int{}
+	}
+	f.calls[method]++
+	f.mu.Unlock()
+	if f.Block != nil {
+		select {
+		case <-f.Block:
+		case <-ctx.Done():
+			f.mu.Lock()
+			f.cancelled++
+			f.mu.Unlock()
+			return ctx.Err()
+		}
+	}
+	return f.Errs[method]
+}
+
+// List implements aws.Instances.
+func (f *Fake) List(ctx context.Context, page func([]aws.Instance) error) (int, error) {
+	if err := f.enter(ctx, "List"); err != nil {
+		return 0, err
+	}
+	for _, p := range f.Pages {
+		if err := page(p); err != nil {
+			return f.Skipped, err
+		}
+	}
+	return f.Skipped, nil
+}
+
+// Describe implements aws.Instances.
+func (f *Fake) Describe(ctx context.Context, id string) (aws.Instance, error) {
+	if err := f.enter(ctx, "Describe"); err != nil {
+		return aws.Instance{}, err
+	}
+	in, ok := f.Described[id]
+	if !ok {
+		return aws.Instance{}, &aws.Error{Kind: aws.KindNotFound, Op: "rds:DescribeDBInstances", Code: "DBInstanceNotFound"}
+	}
+	return in, nil
+}
+
+// Load implements aws.Insights.
+func (f *Fake) Load(ctx context.Context, _ aws.LoadQuery) (aws.Load, error) {
+	if err := f.enter(ctx, "Load"); err != nil {
+		return aws.Load{}, err
+	}
+	return f.LoadResult, nil
+}
+
+// TopSQL implements aws.Insights.
+func (f *Fake) TopSQL(ctx context.Context, _ aws.TopSQLQuery) (aws.TopSQL, error) {
+	if err := f.enter(ctx, "TopSQL"); err != nil {
+		return aws.TopSQL{}, err
+	}
+	return f.TopSQLResult, nil
+}
+
+// SQLText implements aws.Insights.
+func (f *Fake) SQLText(ctx context.Context, _, sqlID string) (aws.SQLText, error) {
+	if err := f.enter(ctx, "SQLText"); err != nil {
+		return aws.SQLText{}, err
+	}
+	return f.SQLTexts[sqlID], nil
+}
