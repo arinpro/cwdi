@@ -1,0 +1,226 @@
+package chart
+
+import (
+	"flag"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files from the current output")
+
+// nan is a missing point (spec F5).
+var nan = math.NaN()
+
+func TestResample(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		in    []float64
+		width int
+		want  []float64
+	}{
+		{"averages buckets", []float64{1, 3, 5, 7}, 2, []float64{2, 6}},
+		{"same width is a copy", []float64{1, 2, 3}, 3, []float64{1, 2, 3}},
+		{"stretches when narrower than the width", []float64{1, 2}, 4, []float64{1, 1, 2, 2}},
+		{"ignores missing points in a bucket", []float64{nan, 4, 2, 2}, 2, []float64{4, 2}},
+		{"keeps an all-missing bucket missing", []float64{nan, nan, 2, 2}, 2, []float64{nan, 2}},
+		{"no values is all missing", nil, 3, []float64{nan, nan, nan}},
+		{"no width is nothing", []float64{1}, 0, []float64{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Resample(tc.in, tc.width)
+			if !sameValues(got, tc.want) {
+				t.Errorf("Resample(%v, %d) = %v, want %v", tc.in, tc.width, got, tc.want)
+			}
+		})
+	}
+}
+
+func sameValues(a, b []float64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if math.IsNaN(a[i]) != math.IsNaN(b[i]) || (!math.IsNaN(a[i]) && a[i] != b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func FuzzResample(f *testing.F) {
+	f.Add([]byte{1, 2, 3, 255, 4}, uint8(3))
+	f.Add([]byte{}, uint8(7))
+	f.Fuzz(func(t *testing.T, raw []byte, w uint8) {
+		// 255 stands for a missing point, so the fuzzer can place gaps.
+		in := make([]float64, len(raw))
+		for i, b := range raw {
+			in[i] = float64(b)
+			if b == 255 {
+				in[i] = nan
+			}
+		}
+		width := int(w)
+		got := Resample(in, width)
+		if len(got) != width {
+			t.Fatalf("len(Resample(_, %d)) = %d", width, len(got))
+		}
+		for j, v := range got {
+			lo, hi := bucket(j, len(in), width)
+			allMissing := true
+			for _, x := range in[lo:hi] {
+				allMissing = allMissing && math.IsNaN(x)
+			}
+			if math.IsNaN(v) != allMissing {
+				t.Fatalf("Resample()[%d] = %v, but its bucket %v all missing is %v", j, v, in[lo:hi], allMissing)
+			}
+		}
+	})
+}
+
+// golden compares a plot with testdata/<name>.golden: its lines, then a
+// line of dashes, then each cell's owner (. empty, - the line, 0-9 a
+// series), so both the shape and the colouring are pinned cell by cell.
+func golden(t *testing.T, name string, s Spec) {
+	t.Helper()
+	lines, owners := Plot(s)
+	if len(lines) != s.Height || len(owners) != s.Height {
+		t.Fatalf("Plot() gave %d lines and %d owner rows, want %d", len(lines), len(owners), s.Height)
+	}
+	var b strings.Builder
+	for _, l := range lines {
+		if n := len([]rune(l)); n != s.Width {
+			t.Errorf("line %q is %d cells, want %d", l, n, s.Width)
+		}
+		b.WriteString("|" + l + "|\n")
+	}
+	b.WriteString(strings.Repeat("-", s.Width+2) + "\n")
+	for _, row := range owners {
+		b.WriteString("|")
+		for _, o := range row {
+			switch o {
+			case Empty:
+				b.WriteString(".")
+			case LineCell:
+				b.WriteString("-")
+			default:
+				b.WriteString(string("0123456789abcdef"[o]))
+			}
+		}
+		b.WriteString("|\n")
+	}
+	path := filepath.Join("testdata", name+".golden")
+	if *update {
+		if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (run with -update to create it)", err)
+	}
+	if got := b.String(); got != string(want) {
+		t.Errorf("Plot() for %s =\n%s\nwant\n%s", name, got, want)
+	}
+}
+
+func TestPlotOneSeries(t *testing.T) {
+	golden(t, "one-series", Spec{Width: 9, Height: 2, Series: []Series{
+		{Label: "CPU", Values: []float64{0, 1, 2, 3, 4, 5, 6, 7, 8}},
+	}})
+}
+
+func TestPlotStacksSeriesBottomToTop(t *testing.T) {
+	golden(t, "stacked", Spec{Width: 4, Height: 3, Series: []Series{
+		{Label: "CPU", Values: []float64{1, 1, 2, 3}},
+		{Label: "IO", Values: []float64{1, 2, 1, 0}},
+		{Label: "other", Values: []float64{1, 0, 3, 0}},
+	}})
+}
+
+func TestPlotCellBelongsToTheBandAtItsTop(t *testing.T) {
+	// A full cell where IO is one eighth thick on top of CPU: the colour
+	// is IO's, however thin, as it's the band the eye reads at the top.
+	golden(t, "thin-top", Spec{Width: 2, Height: 1, Series: []Series{
+		{Label: "CPU", Values: []float64{7, 1}},
+		{Label: "IO", Values: []float64{1, 7}},
+	}})
+}
+
+func TestPlotDrawsMissingPointsAsGaps(t *testing.T) {
+	// F5: a column where every series is missing is a gap, not a zero;
+	// one missing series among others counts as nothing in that column.
+	golden(t, "gaps", Spec{Width: 5, Height: 2, Series: []Series{
+		{Label: "CPU", Values: []float64{2, nan, 2, nan, 2}},
+		{Label: "IO", Values: []float64{2, nan, nan, 1, 2}},
+	}})
+}
+
+func TestPlotLineAboveTheStack(t *testing.T) {
+	golden(t, "line-above", Spec{Width: 6, Height: 4, Line: 4, Series: []Series{
+		{Label: "CPU", Values: []float64{1, 1, 2, 2, 1, 1}},
+	}})
+}
+
+func TestPlotLineThroughTheStack(t *testing.T) {
+	// The line shows only where no band covers it, so a load over the
+	// vCPU count hides it there.
+	golden(t, "line-through", Spec{Width: 6, Height: 4, Line: 2, Series: []Series{
+		{Label: "CPU", Values: []float64{1, 1, 4, 4, 1, 1}},
+	}})
+}
+
+func TestPlotAllMissingIsBlank(t *testing.T) {
+	golden(t, "all-missing", Spec{Width: 4, Height: 2, Series: []Series{
+		{Label: "CPU", Values: []float64{nan, nan, nan, nan}},
+	}})
+}
+
+func TestPlotResamplesToTheWidth(t *testing.T) {
+	// AC7: the chart resamples to the terminal width; 40 points in 8 cells.
+	values := make([]float64, 40)
+	for i := range values {
+		values[i] = float64(i % 10)
+	}
+	golden(t, "resampled", Spec{Width: 8, Height: 2, Series: []Series{{Label: "CPU", Values: values}}})
+}
+
+func TestPlotWithoutRoomIsEmpty(t *testing.T) {
+	for _, s := range []Spec{{Width: 0, Height: 3}, {Width: 3, Height: 0}, {Width: -1, Height: -1}} {
+		if lines, owners := Plot(s); len(lines) != 0 || len(owners) != 0 {
+			t.Errorf("Plot(%dx%d) = %d lines, %d owner rows; want none", s.Width, s.Height, len(lines), len(owners))
+		}
+	}
+}
+
+func TestPackageUsesOnlyTheStandardLibrary(t *testing.T) {
+	// ADR 0008: the chart depends only on the standard library.
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go not on PATH")
+	}
+	out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", ".").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(out)); got != "github.com/arinpro/cwdi/internal/tui/chart" {
+		t.Errorf("chart depends on non-standard packages:\n%s", got)
+	}
+}
+
+func BenchmarkPlot(b *testing.B) {
+	series := make([]Series, 11) // 10 waits and other (AC6)
+	for i := range series {
+		series[i].Values = make([]float64, 3600) // 1h at 1s
+		for j := range series[i].Values {
+			series[i].Values[j] = float64((i + j) % 7)
+		}
+	}
+	s := Spec{Width: 200, Height: 20, Line: 16, Series: series}
+	b.ReportAllocs()
+	for b.Loop() {
+		Plot(s)
+	}
+}
