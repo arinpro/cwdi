@@ -1,6 +1,6 @@
 # 0008. TUI and charting library
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -90,8 +90,36 @@ Dashboard widgets including line and bar charts, on tcell.
 - **Cost to change later:** high.
 
 ## Decision
-<!-- The author's choice: written by them, or chosen from drafted options. -->
+Option A. The UI uses Bubble Tea v2, Lip Gloss v2 and Bubbles v2
+(`charm.land/*`, MIT), confined to `internal/tui`. No other package imports
+them.
+
+Each AWS fetch is a command that carries its own cancellable context and
+returns a message. The model owns every cancel function, so `Esc` and
+leaving a view cancel in-flight calls (AC17).
+
+The load chart is our own package, `internal/tui/chart`, which draws
+stacked series with gaps and a vCPU line using Unicode cells and resamples
+to the width. It depends only on the standard library and has cell-level
+golden tests. Every AWS string goes through the sanitiser before it reaches
+a Lip Gloss style (AC23).
+
+B was rejected because ntcharts adds a pseudo-versioned dependency and two
+more modules for a chart we'd still need to bend to stacking, gaps and a
+threshold line. C was rejected because its concurrency is by convention, so
+a slip is a data race, and it needs a simulated screen to test. D was
+rejected because it's built for fixed dashboards, not lists, filters and
+detail panes.
 
 ## Consequences
-<!-- The author's choice, with the Decision: what becomes easier, what
-     becomes harder, and what we'll watch to know if this was wrong. -->
+- **Easier:**
+  - AC16 and AC17 are unit tests on `Update` with a fake client, with no
+    terminal involved.
+  - The chart's behaviour is fully ours and fully tested.
+- **Harder:**
+  - We own about 300 lines of chart code.
+  - The Charm modules move fast, and Dependabot will raise frequent bumps.
+- **Watch:**
+  - The chart package growing past about 500 lines, or R3 needing several
+    chart types. If either happens, revisit ntcharts.
+  - A Charm major version that breaks `internal/tui` within 6 months of v2.
