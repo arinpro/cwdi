@@ -33,7 +33,7 @@ const readPolicy = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Acti
 // through plain SDK clients: cwdi itself can't make those calls.
 
 // cwdiReads are the only operations cwdi may send (ADR 0009).
-var cwdiReads = []string{"DescribeDBInstances", "GetResourceMetrics", "DescribeDimensionKeys", "GetDimensionKeyDetails"}
+var cwdiReads = []string{"DescribeDBInstances", "GetResourceMetrics", "DescribeDimensionKeys", "GetDimensionKeyDetails", "DescribeInstanceTypes"}
 
 const testPassword = "cwdi-test-password-1"
 
@@ -110,10 +110,11 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	// id is unknown); what matters here is what reached it and how.
 	_, _ = s.Insights().Load(ctx, aws.LoadQuery{ResourceID: in.ResourceID, Span: time.Hour, Period: time.Minute})
 	_, _ = s.Insights().SQLText(ctx, in.ResourceID, "UNKNOWN")
+	_, _ = s.VCPUs().ForClass(ctx, in.Class)
 
 	calls := rec.Calls()
-	if len(calls) < 5 {
-		t.Fatalf("%d calls reached the emulator, want at least 5: %+v", len(calls), calls)
+	if len(calls) < 6 {
+		t.Fatalf("%d calls reached the emulator, want at least 6: %+v", len(calls), calls)
 	}
 	for _, c := range calls {
 		// cwdi's API can only send reads; this catches the SDK adding a
@@ -124,6 +125,29 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 		if c.KeyID != e.KeyID || c.Status == 403 {
 			t.Errorf("%s signed with %q got %d, want signed with the emulator's key and accepted", c.Op, c.KeyID, c.Status)
 		}
+	}
+}
+
+func TestEmulatorVCPUsForClassAsksEC2OncePerClass(t *testing.T) {
+	ctx := context.Background()
+	e := emulator.Start(t)
+	rec := e.Recorder(t)
+	e.UseFor(t, rec.URL, "")
+	v := openSession(t, "").VCPUs()
+	for range 2 {
+		// t4g.micro has 2 vCPUs in EC2, and the emulator serves EC2's data.
+		if n, err := v.ForClass(ctx, "db.t4g.micro"); err != nil || n != 2 {
+			t.Fatalf("ForClass(db.t4g.micro) = %d, %v; want 2, nil", n, err)
+		}
+	}
+	asks := 0
+	for _, c := range rec.Calls() {
+		if c.Op == "DescribeInstanceTypes" {
+			asks++
+		}
+	}
+	if asks != 1 {
+		t.Errorf("DescribeInstanceTypes calls = %d, want 1 for two lookups of one class (ADR 0010)", asks)
 	}
 }
 

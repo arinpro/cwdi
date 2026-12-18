@@ -225,6 +225,7 @@ daily-changing tool in `make check` would make the gate slow and flaky.
   | `pi:GetResourceMetrics` | Ungrouped served; grouped by `db.wait_event` is **501**. `os.general.numVCPUs` is always 0. |
   | `pi:DescribeDimensionKeys` | `db.sql_tokenized` with a wait partition served after SQL runs on the instance. |
   | `pi:GetDimensionKeyDetails` | Served for `db.sql` only; `db.sql_tokenized` is 400. |
+  | `ec2:DescribeInstanceTypes` | *Added in M4a:* served with EC2's data (`t4g.micro` has 2 vCPUs), so ADR 0010's EC2 source runs in integration; its denial and invalid-type paths are fixture-only. |
   | Instance endpoints | One port each from `EMULATOR_LISTENER_PORT_RANGE`; the engine requires TLS from the emulator's CA and accepts simple SQL only. |
   | STS `AssumeRole` | Served for a role that trusts the account; issues session keys and a token. |
   | IAM for role sessions | **Evaluated**: a role without a policy is denied `rds:DescribeDBInstances`. Requests signed with the emulator's own key are never denied. |
