@@ -60,13 +60,38 @@ func createInstance(t *testing.T, ctx context.Context, r *rds.Client, id string)
 	}
 }
 
+// waitAvailable waits for an instance to become available and returns
+// its endpoint port.
+func waitAvailable(t *testing.T, ctx context.Context, r *rds.Client, id string) int32 {
+	t.Helper()
+	var port int32
+	err := emulator.WaitFor(ctx, 2*time.Minute, func(ctx context.Context) error {
+		out, err := r.DescribeDBInstances(ctx, &rds.DescribeDBInstancesInput{DBInstanceIdentifier: awssdk.String(id)})
+		if err != nil {
+			return err
+		}
+		d := out.DBInstances[0]
+		if s := awssdk.ToString(d.DBInstanceStatus); s != "available" {
+			return fmt.Errorf("status %s", s)
+		}
+		port = awssdk.ToInt32(d.Endpoint.Port)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("%s never became available: %v", id, err)
+	}
+	return port
+}
+
 // The other half of AC19, that a refused operation never reaches the
 // emulator, needs a session's unexported clients: it is tested in
 // internal/aws (allowlist_integration_test.go).
 func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	ctx := context.Background()
 	e := emulator.Start(t)
-	createInstance(t, ctx, rds.NewFromConfig(e.SetupConfig(t)), "reads-1")
+	r := rds.NewFromConfig(e.SetupConfig(t))
+	createInstance(t, ctx, r, "reads-1")
+	waitAvailable(t, ctx, r, "reads-1")
 	rec := e.Recorder(t)
 	e.UseFor(t, rec.URL, "")
 	s := openSession(t, "")
@@ -122,22 +147,7 @@ func TestEmulatorTopSQLAndTextFromGeneratedActivity(t *testing.T) {
 	r := rds.NewFromConfig(setup)
 	createInstance(t, ctx, r, "activity-1")
 
-	var port int32
-	err := emulator.WaitFor(ctx, 2*time.Minute, func(ctx context.Context) error {
-		out, err := r.DescribeDBInstances(ctx, &rds.DescribeDBInstancesInput{DBInstanceIdentifier: awssdk.String("activity-1")})
-		if err != nil {
-			return err
-		}
-		d := out.DBInstances[0]
-		if s := awssdk.ToString(d.DBInstanceStatus); s != "available" {
-			return fmt.Errorf("status %s", s)
-		}
-		port = awssdk.ToInt32(d.Endpoint.Port)
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("instance never became available: %v", err)
-	}
+	port := waitAvailable(t, ctx, r, "activity-1")
 	if port >= emulator.ListenerBase+emulator.ListenerPorts {
 		t.Fatalf("instance port %d is outside the published %d ports from %d", port, emulator.ListenerPorts, emulator.ListenerBase)
 	}

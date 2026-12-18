@@ -58,22 +58,22 @@ type Emulator struct {
 	KeyID, secret string
 }
 
-// Start starts the emulator for one test, from aws-emulator on PATH (CI)
-// or the image make emulator-image builds, and stops it when the test
-// ends. With neither, the test is skipped, unless EMULATOR_REQUIRED=1
-// (CI), when it fails.
+// Start starts the pinned emulator for one test, from aws-emulator on PATH
+// (CI) if it is the pinned version, else the image make emulator-image
+// builds, and stops it when the test ends. With neither, the test is
+// skipped, unless EMULATOR_REQUIRED=1 (CI), when it fails.
 func Start(t *testing.T) *Emulator {
 	t.Helper()
 	home := t.TempDir()
 	var dataPort, hostPort string
 	switch {
-	case lookPath("aws-emulator"):
+	case binaryIsPinned(t):
 		dataPort = startBinary(t, home)
 		hostPort = dataPort
 	case lookPath("docker"):
 		dataPort, hostPort = startContainer(t, home)
 	default:
-		unavailable(t, "neither aws-emulator nor docker is on PATH")
+		unavailable(t, "neither the pinned aws-emulator nor docker is on PATH")
 	}
 	// The emulator writes its key pair and CA here, per data port.
 	dir := filepath.Join(home, ".aws", "emulator", dataPort)
@@ -83,6 +83,32 @@ func Start(t *testing.T) *Emulator {
 		CredentialsFile: filepath.Join(dir, "emulator_credentials"),
 	}
 	return e.waitReady(t)
+}
+
+// binaryIsPinned reports whether aws-emulator on PATH is the version
+// tools/versions.env pins; the ADR 0012 results hold only for that one.
+func binaryIsPinned(t *testing.T) bool {
+	t.Helper()
+	if !lookPath("aws-emulator") {
+		return false
+	}
+	out, err := exec.Command("aws-emulator", "--version").Output()
+	if err != nil {
+		t.Logf("aws-emulator --version: %v; trying Docker", err)
+		return false
+	}
+	want := pinnedEmulatorVersion(t)
+	for _, line := range strings.Split(string(out), "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "Version:"); ok {
+			if got := strings.TrimSpace(v); got != want {
+				t.Logf("aws-emulator on PATH is %s, not the pinned %s; trying Docker", got, want)
+				return false
+			}
+			return true
+		}
+	}
+	t.Logf("aws-emulator --version printed no version; trying Docker")
+	return false
 }
 
 func lookPath(name string) bool {
