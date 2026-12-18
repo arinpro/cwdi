@@ -99,8 +99,16 @@ build: ## Build the binary into bin/
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/cwdi
 
 .PHONY: test-integration
-test-integration: ## Integration tests against the real binary (race-built)
-	go test -race -count=1 -tags integration ./test/integration/...
+test-integration: ## Integration tests: the race-built binary, and AWS Emulator tests (ADR 0012)
+	go test -race -count=1 -timeout 15m -tags integration ./test/integration/...
+
+.PHONY: emulator-image
+emulator-image: ## Build the pinned AWS Emulator image the integration tests use without a local install
+	. tools/versions.env && docker build -f tools/emulator.Dockerfile \
+	  --build-arg AWS_EMULATOR_VERSION=$$AWS_EMULATOR_VERSION \
+	  --build-arg AWS_EMULATOR_RPM_DIGEST_AMD=$$AWS_EMULATOR_RPM_DIGEST_AMD \
+	  --build-arg AWS_EMULATOR_RPM_DIGEST_ARM=$$AWS_EMULATOR_RPM_DIGEST_ARM \
+	  -t cwdi-aws-emulator:$$AWS_EMULATOR_VERSION tools
 
 .PHONY: smoke
 smoke: build ## Run the real binary: flags, exit codes, output
