@@ -44,11 +44,14 @@ linters:
             - pkg: github.com/atotto/clipboard
               desc: "clipboard access lives in internal/tui/clipboard (ADR 0011)"
             # depguard sees only direct imports, so the Bubbles widgets that
-            # import the clipboard library are denied by name.
+            # reach the clipboard library are denied by name, and a test in
+            # cmd/cwdi checks the binary's whole dependency graph.
             - pkg: charm.land/bubbles/v2/textinput
               desc: "textinput reads the clipboard by running pbpaste/xclip (ADR 0011); use the list's own filter input"
             - pkg: charm.land/bubbles/v2/textarea
               desc: "textarea reads the clipboard by running pbpaste/xclip (ADR 0011)"
+            - pkg: charm.land/bubbles/v2/list
+              desc: "list's filter is a textinput, which reads the clipboard (ADR 0011); cmd/cwdi's TestBinaryLinksNoClipboardWidgets checks indirect routes"
         awstest-in-tests:
           files: ["$all", "!$test"]
           deny:
