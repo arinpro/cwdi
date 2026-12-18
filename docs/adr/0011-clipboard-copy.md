@@ -1,7 +1,7 @@
 # 0011. Clipboard copy
 
 - Status: Accepted
-- Amended: 2026-12-18, before merge, after review: how the tool's output is discarded (chosen by the author)
+- Amended: 2026-12-18, before merge, after review: how the tool's output is discarded; how OSC 52 reaches the terminal (chosen by the author)
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -102,7 +102,10 @@ reports "copied" only on exit 0. If the tool fails, it falls back to
 OSC 52.
 
 **Over SSH, or with no tool found,** cwdi sends OSC 52 and reports "sent to
-terminal (OSC 52)". It refuses, with a reason, when
+terminal (OSC 52)". The clipboard package never writes to the terminal: it
+returns the OSC 52 request, and `internal/tui` sends it through Bubble
+Tea's own output, so it can't interleave with a frame the renderer is
+drawing. It refuses, with a reason, when
 `TERM_PROGRAM=Apple_Terminal` or when the text is over 100 KB.
 
 B was rejected because it can't copy at all in macOS Terminal.app or in

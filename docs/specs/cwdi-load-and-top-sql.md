@@ -38,7 +38,9 @@ text ever being written to disk, logs or a cache.
 2. **Few, predictable API calls.**
    - Opening or refreshing an instance view makes at most 3 AWS calls: 2
      Performance Insights calls, plus at most 1 for the vCPU count.
-   - Listing makes one `DescribeDBInstances` call per 100 instances.
+   - Listing makes one `DescribeDBInstances` call per 100 instances;
+     opening an instance not yet listed (`--instance`) adds one filtered
+     call.
    - Full SQL text costs one call, only when you open or copy a statement,
      and is held in memory for the session.
    - With no `--refresh`, a view left open makes zero calls.
@@ -114,7 +116,10 @@ the fleet view; Windows.
   across two refreshes.
 - [ ] **AC9** Load and top SQL for one window come from exactly 1
   `GetResourceMetrics` call and 1 `DescribeDimensionKeys` call, plus at
-  most 1 call for the vCPU count. Test: a counting fake client.
+  most 1 call for the vCPU count. Opening a view whose instance isn't in
+  the listed data (`--instance`, or after the list was filtered out) adds 1
+  `DescribeDBInstances` call filtered to that identifier, once per open,
+  never per refresh. Test: a counting fake client.
 
 ### Instance view: top SQL
 - [ ] **AC10** Top SQL lists up to 25 statements grouped by the
@@ -172,12 +177,16 @@ the fleet view; Windows.
 - [ ] **AC21** Instances with Performance Insights off show `PI off` in the
   list. Opening one explains that Performance Insights is disabled, and
   cwdi offers no fix that changes anything.
-- [ ] **AC22** On `AccessDenied`, the view names the missing action when the
+- [ ] **AC22** On a denial (RDS `AccessDenied` or
+  `AccessDeniedException`, Performance Insights `NotAuthorizedException`,
+  EC2 `UnauthorizedOperation`), the view names the missing action when the
   error identifies it (`pi:GetResourceMetrics`, `pi:DescribeDimensionKeys`,
   `pi:GetDimensionKeyDetails`, `ec2:DescribeInstanceTypes` for the vCPU
   line, or `kms:Decrypt` for a customer-managed key).
   If the listing call itself is denied, cwdi shows
   `rds:DescribeDBInstances`. Otherwise it shows the raw error code.
+  Fixtures use each service's real denial shape, since the emulator may
+  answer every service with the same code (ADR 0012).
 
 ### From the threat model
 - [ ] **AC23** Every string from AWS passes through one sanitiser before
@@ -248,7 +257,7 @@ Flags, keys and exit codes count as public behaviour for
 | F4 | **Partial failure** (load loads but top SQL fails, or the reverse) | Each panel shows its own state. One failing never blanks the other. |
 | F5 | **No data in the window** (a quiet DB, or Performance Insights just turned on) | The chart says `no load data in this window`, not a flat zero line. Missing points within a series are drawn as gaps, not zeros. |
 | F6 | **Overlapping refreshes** | An auto-refresh tick is skipped while the previous fetch is still in flight. Pressing `r` cancels the in-flight fetch and starts a new one. At most one fetch runs per panel. |
-| F7 | **Instance stopped, deleted or renamed mid-session** | The next fetch shows the API's error, such as `DBInstanceNotFound`. `Esc` goes back to the list, and `r` there re-lists. |
+| F7 | **Instance stopped, deleted or renamed mid-session** | A refresh makes only Performance Insights calls (AC9), so it shows the error Performance Insights returns for the missing resource, with the hint `instance may be gone; Esc and r to re-list`. `Esc` goes back to the list, and `r` there re-lists. `--instance` with an unknown ID gets `DBInstanceNotFound` from its filtered `DescribeDBInstances` call. |
 | F8 | **Region with no supported instances** | The list says `no RDS/Aurora instances in <region>` and names the profile and region in use. |
 | F9 | **Too many instances** (thousands) | Listing loads page by page, and the list is usable after the first page arrives. Filtering is local and makes no calls. |
 | F10 | **Small terminal** (under 80×24) | A `terminal too small (need 80×24)` screen until it's resized. Resizing redraws without refetching. |
@@ -383,9 +392,12 @@ text for every supported engine, and can only make read calls.
 - [ ] Engine fixtures for Aurora PostgreSQL, Aurora MySQL, RDS PostgreSQL,
   MySQL, MariaDB, Oracle and SQL Server.
 - [ ] Per ADR 0009: an explicit operation allow-list enforced by middleware
-  before signing, read-only interfaces as the package's only exports, and
-  a `depguard` rule keeping `aws-sdk-go-v2/service/*` inside
-  `internal/aws`.
+  on each service client (not the shared config) before signing; read-only
+  interfaces, typed errors and region resolution as the package's only
+  exports; a `depguard` rule keeping all of `aws-sdk-go-v2` and `smithy-go`
+  inside `internal/aws`, except `test/integration`.
+- [ ] An assume-role profile still resolves credentials (integration
+  test).
 - [ ] F14: a `501 NotImplemented` is shown like any other AWS error, and
   product code has no emulator-specific path.
 - [ ] The endpoint override is detected and exposed through the interface

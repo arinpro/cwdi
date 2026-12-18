@@ -1,6 +1,7 @@
 # 0012. AWS test strategy
 
 - Status: Accepted
+- Amended: 2026-12-18, before merge, after review: where emulator setup lives, real denial shapes (chosen by the author)
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -109,7 +110,12 @@ API reference. Any captured from a real account must be scrubbed of SQL
 text, identifiers and account IDs, and reviewed in the PR.
 
 **Integration tests (`make test-integration`, CI on Linux)** run against the
-AWS Emulator, pinned under `tools/` and started with `--telemetry off`. They
+AWS Emulator, pinned under `tools/` and started with `--telemetry off`.
+Their setup (creating instances, generating activity) lives in
+`test/integration` with plain SDK clients, under ADR 0009's one exception,
+and refuses to run unless the endpoint is loopback. Denial messages (AC22)
+are also fixture-tested with each service's real error shape, because the
+emulator may not reproduce them. They
 cover:
 - the allow-list middleware against real signing (AC19);
 - the endpoint override (AC24);

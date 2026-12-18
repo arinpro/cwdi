@@ -1,7 +1,7 @@
 # 0009. How read-only is enforced
 
 - Status: Accepted
-- Amended: 2026-12-18, before merge, after review: IAM permissions cwdi needs but never calls (chosen by the author)
+- Amended: 2026-12-18, before merge, after review: IAM permissions cwdi needs but never calls; scope of the allow-list, SDK confinement and integration setup (chosen by the author)
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -97,9 +97,27 @@ operation missing from an explicit allow-list of service and operation
 pairs, before the request is serialised or signed. The error names the
 refused operation.
 
-Concrete clients never leave `internal/aws`: callers get interfaces holding
-only the read methods cwdi uses. A `depguard` rule stops every other package
-from importing `github.com/aws/aws-sdk-go-v2/service/*`.
+The middleware is attached to each service client that `internal/aws`
+builds, never to the shared `aws.Config`. Credential providers (STS for
+assume-role profiles, SSO and SSO-OIDC) build their own clients from that
+config and are outside the allow-list's scope: they obtain credentials, they
+don't touch resources. An integration test resolves an assume-role profile
+to prove they still work.
+
+The whole AWS SDK (`github.com/aws/aws-sdk-go-v2/...`) and
+`github.com/aws/smithy-go` are confined to `internal/aws`, which this ADR
+records under ADR 0007's dependency rule. Concrete clients never leave it:
+callers get interfaces holding only the read methods cwdi uses, typed
+errors (throttled, denied with the action, not found, timed out), and
+region resolution. A `depguard` rule stops every other package from
+importing either module.
+
+The one exception is integration-test setup. Creating emulated instances
+and generating activity (ADR 0012) needs mutating calls, so that code lives
+in `test/integration`, behind the `integration` build tag, with plain SDK
+clients and a `depguard` exclusion for that folder only. Product code never
+imports it, and it never runs against real AWS: it refuses to start unless
+`AWS_ENDPOINT_URL` points at a loopback address.
 
 The README's minimal IAM policy is the allow-list plus a short, named list
 of extra permissions that AWS checks on cwdi's behalf but that cwdi never
