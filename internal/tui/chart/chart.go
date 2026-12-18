@@ -8,13 +8,19 @@ const (
 	Empty = -1
 	// LineCell is a cell the horizontal line is drawn in.
 	LineCell = -2
+	// Gap marks the bottom cell of a column with no data at all, so a
+	// missing period never reads as an idle database (spec F5).
+	Gap = -3
 )
 
 // blocks are the glyphs for a cell filled 0 to 8 eighths from the bottom.
 var blocks = []rune(" ▁▂▃▄▅▆▇█")
 
-// lineGlyph draws the horizontal line.
-const lineGlyph = '─'
+// lineGlyph draws the horizontal line, and gapGlyph a gap's bottom cell.
+const (
+	lineGlyph = '─'
+	gapGlyph  = '·'
+)
 
 // Series is one band of the stack: a label for the caller's legend, and
 // values in time order, where NaN is a missing point (spec F5).
@@ -36,13 +42,15 @@ type Spec struct {
 // Plot draws s: Height lines of Width cells, top line first, and each
 // cell's owner, a series index or Empty or LineCell, for colouring.
 //
-// Each series is resampled to the width first. A column where every
-// series is missing is left blank, a gap; one missing among others counts
-// as nothing. The scale runs from 0 to the larger of the tallest column
-// and the line. A cell holding more than one band shows the fill of all
-// of them and belongs to the band at its top, the one drawn last. The
-// line shows only in cells no band reaches, so a load over the vCPU count
-// covers it.
+// Each series is resampled to the width first. Values that aren't finite
+// count as missing, and negative ones as zero. A column where every series
+// is missing is a gap: blank, with Gap in its bottom cell; one missing
+// among others counts as nothing. The scale runs from 0 to the larger of
+// the tallest column and the line. A cell holding more than one band shows
+// the fill of all of them and belongs to the band at its top. The line is
+// drawn in the row holding its level, over gaps and over bands that stop
+// below it; a column whose load reaches the line hides it. A line that
+// isn't finite or positive is none.
 func Plot(s Spec) (lines []string, owners [][]int) {
 	if s.Width <= 0 || s.Height <= 0 {
 		return nil, nil
@@ -52,7 +60,11 @@ func Plot(s Spec) (lines []string, owners [][]int) {
 		cols[i] = Resample(se.Values, s.Width)
 	}
 	totals, gaps := stack(cols, s.Width)
-	scale := s.Line
+	line := s.Line
+	if math.IsNaN(line) || math.IsInf(line, 0) || line < 0 {
+		line = 0
+	}
+	scale := line
 	for _, t := range totals {
 		scale = max(scale, t)
 	}
@@ -66,15 +78,21 @@ func Plot(s Spec) (lines []string, owners [][]int) {
 			grid[r][x], owners[r][x] = ' ', Empty
 		}
 	}
+	for x := range s.Width {
+		if gaps[x] {
+			grid[0][x], owners[0][x] = gapGlyph, Gap
+		}
+	}
 	if scale > 0 {
 		perUnit := float64(s.Height*8) / scale // eighths of a cell per unit
+		reach := make([]int, s.Width)          // each column's top, in eighths
 		for x := range s.Width {
 			if !gaps[x] {
-				fillColumn(grid, owners, x, cols, perUnit)
+				reach[x] = fillColumn(grid, owners, x, cols, perUnit)
 			}
 		}
-		if s.Line > 0 {
-			drawLine(grid, owners, s.Line, perUnit)
+		if line > 0 {
+			drawLine(grid, owners, reach, line, perUnit)
 		}
 	}
 
@@ -87,6 +105,18 @@ func Plot(s Spec) (lines []string, owners [][]int) {
 	return lines, top
 }
 
+// present reports whether v is a value, not a missing point: NaN and the
+// infinities are missing.
+func present(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
+// height is what v adds to a stack: nothing if it's missing or negative.
+func height(v float64) float64 {
+	if !present(v) || v < 0 {
+		return 0
+	}
+	return v
+}
+
 // stack returns each column's total and whether every series is missing
 // there.
 func stack(cols [][]float64, width int) (totals []float64, gaps []bool) {
@@ -94,28 +124,23 @@ func stack(cols [][]float64, width int) (totals []float64, gaps []bool) {
 	for x := range width {
 		gaps[x] = true
 		for _, c := range cols {
-			if !math.IsNaN(c[x]) {
-				totals[x] += c[x]
-				gaps[x] = false
-			}
+			totals[x] += height(c[x])
+			gaps[x] = gaps[x] && !present(c[x])
 		}
 	}
 	return totals, gaps
 }
 
-// fillColumn draws column x's bands. Band boundaries are rounded to
-// eighths of a cell, so each band's height is as close as the glyphs allow.
-func fillColumn(grid [][]rune, owners [][]int, x int, cols [][]float64, perUnit float64) {
+// fillColumn draws column x's bands and returns their top, in eighths of
+// a cell. Band boundaries are rounded cumulatively, so each band's height
+// is as close as the glyphs allow without drift. x is never a gap, so
+// there is at least one series.
+func fillColumn(grid [][]rune, owners [][]int, x int, cols [][]float64, perUnit float64) int {
 	bounds := make([]int, len(cols)) // the top of each band, in eighths
 	cum := 0.0
 	for i, c := range cols {
-		if !math.IsNaN(c[x]) && c[x] > 0 {
-			cum += c[x]
-		}
+		cum += height(c[x])
 		bounds[i] = int(math.Round(cum * perUnit))
-	}
-	if len(bounds) == 0 {
-		return
 	}
 	total := bounds[len(bounds)-1]
 	for r := range grid {
@@ -132,23 +157,25 @@ func fillColumn(grid [][]rune, owners [][]int, x int, cols [][]float64, perUnit 
 			}
 		}
 	}
+	return total
 }
 
-// drawLine draws the line in the row holding its level, in cells no band
-// reaches.
-func drawLine(grid [][]rune, owners [][]int, level, perUnit float64) {
-	eighth := int(math.Round(level * perUnit))
-	r := min(len(grid)-1, max(0, (eighth-1)/8))
+// drawLine draws the line in the row holding its level, in every column
+// whose top (reach, in eighths) is below the level. A line too small to
+// round to an eighth still sits in the bottom row.
+func drawLine(grid [][]rune, owners [][]int, reach []int, level, perUnit float64) {
+	eighth := max(1, int(math.Round(level*perUnit)))
+	r := min(len(grid)-1, (eighth-1)/8)
 	for x := range grid[r] {
-		if owners[r][x] == Empty {
+		if reach[x] < eighth {
 			grid[r][x], owners[r][x] = lineGlyph, LineCell
 		}
 	}
 }
 
 // Resample fits values to width points: each point averages the values
-// in its share of the input, ignoring missing ones, and is missing (NaN)
-// only when all of them are. With fewer values than points, each value
+// in its share of the input, ignoring missing ones (NaN or infinite), and
+// is missing (NaN) only when all of them are. With fewer values than points, each value
 // is stretched over several. A width of 0 or less gives no points.
 func Resample(values []float64, width int) []float64 {
 	out := make([]float64, max(0, width))
@@ -156,7 +183,7 @@ func Resample(values []float64, width int) []float64 {
 		lo, hi := bucket(j, len(values), width)
 		sum, n := 0.0, 0
 		for _, v := range values[lo:hi] {
-			if !math.IsNaN(v) {
+			if present(v) {
 				sum += v
 				n++
 			}

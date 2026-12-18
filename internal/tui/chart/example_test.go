@@ -8,7 +8,8 @@ import (
 )
 
 // Load by wait over eight periods, one missing, against 2 vCPUs. The
-// gap in the fourth column stays blank; the vCPU line runs on through it.
+// gap in the fourth column is marked ·, and the vCPU line runs through it
+// and over every column whose load stays under it.
 func ExamplePlot() {
 	lines, _ := chart.Plot(chart.Spec{
 		Width: 8, Height: 3, Line: 2,
@@ -22,6 +23,6 @@ func ExamplePlot() {
 	}
 	// Output:
 	// |    ██  |
-	// |─▄█─██──|
-	// |███ ███▄|
+	// |──█─██──|
+	// |███·███▄|
 }

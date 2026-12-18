@@ -82,8 +82,9 @@ func FuzzResample(f *testing.F) {
 }
 
 // golden compares a plot with testdata/<name>.golden: its lines, then a
-// line of dashes, then each cell's owner (. empty, - the line, 0-9 a
-// series), so both the shape and the colouring are pinned cell by cell.
+// line of dashes, then each cell's owner (. empty, - the line, g a gap,
+// 0-9 a series), so both the shape and the colouring are pinned cell by
+// cell.
 func golden(t *testing.T, name string, s Spec) {
 	t.Helper()
 	lines, owners := Plot(s)
@@ -106,6 +107,8 @@ func golden(t *testing.T, name string, s Spec) {
 				b.WriteString(".")
 			case LineCell:
 				b.WriteString("-")
+			case Gap:
+				b.WriteString("g")
 			default:
 				b.WriteString(string("0123456789abcdef"[o]))
 			}
@@ -151,11 +154,12 @@ func TestPlotCellBelongsToTheBandAtItsTop(t *testing.T) {
 }
 
 func TestPlotDrawsMissingPointsAsGaps(t *testing.T) {
-	// F5: a column where every series is missing is a gap, not a zero;
-	// one missing series among others counts as nothing in that column.
-	golden(t, "gaps", Spec{Width: 5, Height: 2, Series: []Series{
-		{Label: "CPU", Values: []float64{2, nan, 2, nan, 2}},
-		{Label: "IO", Values: []float64{2, nan, nan, 1, 2}},
+	// F5: a column where every series is missing is a gap, marked as one,
+	// unlike the zero load in the last column; one missing series among
+	// others counts as nothing in that column.
+	golden(t, "gaps", Spec{Width: 6, Height: 2, Series: []Series{
+		{Label: "CPU", Values: []float64{2, nan, 2, nan, 2, 0}},
+		{Label: "IO", Values: []float64{2, nan, nan, 1, 2, 0}},
 	}})
 }
 
@@ -166,14 +170,35 @@ func TestPlotLineAboveTheStack(t *testing.T) {
 }
 
 func TestPlotLineThroughTheStack(t *testing.T) {
-	// The line shows only where no band covers it, so a load over the
-	// vCPU count hides it there.
+	// A load at or over the vCPU count hides the line; a load under it,
+	// even one reaching the line's row (1.5 in the second column), doesn't.
 	golden(t, "line-through", Spec{Width: 6, Height: 4, Line: 2, Series: []Series{
-		{Label: "CPU", Values: []float64{1, 1, 4, 4, 1, 1}},
+		{Label: "CPU", Values: []float64{1, 1.5, 4, 4, 2, 1}},
 	}})
 }
 
-func TestPlotAllMissingIsBlank(t *testing.T) {
+func TestPlotLineInOneRow(t *testing.T) {
+	golden(t, "one-row-line", Spec{Width: 3, Height: 1, Line: 1, Series: []Series{
+		{Label: "CPU", Values: []float64{0, 0.25, 2}},
+	}})
+}
+
+func TestPlotTinyLineStaysInTheBottomRow(t *testing.T) {
+	golden(t, "tiny-line", Spec{Width: 2, Height: 2, Line: 0.01, Series: []Series{
+		{Label: "CPU", Values: []float64{0, 8}},
+	}})
+}
+
+func TestPlotOddInputs(t *testing.T) {
+	// Values that aren't finite count as missing, negatives as zero, and a
+	// line that isn't finite as no line; none may blank the chart.
+	golden(t, "odd-inputs", Spec{Width: 4, Height: 2, Line: nan, Series: []Series{
+		{Label: "CPU", Values: []float64{-1, 2, math.Inf(1), 1}},
+		{Label: "IO", Values: []float64{nan, -3, nan, 1}},
+	}})
+}
+
+func TestPlotAllMissingIsGaps(t *testing.T) {
 	golden(t, "all-missing", Spec{Width: 4, Height: 2, Series: []Series{
 		{Label: "CPU", Values: []float64{nan, nan, nan, nan}},
 	}})
