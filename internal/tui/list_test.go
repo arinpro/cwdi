@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -157,6 +158,8 @@ func TestListSortedByIdentifierWithAllColumns(t *testing.T) {
 func TestListFitsTheTerminalWidth(t *testing.T) {
 	long := inst(strings.Repeat("very-long-identifier-", 4), "aurora-postgresql")
 	long.Cluster = strings.Repeat("cluster-", 6)
+	long.Class, long.Status = "db.r6gd.16xlarge", "inaccessible-encryption-credentials-recoverable"
+	long.InsightsMode, long.PIEnabled = "advanced", false
 	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{long, inst("short", "mysql")}}})
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	d.settle()
@@ -188,8 +191,12 @@ func TestFilterTakesEveryPrintableKey(t *testing.T) {
 	d := drive(t, f)
 	d.settle()
 
+	listing := d.m.list.id
 	d.send(press("/"))
 	d.typeText("mysql-qa-replica") // holds q and r, which quit and refresh outside the filter
+	if d.m.list.id != listing {
+		t.Error("typing in the filter started a new listing")
+	}
 	if d.quit {
 		t.Fatal("typing in the filter quit cwdi")
 	}
@@ -259,6 +266,26 @@ func TestFirstPageIsUsableBeforeListingFinishes(t *testing.T) {
 	}
 	d.settle()
 	rowsInOrder(t, d.view(), "a-1", "a-2", "b-1")
+}
+
+func TestNavigationAndQWorkWhileListingIsInFlight(t *testing.T) {
+	f := &awstest.Fake{Pages: [][]aws.Instance{{inst("a-1", "mysql"), inst("a-2", "mysql")}, {inst("b-1", "mysql")}}}
+	d := drive(t, f)
+	old := d.m.list.id
+	d.next() // page 1; page 2 waits on its hand-over, so the call is in flight
+	d.send(press("j"))
+	if row := line(d.view(), "a-2"); !strings.HasPrefix(row, "›") {
+		t.Errorf("j while listing didn't move the cursor (AC16):\n%s", d.view())
+	}
+	d.send(press("q"))
+	if !d.quit {
+		t.Fatal("q while listing didn't quit (AC16)")
+	}
+	for { // and the call ends
+		if done, ok := d.next().(fetchDoneMsg); ok && done.id == old {
+			return
+		}
+	}
 }
 
 func TestKeysWorkWhileListingIsBlocked(t *testing.T) {
@@ -396,4 +423,157 @@ func TestInstanceStringsFromAWSAreSanitised(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestCancelledListingEndsWithPagesUnsent(t *testing.T) {
+	for _, k := range []string{"esc", "r"} {
+		t.Run(k, func(t *testing.T) {
+			pages := [][]aws.Instance{{inst("a", "mysql")}, {inst("b", "mysql")}, {inst("c", "mysql")}}
+			d := drive(t, &awstest.Fake{Pages: pages})
+			old := d.m.list.id
+			if _, ok := d.next().(pageMsg); !ok {
+				t.Fatal("first message isn't a page")
+			}
+			// Page 2 is now waiting to be handed over; cancelling must end
+			// the call rather than leave it blocked on the hand-over.
+			d.send(press(k))
+			for {
+				if done, ok := d.next().(fetchDoneMsg); ok && done.id == old {
+					return
+				}
+			}
+		})
+	}
+}
+
+func TestCursorStaysOnItsInstanceAsPagesArrive(t *testing.T) {
+	f := &awstest.Fake{Pages: [][]aws.Instance{
+		{inst("m-1", "mysql"), inst("m-2", "mysql"), inst("m-3", "mysql")},
+		{inst("a-1", "mysql"), inst("a-2", "mysql")},
+	}}
+	d := drive(t, f)
+	d.next() // page 1
+	d.send(press("j"))
+	d.send(press("j"))
+	d.settle() // page 2 sorts in above the cursor
+	if row := line(d.view(), "m-3"); !strings.HasPrefix(row, "›") {
+		t.Errorf("cursor left m-3 when page 2 arrived:\n%s", d.view())
+	}
+}
+
+func TestFailedListingKeepsLoadedRowsAndShowsError(t *testing.T) {
+	f := &awstest.Fake{Block: make(chan struct{})}
+	defer close(f.Block)
+	d := drive(t, f)
+	id := d.m.list.id
+	ended := make(chan tea.Msg)
+	close(ended)
+	d.send(pageMsg{id: id, rows: []aws.Instance{inst("kept", "mysql")}, ch: ended})
+	d.send(listDoneMsg{id: id, err: errors.New("throttled by AWS")})
+	v := d.view()
+	if !strings.Contains(v, "kept") || !strings.Contains(v, "throttled by AWS") || !strings.Contains(v, "press r to retry") {
+		t.Errorf("view after a listing failed partway =\n%s\nwant its rows and the error with a retry hint", v)
+	}
+}
+
+func TestViewFitsTheTerminalHeightWithHelpOpen(t *testing.T) {
+	many := make([]aws.Instance, 0, 60)
+	for i := range 60 {
+		many = append(many, inst(fmt.Sprintf("db-%02d", i), "mysql"))
+	}
+	c := testConfig(&awstest.Fake{Pages: [][]aws.Instance{many}})
+	c.Endpoint = "https://127.0.0.1:9297" // a two-line header
+	d := &driver{t: t, m: New(c), msgs: make(chan tea.Msg, 64)}
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	d.run(d.m.Init())
+	d.settle()
+	for _, help := range []bool{false, true} {
+		if help {
+			d.send(press("?"))
+		}
+		if n := strings.Count(d.view(), "\n") + 1; n > 24 {
+			t.Errorf("help %v: view is %d lines in a 24-line terminal:\n%s", help, n, d.view())
+		}
+		if !strings.Contains(d.view(), "› db-00") {
+			t.Errorf("help %v: the cursor's row isn't drawn:\n%s", help, d.view())
+		}
+	}
+}
+
+func TestEscInTheFilterAlsoCancelsTheListing(t *testing.T) {
+	f := &awstest.Fake{Block: make(chan struct{})}
+	defer close(f.Block)
+	d := drive(t, f)
+	waitFor(t, func() bool { return f.Calls("List") == 1 })
+	d.send(press("/"))
+	d.send(press("esc"))
+	waitFor(t, func() bool { return f.Cancelled() == 1 }) // AC17
+}
+
+func TestPasteGoesIntoTheFilter(t *testing.T) {
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{inst("mysql-qa-replica", "mysql"), inst("pg", "postgres")}}})
+	d.settle()
+	d.send(press("/"))
+	d.send(tea.PasteMsg{Content: "mysql-qa\n"})
+	if v := d.view(); !strings.Contains(v, "/mysql-qa") || strings.Contains(v, "pg ") {
+		t.Errorf("view after pasting into the filter =\n%s\nwant it filtered by the pasted text", v)
+	}
+}
+
+func TestInstanceScreenHelpOffersOnlyItsKeys(t *testing.T) {
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{inst("a", "mysql")}}})
+	d.settle()
+	d.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	for _, help := range []bool{false, true} {
+		if help {
+			d.send(press("?"))
+		}
+		v := d.view()
+		if strings.Contains(v, "filter") || strings.Contains(v, "refresh") {
+			t.Errorf("help %v on the instance screen offers list keys:\n%s", help, v)
+		}
+	}
+}
+
+func TestLongListingErrorKeepsRetryHintOnScreen(t *testing.T) {
+	cause := "rds:DescribeDBInstances: operation error RDS: DescribeDBInstances, exceeded maximum number of attempts, 3, https response error StatusCode: 0, RequestID: , dial tcp 127.0.0.1:1: connect: connection refused"
+	fits := func(t *testing.T, v string) {
+		t.Helper()
+		if !strings.Contains(v, "press r to retry") {
+			t.Errorf("view lacks the retry hint:\n%s", v)
+		}
+		if n := strings.Count(v, "\n") + 1; n > 24 {
+			t.Errorf("view is %d lines in a 24-line terminal:\n%s", n, v)
+		}
+		for l := range strings.SplitSeq(v, "\n") {
+			if w := lipgloss.Width(l); w > 80 {
+				t.Errorf("line is %d cells wide in an 80-cell terminal:\n%s", w, l)
+			}
+		}
+	}
+	t.Run("before any rows", func(t *testing.T) {
+		d := drive(t, &awstest.Fake{Errs: map[string]error{"List": errors.New(cause)}})
+		d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+		d.settle()
+		fits(t, d.view())
+		if !strings.Contains(strings.ReplaceAll(d.view(), "\n", " "), "connection refused") {
+			t.Errorf("view lacks the error's cause:\n%s", d.view())
+		}
+	})
+	t.Run("after some rows", func(t *testing.T) {
+		f := &awstest.Fake{Block: make(chan struct{})}
+		defer close(f.Block)
+		d := drive(t, f)
+		d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+		many := make([]aws.Instance, 0, 40)
+		for i := range 40 {
+			many = append(many, inst(fmt.Sprintf("db-%02d", i), "mysql"))
+		}
+		ended := make(chan tea.Msg)
+		close(ended)
+		id := d.m.list.id
+		d.send(pageMsg{id: id, rows: many, ch: ended})
+		d.send(listDoneMsg{id: id, err: errors.New(cause)})
+		fits(t, d.view())
+	})
 }

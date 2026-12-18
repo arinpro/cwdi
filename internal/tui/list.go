@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
@@ -50,6 +51,15 @@ func (l *listState) visible() []aws.Instance {
 	return out
 }
 
+// current returns the instance under the cursor, if any.
+func (l *listState) current() (aws.Instance, bool) {
+	rows := l.visible()
+	if l.cursor < 0 || l.cursor >= len(rows) {
+		return aws.Instance{}, false
+	}
+	return rows[l.cursor], true
+}
+
 // clampCursor keeps the cursor on a visible row.
 func (l *listState) clampCursor() {
 	l.cursor = max(0, min(l.cursor, len(l.visible())-1))
@@ -62,8 +72,14 @@ func (m *Model) updateList(msg tea.Msg) tea.Cmd {
 		if msg.id != m.list.id {
 			return nil // from a listing since cancelled or replaced
 		}
+		// Keep the cursor on its instance, not its index: a later page can
+		// sort in above it, and Enter must open what the user picked.
+		at, hadOne := m.list.current()
 		m.list.rows = append(m.list.rows, msg.rows...)
 		slices.SortStableFunc(m.list.rows, func(a, b aws.Instance) int { return cmp.Compare(a.ID, b.ID) })
+		if hadOne {
+			m.list.cursor = max(0, slices.IndexFunc(m.list.visible(), func(i aws.Instance) bool { return i.ID == at.ID }))
+		}
 		m.list.clampCursor()
 		return next(msg.ch)
 	case listDoneMsg:
@@ -72,10 +88,7 @@ func (m *Model) updateList(msg tea.Msg) tea.Cmd {
 		}
 		// The listing is over once its end arrives, not when its command
 		// returns a moment later, so the spinner stops with it.
-		if cancel, ok := m.fetches[msg.id]; ok {
-			cancel()
-			delete(m.fetches, msg.id)
-		}
+		m.finish(msg.id)
 		m.list.loading, m.list.done = false, true
 		m.list.skipped, m.list.err = msg.skipped, msg.err
 	}
@@ -86,9 +99,6 @@ func (m *Model) updateList(msg tea.Msg) tea.Cmd {
 // leaves to the root model.
 func (m *Model) listKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 	l := &m.list
-	if l.filtering {
-		return m.filterKey(msg), true
-	}
 	switch {
 	case key.Matches(msg, m.keys.Up):
 		l.cursor = max(0, l.cursor-1)
@@ -99,25 +109,44 @@ func (m *Model) listKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 	case key.Matches(msg, m.keys.Refresh):
 		return m.startListing(), true
 	case key.Matches(msg, m.keys.Open):
-		if rows := l.visible(); len(rows) > 0 {
-			m.selected, m.screen = rows[l.cursor], screenInstance
+		if i, ok := l.current(); ok {
+			m.selected = i
+			m.setScreen(screenInstance)
 		}
 	case key.Matches(msg, m.keys.Back):
 		// Esc cancels the calls in flight (AC17); with none, it clears
 		// the filter.
-		switch {
-		case len(m.fetches) > 0:
-			wasListing := l.loading
-			m.cancelListing()
-			m.cancelAll()
-			l.cancelled = wasListing
-		case l.filter != "":
+		if !m.cancelInFlight() {
 			l.filter, l.cursor = "", 0
 		}
 	default:
 		return nil, false
 	}
 	return nil, true
+}
+
+// cancelInFlight cancels every call in flight, marking the listing
+// cancelled if it was one, and reports whether there were any (AC17).
+func (m *Model) cancelInFlight() bool {
+	if len(m.fetches) == 0 {
+		return false
+	}
+	wasListing := m.list.loading
+	m.cancelListing()
+	m.cancelAll()
+	m.list.cancelled = wasListing
+	return true
+}
+
+// oneLine is s with its control characters, newlines included, removed:
+// pasted text goes into a one-line filter.
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 // filterKey handles a key while the filter has focus. Every printable key
@@ -130,7 +159,10 @@ func (m *Model) filterKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.cancelAll()
 		return tea.Quit
 	case "esc":
+		// Esc keeps its binding in the filter (AC2): it clears the filter
+		// and cancels calls in flight (AC17).
 		l.filter, l.filtering = "", false
+		m.cancelInFlight()
 	case "enter":
 		l.filtering = false
 	case "backspace":
@@ -169,23 +201,44 @@ func (m *Model) renderList(lines int) string {
 	var b strings.Builder
 	rows := l.visible()
 	switch {
-	case l.err != nil:
-		fmt.Fprintf(&b, "%s · press r to retry\n", errStyle.Render("listing failed: "+sanitize.String(l.err.Error())))
+	case len(l.rows) == 0 && l.err != nil:
+		// All but the status line may hold the cause.
+		fmt.Fprintf(&b, "%s\n%s\n", errStyle.Render(retryHint), m.listErrorCause(max(1, lines-2)))
 	case len(l.rows) == 0 && l.loading:
 		b.WriteString("loading instances…\n")
 	case len(l.rows) == 0 && l.cancelled:
 		b.WriteString("listing cancelled · press r to reload\n")
 	case len(l.rows) == 0 && l.done:
-		profile := m.cfg.Profile
-		if profile == "" {
-			profile = "default chain"
-		}
-		fmt.Fprintf(&b, "no RDS/Aurora instances in %s (profile %s)\n", sanitize.String(m.cfg.Region), sanitize.String(profile)) // F8
-	case len(l.rows) > 0:
+		fmt.Fprintf(&b, "no RDS/Aurora instances in %s (profile %s)\n", sanitize.String(m.cfg.Region), sanitize.String(m.profileName())) // F8
+	case len(l.rows) > 0 && l.err != nil:
+		// The status line says it failed; the cause takes one line below.
 		b.WriteString(m.table(rows, lines-3))
+		return b.String() + m.listStatus(len(rows)) + "\n" + m.listErrorCause(1)
+	case len(l.rows) > 0:
+		// The rest after the column headings and the status line.
+		b.WriteString(m.table(rows, lines-2))
 	}
 	b.WriteString(m.listStatus(len(rows)))
 	return b.String()
+}
+
+// retryHint is what a failed listing says first, so that however long its
+// cause, the way out stays on screen.
+const retryHint = "listing failed · press r to retry"
+
+// listErrorCause is the failed listing's error, sanitised and wrapped to the
+// terminal's width in at most n lines, the last cut short with … if need be.
+func (m *Model) listErrorCause(n int) string {
+	cause := sanitize.String(m.list.err.Error())
+	if m.width <= 1 {
+		return cause
+	}
+	lines := strings.Split(lipgloss.NewStyle().Width(m.width).Render(cause), "\n")
+	if len(lines) > n {
+		lines = lines[:n]
+		lines[n-1] = lipgloss.NewStyle().MaxWidth(m.width-1).Render(strings.TrimRight(lines[n-1], " ")) + "…"
+	}
+	return strings.Join(lines, "\n")
 }
 
 // table draws rows under column headings, at most height rows, keeping the
@@ -202,7 +255,7 @@ func (m *Model) table(rows []aws.Instance, height int) string {
 			widths[c] = max(widths[c], lipgloss.Width(s))
 		}
 	}
-	fit(widths, m.width-2-len(widths)+1)
+	fit(widths, m.width-2-(len(widths)-1)) // less the cursor marker and the gaps
 
 	var b strings.Builder
 	b.WriteString(dimStyle.Render("  " + joinCells(columns, widths)))
@@ -219,15 +272,25 @@ func (m *Model) table(rows []aws.Instance, height int) string {
 	return b.String()
 }
 
-// fit shrinks the identifier and cluster columns, the open-ended ones, until
-// the widths fit in total, never below the width of their heading.
+// fitOrder is the order fit shrinks columns in, each to its minColumn: the
+// open-ended cluster and identifier first, then status (RDS has statuses
+// such as inaccessible-encryption-credentials-recoverable), class, engine
+// and mode. PI keeps its width: "PI off" must stay readable (AC21).
+var (
+	fitOrder  = []int{6, 0, 3, 2, 1, 5}
+	minColumn = []int{10, 6, 5, 6, 6, 4, 4}
+)
+
+// fit shrinks columns, in fitOrder and never below minColumn, until the
+// widths fit in total. The minimums fit in the 80 columns cwdi requires
+// (F10), so at any supported size the table never wraps.
 func fit(widths []int, total int) {
 	over := -total
 	for _, w := range widths {
 		over += w
 	}
-	for _, c := range []int{6, 0} { // cluster, then identifier
-		cut := min(max(0, over), widths[c]-lipgloss.Width(columns[c]))
+	for _, c := range fitOrder {
+		cut := min(max(0, over), max(0, widths[c]-minColumn[c]))
 		widths[c] -= cut
 		over -= cut
 	}
@@ -257,16 +320,27 @@ func (m *Model) listStatus(shown int) string {
 		parts = append(parts, "/"+sanitize.String(l.filter))
 	}
 	if len(l.rows) > 0 {
-		parts = append(parts, fmt.Sprintf("%d of %d instances", shown, len(l.rows)))
+		parts = append(parts, fmt.Sprintf("%d of %s", shown, plural(len(l.rows), "instance", "instances")))
 	}
 	if l.skipped > 0 {
-		parts = append(parts, fmt.Sprintf("%d instances of other engines hidden", l.skipped))
+		parts = append(parts, plural(l.skipped, "instance of another engine", "instances of other engines")+" hidden")
 	}
 	switch {
+	case l.err != nil && len(l.rows) > 0:
+		// A listing that failed partway keeps the rows it loaded.
+		parts = append(parts, errStyle.Render(retryHint))
 	case l.loading && len(l.rows) > 0:
 		parts = append(parts, "loading…")
 	case l.cancelled && len(l.rows) > 0:
 		parts = append(parts, "listing cancelled · press r to reload")
 	}
 	return dimStyle.Render(strings.Join(parts, " · "))
+}
+
+// plural is n followed by one or many, as n requires.
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }

@@ -35,6 +35,8 @@ func (m *Model) startListing() tea.Cmd {
 	m.cancelListing()
 	instances := m.cfg.Instances // read here, never from the call's goroutine
 	ch := make(chan tea.Msg)
+	// The call reads id, which is set below before Bubble Tea can run the
+	// command, so the read never races the write.
 	var id int
 	id, cmd := m.fetch(func(ctx context.Context) tea.Msg {
 		defer close(ch)

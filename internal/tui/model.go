@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
@@ -93,9 +92,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	case fetchDoneMsg:
-		if cancel, ok := m.fetches[msg.id]; ok {
-			cancel()
-			delete(m.fetches, msg.id)
+		m.finish(msg.id)
+		return m, nil
+	case tea.PasteMsg:
+		if m.screen == screenList && m.list.filtering {
+			m.list.filter += oneLine(msg.Content)
+			m.list.cursor = 0
 		}
 		return m, nil
 	case spinner.TickMsg:
@@ -115,10 +117,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// The filter takes every printable key first (AC2).
-	if m.screen == screenList {
-		if m.list.filtering {
-			return m, m.filterKey(msg)
-		}
+	if m.screen == screenList && m.list.filtering {
+		return m, m.filterKey(msg)
 	}
 	switch {
 	case key.Matches(msg, m.keys.Quit):
@@ -137,7 +137,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if key.Matches(msg, m.keys.Back) {
 			// Leaving a view cancels its calls (AC17); the list's own
 			// listing keeps running.
-			m.screen = screenList
+			m.setScreen(screenList)
 		}
 		return m, nil
 	}
@@ -166,6 +166,32 @@ func (m *Model) fetch(f func(context.Context) tea.Msg) (int, tea.Cmd) {
 	return id, cmd
 }
 
+// finish forgets the call id once it has ended, releasing its context.
+func (m *Model) finish(id int) {
+	if cancel, ok := m.fetches[id]; ok {
+		cancel()
+		delete(m.fetches, id)
+	}
+}
+
+// setScreen shows s, offering only the keys that act there in the footer
+// and the ? help.
+func (m *Model) setScreen(s screen) {
+	m.screen = s
+	onList := s == screenList
+	for _, b := range []*key.Binding{&m.keys.Up, &m.keys.Down, &m.keys.Filter, &m.keys.Open, &m.keys.Refresh} {
+		b.SetEnabled(onList)
+	}
+}
+
+// profileName is how the UI names the profile: "default chain" without one.
+func (m *Model) profileName() string {
+	if m.cfg.Profile == "" {
+		return "default chain"
+	}
+	return m.cfg.Profile
+}
+
 // cancelAll cancels every call in flight.
 func (m *Model) cancelAll() {
 	for id, cancel := range m.fetches {
@@ -192,24 +218,23 @@ func (m *Model) render() string {
 	if m.width > 0 && (m.width < minWidth || m.height < minHeight) {
 		return fmt.Sprintf("terminal too small (need %d×%d)", minWidth, minHeight)
 	}
-	var b strings.Builder
 	head := m.header()
-	b.WriteString(head)
-	b.WriteString("\n\n")
+	var foot string
+	if m.showHelp {
+		foot = m.help.FullHelpView(m.keys.FullHelp())
+	} else {
+		foot = dimStyle.Render(m.help.ShortHelpView(m.keys.ShortHelp()))
+	}
+	var body string
 	switch m.screen {
 	case screenList:
-		// What's left after the header, the blank lines and the footer.
-		b.WriteString(m.renderList(m.height - strings.Count(head, "\n") - 5))
+		// The lines left for the list once the header, the footer (as
+		// tall as it is drawn now) and the two blank lines are placed.
+		body = m.renderList(m.height - lipgloss.Height(head) - lipgloss.Height(foot) - 2)
 	case screenInstance:
-		b.WriteString(m.renderInstance())
+		body = m.renderInstance()
 	}
-	b.WriteString("\n\n")
-	if m.showHelp {
-		b.WriteString(m.help.FullHelpView(m.keys.FullHelp()))
-	} else {
-		b.WriteString(dimStyle.Render(m.help.ShortHelpView(m.keys.ShortHelp())))
-	}
-	return b.String()
+	return head + "\n\n" + body + "\n\n" + foot
 }
 
 // header names where cwdi is looking: region, profile, window, and the
@@ -217,11 +242,7 @@ func (m *Model) render() string {
 // in flight (AC16). The values come from configuration, which can hold
 // anything, so they are sanitised like AWS strings.
 func (m *Model) header() string {
-	profile := m.cfg.Profile
-	if profile == "" {
-		profile = "default chain"
-	}
-	line := fmt.Sprintf("cwdi · %s · profile %s · window %s", sanitize.String(m.cfg.Region), sanitize.String(profile), m.cfg.Window.Name)
+	line := fmt.Sprintf("cwdi · %s · profile %s · window %s", sanitize.String(m.cfg.Region), sanitize.String(m.profileName()), m.cfg.Window.Name)
 	if len(m.fetches) > 0 {
 		line += " " + m.spinner.View()
 	}
