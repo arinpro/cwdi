@@ -447,7 +447,7 @@ chosen window, with refresh.
 - [ ] AC9's vCPU call bound (at most one call, cached per class) and AC22's
   `ec2:DescribeInstanceTypes` message, once the EC2 call exists.
 - [ ] `--instance` and `--window` open the view directly.
-- [ ] The vCPU source per ADR 0010, with `ec2:DescribeInstanceTypes` added
+- [x] The vCPU source per ADR 0010, with `ec2:DescribeInstanceTypes` added
   to the allow-list and its interface in `internal/aws`.
 
 **Depends on:** M2, M3, ADR 0010.
