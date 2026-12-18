@@ -1,4 +1,4 @@
-<!-- Title: Conventional Commits, e.g. "feat(api): add rate limit headers".
+<!-- Title: Conventional Commits, e.g. "feat(tui): add the instance list".
      Delete any section that doesn't apply. -->
 
 ## Why
@@ -12,7 +12,7 @@
 - <!-- New or changed tests and what they cover -->
 
 ## Risks and rollback
-<!-- Only if this touches state, config, APIs or deploy behaviour. -->
+<!-- Only if this touches flags, keys, exit codes, IAM permissions or release artifacts. -->
 
 ## Review focus
 <!-- The one or two places worth reading carefully (file:line). -->
@@ -21,6 +21,6 @@
 - [ ] I read the whole diff, tests first, and can explain each change
 - [ ] Each acceptance criterion maps to a test that would fail without it
 - [ ] `COMPATIBILITY.md` checked: no unversioned breaking change
-- [ ] I know how this rolls out and back (`docs/rollout.md`)
-- [ ] New failure modes show in metrics or logs; runbooks updated
-- [ ] No secrets; new dependencies meet ADR 0002 and 0003
+- [ ] I know how this reaches users and how to undo it (release notes, `COMPATIBILITY.md`)
+- [ ] New failure modes are shown to the user (UI message or stderr)
+- [ ] No secrets; new dependencies meet ADR 0007 and 0003
