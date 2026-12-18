@@ -1,6 +1,6 @@
 # Spec: cwdi R1, load and top SQL
 
-- Status: Draft
+- Status: Agreed
 - Roadmap: `docs/roadmaps/cwdi.md`, release R1
 - ADRs: ADR 0007, ADR 0008, ADR 0009, ADR 0010, ADR 0011, ADR 0012
 
@@ -103,7 +103,8 @@ the fleet view; Windows.
   available), the chart shows `vCPU: unknown` and no line. Per ADR 0010
   the count comes from `os.general.numVCPUs` in the load call, else from
   `ec2:DescribeInstanceTypes` for the class (cached per class for the
-  session), else unknown; `db.serverless` is always unknown.
+  session), else unknown; `db.serverless` is always unknown. A count of 0
+  counts as absent.
 - [ ] **AC9** Load and top SQL for one window come from exactly 1
   `GetResourceMetrics` call and 1 `DescribeDimensionKeys` call, plus at
   most 1 call for the vCPU count. Test: a counting fake client.
@@ -299,16 +300,17 @@ Flags, keys and exit codes count as public behaviour for
 ### Open questions (settled during the milestones)
 1. How long does Performance Insights keep 1-second data? If it's shorter
    than 15 minutes on some engines, AC7's 15m mapping changes.
-2. What is `DescribeDimensionKeys`' real `MaxResults` cap for top SQL?
-   AC10 assumes 25.
+2. ~~What is `DescribeDimensionKeys`' real `MaxResults` cap for top SQL?~~
+   Settled: the API model caps it at 25 (0..25), matching AC10.
 3. How does each engine signal truncated SQL text? AC13 needs a reliable
    rule per engine.
 4. Should `--instance` also accept an Aurora cluster ID and open its writer?
 5. Do Database Insights' Advanced and Standard modes change what the
    Performance Insights API returns within 7 days? If not, the mode column
    is shown for information only.
-6. Which Performance Insights operations does the AWS Emulator actually
-   implement (rather than returning 501)? ADR 0012 needs the answer.
+6. ~~Which Performance Insights operations does the AWS Emulator actually
+   implement?~~ Settled in ADR 0012: all four reads, but grouped
+   `GetResourceMetrics` returns 501 and OS counters return 0.
 7. Where does the minimal IAM policy live, the README or a policy file that
    tests read? ADR 0009 makes the allow-list its source and requires a
    test that they match; the location is decided in milestone 5.
@@ -357,6 +359,10 @@ text for every supported engine, and can only make read calls.
   before signing, read-only interfaces as the package's only exports, and
   a `depguard` rule keeping `aws-sdk-go-v2/service/*` inside
   `internal/aws`.
+
+- [ ] Per ADR 0012: fakes and per-engine fixtures in `make check`; the
+  pinned AWS Emulator (`--telemetry off`) in `make test-integration` and
+  Linux CI, covering AC4, AC10, AC12, AC19, AC22 and AC24.
 
 **Depends on:** M1, ADR 0009, ADR 0012.
 

@@ -1,6 +1,6 @@
 # 0012. AWS test strategy
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -99,8 +99,46 @@ and cancellation.
 - **Cost to change later:** medium.
 
 ## Decision
-<!-- The author's choice: written by them, or chosen from drafted options. -->
+Option A. There are two layers.
+
+**Unit tests (`make check`)** use hand-written fakes behind ADR 0009's
+interfaces for call counts, blocking, cancellation, injected errors and
+hostile strings. Per-engine JSON fixtures in `internal/aws/testdata/` are
+decoded through the real SDK deserialisers. Fixtures are hand-built from the
+API reference. Any captured from a real account must be scrubbed of SQL
+text, identifiers and account IDs, and reviewed in the PR.
+
+**Integration tests (`make test-integration`, CI on Linux)** run against the
+AWS Emulator, pinned under `tools/` and started with `--telemetry off`. They
+cover:
+- the allow-list middleware against real signing (AC19);
+- the endpoint override (AC24);
+- listing and paging (AC4);
+- IAM `AccessDenied` paths (AC22);
+- top SQL and SQL text on activity the tests generate (AC10, AC12).
+
+Load by wait (AC6) and the vCPU count (AC8) are fixture-tested until the
+emulator implements grouped `GetResourceMetrics` and OS counters. Product
+code never special-cases the emulator (F14).
+
+B was rejected because nothing would exercise real signing or IAM
+evaluation, and the read-only promise deserves a real wire. C was rejected
+because AC6 can't run on the emulator, and putting Docker and a
+daily-changing tool in `make check` would make the gate slow and flaky.
 
 ## Consequences
-<!-- The author's choice, with the Decision: what becomes easier, what
-     becomes harder, and what we'll watch to know if this was wrong. -->
+- **Easier:**
+  - `make check` stays fast and offline.
+  - The read-only guarantee and the IAM errors are proven against a real
+    AWS wire implementation.
+- **Harder:**
+  - Two test styles.
+  - A pinned emulator to bump deliberately.
+  - macOS developers need Docker for local integration runs.
+- **Watch:**
+  - Fixture drift. When real AWS behaviour disagrees with a fixture, fix
+    the fixture and add a test.
+  - The emulator implementing grouped metrics. When it does, move AC6 into
+    integration.
+  - Emulator bumps that break integration tests without any AWS change.
+    Those mean the pin is moving too fast.
