@@ -28,8 +28,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	opts, err := cli.Parse(args)
 	if err != nil {
-		var ue *cli.UsageError
-		if errors.As(err, &ue) {
+		if ue, ok := errors.AsType[*cli.UsageError](err); ok {
 			fmt.Fprintf(stderr, "cwdi: %s\nRun 'cwdi --help' for usage.\n", ue.Msg)
 			return exitUsage
 		}
