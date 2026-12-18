@@ -1,9 +1,9 @@
 name: release
 
 # Push a semver tag (vX.Y.Z) to release. GoReleaser builds and
-# publishes binaries, source, SBOMs, a signed checksums file and a signed
-# multi-arch image; this workflow then attests build provenance so anyone can
-# verify with `gh attestation verify`.
+# publishes binaries, source, SBOMs and a signed checksums file; this
+# workflow then attests build provenance so anyone can verify with
+# `gh attestation verify`. No container image (ADR 0007).
 on:
   push:
     tags: ["v*"]
@@ -16,7 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write      # create the release
-      packages: write      # push to GHCR
       id-token: write      # keyless signing (cosign) and attestations
       attestations: write  # build provenance
     steps:
@@ -34,13 +33,6 @@ jobs:
       - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           syft-version: ${{ env.SYFT_VERSION }}
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: ${{ env.GORELEASER_VERSION }}

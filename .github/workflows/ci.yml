@@ -91,8 +91,6 @@ jobs:
           go-version-file: go.mod
       - name: Build and smoke test the real binary
         run: make smoke
-      - name: Load gate's decision logic (fixture reports, no load)
-        run: scripts/load_test.sh
 
   integration:
     runs-on: ubuntu-latest
@@ -104,31 +102,6 @@ jobs:
       - name: Integration tests against the real binary
         run: make test-integration
 
-  helm:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Load pinned tool versions
-        run: grep -E '^[A-Z_]+=' tools/versions.env >> "$GITHUB_ENV"
-      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-        with:
-          version: ${{ env.HELM_VERSION }}
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - name: Lint the chart and test its rendered output
-        # yq is preinstalled on GitHub's ubuntu runners.
-        run: make helm-lint
-
-  alerts:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check and unit-test the alert rules
-        # Docker and yq are preinstalled on GitHub's ubuntu runners; promtool
-        # runs from a digest-pinned prom/prometheus image.
-        run: make alerts-check
-
   pins:
     runs-on: ubuntu-latest
     steps:
@@ -136,7 +109,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Actions, tools and images are pinned; workflows lint clean
+      - name: Actions and tools are pinned; workflows lint clean
         run: make pins-check
       - name: No here-docs in scripts (they fail in sandboxed macOS shells)
         run: make shell-check
@@ -154,7 +127,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [lint, test, fuzz, vuln, secrets, build, integration, helm, alerts, pins, licenses]
+    needs: [lint, test, fuzz, vuln, secrets, build, integration, pins, licenses]
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed
