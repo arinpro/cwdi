@@ -99,7 +99,12 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Integration tests against the real binary
+      - name: Install the pinned AWS Emulator (digest and signature checked)
+        run: scripts/emulator_install.sh
+      - name: Integration tests against the real binary and the emulator
+        env:
+          # Fail, don't skip, if the emulator tests can't start it.
+          EMULATOR_REQUIRED: "1"
         run: make test-integration
 
   pins:
