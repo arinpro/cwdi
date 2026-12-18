@@ -33,5 +33,7 @@ ADR 0007; an item not yet met names the milestone of
 
 ## Tests
 8. Integration tests live behind the `integration` build tag and run with
-   `make test-integration` against the race-built binary. CI runs them.
+   `make test-integration` against the race-built binary and the pinned
+   AWS Emulator. CI runs them with `EMULATOR_REQUIRED=1`, so they can't
+   silently skip.
 9. Every parser has a `Fuzz` test, and CI fuzzes each target briefly.

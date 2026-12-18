@@ -77,9 +77,12 @@ slicing and drill-down, CloudWatch metrics and a fleet view; see the
   and licence checks and a build. CI runs the same checks plus fuzzing,
   `make smoke` and the integration tests against the real binary.
 - **Tests:** table-driven unit tests, `Example` tests and fuzz targets for
-  every parser; `make test-integration` runs the race-built binary; AWS
-  behaviour will be tested with fakes, recorded fixtures and the AWS
-  Emulator (ADR 0012).
+  every parser; AWS behaviour is tested with fakes and hand-built
+  fixtures in `make check`, and against the pinned AWS Emulator in
+  `make test-integration`, which also runs the race-built binary
+  (ADR 0012). Locally the emulator runs in Docker: `make emulator-image`
+  once, then run the tests outside any sandbox that hides `.aws` folders
+  or Docker; without it the emulator tests skip.
 - **Decisions:** specs in [docs/specs](docs/specs), ADRs in
   [docs/adr](docs/adr), and a numbered
   [production-readiness bar](docs/production-readiness.md).

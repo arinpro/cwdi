@@ -3,6 +3,7 @@
 - Status: Accepted
 - Amended: 2026-12-18, before merge, after review: where emulator setup lives, real denial shapes (chosen by the author)
 - Amended: 2026-12-18, after merge, when planning M2: the emulator's documented behaviour; denials and assume-role leave the emulator; an M2 spike settles RDS and Performance Insights coverage (chosen by the author)
+- Amended: 2026-12-18, in M2b: the spike's results; assume-role runs on the emulator's own STS behind a recording proxy (approved with the M2 plan); AC4 stays fixture-only
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -140,17 +141,23 @@ the emulator with `HOME` set to a temporary directory, so its generated
 credentials never land in the developer's home. They cover:
 - the allow-list middleware against real signing (AC19);
 - the endpoint override (AC24);
-- listing and paging (AC4);
+- listing and paging (AC4) *(amended in M2b: fixture-only; the emulator
+  allows 40 instances per region, see Consequences)*;
 - ~~denial paths per service (AC22);~~ *Amended:* not on the emulator,
   which never denies its own signed requests; AC22 is fixture-only (see
   below);
 - an assume-role profile resolving credentials (ADR 0009) ~~, or a stubbed
-  STS if the emulator's STS can't serve it~~ *Amended:* against a stubbed
+  STS if the emulator's STS can't serve it~~ ~~*Amended:* against a stubbed
   STS (a loopback `httptest` server answering `AssumeRole`), since the
   emulator doesn't document `AssumeRole`. The stub hands out the
   emulator's generated key pair (read from its folder under the temporary
   `HOME`), because the emulator rejects requests signed with any other
-  key;
+  key~~ *Amended in M2b:* against the emulator's own STS, which the spike
+  found serves `AssumeRole`. `AWS_ENDPOINT_URL_STS` and `AWS_ENDPOINT_URL`
+  point at a plain-HTTP loopback proxy that forwards to the emulator and
+  records each request's operation and signing key. The test fails unless
+  the listing is signed with the role session's key and token, so an
+  ignored role is caught even though the source key is valid;
 - top SQL and SQL text on activity the tests generate (AC10, AC12).
 
 Denial messages (AC22) are fixture-tested with each service's real error
@@ -206,12 +213,35 @@ daily-changing tool in `make check` would make the gate slow and flaky.
   - macOS developers need Docker for local integration runs.
   - *Amended:* no test proves the documented IAM policy (ADR 0009) is
     sufficient; denials and their messages rest on fixtures.
+- **M2 spike and M2b results** (emulator 1.0.1312, 2026-12-18):
+
+  | Check | Result |
+  |---|---|
+  | `rds:DescribeDBInstances` | Served; `MaxRecords`/`Marker` honoured (25 instances as 20 + 5). |
+  | Instances per region | 40, even after Service Quotas approves an increase, so AC4's 201 instances can't run here; AC4 is fixture-only. |
+  | `pi:GetResourceMetrics` | Ungrouped served; grouped by `db.wait_event` is **501**. `os.general.numVCPUs` is always 0. |
+  | `pi:DescribeDimensionKeys` | `db.sql_tokenized` with a wait partition served after SQL runs on the instance. |
+  | `pi:GetDimensionKeyDetails` | Served for `db.sql` only; `db.sql_tokenized` is 400. |
+  | Instance endpoints | One port each from `EMULATOR_LISTENER_PORT_RANGE`; the engine requires TLS from the emulator's CA and accepts simple SQL only. |
+  | STS `AssumeRole` | Served for a role that trusts the account; issues session keys and a token. |
+  | IAM for role sessions | **Evaluated**: a role without a policy is denied `rds:DescribeDBInstances`. Requests signed with the emulator's own key are never denied. |
+  | Files under the temporary `HOME` | `.aws/emulator/<port>/`: `emulator_credentials`, `config`, `ca.pem`; removed when it stops. HTTPS only. |
+  | Packages | `.deb` (amd64) and RPMs (x86_64, aarch64) signed by key `98BC F336 A3BE 53B7 34E9 67C5 2E5B F49B D940 F624`; `dnf` refuses the RPM, `rpm -i` works. |
+
 - **Watch:**
   - Fixture drift. When real AWS behaviour disagrees with a fixture, fix
     the fixture and add a test.
   - The emulator implementing grouped metrics. When it does, move AC6 into
     integration.
   - Emulator bumps that break integration tests without any AWS change.
+    *Amended in M2b:* bump `tools/versions.env` by hand and rerun the
+    checks in the table above.
+  - *Amended in M2b:* the emulator does evaluate IAM for role sessions,
+    so the "never returns a policy denial" reasoning above holds only for
+    its own key. A future amendment could test AC22's denials and the
+    documented IAM policy through a role on the emulator; until then they
+    stay fixture-only. The assume-role test already shows the documented
+    policy is enough for the listing.
     Those mean the pin is moving too fast.
   - *Amended:* emulator bumps can change which reads it serves; rerun the
     spike's checks when bumping.

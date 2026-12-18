@@ -342,6 +342,9 @@ Flags, keys and exit codes count as public behaviour for
    `GetResourceMetrics` returns 501 and OS counters return 0.~~ Reopened
    by ADR 0012's amendment: the M2 spike records which reads the pinned
    emulator serves, and the result goes in ADR 0012's Consequences.
+   **Settled in M2b:** all four reads, with grouped `GetResourceMetrics`
+   a 501, OS counters 0 and full text for `db.sql` only; see ADR 0012's
+   Consequences.
 7. Where does the minimal IAM policy live, the README or a policy file that
    tests read? ADR 0009 makes the allow-list plus its named extras
    (`kms:Decrypt`) its source and requires a test that they match; the
@@ -402,13 +405,13 @@ text for every supported engine, and can only make read calls.
   interfaces, typed errors and region resolution as the package's only
   exports; a `depguard` rule keeping all of `aws-sdk-go-v2` and `smithy-go`
   inside `internal/aws`, except `test/integration`.
-- [ ] An assume-role profile still resolves credentials (integration
-  test, against a stubbed STS per ADR 0012).
+- [x] An assume-role profile still resolves credentials (integration
+  test, against the emulator's own STS per ADR 0012 as amended in M2b).
 - [x] F14: a `501 NotImplemented` is shown like any other AWS error, and
   product code has no emulator-specific path.
 - [x] The endpoint override is detected and exposed through the interface
   the TUI consumes (AC24's data; the header itself is M3).
-- [ ] Per ADR 0012 (as amended): fakes and per-engine fixtures in `make
+- [x] Per ADR 0012 (as amended): fakes and per-engine fixtures in `make
   check`, including AC22's denials in each service's real error shape. A
   spike first records what the pinned AWS Emulator (`--telemetry off`)
   serves; it then runs in `make test-integration` and Linux CI, covering
