@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
@@ -17,18 +18,22 @@ const (
 	topSQLRows = 25
 )
 
-// Performance Insights names cwdi uses.
+// Performance Insights metric and dimension names cwdi uses.
 const (
-	metricLoad      = "db.load.avg"
-	metricVCPUs     = "os.general.numVCPUs.avg"
-	groupWait       = "db.wait_event"
-	dimWaitName     = "db.wait_event.name"
-	groupSQL        = "db.sql"
-	statusPartial   = "AVAILABLE_PARTIAL_DATA"
-	opLoad          = "pi:GetResourceMetrics"
-	opTopSQL        = "pi:DescribeDimensionKeys"
-	opSQLText       = "pi:GetDimensionKeyDetails"
-	dimStatementKey = "statement"
+	metricLoad    = "db.load.avg"
+	metricVCPUs   = "os.general.numVCPUs.avg"
+	groupWait     = "db.wait_event" //nolint:gosec // G101 false positive: a PI dimension group name, not a credential
+	dimWaitName   = "db.wait_event.name"
+	groupSQL      = "db.sql"
+	dimStatement  = "statement"
+	statusPartial = "AVAILABLE_PARTIAL_DATA"
+)
+
+// The Performance Insights operations, as errors name them.
+const (
+	opLoad    = "pi:GetResourceMetrics"
+	opTopSQL  = "pi:DescribeDimensionKeys"
+	opSQLText = "pi:GetDimensionKeyDetails"
 )
 
 // LoadQuery asks for one instance's database load over a window that
@@ -138,7 +143,7 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 		out, err = in.s.pi.GetResourceMetrics(ctx, &pi.GetResourceMetricsInput{
 			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
 			StartTime: awssdk.Time(start), EndTime: awssdk.Time(end),
-			PeriodInSeconds: awssdk.Int32(int32(q.Period / time.Second)),
+			PeriodInSeconds: awssdk.Int32(periodSeconds(q.Period)),
 			MetricQueries:   queries,
 		})
 		return err
@@ -163,6 +168,12 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 	}
 	l.Other = other(l.Total, l.ByWait)
 	return l, nil
+}
+
+// periodSeconds converts a period to whole seconds for the API, clamped to
+// int32 (the presets go up to 3600).
+func periodSeconds(d time.Duration) int32 {
+	return int32(min(max(d/time.Second, 0), math.MaxInt32))
 }
 
 // toPoints converts data points, dropping any after end: Performance
@@ -218,7 +229,7 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 		MaxResults:  awssdk.Int32(topSQLRows),
 	}
 	if q.Period > 0 {
-		input.PeriodInSeconds = awssdk.Int32(int32(q.Period / time.Second))
+		input.PeriodInSeconds = awssdk.Int32(periodSeconds(q.Period))
 	}
 	var out *pi.DescribeDimensionKeysOutput
 	err := in.s.do(ctx, opTopSQL, func(ctx context.Context) error {
@@ -250,7 +261,7 @@ func (in insights) SQLText(ctx context.Context, resourceID, sqlID string) (SQLTe
 		out, err = in.s.pi.GetDimensionKeyDetails(ctx, &pi.GetDimensionKeyDetailsInput{
 			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(resourceID),
 			Group: awssdk.String(groupSQL), GroupIdentifier: awssdk.String(sqlID),
-			RequestedDimensions: []string{dimStatementKey},
+			RequestedDimensions: []string{dimStatement},
 		})
 		return err
 	})
@@ -258,7 +269,7 @@ func (in insights) SQLText(ctx context.Context, resourceID, sqlID string) (SQLTe
 		return SQLText{}, err
 	}
 	for _, d := range out.Dimensions {
-		if awssdk.ToString(d.Dimension) == groupSQL+"."+dimStatementKey {
+		if awssdk.ToString(d.Dimension) == groupSQL+"."+dimStatement {
 			status := string(d.Status)
 			return SQLText{Text: awssdk.ToString(d.Value), Status: status, Partial: status == statusPartial}, nil
 		}

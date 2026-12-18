@@ -121,7 +121,7 @@ func TestLoadSplitsByWaitWithOther(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	var names []string
+	names := make([]string, 0, len(got.ByWait))
 	for _, s := range got.ByWait {
 		names = append(names, s.Wait)
 	}
