@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -201,16 +202,19 @@ func (m *Model) header() string {
 // it reports as tea.ErrProgramPanic (F15). opts let tests use in-memory
 // input and output.
 func Run(ctx context.Context, c Config, opts ...tea.ProgramOption) error {
-	return runProgram(ctx, New(c), opts...)
+	m := New(c)
+	err := runProgram(ctx, m, opts...)
+	m.cancelAll() // whatever was still in flight when the program ended
+	return err
 }
 
-// runProgram runs model to completion and then cancels any call it left in
-// flight.
+// runProgram runs model to completion. A SIGINT ends it like Ctrl-C, a
+// normal quit (AC18), so it returns nil for that.
 func runProgram(ctx context.Context, model tea.Model, opts ...tea.ProgramOption) error {
 	p := tea.NewProgram(model, append([]tea.ProgramOption{tea.WithContext(ctx)}, opts...)...)
 	_, err := p.Run()
-	if m, ok := model.(*Model); ok {
-		m.cancelAll()
+	if errors.Is(err, tea.ErrInterrupted) {
+		return nil
 	}
 	return err
 }

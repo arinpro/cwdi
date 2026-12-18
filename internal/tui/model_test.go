@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -178,10 +179,16 @@ func TestHeaderNamesTheDefaultChainWithoutAProfile(t *testing.T) {
 }
 
 func TestHeaderSanitisesConfiguredStrings(t *testing.T) {
-	c := testConfig(&awstest.Fake{})
-	c.Endpoint = "https://evil\x1b]52;c;eA==\x07"
-	if got := sized(t, c).View().Content; strings.Contains(got, "\x1b]52") {
-		t.Errorf("View() passed an OSC 52 sequence through:\n%q", got)
+	for _, set := range []func(*Config, string){
+		func(c *Config, s string) { c.Region = s },
+		func(c *Config, s string) { c.Profile = s },
+		func(c *Config, s string) { c.Endpoint = s },
+	} {
+		c := testConfig(&awstest.Fake{})
+		set(&c, "evil\x1b]52;c;eA==\x07")
+		if got := sized(t, c).View().Content; strings.Contains(got, "\x1b]52") {
+			t.Errorf("View() passed an OSC 52 sequence through:\n%q", got)
+		}
 	}
 }
 
@@ -328,5 +335,58 @@ func waitFor(t *testing.T, cond func() bool) {
 			t.Fatal("condition not met within 5s")
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+// typeAfterFirstFrame returns input that types keys once Bubble Tea has had
+// time to draw, and stays open until the test ends.
+func typeAfterFirstFrame(t *testing.T, keys string) io.Reader {
+	t.Helper()
+	r, w := io.Pipe()
+	t.Cleanup(func() { _ = w.Close() }) // a closed pipe only ends input
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		_, _ = w.Write([]byte(keys)) // fails only once the program has ended
+	}()
+	return r
+}
+
+func TestRunQuitsOnKeyAndRestoresTerminal(t *testing.T) {
+	for name, keys := range map[string]string{"q": "q", "ctrl+c": "\x03"} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			err := Run(context.Background(), testConfig(&awstest.Fake{}),
+				tea.WithInput(typeAfterFirstFrame(t, keys)), tea.WithOutput(&out), tea.WithWindowSize(100, 30))
+			if err != nil {
+				t.Fatalf("Run() error = %v, want nil for a normal quit (AC18)", err)
+			}
+			got := out.String()
+			enter, leave := strings.LastIndex(got, "\x1b[?1049h"), strings.LastIndex(got, "\x1b[?1049l")
+			if enter < 0 || leave < enter || !strings.Contains(got[leave:], "\x1b[?25h") {
+				t.Errorf("output doesn't leave the alternate screen and show the cursor:\n%q", got)
+			}
+		})
+	}
+}
+
+// interrupter draws a frame, then gets the message Bubble Tea sends for
+// SIGINT.
+type interrupter struct{}
+
+func (interrupter) Init() tea.Cmd { return later() }
+func (i interrupter) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(laterMsg); ok {
+		return i, tea.Interrupt
+	}
+	return i, nil
+}
+func (interrupter) View() tea.View { return tea.NewView("x") }
+
+func TestInterruptIsANormalQuit(t *testing.T) {
+	var out bytes.Buffer
+	err := runProgram(context.Background(), interrupter{}, tea.WithInput(strings.NewReader("")), tea.WithOutput(&out),
+		tea.WithWindowSize(100, 30))
+	if err != nil {
+		t.Errorf("runProgram() error = %v after SIGINT, want nil: an interrupt quits like Ctrl-C (AC18)", err)
 	}
 }
