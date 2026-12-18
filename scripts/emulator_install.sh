@@ -24,7 +24,8 @@ gpg --batch --quiet --import tools/aws-emulator-key.asc
 # A good signature isn't enough: it must come from the pinned key, not
 # any other key the file might hold. VALIDSIG's last field is the
 # signing key's primary fingerprint.
-status=$(gpg --batch --status-fd 1 --verify "$work/$deb.sig" "$work/$deb" 2>/dev/null)
+status=$(gpg --batch --status-fd 1 --verify "$work/$deb.sig" "$work/$deb" 2>"$work/gpg.err") ||
+  { cat "$work/gpg.err" >&2; echo "emulator package signature check failed" >&2; exit 1; }
 signer=$(awk '$2 == "VALIDSIG" { print $NF }' < <(printf '%s\n' "$status"))
 if [ "$signer" != "$AWS_EMULATOR_SIGNER_FINGERPRINT" ]; then
   echo "emulator package signed by '$signer', want $AWS_EMULATOR_SIGNER_FINGERPRINT" >&2
