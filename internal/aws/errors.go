@@ -63,12 +63,19 @@ func (e *Error) Error() string {
 		return fmt.Sprintf("%s: timed out", e.Op)
 	case KindNotFound:
 		return fmt.Sprintf("%s: not found (%s)", e.Op, e.Code)
+	case KindOther:
+		return e.otherMessage()
 	default:
-		if e.err != nil {
-			return fmt.Sprintf("%s: %v", e.Op, e.err)
-		}
-		return fmt.Sprintf("%s: %s", e.Op, e.Code)
+		return e.otherMessage()
 	}
+}
+
+// otherMessage describes an error of no particular kind.
+func (e *Error) otherMessage() string {
+	if e.err != nil {
+		return fmt.Sprintf("%s: %v", e.Op, e.err)
+	}
+	return fmt.Sprintf("%s: %s", e.Op, e.Code)
 }
 
 // Unwrap returns the underlying SDK error.
