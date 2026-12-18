@@ -401,15 +401,18 @@ text for every supported engine, and can only make read calls.
   exports; a `depguard` rule keeping all of `aws-sdk-go-v2` and `smithy-go`
   inside `internal/aws`, except `test/integration`.
 - [ ] An assume-role profile still resolves credentials (integration
-  test).
+  test, against a stubbed STS per ADR 0012).
 - [ ] F14: a `501 NotImplemented` is shown like any other AWS error, and
   product code has no emulator-specific path.
 - [ ] The endpoint override is detected and exposed through the interface
   the TUI consumes (AC24's data; the header itself is M3).
-- [ ] Per ADR 0012: fakes and per-engine fixtures in `make check`; the
-  pinned AWS Emulator (`--telemetry off`) in `make test-integration` and
-  Linux CI, covering AC4, AC10, AC12, AC19, AC22 and the endpoint
-  override.
+- [ ] Per ADR 0012 (as amended): fakes and per-engine fixtures in `make
+  check`, including AC22's denials in each service's real error shape. A
+  spike first records what the pinned AWS Emulator (`--telemetry off`)
+  serves; it then runs in `make test-integration` and Linux CI, covering
+  AC19 against real signing and the endpoint override, plus whichever of
+  AC4, AC10 and AC12 the spike shows it serves (the rest stay fixture
+  tests).
 
 **Depends on:** M1, ADR 0009, ADR 0012.
 

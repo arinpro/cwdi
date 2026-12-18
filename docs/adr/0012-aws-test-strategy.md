@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Amended: 2026-12-18, before merge, after review: where emulator setup lives, real denial shapes (chosen by the author)
+- Amended: 2026-12-18, after merge, when planning M2: the emulator's documented behaviour; denials and assume-role leave the emulator; an M2 spike settles RDS and Performance Insights coverage (chosen by the author)
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -35,6 +36,23 @@ Almost everything cwdi does depends on AWS responses. The spec's tests need:
   - Load and dimension keys come from activity that its emulated database
     engines record as they run SQL, so tests can create real-looking load.
   - It evaluates IAM policies, so `AccessDenied` is real.
+
+  *Corrected when planning M2 (2026-12-18), from the emulator's user guide
+  (fidelity, security, CLI reference) and release notes:*
+  - The emulator **never denies a request signed with its own key**. IAM
+    policies are evaluated by some services, "not the same way as AWS";
+    the docs say not to use it to test security. Its `AccessDenied` means
+    a bad signature, not a missing permission.
+  - The user guide documents neither RDS nor Performance Insights. RDS
+    appears in release notes (including served database endpoints);
+    Performance Insights support is unconfirmed. The operation list above
+    is unverified.
+  - STS `AssumeRole` isn't documented; only `AssumeRoleWithWebIdentity`
+    is named.
+  - On start it writes fresh credentials, a config file and its CA into a
+    per-port folder under `HOME`, so tests run it with `HOME` set to a
+    temporary directory.
+  - Unimplemented operations answer `501 NotImplemented`.
 - **Gaps:**
   - `GetResourceMetrics` with `GroupBy` (load by wait, AC6) returns
     **501**.
@@ -118,13 +136,25 @@ and refuses to run unless the endpoint is loopback. They cover:
 - the allow-list middleware against real signing (AC19);
 - the endpoint override (AC24);
 - listing and paging (AC4);
-- denial paths per service (AC22);
-- an assume-role profile resolving credentials (ADR 0009), or a stubbed STS
-  if the emulator's STS can't serve it;
+- ~~denial paths per service (AC22);~~ *Amended:* not on the emulator,
+  which never denies its own signed requests; AC22 is fixture-only (see
+  below);
+- an assume-role profile resolving credentials (ADR 0009) ~~, or a stubbed
+  STS if the emulator's STS can't serve it~~ *Amended:* against a stubbed
+  STS (a loopback `httptest` server answering `AssumeRole`), since the
+  emulator doesn't document `AssumeRole`;
 - top SQL and SQL text on activity the tests generate (AC10, AC12).
 
-Denial messages (AC22) are also fixture-tested with each service's real
-error shape, because the emulator may not reproduce them.
+Denial messages (AC22) are fixture-tested with each service's real error
+shape. *Amended:* this is their only test layer, because the emulator
+never returns a policy denial.
+
+*Amended:* M2 starts with a spike that runs the pinned emulator and records
+which of `rds:DescribeDBInstances` and the Performance Insights reads it
+really serves, and whether a created instance produces Performance
+Insights activity. Each item in the list above that the emulator can't
+serve moves to fixtures, and the spike's result is recorded in this ADR's
+Consequences. Product code is the same either way (F14).
 
 Load by wait (AC6) and the vCPU count (AC8) are fixture-tested until the
 emulator implements grouped `GetResourceMetrics` and OS counters. Product
@@ -138,8 +168,9 @@ daily-changing tool in `make check` would make the gate slow and flaky.
 ## Consequences
 - **Easier:**
   - `make check` stays fast and offline.
-  - The read-only guarantee and the IAM errors are proven against a real
-    AWS wire implementation.
+  - The read-only guarantee is proven against real request signing.
+    *Amended:* the IAM errors are not; they rest on fixtures of each
+    service's real error shape.
 - **Harder:**
   - Two test styles.
   - A pinned emulator to bump deliberately.
