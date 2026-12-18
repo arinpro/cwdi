@@ -73,6 +73,9 @@ scrubbed, or hand-built from the API reference. Captured ones are closest
 to reality per engine; hand-built ones need no account.
 
 ## Options considered
+*Amended:* the options as presented before the M2 correction; where they
+rely on the emulator's IAM evaluation or its gaps, see Context.
+
 ### Option A: Fakes and fixtures in `make check`, emulator in `test-integration`
 - **Unit tests** use hand-written fakes behind ADR 0009's interfaces (call
   counting, blocking, injected errors, hostile strings). Per-engine JSON
@@ -170,7 +173,8 @@ evaluation~~, and the read-only promise deserves a real wire. *Amended:*
 IAM evaluation was a reason only before the Context was corrected; B
 stays rejected for real signing and the middleware's place before it
 (AC19). C was rejected
-because AC6 can't run on the emulator, and putting Docker and a
+because AC6 can't run on the emulator (*amended:* the 501 is unverified;
+C stays rejected on the next reason alone), and putting Docker and a
 daily-changing tool in `make check` would make the gate slow and flaky.
 
 ## Consequences
