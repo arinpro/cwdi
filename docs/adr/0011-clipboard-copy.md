@@ -1,6 +1,6 @@
 # 0011. Clipboard copy
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -81,8 +81,41 @@ Send OSC 52 and also run the native tool when local.
 - **Cost to change later:** low.
 
 ## Decision
-<!-- The author's choice: written by them, or chosen from drafted options. -->
+Option A. Copying goes through a `Copier` in `internal/tui/clipboard`.
+
+**In a local session** (neither `SSH_TTY` nor `SSH_CONNECTION` set), it
+uses the first native tool found:
+- `pbcopy` on macOS;
+- `wl-copy` when `WAYLAND_DISPLAY` is set;
+- otherwise `xclip -selection clipboard` or `xsel --clipboard --input` when
+  `DISPLAY` is set.
+
+Each tool's path is resolved with `exec.LookPath` and run without a shell.
+The text goes on stdin, with a 2 s timeout and no arguments built from
+data. A tool's output is discarded: never shown and never logged. cwdi
+reports "copied" only on exit 0. If the tool fails, it falls back to
+OSC 52.
+
+**Over SSH, or with no tool found,** cwdi sends OSC 52 and reports "sent to
+terminal (OSC 52)". It refuses, with a reason, when
+`TERM_PROGRAM=Apple_Terminal` or when the text is over 100 KB.
+
+B was rejected because it can't copy at all in macOS Terminal.app or in
+default tmux, and never confirms success. C was rejected because it writes
+twice, sets a useless remote clipboard over SSH, and can't say which write
+worked.
 
 ## Consequences
-<!-- The author's choice, with the Decision: what becomes easier, what
-     becomes harder, and what we'll watch to know if this was wrong. -->
+- **Easier:**
+  - Confirmed copies for the common local case, Terminal.app included.
+  - Correct behaviour over SSH.
+- **Harder:**
+  - cwdi starts external processes. The threat model gains a row: the
+    binary is found on `PATH`, so a hostile `PATH` is accepted as user
+    configuration, and the text is passed only on stdin.
+  - Four code paths to test, through an injected command runner and
+    environment.
+- **Watch:**
+  - Reports of copying to the wrong clipboard when SSH detection misses, as
+    with `sudo -E`, `mosh` or nested shells.
+  - Terminals that need a different size cap.

@@ -122,10 +122,14 @@ the fleet view; Windows.
 - [ ] **AC13** When the stored text is truncated (Performance Insights
   reports it as partial, or it's at the engine's byte limit), the pane shows
   `[truncated by Performance Insights at N bytes]`.
-- [ ] **AC14** `y` copies the full text via OSC 52. When the terminal is
-  known not to support it (for example `TERM_PROGRAM=Apple_Terminal`), or
-  the text is over the size limit, cwdi shows a message saying why and
-  doesn't claim it copied. ADR 0011 decides any fallback.
+- [ ] **AC14** `y` copies the full text per ADR 0011. In a local session
+  it runs the first native tool found (`pbcopy`, `wl-copy`, `xclip`,
+  `xsel`) with the text on stdin and no shell, and says "copied" only on
+  exit 0. Over SSH, with no tool, or when the tool fails, it sends OSC 52
+  and says "sent to terminal (OSC 52)". When `TERM_PROGRAM=Apple_Terminal`
+  needs OSC 52, or the text is over 100 KB, it shows why and doesn't claim
+  it copied. Tests cover each path through an injected command runner and
+  environment.
 
 ### Refresh and responsiveness
 - [ ] **AC15** `r` refetches the current view. `--refresh <d>` turns on
@@ -210,7 +214,7 @@ cwdi --help
 | Instance | `t` / `T` | Next / previous window |
 | Instance | `Tab` | Move focus between chart and top SQL |
 | Instance | `Enter` on SQL | Open full text |
-| SQL detail | `y` | Copy the full text (OSC 52) |
+| SQL detail | `y` | Copy the full text (native tool locally, OSC 52 over SSH) |
 | SQL detail | `↑↓` | Scroll |
 
 Flags, keys and exit codes count as public behaviour for
@@ -258,7 +262,9 @@ Flags, keys and exit codes count as public behaviour for
   controls the SQL text, and therefore the bytes cwdi draws on screen.
 - **The terminal:** the boundary where untrusted text becomes bytes the
   terminal interprets.
-- **The clipboard (OSC 52):** past it, the text is out of cwdi's control.
+- **The clipboard (native tool or OSC 52):** past it, the text is out of
+  cwdi's control. The native tool is an external program found on `PATH`
+  (ADR 0011).
 - **`AWS_ENDPOINT_URL` and endpoint overrides:** trusted as user
   configuration, used for the emulator. A wrong value sends signed requests
   elsewhere.
@@ -271,6 +277,7 @@ Flags, keys and exit codes count as public behaviour for
 | Tampering (of the terminal) | A database user embeds terminal escape sequences in SQL (OSC 52 clipboard writes, title changes, hyperlinks, cursor moves) that run when cwdi draws them. | Every string from AWS is sanitised before it's drawn (AC23, F11). A fuzz test on the sanitiser, plus tests with hostile fixtures. |
 | Information disclosure | SQL literals leak through logs, crash output, a cache or temporary files. | SQL is kept only in memory and never logged; errors never include statement text (AC20). Panic output prints no model state (F15). |
 | Information disclosure | Copied SQL ends up in clipboard history or a multiplexer buffer. | **Accepted risk:** copying is an explicit action by the user (`y`), and the docs say where the text goes. |
+| Tampering, Information disclosure | A hostile binary earlier on `PATH` named `pbcopy`, `wl-copy`, `xclip` or `xsel` receives copied SQL, or the tool is abused through its arguments. | **Accepted risk** for `PATH`: it's user configuration, and whoever controls it already runs code as the user. Mitigated otherwise: no shell, fixed arguments, the text only on stdin, a 2 s timeout, and the tool's output discarded (AC14). |
 | Information disclosure | A misconfigured or hostile `AWS_ENDPOINT_URL` captures signed requests. | **Accepted risk:** it's user configuration and the SDK's standard behaviour. The header shows the endpoint whenever it isn't AWS's own (AC24). |
 | Denial of service (cost and quota) | Auto-refresh or retry loops burn Performance Insights quota or cost, or throttle other tools on the account. | Refresh is opt-in with a 30s floor (AC15). There are at most 3 calls per view (AC9), no overlapping fetches (F6), and retries are capped (F1). |
 | Denial of service (local) | A huge response exhausts memory or freezes the UI. | Results are capped: 25 SQL rows and 10 waits plus "other" (AC6, AC10). Fetches run off the UI loop (AC16), and long text is paged in the view. |
