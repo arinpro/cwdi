@@ -1,6 +1,10 @@
 //go:build integration
 
-package integration
+// Package emulator starts the pinned AWS Emulator for integration tests
+// (ADR 0012) and records what reaches it. It is imported only by tests
+// built with the integration tag: test/integration and the allow-list's
+// own emulator test in internal/aws.
+package emulator
 
 import (
 	"bufio"
@@ -23,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -30,19 +35,18 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 )
 
-// The emulator's resource endpoints (one port per RDS instance) come from
-// this range. Only the first few are published from a container, which
-// is enough for the instances a test connects to; the rest still bind
-// inside it, so creating hundreds of instances works.
+// The emulator gives each RDS instance an endpoint port from
+// ListenerBase to ListenerBase+ListenerPorts-1, published from a
+// container as the same ports on 127.0.0.1. A test creates at most a few
+// instances.
 const (
-	listenerBase      = 20000
-	listenerCount     = 300
-	listenerPublished = 5
+	ListenerBase  = 20000
+	ListenerPorts = 5
 )
 
-// emulator is a running AWS Emulator, pinned in tools/versions.env, with
+// Emulator is a running AWS Emulator, pinned in tools/versions.env, with
 // auth on and telemetry off, and its HOME in a temporary directory.
-type emulator struct {
+type Emulator struct {
 	// Endpoint is its HTTPS endpoint on loopback.
 	Endpoint string
 	// CAFile is the CA that signed its certificate.
@@ -54,10 +58,11 @@ type emulator struct {
 	KeyID, secret string
 }
 
-// startEmulator starts the emulator for one test, from aws-emulator on
-// PATH (CI) or the image make emulator-image builds. With neither, the
-// test is skipped, unless EMULATOR_REQUIRED=1 (CI), when it fails.
-func startEmulator(t *testing.T) *emulator {
+// Start starts the emulator for one test, from aws-emulator on PATH (CI)
+// or the image make emulator-image builds, and stops it when the test
+// ends. With neither, the test is skipped, unless EMULATOR_REQUIRED=1
+// (CI), when it fails.
+func Start(t *testing.T) *Emulator {
 	t.Helper()
 	home := t.TempDir()
 	var dataPort, hostPort string
@@ -72,7 +77,7 @@ func startEmulator(t *testing.T) *emulator {
 	}
 	// The emulator writes its key pair and CA here, per data port.
 	dir := filepath.Join(home, ".aws", "emulator", dataPort)
-	e := &emulator{
+	e := &Emulator{
 		Endpoint:        "https://127.0.0.1:" + hostPort,
 		CAFile:          filepath.Join(dir, "ca.pem"),
 		CredentialsFile: filepath.Join(dir, "emulator_credentials"),
@@ -100,16 +105,27 @@ func startBinary(t *testing.T, home string) string {
 	t.Helper()
 	port := strconv.Itoa(freePort(t))
 	cmd := exec.Command("aws-emulator", "--telemetry", "off", "--auth", "on", "--bind", "127.0.0.1", "--port", port)
-	cmd.Env = append(os.Environ(), "HOME="+home,
-		fmt.Sprintf("EMULATOR_LISTENER_PORT_RANGE=%d-%d", listenerBase, listenerBase+listenerCount-1))
+	cmd.Env = append(os.Environ(), "HOME="+home, "EMULATOR_LISTENER_PORT_RANGE="+listenerRange())
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start aws-emulator: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = cmd.Process.Kill() // the process is ours; Wait below reaps it
-		_ = cmd.Wait()         // a killed process always reports an error
+		// SIGTERM first, so it closes its engine listeners and removes its
+		// folder; kill it only if it hangs.
+		done := make(chan struct{})
+		go func() {
+			_ = cmd.Wait() // a signalled process reports an error; it's ours to stop
+			close(done)
+		}()
+		_ = cmd.Process.Signal(syscall.SIGTERM) // if it already exited, Wait has returned
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			_ = cmd.Process.Kill() // it ignored SIGTERM; nothing more to do on failure
+			<-done
+		}
 		if t.Failed() {
 			t.Logf("aws-emulator output:\n%s", logs.String())
 		}
@@ -126,11 +142,14 @@ func startContainer(t *testing.T, home string) (dataPort, hostPort string) {
 	if err := exec.Command("docker", "image", "inspect", image).Run(); err != nil {
 		unavailable(t, "image "+image+" not built, or Docker not running")
 	}
-	published := fmt.Sprintf("127.0.0.1:%d-%d:%d-%d", listenerBase, listenerBase+listenerPublished-1, listenerBase, listenerBase+listenerPublished-1)
 	out, err := exec.Command("docker", "run", "-d", "--rm",
+		// As the host user, so its files in the mounted HOME are ours to
+		// read and remove (Docker on Linux doesn't map ownership).
+		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
 		"-e", "HOME=/emuhome", "-v", home+":/emuhome",
-		"-e", fmt.Sprintf("EMULATOR_LISTENER_PORT_RANGE=%d-%d", listenerBase, listenerBase+listenerCount-1),
-		"-p", "127.0.0.1::9297", "-p", published, image, "--auth", "on").CombinedOutput()
+		"-e", "EMULATOR_LISTENER_PORT_RANGE="+listenerRange(),
+		"-p", "127.0.0.1::9297", "-p", "127.0.0.1:"+listenerRange()+":"+listenerRange(),
+		image, "--auth", "on").CombinedOutput()
 	if err != nil {
 		t.Fatalf("docker run %s: %v\n%s", image, err, out)
 	}
@@ -142,9 +161,9 @@ func startContainer(t *testing.T, home string) (dataPort, hostPort string) {
 		}
 		_ = exec.Command("docker", "stop", id).Run() // --rm removes it; a failed stop only leaks a container
 	})
-	mapped, err := exec.Command("docker", "port", id, "9297/tcp").Output()
+	mapped, err := exec.Command("docker", "port", id, "9297/tcp").CombinedOutput()
 	if err != nil {
-		t.Fatalf("docker port: %v", err)
+		t.Fatalf("docker port: %v\n%s", err, mapped)
 	}
 	_, hostPort, err = net.SplitHostPort(strings.TrimSpace(strings.SplitN(string(mapped), "\n", 2)[0]))
 	if err != nil {
@@ -153,10 +172,29 @@ func startContainer(t *testing.T, home string) (dataPort, hostPort string) {
 	return "9297", hostPort
 }
 
-// pinnedEmulatorVersion reads AWS_EMULATOR_VERSION from tools/versions.env.
+func listenerRange() string {
+	return fmt.Sprintf("%d-%d", ListenerBase, ListenerBase+ListenerPorts-1)
+}
+
+// pinnedEmulatorVersion reads AWS_EMULATOR_VERSION from tools/versions.env
+// at the module root, wherever the test runs from.
 func pinnedEmulatorVersion(t *testing.T) string {
 	t.Helper()
-	f, err := os.Open("../../tools/versions.env")
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			break
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("no go.mod above the test's directory")
+		}
+		dir = parent
+	}
+	f, err := os.Open(filepath.Join(dir, "tools", "versions.env"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +221,7 @@ func freePort(t *testing.T) int {
 
 // waitReady waits for the emulator's files and health check, then reads
 // its key pair.
-func (e *emulator) waitReady(t *testing.T) *emulator {
+func (e *Emulator) waitReady(t *testing.T) *Emulator {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
 	for {
@@ -238,7 +276,7 @@ func readKeyPair(t *testing.T, path string) (id, secret string) {
 }
 
 // httpClient trusts the emulator's CA.
-func (e *emulator) httpClient(t *testing.T) *http.Client {
+func (e *Emulator) httpClient(t *testing.T) *http.Client {
 	t.Helper()
 	pem, err := os.ReadFile(e.CAFile)
 	if err != nil {
@@ -251,10 +289,12 @@ func (e *emulator) httpClient(t *testing.T) *http.Client {
 	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}}
 }
 
-// setupConfig is an SDK config for test setup (creating instances and
-// roles), which cwdi itself can never do (ADR 0009).
-func (e *emulator) setupConfig(t *testing.T) awssdk.Config {
+// SetupConfig is an SDK config for test setup (creating instances and
+// roles), which cwdi itself can never do. It never reads the environment,
+// and its endpoint is checked to be loopback (ADR 0009).
+func (e *Emulator) SetupConfig(t *testing.T) awssdk.Config {
 	t.Helper()
+	requireLoopback(t, e.Endpoint)
 	return awssdk.Config{
 		Region:       "us-east-1",
 		Credentials:  credentials.NewStaticCredentialsProvider(e.KeyID, e.secret, ""),
@@ -263,11 +303,13 @@ func (e *emulator) setupConfig(t *testing.T) awssdk.Config {
 	}
 }
 
-// useFor points the AWS SDK's environment at endpoint with the emulator's
-// keys and CA, isolated from the developer's own AWS setup. extraConfig
-// is appended to the shared config file.
-func (e *emulator) useFor(t *testing.T, endpoint, extraConfig string) {
+// UseFor points the AWS SDK's environment at endpoint, which must be
+// loopback, with the emulator's keys and CA, isolated from the
+// developer's own AWS setup. extraConfig is appended to the shared
+// config file.
+func (e *Emulator) UseFor(t *testing.T, endpoint, extraConfig string) {
 	t.Helper()
+	requireLoopback(t, endpoint)
 	config := filepath.Join(t.TempDir(), "config")
 	if err := os.WriteFile(config, []byte("[default]\nregion = us-east-1\n"+extraConfig), 0o600); err != nil {
 		t.Fatal(err)
@@ -282,13 +324,33 @@ func (e *emulator) useFor(t *testing.T, endpoint, extraConfig string) {
 	} {
 		t.Setenv(k, v)
 	}
-	for _, k := range []string{"AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_ENDPOINT_URL_STS", "AWS_ENDPOINT_URL_RDS", "AWS_ENDPOINT_URL_PI"} {
+	// Anything else that could pick credentials, an endpoint or a region.
+	for _, k := range []string{
+		"AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_DEFAULT_REGION", "AWS_SDK_LOAD_CONFIG",
+		"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
+		"AWS_ROLE_ARN", "AWS_ROLE_SESSION_NAME", "AWS_WEB_IDENTITY_TOKEN_FILE",
+		"AWS_CONTAINER_CREDENTIALS_FULL_URI", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "AWS_CONTAINER_AUTHORIZATION_TOKEN",
+		"AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", "AWS_ENDPOINT_URL_STS", "AWS_ENDPOINT_URL_RDS", "AWS_ENDPOINT_URL_PI",
+	} {
 		t.Setenv(k, "")
 	}
 }
 
-// call is one request a recorder forwarded.
-type call struct {
+// requireLoopback fails the test unless endpoint's host is a loopback
+// address: setup may mutate, so it must never reach real AWS.
+func requireLoopback(t *testing.T, endpoint string) {
+	t.Helper()
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		t.Fatalf("endpoint %q: %v", endpoint, err)
+	}
+	if ip := net.ParseIP(u.Hostname()); ip == nil || !ip.IsLoopback() {
+		t.Fatalf("endpoint %q is not a loopback address; refusing to run", endpoint)
+	}
+}
+
+// Call is one request a Recorder forwarded.
+type Call struct {
 	// Op is "Service Operation" for RPCv2 (PI) or the query Action (RDS,
 	// STS), such as "DescribeDBInstances".
 	Op string
@@ -300,24 +362,26 @@ type call struct {
 	Status int
 }
 
-// recorder is a plain-HTTP loopback proxy in front of the emulator that
+// Recorder is a plain-HTTP loopback proxy in front of the emulator that
 // records each request, so tests can see what reached the wire and how it
 // was signed.
-type recorder struct {
+type Recorder struct {
+	// URL is the proxy's address, for AWS_ENDPOINT_URL.
 	URL   string
 	mu    sync.Mutex
-	calls []call
+	calls []Call
 }
 
 var credentialKey = regexp.MustCompile(`Credential=([A-Za-z0-9]+)/`)
 
-func (e *emulator) recorder(t *testing.T) *recorder {
+// Recorder starts a Recorder in front of the emulator for one test.
+func (e *Emulator) Recorder(t *testing.T) *Recorder {
 	t.Helper()
 	target, err := url.Parse(e.Endpoint)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &recorder{}
+	r := &Recorder{}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
@@ -328,7 +392,7 @@ func (e *emulator) recorder(t *testing.T) *recorder {
 		Transport: e.httpClient(t).Transport,
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		c := call{Op: operationOf(req), Token: req.Header.Get("X-Amz-Security-Token") != ""}
+		c := Call{Op: operationOf(req), Token: req.Header.Get("X-Amz-Security-Token") != ""}
 		if m := credentialKey.FindStringSubmatch(req.Header.Get("Authorization")); m != nil {
 			c.KeyID = m[1]
 		}
@@ -374,14 +438,15 @@ func operationOf(req *http.Request) string {
 }
 
 // Calls returns what the recorder has forwarded so far.
-func (r *recorder) Calls() []call {
+func (r *Recorder) Calls() []Call {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]call(nil), r.calls...)
+	return append([]Call(nil), r.calls...)
 }
 
-// waitFor polls cond every second until it returns nil or timeout passes.
-func waitFor(ctx context.Context, timeout time.Duration, cond func(context.Context) error) error {
+// WaitFor polls cond every second until it returns nil or timeout passes,
+// and returns cond's last error.
+func WaitFor(ctx context.Context, timeout time.Duration, cond func(context.Context) error) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		err := cond(ctx)

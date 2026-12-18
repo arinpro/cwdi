@@ -139,7 +139,10 @@ Their setup (creating instances, generating activity) lives in
 and refuses to run unless the endpoint is loopback. *Amended:* they run
 the emulator with `HOME` set to a temporary directory, so its generated
 credentials never land in the developer's home. They cover:
-- the allow-list middleware against real signing (AC19);
+- the allow-list middleware against real signing (AC19) *(amended in
+  M2b: mutating calls through a session's own clients, in an
+  integration-tagged test in `internal/aws`, since cwdi's exported API
+  can't send one)*;
 - the endpoint override (AC24);
 - listing and paging (AC4) *(amended in M2b: fixture-only; the emulator
   allows 40 instances per region, see Consequences)*;
@@ -240,8 +243,9 @@ daily-changing tool in `make check` would make the gate slow and flaky.
     so the "never returns a policy denial" reasoning above holds only for
     its own key. A future amendment could test AC22's denials and the
     documented IAM policy through a role on the emulator; until then they
-    stay fixture-only. The assume-role test already shows the documented
-    policy is enough for the listing.
+    stay fixture-only. The assume-role test shows only that a role
+    allowed cwdi's four reads can list instances; there is no documented
+    policy for it to read yet.
     Those mean the pin is moving too fast.
   - *Amended:* emulator bumps can change which reads it serves; rerun the
     spike's checks when bumping.

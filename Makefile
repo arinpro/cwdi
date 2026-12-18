@@ -100,7 +100,8 @@ build: ## Build the binary into bin/
 
 .PHONY: test-integration
 test-integration: ## Integration tests: the race-built binary, and AWS Emulator tests (ADR 0012)
-	go test -race -count=1 -timeout 15m -tags integration ./test/integration/...
+	# -p 1: each emulator test owns the fixed endpoint ports while it runs.
+	go test -race -count=1 -p 1 -timeout 15m -tags integration ./test/integration/... ./internal/aws/...
 
 .PHONY: emulator-image
 emulator-image: ## Build the pinned AWS Emulator image the integration tests use without a local install

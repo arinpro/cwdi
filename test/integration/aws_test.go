@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/test/integration/emulator"
 )
 
 // readPolicy grants exactly the reads cwdi makes: the documented IAM
@@ -59,12 +60,15 @@ func createInstance(t *testing.T, ctx context.Context, r *rds.Client, id string)
 	}
 }
 
-func TestEmulatorSeesOnlyCwdiReadsSignedWithItsKey(t *testing.T) {
+// The other half of AC19, that a refused operation never reaches the
+// emulator, needs a session's unexported clients: it is tested in
+// internal/aws (allowlist_integration_test.go).
+func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	ctx := context.Background()
-	e := startEmulator(t)
-	createInstance(t, ctx, rds.NewFromConfig(e.setupConfig(t)), "reads-1")
-	rec := e.recorder(t)
-	e.useFor(t, rec.URL, "")
+	e := emulator.Start(t)
+	createInstance(t, ctx, rds.NewFromConfig(e.SetupConfig(t)), "reads-1")
+	rec := e.Recorder(t)
+	e.UseFor(t, rec.URL, "")
 	s := openSession(t, "")
 
 	if _, err := s.Instances().List(ctx, func([]aws.Instance) error { return nil }); err != nil {
@@ -87,6 +91,8 @@ func TestEmulatorSeesOnlyCwdiReadsSignedWithItsKey(t *testing.T) {
 		t.Fatalf("%d calls reached the emulator, want at least 5: %+v", len(calls), calls)
 	}
 	for _, c := range calls {
+		// cwdi's API can only send reads; this catches the SDK adding a
+		// call of its own (such as endpoint discovery) that IAM would need.
 		if !slices.Contains(cwdiReads, c.Op) {
 			t.Errorf("%s reached the emulator; cwdi may send only %v (AC19)", c.Op, cwdiReads)
 		}
@@ -97,8 +103,8 @@ func TestEmulatorSeesOnlyCwdiReadsSignedWithItsKey(t *testing.T) {
 }
 
 func TestEmulatorEndpointOverrideIsReported(t *testing.T) {
-	e := startEmulator(t)
-	e.useFor(t, e.Endpoint, "")
+	e := emulator.Start(t)
+	e.UseFor(t, e.Endpoint, "")
 	s := openSession(t, "")
 	if got := s.Endpoint(); got != e.Endpoint {
 		t.Errorf("Endpoint() = %q, want %q (AC24)", got, e.Endpoint)
@@ -111,13 +117,13 @@ func TestEmulatorEndpointOverrideIsReported(t *testing.T) {
 func TestEmulatorTopSQLAndTextFromGeneratedActivity(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	e := startEmulator(t)
-	setup := e.setupConfig(t)
+	e := emulator.Start(t)
+	setup := e.SetupConfig(t)
 	r := rds.NewFromConfig(setup)
 	createInstance(t, ctx, r, "activity-1")
 
 	var port int32
-	err := waitFor(ctx, 2*time.Minute, func(ctx context.Context) error {
+	err := emulator.WaitFor(ctx, 2*time.Minute, func(ctx context.Context) error {
 		out, err := r.DescribeDBInstances(ctx, &rds.DescribeDBInstancesInput{DBInstanceIdentifier: awssdk.String("activity-1")})
 		if err != nil {
 			return err
@@ -132,8 +138,8 @@ func TestEmulatorTopSQLAndTextFromGeneratedActivity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("instance never became available: %v", err)
 	}
-	if port >= listenerBase+listenerPublished {
-		t.Fatalf("instance port %d is outside the published %d ports from %d", port, listenerPublished, listenerBase)
+	if port >= emulator.ListenerBase+emulator.ListenerPorts {
+		t.Fatalf("instance port %d is outside the published %d ports from %d", port, emulator.ListenerPorts, emulator.ListenerBase)
 	}
 
 	// The emulated engine requires TLS, with a certificate from the
@@ -157,14 +163,14 @@ func TestEmulatorTopSQLAndTextFromGeneratedActivity(t *testing.T) {
 		rows.Close()
 	}
 
-	e.useFor(t, e.Endpoint, "")
+	e.UseFor(t, e.Endpoint, "")
 	s := openSession(t, "")
 	in, err := s.Instances().Describe(ctx, "activity-1")
 	if err != nil {
 		t.Fatalf("Describe() error = %v", err)
 	}
 	var top aws.TopSQL
-	err = waitFor(ctx, 2*time.Minute, func(ctx context.Context) error {
+	err = emulator.WaitFor(ctx, 2*time.Minute, func(ctx context.Context) error {
 		top, err = s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Span: time.Hour, Period: time.Minute})
 		if err != nil {
 			return err
@@ -214,8 +220,8 @@ func TestEmulatorTopSQLAndTextFromGeneratedActivity(t *testing.T) {
 
 func TestEmulatorAssumeRoleProfileSignsWithTheRoleSession(t *testing.T) {
 	ctx := context.Background()
-	e := startEmulator(t)
-	roles := iam.NewFromConfig(e.setupConfig(t))
+	e := emulator.Start(t)
+	roles := iam.NewFromConfig(e.SetupConfig(t))
 	_, err := roles.CreateRole(ctx, &iam.CreateRoleInput{
 		RoleName: awssdk.String("cwdi-test"),
 		AssumeRolePolicyDocument: awssdk.String(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow",` +
@@ -232,8 +238,8 @@ func TestEmulatorAssumeRoleProfileSignsWithTheRoleSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("setup PutRolePolicy: %v", err)
 	}
-	rec := e.recorder(t)
-	e.useFor(t, rec.URL, "[profile cwdi-role]\nrole_arn = arn:aws:iam::000000000000:role/cwdi-test\nsource_profile = default\nregion = us-east-1\n")
+	rec := e.Recorder(t)
+	e.UseFor(t, rec.URL, "[profile cwdi-role]\nrole_arn = arn:aws:iam::000000000000:role/cwdi-test\nsource_profile = default\nregion = us-east-1\n")
 	t.Setenv("AWS_ENDPOINT_URL_STS", rec.URL)
 
 	if _, err := openSession(t, "cwdi-role").Instances().List(ctx, func([]aws.Instance) error { return nil }); err != nil {

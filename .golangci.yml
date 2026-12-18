@@ -53,7 +53,9 @@ linters:
       - std-error-handling
     rules:
       # Tests can be looser: unclosed test bodies, raw requests, fixed inputs.
-      - path: _test\.go
+      # test/integration/emulator is test support (integration tag only):
+      # it runs docker and the emulator, and reads the files they write.
+      - path: (_test\.go|test/integration/emulator/)
         linters: [bodyclose, noctx, gosec, unparam]
 
 formatters:
