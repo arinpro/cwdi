@@ -1,7 +1,0 @@
-# Used instead of the root .dockerignore when building Dockerfile.local
-# (BuildKit picks <Dockerfile>.dockerignore). The root one admits only the
-# prebuilt release binary, which hid go.mod from this source build.
-.git
-bin
-dist
-*.out

@@ -1,4 +1,0 @@
-# Routes the load gate (make load) sends traffic to, one "METHOD /path" per
-# line, spread evenly. Add the service's real routes here: the gate checks
-# the latency SLO (docs/slo.md), which excludes /healthz and /readyz.
-GET /version
