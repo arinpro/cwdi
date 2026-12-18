@@ -12,7 +12,13 @@ import (
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/pi"
+	"github.com/aws/aws-sdk-go-v2/service/rds"
 )
+
+// maxAttempts caps each call at three attempts with the SDK's jittered
+// backoff (spec F1).
+const maxAttempts = 3
 
 // ErrNoRegion means no region came from --region, the environment or the
 // profile. The CLI maps it to exit code 2 (spec AC1).
@@ -32,10 +38,13 @@ type Settings struct {
 }
 
 // Session holds a loaded AWS configuration and the clients built from it.
+// The concrete clients never leave this package (ADR 0009).
 type Session struct {
 	cfg     awssdk.Config
 	profile string
 	now     func() time.Time
+	rds     *rds.Client
+	pi      *pi.Client
 }
 
 // Open loads the AWS configuration for s. It reads only the environment
@@ -60,7 +69,26 @@ func Open(ctx context.Context, s Settings) (*Session, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return &Session{cfg: cfg, profile: s.Profile, now: now}, nil
+	return newSession(cfg, s.Profile, now), nil
+}
+
+// newSession builds the allow-listed clients for cfg. The allow-list goes
+// on each service client, never on cfg itself, so the credential
+// providers' own STS and SSO clients are untouched (ADR 0009).
+func newSession(cfg awssdk.Config, profile string, now func() time.Time) *Session {
+	return &Session{
+		cfg:     cfg,
+		profile: profile,
+		now:     now,
+		rds: rds.NewFromConfig(cfg, func(o *rds.Options) {
+			o.RetryMaxAttempts = maxAttempts
+			o.APIOptions = append(o.APIOptions, addAllowList)
+		}),
+		pi: pi.NewFromConfig(cfg, func(o *pi.Options) {
+			o.RetryMaxAttempts = maxAttempts
+			o.APIOptions = append(o.APIOptions, addAllowList)
+		}),
+	}
 }
 
 // Region is the region the session uses.
