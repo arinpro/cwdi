@@ -1,6 +1,7 @@
 # 0007. Retire the service ADRs now that cwdi is a CLI
 
-- Status: Proposed
+- Status: Accepted
+- Supersedes: [0002](0002-opentelemetry-for-observability.md), [0004](0004-shutdown-drain.md), [0005](0005-opentelemetry-dependency-budget.md)
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -83,8 +84,36 @@ Keep 0002 and 0005 and trace AWS SDK calls through OTLP when
   AWS client layer.
 
 ## Decision
-<!-- The author's choice: written by them, or chosen from drafted options. -->
+Option A. ADRs 0002, 0004 and 0005 are superseded by this ADR: cwdi has no
+HTTP server to drain and no telemetry to export.
+
+0002's dependency rule carries over, restated. A dependency compiled into
+the binary is allowed only when all four of these hold:
+1. the standard library can't meet a requirement in an agreed spec;
+2. its licence passes ADR 0003;
+3. it is confined to one package;
+4. an ADR records it.
+
+Test-only and tool dependencies need rules 1–3 and a justification in the
+approved milestone plan.
+
+M1 rewrites `docs/production-readiness.md` for a CLI. It keeps the
+supply-chain and integration-test criteria (today 10–13 and 15) and adds the
+CLI's own: the terminal is restored on exit and on panic, only allow-listed
+read operations are made, and nothing is written to disk. cwdi has no
+runtime telemetry or log file; problems are shown in the UI and, after
+exit, on stderr.
+
+B was rejected for now: a debug log trades the "nothing to disk" promise
+for diagnostics nobody has asked for yet, and it can be added later without
+breaking anything. C was rejected because tracing roughly triples the
+binary and would export instance and SQL dimensions off users' laptops.
 
 ## Consequences
-<!-- The author's choice, with the Decision: what becomes easier, what
-     becomes harder, and what we'll watch to know if this was wrong. -->
+- **Easier:** the smallest binary and dependency surface. The privacy
+  promise is simple to state and test. The readiness bar matches what cwdi
+  is.
+- **Harder:** bug reports about AWS behaviour depend on what the UI shows
+  and on the user's own description.
+- **Watch:** if two or more issues can't be diagnosed without a record of
+  AWS calls, revisit with Option B.

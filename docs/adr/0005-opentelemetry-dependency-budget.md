@@ -1,6 +1,6 @@
 # 0005. OpenTelemetry dependency budget
 
-- Status: Accepted (amends the Watch thresholds of 0002)
+- Status: Superseded by [0007](0007-retire-service-adrs-for-a-cli.md)
 - Date: 2026-12-07
 - Deciders: @arinpro
 

@@ -323,6 +323,12 @@ check`, `smoke` and `test-integration` exercise that binary.
   longer asks about `docs/rollout.md` or runbooks; `## Readiness` stays.
 - [ ] `COMPATIBILITY.md` describes the CLI's public surface (flags, keys,
   exit codes, archive layout).
+- [ ] `docs/production-readiness.md` is rewritten for a CLI per ADR 0007:
+  supply-chain and integration-test criteria kept, plus terminal restored
+  on exit and panic, read-only allow-list, nothing written to disk.
+- [ ] References to the retired ADRs are updated: the Readiness item on
+  dependencies cites ADR 0007 and 0003, and the contributor docs' Layout and
+  Conventions no longer describe telemetry or the HTTP server.
 
 **Depends on:** ADR 0007 accepted.
 
