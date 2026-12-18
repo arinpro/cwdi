@@ -1,6 +1,6 @@
 # 0010. Source of the vCPU count
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -74,8 +74,30 @@ Use `os.general.numVCPUs` when Enhanced Monitoring is on; otherwise unknown.
 - **Cost to change later:** low; A or B can be added later.
 
 ## Decision
-<!-- The author's choice: written by them, or chosen from drafted options. -->
+Option A. The load call also asks for `os.general.numVCPUs`. When that
+counter is absent (Enhanced Monitoring off), cwdi strips the `db.` prefix
+from the class and calls `ec2:DescribeInstanceTypes` once, caching the
+result per class for the session. When neither source answers, or the
+class is `db.serverless`, the chart shows `vCPU: unknown` (AC8).
+
+`ec2:DescribeInstanceTypes` joins ADR 0009's allow-list and the documented
+IAM policy. If it's denied, the chart says so per AC22, and the rest of the
+view is unaffected. Only one vCPU call ever runs per class, which keeps
+AC9's limit.
+
+B was rejected because a built-in table goes stale as AWS adds classes, and
+we'd own a generator and data file. C was rejected because most instances
+run without Enhanced Monitoring, so the line and R4's load-per-vCPU sort
+would usually be missing.
 
 ## Consequences
-<!-- The author's choice, with the Decision: what becomes easier, what
-     becomes harder, and what we'll watch to know if this was wrong. -->
+- **Easier:**
+  - The vCPU line appears for nearly every provisioned instance.
+  - R4 can sort the fleet with one cached call per distinct class.
+- **Harder:**
+  - A third AWS service (EC2) in `internal/aws`, one more allow-listed
+    operation, and one more permission to document.
+- **Watch:**
+  - Classes with no EC2 equivalent, such as Oracle's `*.tpc*.mem*x` ones.
+    If users report them, add a small override table.
+  - Users whose roles lack `ec2:DescribeInstanceTypes`.

@@ -100,8 +100,10 @@ the fleet view; Windows.
   width.
 - [ ] **AC8** When the vCPU count is known, it's drawn as a horizontal line.
   When unknown (for example Aurora Serverless v2, or the source isn't
-  available), the chart shows `vCPU: unknown` and no line. ADR 0010
-  decides the source.
+  available), the chart shows `vCPU: unknown` and no line. Per ADR 0010
+  the count comes from `os.general.numVCPUs` in the load call, else from
+  `ec2:DescribeInstanceTypes` for the class (cached per class for the
+  session), else unknown; `db.serverless` is always unknown.
 - [ ] **AC9** Load and top SQL for one window come from exactly 1
   `GetResourceMetrics` call and 1 `DescribeDimensionKeys` call, plus at
   most 1 call for the vCPU count. Test: a counting fake client.
@@ -153,7 +155,8 @@ the fleet view; Windows.
   cwdi offers no fix that changes anything.
 - [ ] **AC22** On `AccessDenied`, the view names the missing action when the
   error identifies it (`pi:GetResourceMetrics`, `pi:DescribeDimensionKeys`,
-  `pi:GetDimensionKeyDetails`, or `kms:Decrypt` for a customer-managed key).
+  `pi:GetDimensionKeyDetails`, `ec2:DescribeInstanceTypes` for the vCPU
+  line, or `kms:Decrypt` for a customer-managed key).
   If the listing call itself is denied, cwdi shows
   `rds:DescribeDBInstances`. Otherwise it shows the raw error code.
 
@@ -370,6 +373,8 @@ chosen window, with refresh.
 - [ ] AC1 end to end, AC6, AC7, AC8, AC10, AC15, AC21 (the open message).
 - [ ] F3, F4, F5, F6, F7, F12.
 - [ ] `--instance` and `--window` open the view directly.
+- [ ] The vCPU source per ADR 0010, with `ec2:DescribeInstanceTypes` added
+  to the allow-list and its interface in `internal/aws`.
 
 **Depends on:** M2, M3, ADR 0010.
 
