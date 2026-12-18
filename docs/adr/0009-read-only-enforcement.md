@@ -1,6 +1,6 @@
 # 0009. How read-only is enforced
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -90,8 +90,36 @@ inline read-only session policy, so AWS itself refuses writes.
 - **Cost to change later:** medium.
 
 ## Decision
-<!-- The author's choice: written by them, or chosen from drafted options. -->
+Option A. Every AWS SDK client is built by one constructor in
+`internal/aws`. It adds an Initialize-step middleware that refuses any
+operation missing from an explicit allow-list of service and operation
+pairs, before the request is serialised or signed. The error names the
+refused operation.
+
+Concrete clients never leave `internal/aws`: callers get interfaces holding
+only the read methods cwdi uses. A `depguard` rule stops every other package
+from importing `github.com/aws/aws-sdk-go-v2/service/*`.
+
+The allow-list is the single source for the README's minimal IAM policy,
+and a test checks the two match.
+
+B was rejected because a name prefix is a heuristic, not a guarantee, and
+it catches nothing at compile time. C was rejected because code inside
+`internal/aws` could still send a mutating call, which fails AC19. D was
+rejected because self-assuming a role fails for most SSO users, and
+`AssumeRole` isn't itself a read.
 
 ## Consequences
-<!-- The author's choice, with the Decision: what becomes easier, what
-     becomes harder, and what we'll watch to know if this was wrong. -->
+- **Easier:**
+  - A mutating call needs two deliberate edits plus a lint exception, so it
+    can't happen by accident.
+  - AC19 is a direct unit test.
+  - The IAM policy is generated from code and can't drift.
+- **Harder:**
+  - Each new AWS operation (R3's CloudWatch, the vCPU source of ADR 0010)
+    means editing the interface, the allow-list and the policy, all in one
+    PR.
+- **Watch:**
+  - Any PR that touches the allow-list gets a security review.
+  - The list growing past about 15 operations would suggest the interfaces
+    are too broad.

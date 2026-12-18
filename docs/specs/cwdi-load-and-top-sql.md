@@ -300,7 +300,8 @@ Flags, keys and exit codes count as public behaviour for
 6. Which Performance Insights operations does the AWS Emulator actually
    implement (rather than returning 501)? ADR 0012 needs the answer.
 7. Where does the minimal IAM policy live, the README or a policy file that
-   tests read? A new file kind is at least M-sized; decided in milestone 5.
+   tests read? ADR 0009 makes the allow-list its source and requires a
+   test that they match; the location is decided in milestone 5.
 
 ## Milestones
 
@@ -342,6 +343,10 @@ text for every supported engine, and can only make read calls.
   clock) at the client level.
 - [ ] Engine fixtures for Aurora PostgreSQL, Aurora MySQL, RDS PostgreSQL,
   MySQL, MariaDB, Oracle and SQL Server.
+- [ ] Per ADR 0009: an explicit operation allow-list enforced by middleware
+  before signing, read-only interfaces as the package's only exports, and
+  a `depguard` rule keeping `aws-sdk-go-v2/service/*` inside
+  `internal/aws`.
 
 **Depends on:** M1, ADR 0009, ADR 0012.
 
@@ -375,6 +380,7 @@ promise tested end to end.
 **Acceptance criteria**
 - [ ] AC12, AC13, AC14, AC20; F11.
 - [ ] README documents usage, keys, and the minimal read-only IAM policy
-  (open question 7 settled), and says where copied text goes.
+  (open question 7 settled), and says where copied text goes. A test
+  checks the documented policy matches ADR 0009's allow-list.
 
 **Depends on:** M4, ADR 0011.
