@@ -37,8 +37,11 @@ const (
 )
 
 // Error is the error every AWS call returns. Its message never contains
-// SQL text (spec AC20): it carries only the operation, an action and an
-// AWS error code.
+// SQL text (spec AC20): it carries the operation, an action and an AWS
+// error code, and for KindOther the underlying error's text too, so a
+// network failure without a code can still be diagnosed. That text comes
+// from AWS or the endpoint, so it is untrusted: the TUI sanitises it
+// before drawing it, like all AWS text (spec AC23).
 type Error struct {
 	// Kind classifies the failure.
 	Kind Kind
