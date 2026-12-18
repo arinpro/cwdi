@@ -7,6 +7,9 @@ import "charm.land/bubbles/v2/key"
 type keyMap struct {
 	Quit, Help, Back, Refresh key.Binding
 	Up, Down, Filter, Open    key.Binding
+	// Return is Esc on the instance screen, where going back is all it
+	// does; it's offered only there (setScreen enables it).
+	Return key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -19,18 +22,19 @@ func newKeyMap() keyMap {
 		Down:    key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "down")),
 		Filter:  key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
 		Open:    key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open")),
+		Return:  key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"), key.WithDisabled()),
 	}
 }
 
 // ShortHelp is the one-line footer.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Filter, k.Open, k.Refresh, k.Help, k.Quit}
+	return []key.Binding{k.Return, k.Filter, k.Open, k.Refresh, k.Help, k.Quit}
 }
 
 // FullHelp is what ? shows.
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.Open, k.Filter},
-		{k.Refresh, k.Back, k.Help, k.Quit},
+		{k.Return, k.Refresh, k.Back, k.Help, k.Quit},
 	}
 }

@@ -515,8 +515,11 @@ func TestPasteGoesIntoTheFilter(t *testing.T) {
 	d.settle()
 	d.send(press("/"))
 	d.send(tea.PasteMsg{Content: "mysql-qa\n"})
-	if v := d.view(); !strings.Contains(v, "/mysql-qa") || strings.Contains(v, "pg ") {
-		t.Errorf("view after pasting into the filter =\n%s\nwant it filtered by the pasted text", v)
+	if d.m.list.filter != "mysql-qa" {
+		t.Errorf("filter after pasting %q = %q, want the newline dropped", "mysql-qa\n", d.m.list.filter)
+	}
+	if v := d.view(); strings.Contains(v, "pg ") || line(v, "mysql-qa-replica") == "" {
+		t.Errorf("view after pasting into the filter =\n%s\nwant only mysql-qa-replica", v)
 	}
 }
 
@@ -531,6 +534,9 @@ func TestInstanceScreenHelpOffersOnlyItsKeys(t *testing.T) {
 		v := d.view()
 		if strings.Contains(v, "filter") || strings.Contains(v, "refresh") {
 			t.Errorf("help %v on the instance screen offers list keys:\n%s", help, v)
+		}
+		if !strings.Contains(v, "esc") {
+			t.Errorf("help %v on the instance screen doesn't offer esc, its way back:\n%s", help, v)
 		}
 	}
 }
@@ -576,4 +582,116 @@ func TestLongListingErrorKeepsRetryHintOnScreen(t *testing.T) {
 		d.send(listDoneMsg{id: id, err: errors.New(cause)})
 		fits(t, d.view())
 	})
+}
+
+func TestStatusLineFitsAndKeepsWhatToDo(t *testing.T) {
+	fits := func(t *testing.T, v, want string) {
+		t.Helper()
+		if !strings.Contains(v, want) {
+			t.Errorf("view lacks %q:\n%s", want, v)
+		}
+		if n := strings.Count(v, "\n") + 1; n > 24 {
+			t.Errorf("view is %d lines in a 24-line terminal:\n%s", n, v)
+		}
+		for l := range strings.SplitSeq(v, "\n") {
+			if w := lipgloss.Width(l); w > 80 {
+				t.Errorf("line is %d cells wide in an 80-cell terminal:\n%s", w, l)
+			}
+		}
+	}
+	twelve := make([]aws.Instance, 0, 12)
+	for i := range 12 {
+		twelve = append(twelve, inst(fmt.Sprintf("db-%02d", i), "mysql"))
+	}
+	t.Run("failed partway with engines hidden", func(t *testing.T) {
+		f := &awstest.Fake{Block: make(chan struct{})}
+		defer close(f.Block)
+		d := drive(t, f)
+		d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+		ended := make(chan tea.Msg)
+		close(ended)
+		id := d.m.list.id
+		d.send(pageMsg{id: id, rows: twelve, ch: ended})
+		d.send(listDoneMsg{id: id, skipped: 3, err: errors.New("throttled")})
+		fits(t, d.view(), "press r to retry")
+	})
+	t.Run("long filter while loading", func(t *testing.T) {
+		f := &awstest.Fake{Block: make(chan struct{})}
+		defer close(f.Block)
+		d := drive(t, f)
+		d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+		ended := make(chan tea.Msg)
+		close(ended)
+		d.send(pageMsg{id: d.m.list.id, rows: twelve, ch: ended})
+		d.send(press("/"))
+		d.typeText(strings.Repeat("x", 90) + "tail")
+		fits(t, d.view(), "tail▏") // what was just typed stays in view
+	})
+	t.Run("empty region with a long profile", func(t *testing.T) {
+		c := testConfig(&awstest.Fake{})
+		c.Profile = strings.Repeat("profile-", 15)
+		c.Endpoint = "https://" + strings.Repeat("host.", 20) + "example"
+		d := &driver{t: t, m: New(c), msgs: make(chan tea.Msg, 64)}
+		d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+		d.run(d.m.Init())
+		d.settle()
+		fits(t, d.view(), "no RDS/Aurora instances in eu-west-1")
+		if head := strings.SplitN(d.view(), "\n", 2)[0]; !strings.Contains(head, "window 1h") {
+			t.Errorf("a long profile pushed the window out of the header:\n%s", head)
+		}
+	})
+}
+
+func TestNarrowListKeepsIdentifiersApart(t *testing.T) {
+	rows := make([]aws.Instance, 0, 2)
+	for _, n := range []string{"1", "2"} {
+		i := inst("prod-orders-aurora-postgresql-cluster-reader-instance-"+n, "aurora-postgresql")
+		i.Class, i.Status = "db.r6g.12xlarge", "configuring-enhanced-monitoring"
+		i.Cluster = "prod-orders-aurora-postgresql-cluster"
+		rows = append(rows, i)
+	}
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{rows}})
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	d.settle()
+	for _, n := range []string{"1", "2"} {
+		if line(d.view(), "instance-"+n+" ") == "" {
+			t.Errorf("no row shows the end of identifier …instance-%s at 80 columns:\n%s", n, d.view())
+		}
+	}
+}
+
+func TestFooterCountsOneInSingular(t *testing.T) {
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{inst("a", "mysql")}}, Skipped: 1})
+	d.settle()
+	v := d.view()
+	for _, want := range []string{"1 of 1 instance ·", "1 instance of another engine hidden"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("view lacks %q:\n%s", want, v)
+		}
+	}
+}
+
+func TestListKeysWorkAgainAfterReturning(t *testing.T) {
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{inst("alpha", "mysql"), inst("beta", "mysql")}}})
+	d.settle()
+	d.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	d.send(press("esc"))
+	d.send(press("j"))
+	if row := line(d.view(), "beta"); !strings.HasPrefix(row, "›") {
+		t.Errorf("j after returning from the instance view didn't move the cursor:\n%s", d.view())
+	}
+	if !strings.Contains(d.view(), "filter") {
+		t.Errorf("the list's footer lost its keys after returning:\n%s", d.view())
+	}
+}
+
+func TestHeaderFitsWithALongRegion(t *testing.T) {
+	c := testConfig(&awstest.Fake{})
+	c.Region = strings.Repeat("region-", 15) // from a config file, not checked by cwdi
+	d := &driver{t: t, m: New(c), msgs: make(chan tea.Msg, 64)}
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	head := strings.SplitN(d.view(), "\n", 2)[0]
+	if w := lipgloss.Width(head); w > 80 {
+		t.Errorf("header is %d cells wide in an 80-cell terminal:\n%s", w, head)
+	}
 }

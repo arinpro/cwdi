@@ -132,9 +132,8 @@ func (m *Model) cancelInFlight() bool {
 		return false
 	}
 	wasListing := m.list.loading
-	m.cancelListing()
 	m.cancelAll()
-	m.list.cancelled = wasListing
+	m.list.id, m.list.loading, m.list.cancelled = noListing, false, wasListing
 	return true
 }
 
@@ -179,7 +178,22 @@ func (m *Model) filterKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-var columns = []string{"IDENTIFIER", "ENGINE", "CLASS", "STATUS", "PI", "MODE", "CLUSTER"}
+// The list's columns, by index into columns and an instance's cells.
+const (
+	colID = iota
+	colEngine
+	colClass
+	colStatus
+	colPI
+	colMode
+	colCluster
+	colCount
+)
+
+var columns = []string{
+	colID: "IDENTIFIER", colEngine: "ENGINE", colClass: "CLASS", colStatus: "STATUS",
+	colPI: "PI", colMode: "MODE", colCluster: "CLUSTER",
+}
 
 // cells returns an instance's column values, sanitised: they all come
 // from AWS (AC23).
@@ -209,7 +223,8 @@ func (m *Model) renderList(lines int) string {
 	case len(l.rows) == 0 && l.cancelled:
 		b.WriteString("listing cancelled · press r to reload\n")
 	case len(l.rows) == 0 && l.done:
-		fmt.Fprintf(&b, "no RDS/Aurora instances in %s (profile %s)\n", sanitize.String(m.cfg.Region), sanitize.String(m.profileName())) // F8
+		line := fmt.Sprintf("no RDS/Aurora instances in %s (profile %s)", sanitize.String(m.cfg.Region), sanitize.String(m.profileName())) // F8
+		b.WriteString(truncate(line, m.width) + "\n")
 	case len(l.rows) > 0 && l.err != nil:
 		// The status line says it failed; the cause takes one line below.
 		b.WriteString(m.table(rows, lines-3))
@@ -236,7 +251,8 @@ func (m *Model) listErrorCause(n int) string {
 	lines := strings.Split(lipgloss.NewStyle().Width(m.width).Render(cause), "\n")
 	if len(lines) > n {
 		lines = lines[:n]
-		lines[n-1] = lipgloss.NewStyle().MaxWidth(m.width-1).Render(strings.TrimRight(lines[n-1], " ")) + "…"
+		last := strings.TrimRight(lines[n-1], " ")
+		lines[n-1] = truncate(last+" …", m.width) // marks the cut even when last fits
 	}
 	return strings.Join(lines, "\n")
 }
@@ -272,13 +288,14 @@ func (m *Model) table(rows []aws.Instance, height int) string {
 	return b.String()
 }
 
-// fitOrder is the order fit shrinks columns in, each to its minColumn: the
-// open-ended cluster and identifier first, then status (RDS has statuses
-// such as inaccessible-encryption-credentials-recoverable), class, engine
-// and mode. PI keeps its width: "PI off" must stay readable (AC21).
+// fitOrder is the order fit shrinks columns in, each to its minColumn:
+// the open-ended cluster first, then status (RDS has statuses such as
+// inaccessible-encryption-credentials-recoverable), class, engine and mode,
+// and the identifier last, as it's what the user picks a row by. PI never
+// shrinks, so it has no minimum: "PI off" must stay readable (AC21).
 var (
-	fitOrder  = []int{6, 0, 3, 2, 1, 5}
-	minColumn = []int{10, 6, 5, 6, 6, 4, 4}
+	fitOrder  = []int{colCluster, colStatus, colClass, colEngine, colMode, colID}
+	minColumn = [colCount]int{colID: 10, colEngine: 6, colClass: 5, colStatus: 6, colMode: 4, colCluster: 4}
 )
 
 // fit shrinks columns, in fitOrder and never below minColumn, until the
@@ -300,8 +317,10 @@ func fit(widths []int, total int) {
 func joinCells(cells []string, widths []int) string {
 	out := make([]string, len(cells))
 	for c, s := range cells {
-		if lipgloss.Width(s) > widths[c] {
-			s = lipgloss.NewStyle().MaxWidth(widths[c]-1).Render(s) + "…"
+		if c == colID {
+			s = truncateMiddle(s, widths[c])
+		} else {
+			s = truncate(s, widths[c])
 		}
 		out[c] = s + strings.Repeat(" ", max(0, widths[c]-lipgloss.Width(s)))
 	}
@@ -312,29 +331,54 @@ func joinCells(cells []string, widths []int) string {
 // hidden, and whether the listing is still loading or was cancelled.
 func (m *Model) listStatus(shown int) string {
 	l := &m.list
-	var parts []string
+	var filter, count, hidden, state string
 	switch {
 	case l.filtering:
-		parts = append(parts, "/"+sanitize.String(l.filter)+"▏")
+		filter = "/" + sanitize.String(l.filter) + "▏"
 	case l.filter != "":
-		parts = append(parts, "/"+sanitize.String(l.filter))
+		filter = "/" + sanitize.String(l.filter)
 	}
 	if len(l.rows) > 0 {
-		parts = append(parts, fmt.Sprintf("%d of %s", shown, plural(len(l.rows), "instance", "instances")))
+		count = fmt.Sprintf("%d of %s", shown, plural(len(l.rows), "instance", "instances"))
 	}
 	if l.skipped > 0 {
-		parts = append(parts, plural(l.skipped, "instance of another engine", "instances of other engines")+" hidden")
+		hidden = plural(l.skipped, "instance of another engine", "instances of other engines") + " hidden"
 	}
 	switch {
 	case l.err != nil && len(l.rows) > 0:
 		// A listing that failed partway keeps the rows it loaded.
-		parts = append(parts, errStyle.Render(retryHint))
+		state = errStyle.Render(retryHint)
 	case l.loading && len(l.rows) > 0:
-		parts = append(parts, "loading…")
+		state = "loading…"
 	case l.cancelled && len(l.rows) > 0:
-		parts = append(parts, "listing cancelled · press r to reload")
+		state = "listing cancelled · press r to reload"
 	}
-	return dimStyle.Render(strings.Join(parts, " · "))
+	join := func() string { return joinNonEmpty(" · ", filter, count, hidden, state) }
+	// Too wide for the terminal: drop what's least needed first, keeping
+	// what to do next (state) and the filter being typed.
+	for _, drop := range []*string{&hidden, &count} {
+		if m.width <= 0 || lipgloss.Width(join()) <= m.width {
+			break
+		}
+		*drop = ""
+	}
+	if over := lipgloss.Width(join()) - m.width; m.width > 0 && over > 0 && filter != "" {
+		// Keep the end of the filter, where the user is typing.
+		filter = "…" + tail(filter, max(0, lipgloss.Width(filter)-over-1))
+	}
+	// The rest fits: state is at most 37 cells, and cwdi needs 80 (F10).
+	return dimStyle.Render(join())
+}
+
+// joinNonEmpty joins the parts that aren't empty with sep.
+func joinNonEmpty(sep string, parts ...string) string {
+	kept := parts[:0:0]
+	for _, p := range parts {
+		if p != "" {
+			kept = append(kept, p)
+		}
+	}
+	return strings.Join(kept, sep)
 }
 
 // plural is n followed by one or many, as n requires.

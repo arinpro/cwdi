@@ -134,7 +134,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 	case screenInstance:
-		if key.Matches(msg, m.keys.Back) {
+		if key.Matches(msg, m.keys.Return) {
 			// Leaving a view cancels its calls (AC17); the list's own
 			// listing keeps running.
 			m.setScreen(screenList)
@@ -179,9 +179,10 @@ func (m *Model) finish(id int) {
 func (m *Model) setScreen(s screen) {
 	m.screen = s
 	onList := s == screenList
-	for _, b := range []*key.Binding{&m.keys.Up, &m.keys.Down, &m.keys.Filter, &m.keys.Open, &m.keys.Refresh} {
+	for _, b := range []*key.Binding{&m.keys.Up, &m.keys.Down, &m.keys.Filter, &m.keys.Open, &m.keys.Refresh, &m.keys.Back} {
 		b.SetEnabled(onList)
 	}
+	m.keys.Return.SetEnabled(!onList)
 }
 
 // profileName is how the UI names the profile: "default chain" without one.
@@ -242,13 +243,21 @@ func (m *Model) render() string {
 // in flight (AC16). The values come from configuration, which can hold
 // anything, so they are sanitised like AWS strings.
 func (m *Model) header() string {
-	line := fmt.Sprintf("cwdi · %s · profile %s · window %s", sanitize.String(m.cfg.Region), sanitize.String(m.profileName()), m.cfg.Window.Name)
-	if len(m.fetches) > 0 {
-		line += " " + m.spinner.View()
+	profile := sanitize.String(m.profileName())
+	line := func() string {
+		l := fmt.Sprintf("cwdi · %s · profile %s · window %s", sanitize.String(m.cfg.Region), profile, m.cfg.Window.Name)
+		if len(m.fetches) > 0 {
+			l += " " + m.spinner.View()
+		}
+		return l
 	}
-	out := headerStyle.Render(line)
+	// A long profile name gives way, so the window and spinner stay drawn.
+	if over := lipgloss.Width(line()) - m.width; m.width > 0 && over > 0 {
+		profile = truncate(profile, max(1, lipgloss.Width(profile)-over))
+	}
+	out := headerStyle.Render(truncate(line(), m.width))
 	if m.cfg.Endpoint != "" {
-		out += "\n" + dimStyle.Render("endpoint: "+sanitize.String(m.cfg.Endpoint))
+		out += "\n" + dimStyle.Render(truncate("endpoint: "+sanitize.String(m.cfg.Endpoint), m.width))
 	}
 	return out
 }
