@@ -3,11 +3,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"time"
 
+	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/cli"
 	"github.com/arinpro/cwdi/internal/version"
 )
@@ -44,6 +47,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		v := version.Get()
 		fmt.Fprintf(stdout, "cwdi %s (commit %s, built %s)\n", v.Version, v.Commit, v.Date)
 		return exitOK
+	}
+
+	// Loading the AWS config reads only the environment and files. A
+	// missing region (AC1) or a broken profile is a config error: exit 2.
+	if _, err := aws.Open(context.Background(), aws.Settings{
+		Profile: opts.Profile, Region: opts.Region, Now: time.Now,
+	}); err != nil {
+		fmt.Fprintf(stderr, "cwdi: %v\n", err)
+		return exitUsage
 	}
 
 	// Milestone M3 replaces this with the terminal check and the TUI.

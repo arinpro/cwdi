@@ -1,9 +1,29 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// isolateAWS points the AWS SDK at empty config files and clears the AWS
+// environment, so the developer's own setup can't change a test's result.
+func isolateAWS(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, kv := range [][2]string{{"AWS_CONFIG_FILE", "config"}, {"AWS_SHARED_CREDENTIALS_FILE", "credentials"}} {
+		path := filepath.Join(dir, kv[1])
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(kv[0], path)
+	}
+	for _, k := range []string{"AWS_REGION", "AWS_DEFAULT_REGION", "AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_ENDPOINT_URL"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
+}
 
 func runArgs(args ...string) (code int, stdout, stderr string) {
 	var out, errOut strings.Builder
@@ -71,6 +91,8 @@ func TestRunBadFlagExits2WithMessageOnStderr(t *testing.T) {
 }
 
 func TestRunValidFlagsExits1UntilTUIExists(t *testing.T) {
+	isolateAWS(t)
+	t.Setenv("AWS_REGION", "us-east-1")
 	code, stdout, stderr := runArgs("--window", "15m")
 	if code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
@@ -80,5 +102,37 @@ func TestRunValidFlagsExits1UntilTUIExists(t *testing.T) {
 	}
 	if stdout != "" {
 		t.Errorf("stdout = %q, want empty", stdout)
+	}
+}
+
+func TestRunWithNoRegionExits2WithMessage(t *testing.T) {
+	isolateAWS(t)
+	code, stdout, stderr := runArgs("--window", "15m")
+	if code != 2 {
+		t.Errorf("exit code = %d, want 2 (AC1)", code)
+	}
+	if want := "cwdi: no AWS region: set --region or AWS_REGION\n"; stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q, want empty", stdout)
+	}
+}
+
+func TestRunRegionFlagSatisfiesTheRegionCheck(t *testing.T) {
+	isolateAWS(t)
+	if code, _, stderr := runArgs("--region", "eu-west-1"); code != 1 || strings.Contains(stderr, "no AWS region") {
+		t.Errorf("exit %d, stderr %q; want past the region check", code, stderr)
+	}
+}
+
+func TestRunWithUnknownProfileExits2(t *testing.T) {
+	isolateAWS(t)
+	code, stdout, stderr := runArgs("--profile", "nope", "--region", "us-east-1")
+	if code != 2 {
+		t.Errorf("exit code = %d, want 2 for a config error", code)
+	}
+	if !strings.Contains(stderr, "nope") || stdout != "" {
+		t.Errorf("stdout %q, stderr %q; want stderr naming the profile", stdout, stderr)
 	}
 }
