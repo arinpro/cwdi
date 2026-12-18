@@ -86,8 +86,9 @@ the fleet view; Windows.
   Database Insights mode (standard or advanced), and cluster for Aurora. It
   is sorted by identifier, and `/` filters it by substring. While the
   filter input has focus, every printable key, including `q`, `r`, `?`,
-  `j` and `k`, goes into the filter; only `Esc`, `Enter` and `Ctrl-C` keep
-  their bindings. A test types `mysql-qa-replica` into the filter and checks
+  `j` and `k`, goes into the filter; only `Esc`, `Enter` and `Ctrl-C` act
+  as keys. In the filter, `Esc` clears and leaves it, and calls in flight
+  go on; `Enter` keeps the filter and leaves it. A test types `mysql-qa-replica` into the filter and checks
   cwdi neither quits nor refetches.
 - [x] **AC3** The list includes the supported engines (Aurora and RDS
   PostgreSQL and MySQL, MariaDB, Oracle, SQL Server). Other engines returned
@@ -161,7 +162,7 @@ the fleet view; Windows.
 - [x] **AC16** While calls are in flight, the UI draws a spinner and handles
   keys. A test with a client blocked for 5s confirms navigation and `q`
   still work.
-- [ ] **AC17** Leaving a view or pressing `Esc` cancels its in-flight calls
+- [ ] **AC17** Leaving a view or pressing `Esc` (outside the filter) cancels its in-flight calls
   through context. A test checks the fake client sees the cancellation.
 - [x] **AC18** `q` or `Ctrl-C` exits with code 0 and restores the terminal,
   even when calls are in flight.
@@ -239,7 +240,7 @@ cwdi --help
 | Everywhere | `r` | Refresh the current view |
 | Everywhere | `Esc` | Back, cancelling in-flight calls |
 | List | `↑↓` / `j k` | Move |
-| List | `/` | Filter (while typing, only `Esc`, `Enter` and `Ctrl-C` act as keys) |
+| List | `/` | Filter (while typing, only `Esc`, `Enter` and `Ctrl-C` act as keys; `Esc` clears and leaves the filter) |
 | List | `Enter` | Open the instance |
 | Instance | `t` / `T` | Next / previous window |
 | Instance | `Tab` | Move focus between chart and top SQL |

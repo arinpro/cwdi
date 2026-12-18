@@ -159,10 +159,9 @@ func (m *Model) filterKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.cancelAll()
 		return tea.Quit
 	case "esc":
-		// Esc keeps its binding in the filter (AC2): it clears the filter
-		// and leaves it. Calls in flight go on, so backing out of a filter
-		// doesn't lose the pages still to come; the next Esc cancels them
-		// (AC17).
+		// Esc clears and leaves the filter (AC2). Unlike on the list, it
+		// doesn't cancel calls in flight, so backing out of a filter
+		// doesn't lose the pages still to come; the next Esc does (AC17).
 		l.filter, l.filtering = "", false
 	case "enter":
 		l.filtering = false
@@ -365,8 +364,10 @@ func (m *Model) listStatus(shown int) string {
 	if over := lipgloss.Width(join()) - m.width; m.width > 0 && over > 0 && filter != "" {
 		filter = "/…" + tail(text, max(0, lipgloss.Width(text)-over-1)) + caret
 	}
-	// The rest fits: count and state come to at most 63 cells, and cwdi
-	// needs 80 (F10).
+	// The rest fits in the 80 cells cwdi needs (F10): the count takes
+	// 2d+14 cells for d-digit totals, the state at most 37, and the cut
+	// filter with the separators at most 9, so it takes a count of ten
+	// digits to overflow.
 	return dimStyle.Render(join())
 }
 

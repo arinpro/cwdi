@@ -14,8 +14,8 @@ func TestCutsFitWideGraphemes(t *testing.T) {
 		strings.Repeat("ab", 20),
 	} {
 		for w := 3; w <= 9; w++ {
-			if got := lipgloss.Width(tail(s, w)); got > w {
-				t.Errorf("tail(%q, %d) is %d cells", s, w, got)
+			if got := lipgloss.Width(tail(s, w)); got > w || got < w-1 {
+				t.Errorf("tail(%q, %d) is %d cells, want %d or, for a 2-cell grapheme cut through, %d", s, w, got, w, w-1)
 			}
 			if got := lipgloss.Width(truncateMiddle(s, w)); got > w {
 				t.Errorf("truncateMiddle(%q, %d) is %d cells", s, w, got)
