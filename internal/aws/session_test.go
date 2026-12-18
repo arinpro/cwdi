@@ -90,3 +90,35 @@ func TestOpenWithUnknownProfileIsAnError(t *testing.T) {
 		t.Fatal("Open() with an unknown profile succeeded, want an error")
 	}
 }
+
+func TestEndpointReportsOverrideOnlyWhenSet(t *testing.T) {
+	tests := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{name: "AWS's own endpoints", want: ""},
+		{name: "one override for every service", env: map[string]string{"AWS_ENDPOINT_URL": "https://127.0.0.1:9297"}, want: "https://127.0.0.1:9297"},
+		{name: "an override for one service", env: map[string]string{"AWS_ENDPOINT_URL_PI": "https://pi.example.test"}, want: "https://pi.example.test"},
+		{
+			name: "different overrides per service",
+			env:  map[string]string{"AWS_ENDPOINT_URL_RDS": "https://rds.example.test", "AWS_ENDPOINT_URL_PI": "https://pi.example.test"},
+			want: "https://rds.example.test, https://pi.example.test",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			isolate(t)
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			s, err := Open(context.Background(), Settings{Region: "us-east-1"})
+			if err != nil {
+				t.Fatalf("Open() error = %v", err)
+			}
+			if got := s.Endpoint(); got != tc.want {
+				t.Errorf("Endpoint() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

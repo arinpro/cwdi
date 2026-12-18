@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
@@ -113,4 +115,19 @@ func (s *Session) do(ctx context.Context, op string, call func(context.Context) 
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	return classify(op, call(ctx))
+}
+
+// Endpoint reports where requests go when that isn't AWS's own endpoint:
+// the override from AWS_ENDPOINT_URL, a service-specific variable or the
+// profile, so the UI can show it (spec AC24). It returns "" for AWS's own
+// endpoints, and lists each distinct override when RDS and Performance
+// Insights differ.
+func (s *Session) Endpoint() string {
+	var out []string
+	for _, e := range []*string{s.rds.Options().BaseEndpoint, s.pi.Options().BaseEndpoint} {
+		if v := awssdk.ToString(e); v != "" && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return strings.Join(out, ", ")
 }
