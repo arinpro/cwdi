@@ -164,6 +164,23 @@ Insights activity. Each item in the list above that the emulator can't
 serve moves to fixtures, and the spike's result is recorded in this ADR's
 Consequences. Product code is the same either way (F14).
 
+*Amended:* the spike checks, against the pinned emulator:
+- which of `rds:DescribeDBInstances` and the four Performance Insights
+  reads it serves, and whether grouped `GetResourceMetrics` and OS
+  counters behave as the Gaps above say;
+- that `DescribeDBInstances` honours `MaxRecords` and `Marker`, so AC4's
+  call count can be proven there;
+- whether it accepts a request carrying a session token it never issued
+  (what the assume-role test's credentials will carry);
+- how a test sends STS to a stub while every other service goes to the
+  emulator (for example `AWS_ENDPOINT_URL_STS`), both on loopback.
+
+How the assume-role test is wired is settled in the M2 plan: the route to
+the stub, plain HTTP or TLS, a source key the emulator rejects (so the test
+fails if the role is ignored), the stub recording that `AssumeRole` was
+called, and how the emulator's key folder reaches the test when it runs in
+Docker on macOS.
+
 Load by wait (AC6) and the vCPU count (AC8) are fixture-tested until the
 emulator implements grouped `GetResourceMetrics` and OS counters. Product
 code never special-cases the emulator (F14).
