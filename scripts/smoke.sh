@@ -8,6 +8,10 @@ out=$(mktemp "${TMPDIR:-/tmp}/smoke-out.XXXXXX")
 err=$(mktemp "${TMPDIR:-/tmp}/smoke-err.XXXXXX")
 trap 'rm -f "$out" "$err"' EXIT
 
+# Keep the developer's AWS setup out: no config, no region, no profile.
+export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_EC2_METADATA_DISABLED=true
+unset AWS_REGION AWS_DEFAULT_REGION AWS_PROFILE AWS_DEFAULT_PROFILE AWS_ENDPOINT_URL
+
 fail() { echo "SMOKE FAIL: $*"; echo "--- stdout"; cat "$out"; echo "--- stderr"; cat "$err"; exit 1; }
 
 # expect <exit code> <stream: out|err> <substring> -- <args...>
@@ -27,4 +31,7 @@ expect 0 out 'Usage:' -- --help
 expect 2 err '--window "2h": must be one of' -- --window 2h
 expect 2 err '--refresh 5s: must be at least 30s' -- --refresh 5s
 expect 2 err 'flag provided but not defined' -- --nope
+expect 2 err 'no AWS region: set --region or AWS_REGION' -- --window 15m
+expect 2 err 'failed to get shared config profile, nosuch' -- --profile nosuch --region us-east-1
+expect 1 err "the terminal UI isn't built yet" -- --region us-east-1
 echo "SMOKE PASS"
