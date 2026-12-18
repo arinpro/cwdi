@@ -56,6 +56,10 @@ type Model struct {
 	// fetches maps each call in flight to its cancel function.
 	fetches   map[int]context.CancelFunc
 	nextFetch int
+
+	screen   screen
+	list     listState
+	selected aws.Instance // the instance screenInstance shows
 }
 
 // fetchDoneMsg ends the fetch id, carrying what it returned.
@@ -72,11 +76,12 @@ func New(c Config) *Model {
 		help:    help.New(),
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		fetches: map[int]context.CancelFunc{},
+		list:    listState{id: noListing},
 	}
 }
 
-// Init implements tea.Model.
-func (m *Model) Init() tea.Cmd { return nil }
+// Init implements tea.Model: it starts listing the region's instances.
+func (m *Model) Init() tea.Cmd { return m.startListing() }
 
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -102,43 +107,63 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
 		return m, cmd
+	case pageMsg, listDoneMsg:
+		return m, m.updateList(msg)
 	}
 	return m, nil
 }
 
 func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	// The filter takes every printable key first (AC2).
+	if m.screen == screenList {
+		if m.list.filtering {
+			return m, m.filterKey(msg)
+		}
+	}
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		m.cancelAll()
 		return m, tea.Quit
 	case key.Matches(msg, m.keys.Help):
 		m.showHelp = !m.showHelp
-	case key.Matches(msg, m.keys.Back):
-		m.cancelAll()
+		return m, nil
+	}
+	switch m.screen {
+	case screenList:
+		if cmd, ok := m.listKey(msg); ok {
+			return m, cmd
+		}
+	case screenInstance:
+		if key.Matches(msg, m.keys.Back) {
+			// Leaving a view cancels its calls (AC17); the list's own
+			// listing keeps running.
+			m.screen = screenList
+		}
+		return m, nil
 	}
 	return m, nil
 }
 
-// startFetch registers a call in flight and returns the command that runs
-// it. fetch must return when its context is cancelled.
-func (m *Model) startFetch(fetch func(context.Context) tea.Msg) tea.Cmd {
+// startFetch registers a call in flight and returns its id and the command
+// that runs it. fetch must return when its context is cancelled.
+func (m *Model) startFetch(fetch func(context.Context) tea.Msg) (int, tea.Cmd) {
 	// Calls end through their own cancel, never a parent context: the model
 	// owns every call, and Run cancels what's left when the program ends.
 	ctx, cancel := context.WithCancel(context.Background())
 	id := m.nextFetch
 	m.nextFetch++
 	m.fetches[id] = cancel
-	return func() tea.Msg { return fetchDoneMsg{id: id, result: fetch(ctx)} }
+	return id, func() tea.Msg { return fetchDoneMsg{id: id, result: fetch(ctx)} }
 }
 
 // fetch starts a call like startFetch and, if it's the only one in
 // flight, starts the spinner too (AC16).
-func (m *Model) fetch(f func(context.Context) tea.Msg) tea.Cmd {
-	cmd := m.startFetch(f)
+func (m *Model) fetch(f func(context.Context) tea.Msg) (int, tea.Cmd) {
+	id, cmd := m.startFetch(f)
 	if len(m.fetches) == 1 {
-		return tea.Batch(cmd, m.spinner.Tick)
+		return id, tea.Batch(cmd, m.spinner.Tick)
 	}
-	return cmd
+	return id, cmd
 }
 
 // cancelAll cancels every call in flight.
@@ -152,6 +177,7 @@ func (m *Model) cancelAll() {
 var (
 	headerStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12"))
 	dimStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	errStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
 )
 
 // View implements tea.Model.
@@ -167,7 +193,16 @@ func (m *Model) render() string {
 		return fmt.Sprintf("terminal too small (need %d×%d)", minWidth, minHeight)
 	}
 	var b strings.Builder
-	b.WriteString(m.header())
+	head := m.header()
+	b.WriteString(head)
+	b.WriteString("\n\n")
+	switch m.screen {
+	case screenList:
+		// What's left after the header, the blank lines and the footer.
+		b.WriteString(m.renderList(m.height - strings.Count(head, "\n") - 5))
+	case screenInstance:
+		b.WriteString(m.renderInstance())
+	}
 	b.WriteString("\n\n")
 	if m.showHelp {
 		b.WriteString(m.help.FullHelpView(m.keys.FullHelp()))

@@ -1,0 +1,399 @@
+package tui
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/aws/awstest"
+)
+
+// driver plays Bubble Tea's part in tests: it runs commands in goroutines
+// and hands their messages back one at a time, so a test decides what the
+// model sees and when.
+type driver struct {
+	t    *testing.T
+	m    *Model
+	msgs chan tea.Msg
+	quit bool
+}
+
+func drive(t *testing.T, f *awstest.Fake) *driver {
+	t.Helper()
+	d := &driver{t: t, m: sized(t, testConfig(f)), msgs: make(chan tea.Msg, 64)}
+	d.run(d.m.Init())
+	return d
+}
+
+// run starts cmd; a batch's commands each run on their own.
+func (d *driver) run(cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	go func() {
+		switch msg := cmd().(type) {
+		case nil:
+		case tea.BatchMsg:
+			for _, c := range msg {
+				d.run(c)
+			}
+		case spinner.TickMsg:
+			// The spinner's own animation isn't under test here.
+		default:
+			d.msgs <- msg
+		}
+	}()
+}
+
+// send gives the model msg and runs what it returns.
+func (d *driver) send(msg tea.Msg) {
+	_, cmd := d.m.Update(msg)
+	if cmd != nil {
+		if _, ok := msg.(tea.KeyPressMsg); ok && isQuit(cmd) {
+			d.quit = true
+			return
+		}
+	}
+	d.run(cmd)
+}
+
+// typeText presses each character of s.
+func (d *driver) typeText(s string) {
+	for _, r := range s {
+		d.send(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+}
+
+// next hands the model the next message a command produced.
+func (d *driver) next() tea.Msg {
+	d.t.Helper()
+	select {
+	case msg := <-d.msgs:
+		d.send(msg)
+		return msg
+	case <-time.After(5 * time.Second):
+		d.t.Fatal("no message within 5s")
+		return nil
+	}
+}
+
+// settle hands the model messages until the current listing is done.
+func (d *driver) settle() {
+	d.t.Helper()
+	for {
+		if done, ok := d.next().(listDoneMsg); ok && done.id == d.m.list.id {
+			return
+		}
+	}
+}
+
+func (d *driver) view() string { return d.m.View().Content }
+
+func inst(id, engine string) aws.Instance {
+	return aws.Instance{
+		ID: id, Engine: engine, Class: "db.r6g.large", Status: "available",
+		InsightsMode: "standard", PIEnabled: true,
+	}
+}
+
+// rowsInOrder returns the indexes in view of each id, failing when one is
+// missing.
+func rowsInOrder(t *testing.T, view string, ids ...string) []int {
+	t.Helper()
+	at := make([]int, len(ids))
+	for i, id := range ids {
+		at[i] = strings.Index(view, " "+id+" ")
+		if at[i] < 0 {
+			t.Fatalf("view lacks row %q:\n%s", id, view)
+		}
+	}
+	return at
+}
+
+// line returns the view's line holding s.
+func line(view, s string) string {
+	for l := range strings.SplitSeq(view, "\n") {
+		if strings.Contains(l, s) {
+			return l
+		}
+	}
+	return ""
+}
+
+func TestListSortedByIdentifierWithAllColumns(t *testing.T) {
+	aurora := inst("orders-2", "aurora-postgresql")
+	aurora.Cluster, aurora.InsightsMode, aurora.Class = "orders", "advanced", "db.r7g.xlarge"
+	f := &awstest.Fake{Pages: [][]aws.Instance{{inst("users-1", "mysql"), aurora}, {inst("billing", "postgres")}}}
+	d := drive(t, f)
+	d.settle()
+
+	v := d.view()
+	at := rowsInOrder(t, v, "billing", "orders-2", "users-1")
+	if at[0] > at[1] || at[1] > at[2] {
+		t.Errorf("rows aren't sorted by identifier:\n%s", v)
+	}
+	row := line(v, "orders-2")
+	for _, want := range []string{"aurora-postgresql", "db.r7g.xlarge", "available", "on", "advanced", "orders"} {
+		if !strings.Contains(row, want) {
+			t.Errorf("row %q lacks %q", row, want)
+		}
+	}
+	for _, col := range []string{"IDENTIFIER", "ENGINE", "CLASS", "STATUS", "PI", "MODE", "CLUSTER"} {
+		if !strings.Contains(v, col) {
+			t.Errorf("view lacks column %q:\n%s", col, v)
+		}
+	}
+	if strings.Contains(v, "loading") || strings.Contains(v, d.m.spinner.View()) {
+		t.Errorf("view after the listing ended still shows it loading:\n%s", v)
+	}
+}
+
+func TestListFitsTheTerminalWidth(t *testing.T) {
+	long := inst(strings.Repeat("very-long-identifier-", 4), "aurora-postgresql")
+	long.Cluster = strings.Repeat("cluster-", 6)
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{long, inst("short", "mysql")}}})
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	d.settle()
+	for l := range strings.SplitSeq(d.view(), "\n") {
+		if w := lipgloss.Width(l); w > 80 {
+			t.Errorf("line is %d cells wide in an 80-cell terminal:\n%s", w, l)
+		}
+	}
+	if row := line(d.view(), "very-long"); !strings.Contains(row, "…") {
+		t.Errorf("long identifier row = %q, want it truncated with …", row)
+	}
+}
+
+func TestListMarksInstancesWithPIOff(t *testing.T) {
+	off := inst("legacy", "mysql")
+	off.PIEnabled = false
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{off, inst("modern", "mysql")}}})
+	d.settle()
+	if row := line(d.view(), "legacy"); !strings.Contains(row, "PI off") {
+		t.Errorf("row for an instance with PI off = %q, want it marked \"PI off\" (AC21)", row)
+	}
+	if row := line(d.view(), "modern"); strings.Contains(row, "PI off") {
+		t.Errorf("row for an instance with PI on = %q, want no \"PI off\"", row)
+	}
+}
+
+func TestFilterTakesEveryPrintableKey(t *testing.T) {
+	f := &awstest.Fake{Pages: [][]aws.Instance{{inst("mysql-qa-replica", "mysql"), inst("pg-prod", "postgres")}}}
+	d := drive(t, f)
+	d.settle()
+
+	d.send(press("/"))
+	d.typeText("mysql-qa-replica") // holds q and r, which quit and refresh outside the filter
+	if d.quit {
+		t.Fatal("typing in the filter quit cwdi")
+	}
+	if n := f.Calls("List"); n != 1 {
+		t.Errorf("typing in the filter made %d List calls, want 1 (no refetch)", n)
+	}
+	v := d.view()
+	if !strings.Contains(v, "mysql-qa-replica") || strings.Contains(v, "pg-prod") {
+		t.Errorf("filtered view =\n%s\nwant only mysql-qa-replica", v)
+	}
+	d.typeText("?jk")
+	if v := d.view(); strings.Contains(v, "back, cancelling calls") || !strings.Contains(v, "/mysql-qa-replica?jk") {
+		t.Errorf("? j k while filtering =\n%s\nwant them typed into the filter, not acted on", v)
+	}
+}
+
+func TestFilterEscClearsAndEnterKeeps(t *testing.T) {
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{inst("alpha", "mysql"), inst("beta", "mysql")}}})
+	d.settle()
+
+	d.send(press("/"))
+	d.typeText("alp")
+	d.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if v := d.view(); strings.Contains(v, "beta") {
+		t.Errorf("after Enter the filter should stay:\n%s", v)
+	}
+	d.send(press("j")) // back on the list, keys act again
+	if d.quit {
+		t.Fatal("j after leaving the filter quit")
+	}
+
+	d.send(press("/"))
+	d.typeText("x")
+	d.send(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	d.send(press("esc"))
+	if v := d.view(); !strings.Contains(v, "alpha") || !strings.Contains(v, "beta") {
+		t.Errorf("after Esc the filter should be cleared:\n%s", v)
+	}
+}
+
+func TestCtrlCQuitsWhileFiltering(t *testing.T) {
+	d := drive(t, &awstest.Fake{})
+	d.settle()
+	d.send(press("/"))
+	d.send(press("ctrl+c"))
+	if !d.quit {
+		t.Error("Ctrl-C while filtering didn't quit")
+	}
+}
+
+func TestFirstPageIsUsableBeforeListingFinishes(t *testing.T) {
+	f := &awstest.Fake{Pages: [][]aws.Instance{{inst("a-1", "mysql"), inst("a-2", "mysql")}, {inst("b-1", "mysql")}}}
+	d := drive(t, f)
+	if _, ok := d.next().(pageMsg); !ok {
+		t.Fatal("first message isn't a page")
+	}
+	// The second page waits on its hand-over until the test reads it, so
+	// the listing is still in flight here.
+	v := d.view()
+	rowsInOrder(t, v, "a-1", "a-2")
+	if strings.Contains(v, "b-1") || !strings.Contains(v, d.m.spinner.View()) {
+		t.Errorf("view after the first page =\n%s\nwant its rows and the spinner, without page 2", v)
+	}
+	d.send(press("j"))
+	if row := line(d.view(), "a-2"); !strings.HasPrefix(row, "›") {
+		t.Errorf("after j the cursor isn't on a-2:\n%s", d.view())
+	}
+	d.settle()
+	rowsInOrder(t, d.view(), "a-1", "a-2", "b-1")
+}
+
+func TestKeysWorkWhileListingIsBlocked(t *testing.T) {
+	f := &awstest.Fake{Block: make(chan struct{})}
+	defer close(f.Block)
+	d := drive(t, f)
+	waitFor(t, func() bool { return f.Calls("List") == 1 })
+
+	if v := d.view(); !strings.Contains(v, d.m.spinner.View()) || !strings.Contains(v, "loading") {
+		t.Errorf("view while listing =\n%s\nwant the spinner and \"loading\" (AC16)", v)
+	}
+	d.send(press("j"))
+	d.send(press("?"))
+	if v := d.view(); !strings.Contains(v, "back, cancelling calls") {
+		t.Errorf("? while listing didn't show help:\n%s", v)
+	}
+	d.send(press("?"))
+	d.send(press("/"))
+	d.typeText("db")
+	if v := d.view(); !strings.Contains(v, "/db") {
+		t.Errorf("typing while listing =\n%s\nwant the filter /db", v)
+	}
+	d.send(press("ctrl+c"))
+	if !d.quit {
+		t.Fatal("Ctrl-C while listing didn't quit")
+	}
+	waitFor(t, func() bool { return f.Cancelled() == 1 })
+}
+
+func TestEscCancelsInFlightListing(t *testing.T) {
+	f := &awstest.Fake{Block: make(chan struct{})}
+	defer close(f.Block)
+	d := drive(t, f)
+	waitFor(t, func() bool { return f.Calls("List") == 1 })
+
+	d.send(press("esc"))
+	if d.quit {
+		t.Fatal("Esc quit, want it to cancel the listing")
+	}
+	waitFor(t, func() bool { return f.Cancelled() == 1 }) // AC17
+	if v := d.view(); !strings.Contains(v, "listing cancelled") || strings.Contains(v, d.m.spinner.View()) {
+		t.Errorf("view after Esc =\n%s\nwant \"listing cancelled\" and no spinner", v)
+	}
+}
+
+func TestRefreshCancelsOldListingAndDropsItsPages(t *testing.T) {
+	f := &awstest.Fake{Block: make(chan struct{})}
+	d := drive(t, f)
+	waitFor(t, func() bool { return f.Calls("List") == 1 })
+	old := d.m.list.id
+
+	d.send(press("r"))
+	waitFor(t, func() bool { return f.Cancelled() == 1 && f.Calls("List") == 2 })
+	f.Pages = nil // set before Block opens; the fake reads it only then
+	close(f.Block)
+	d.settle()
+
+	d.send(pageMsg{id: old, rows: []aws.Instance{inst("stale", "mysql")}})
+	if v := d.view(); strings.Contains(v, "stale") {
+		t.Errorf("a page from the cancelled listing was drawn:\n%s", v)
+	}
+}
+
+func TestRefreshKeepsNothingFromTheLastListing(t *testing.T) {
+	f := &awstest.Fake{Pages: [][]aws.Instance{{inst("gone", "mysql")}}}
+	d := drive(t, f)
+	d.settle()
+	f.Pages = [][]aws.Instance{{inst("new", "mysql")}} // safe: no listing in flight
+	d.send(press("r"))
+	d.settle()
+	if v := d.view(); strings.Contains(v, "gone") || !strings.Contains(v, "new") {
+		t.Errorf("view after refresh =\n%s\nwant only the new listing", v)
+	}
+}
+
+func TestEmptyRegionNamesRegionAndProfile(t *testing.T) {
+	d := drive(t, &awstest.Fake{})
+	d.settle()
+	if v := d.view(); !strings.Contains(v, "no RDS/Aurora instances in eu-west-1 (profile dev)") {
+		t.Errorf("empty listing view =\n%s\nwant the F8 message", v)
+	}
+}
+
+func TestHiddenEngineCountInFooter(t *testing.T) {
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{inst("a", "mysql")}}, Skipped: 2})
+	d.settle()
+	if v := d.view(); !strings.Contains(v, "2 instances of other engines hidden") {
+		t.Errorf("view =\n%s\nwant the hidden-engine count (AC3)", v)
+	}
+}
+
+func TestEnterOpensEmptyInstanceViewAndEscReturns(t *testing.T) {
+	f := &awstest.Fake{Pages: [][]aws.Instance{{inst("alpha", "mysql"), inst("beta", "mysql"), inst("bravo", "mysql")}}}
+	d := drive(t, f)
+	d.settle()
+	d.send(press("/"))
+	d.typeText("b")
+	d.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	d.send(press("j"))
+	d.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	v := d.view()
+	if !strings.Contains(v, "bravo") || strings.Contains(v, "beta") || !strings.Contains(v, "load and top SQL") {
+		t.Errorf("instance view =\n%s\nwant bravo's empty view (AC5)", v)
+	}
+	d.send(press("esc"))
+	v = d.view()
+	if row := line(v, "bravo"); !strings.HasPrefix(row, "›") || strings.Contains(v, "alpha") {
+		t.Errorf("back on the list =\n%s\nwant the cursor on bravo and the filter kept", v)
+	}
+	if n := f.Calls("List"); n != 1 {
+		t.Errorf("opening and leaving made %d List calls, want 1", n)
+	}
+}
+
+func TestListErrorShowsSanitisedMessageAndRetryHint(t *testing.T) {
+	f := &awstest.Fake{Errs: map[string]error{"List": errors.New("denied\x1b[2J")}}
+	d := drive(t, f)
+	d.settle()
+	v := d.view()
+	if strings.Contains(v, "\x1b[2J") || !strings.Contains(v, `denied\x1b[2J`) || !strings.Contains(v, "press r to retry") {
+		t.Errorf("error view =\n%q\nwant the error escaped and a retry hint", v)
+	}
+}
+
+func TestInstanceStringsFromAWSAreSanitised(t *testing.T) {
+	evil := inst("evil\x1b]52;c;eA==\x07", "mysql")
+	evil.Class, evil.Cluster, evil.Status = "db\x1b[2J", "c\u202e", "up\a"
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{evil}}})
+	d.settle()
+	for _, v := range []string{d.view(), func() string { d.send(tea.KeyPressMsg{Code: tea.KeyEnter}); return d.view() }()} {
+		for _, raw := range []string{"\x1b]52", "\x1b[2J", "\u202e", "\a"} {
+			if strings.Contains(v, raw) {
+				t.Errorf("view passed %q through:\n%q", raw, v)
+			}
+		}
+	}
+}

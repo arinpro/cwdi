@@ -57,10 +57,11 @@ func isQuit(cmd tea.Cmd) bool {
 // blockedListing starts a fetch that lists through f, which blocks until
 // cancelled, and returns the command that runs it.
 func blockedListing(m *Model, f *awstest.Fake) tea.Cmd {
-	return m.startFetch(func(ctx context.Context) tea.Msg {
+	_, cmd := m.startFetch(func(ctx context.Context) tea.Msg {
 		_, err := f.List(ctx, func([]aws.Instance) error { return nil })
 		return err
 	})
+	return cmd
 }
 
 func TestQuitCancelsInFlightFetchesAndQuits(t *testing.T) {
@@ -108,7 +109,8 @@ func TestSpinnerTicksOnlyWhileFetching(t *testing.T) {
 		return err
 	}
 
-	first, ok := m.fetch(list)().(tea.BatchMsg)
+	_, cmd := m.fetch(list)
+	first, ok := cmd().(tea.BatchMsg)
 	if !ok || len(first) != 2 {
 		t.Fatalf("first fetch = %T, want a batch of the call and the spinner's tick", first)
 	}
@@ -122,7 +124,7 @@ func TestSpinnerTicksOnlyWhileFetching(t *testing.T) {
 			done = append(done, msg)
 		}
 	}
-	if _, ok := m.fetch(list)().(fetchDoneMsg); !ok {
+	if _, second := m.fetch(list); !isDone(second()) {
 		t.Error("a second fetch in flight started the spinner again, want only the call")
 	}
 	if _, cmd := m.Update(tick); cmd == nil {
@@ -412,4 +414,9 @@ func TestInterruptIsANormalQuit(t *testing.T) {
 	if err != nil {
 		t.Errorf("runProgram() error = %v after SIGINT, want nil: an interrupt quits like Ctrl-C (AC18)", err)
 	}
+}
+
+func isDone(msg tea.Msg) bool {
+	_, ok := msg.(fetchDoneMsg)
+	return ok
 }
