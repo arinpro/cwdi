@@ -79,7 +79,11 @@ the fleet view; Windows.
 - [ ] **AC2** The first screen is the instance list for the region. Columns:
   identifier, engine, class, status, Performance Insights (on or off),
   Database Insights mode (standard or advanced), and cluster for Aurora. It
-  is sorted by identifier, and `/` filters it by substring.
+  is sorted by identifier, and `/` filters it by substring. While the
+  filter input has focus, every printable key, including `q`, `r`, `?`,
+  `j` and `k`, goes into the filter; only `Esc`, `Enter` and `Ctrl-C` keep
+  their bindings. A test types `mysql-qa-replica` into the filter and checks
+  cwdi neither quits nor refetches.
 - [ ] **AC3** The list includes the supported engines (Aurora and RDS
   PostgreSQL and MySQL, MariaDB, Oracle, SQL Server). Other engines returned
   by `DescribeDBInstances`, such as DocumentDB and Neptune, are left out,
@@ -119,7 +123,10 @@ the fleet view; Windows.
   `DescribeDimensionKeys` response to rows.
 - [ ] **AC12** `Enter` on a row opens a detail pane with the full text from
   `GetDimensionKeyDetails`. The text is fetched once per statement per
-  session and kept only in memory.
+  session and kept only in memory. Only `AVAILABLE` and
+  `AVAILABLE_PARTIAL_DATA` results are kept; for `PROCESSING` the pane says
+  `still loading in Performance Insights; press r`, `y` copies nothing, and
+  a later open or `r` fetches again.
 - [ ] **AC13** When the stored text is truncated (Performance Insights
   reports it as partial, or it's at the engine's byte limit), the pane shows
   `[truncated by Performance Insights at N bytes]`.
@@ -202,7 +209,10 @@ cwdi --help
 - **Output.** The TUI runs on the alternate screen. cwdi writes nothing to
   stdout once it's running, and nothing to disk.
 - **Not a terminal.** If stdout isn't a TTY, cwdi exits 2 with
-  `cwdi needs an interactive terminal`.
+  `cwdi needs an interactive terminal`. `--version`, `--help` and flag
+  validation run before this check, so they work without a terminal (as in
+  `make smoke`). Tests for exit 2 also check the stderr message, so a
+  usage error can't pass as a TTY error or the reverse.
 
 ### Keys
 | Where | Key | Action |
@@ -212,7 +222,7 @@ cwdi --help
 | Everywhere | `r` | Refresh the current view |
 | Everywhere | `Esc` | Back, cancelling in-flight calls |
 | List | `↑↓` / `j k` | Move |
-| List | `/` | Filter |
+| List | `/` | Filter (while typing, only `Esc`, `Enter` and `Ctrl-C` act as keys) |
 | List | `Enter` | Open the instance |
 | Instance | `t` / `T` | Next / previous window |
 | Instance | `Tab` | Move focus between chart and top SQL |
@@ -333,9 +343,10 @@ check`, `smoke` and `test-integration` exercise that binary.
 **Acceptance criteria**
 - [ ] HTTP server, OpenAPI contract, Helm chart, alerts, load test,
   telemetry and their CI jobs, scripts and docs are removed (per ADR 0007).
-- [ ] `cmd/cwdi` parses the flags in section 4 and validates them (AC1's
-  region error, `--window` and `--refresh` validation, exit 2), and
-  `--version` prints build info; no TUI yet.
+- [ ] `cmd/cwdi` parses the flags in section 4 and validates them
+  (`--window` and `--refresh` validation, exit 2 with a message), and
+  `--version` prints build info; no TUI or AWS SDK yet. Region resolution
+  (AC1) needs the SDK chain, so it's in M2.
 - [ ] `make smoke` and `make test-integration` run the binary
   (`--version`, `--help`, exit codes for bad flags).
 - [ ] The Readiness checklist in `.github/pull_request_template.md` no
@@ -357,6 +368,9 @@ check`, `smoke` and `test-integration` exercise that binary.
 text for every supported engine, and can only make read calls.
 
 **Acceptance criteria**
+- [ ] AC1's region resolution through the SDK default chain (flag, env,
+  then the profile's `region` in shared config), with exit 2 and its
+  message when none resolves.
 - [ ] AC3, AC4, AC9 (the call counts), AC11, AC19, AC22.
 - [ ] F1 and F2 (retries capped, per-call timeout) and F13 (injected
   clock) at the client level.
