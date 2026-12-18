@@ -83,7 +83,8 @@ func Open(ctx context.Context, s Settings) (*Session, error) {
 }
 
 // resolvedProfile names the shared-config profile the SDK loaded: flag,
-// else AWS_PROFILE or AWS_DEFAULT_PROFILE, else "" for the default chain.
+// else AWS_PROFILE, else AWS_DEFAULT_PROFILE (the SDK's own order), else
+// "" for the default chain.
 // The UI shows it, so it must match the credentials actually used.
 func resolvedProfile(flag string, cfg awssdk.Config) string {
 	if flag != "" {

@@ -45,7 +45,8 @@ linters:
               desc: "clipboard access lives in internal/tui/clipboard (ADR 0011)"
             # depguard sees only direct imports, so the Bubbles widgets that
             # reach the clipboard library are denied by name, and a test in
-            # cmd/cwdi checks the binary's whole dependency graph.
+            # cmd/cwdi (TestBinaryLinksNoClipboardWidgets) checks the binary's
+            # whole dependency graph; keep its list in step with this one.
             - pkg: charm.land/bubbles/v2/textinput
               desc: "textinput reads the clipboard by running pbpaste/xclip (ADR 0011); use the list's own filter input"
             - pkg: charm.land/bubbles/v2/textarea

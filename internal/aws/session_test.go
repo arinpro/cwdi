@@ -131,6 +131,7 @@ func TestProfileNamesTheProfileTheSDKUses(t *testing.T) {
 		{name: "AWS_PROFILE", envProfile: "p", want: "p"},
 		{name: "AWS_DEFAULT_PROFILE", envDefault: "p", want: "p"},
 		{name: "flag beats AWS_PROFILE", flag: "p", envProfile: "q", want: "p"},
+		{name: "AWS_PROFILE beats AWS_DEFAULT_PROFILE", envProfile: "p", envDefault: "q", want: "p"},
 		{name: "none is the default chain", want: ""},
 	}
 	for _, tc := range tests {

@@ -9,9 +9,14 @@ import (
 // TestBinaryLinksNoClipboardWidgets checks the whole dependency graph,
 // which depguard can't: Bubbles' textinput, textarea and list read the
 // system clipboard by running pbpaste or xclip, and clipboard access
-// belongs only in internal/tui/clipboard (ADR 0011).
+// belongs only in internal/tui/clipboard (ADR 0011). The depguard rule
+// clipboard-confined in .golangci.yml denies the same packages by name;
+// keep the two lists in step.
 func TestBinaryLinksNoClipboardWidgets(t *testing.T) {
-	out, err := exec.Command("go", "list", "-deps", ".").Output()
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go isn't on PATH, so the dependency graph can't be listed")
+	}
+	out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", ".").Output()
 	if err != nil {
 		t.Fatalf("go list -deps: %v", err)
 	}

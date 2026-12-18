@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -338,14 +339,36 @@ func waitFor(t *testing.T, cond func() bool) {
 	}
 }
 
-// typeAfterFirstFrame returns input that types keys once Bubble Tea has had
-// time to draw, and stays open until the test ends.
-func typeAfterFirstFrame(t *testing.T, keys string) io.Reader {
+// syncBuffer is a bytes.Buffer safe to read while Bubble Tea writes it.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// typeOnceDrawn returns input that types keys once out shows the program
+// on the alternate screen, and stays open until the test ends. Waiting for
+// the frame, not a fixed time, keeps a slow runner from typing too early.
+func typeOnceDrawn(t *testing.T, out *syncBuffer, keys string) io.Reader {
 	t.Helper()
 	r, w := io.Pipe()
 	t.Cleanup(func() { _ = w.Close() }) // a closed pipe only ends input
 	go func() {
-		time.Sleep(200 * time.Millisecond)
+		deadline := time.Now().Add(5 * time.Second)
+		for !strings.Contains(out.String(), "\x1b[?1049h") && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
 		_, _ = w.Write([]byte(keys)) // fails only once the program has ended
 	}()
 	return r
@@ -354,9 +377,9 @@ func typeAfterFirstFrame(t *testing.T, keys string) io.Reader {
 func TestRunQuitsOnKeyAndRestoresTerminal(t *testing.T) {
 	for name, keys := range map[string]string{"q": "q", "ctrl+c": "\x03"} {
 		t.Run(name, func(t *testing.T) {
-			var out bytes.Buffer
+			out := &syncBuffer{}
 			err := Run(context.Background(), testConfig(&awstest.Fake{}),
-				tea.WithInput(typeAfterFirstFrame(t, keys)), tea.WithOutput(&out), tea.WithWindowSize(100, 30))
+				tea.WithInput(typeOnceDrawn(t, out, keys)), tea.WithOutput(out), tea.WithWindowSize(100, 30))
 			if err != nil {
 				t.Fatalf("Run() error = %v, want nil for a normal quit (AC18)", err)
 			}
