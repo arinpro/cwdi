@@ -1,0 +1,374 @@
+# Spec: cwdi R1, load and top SQL
+
+- Status: Draft
+- Roadmap: `docs/roadmaps/cwdi.md`, release R1
+- ADRs: ADR 0007, ADR 0008, ADR 0009, ADR 0010, ADR 0011, ADR 0012
+
+## 1. Problem and users
+
+**Problem.** Engineers and DBAs on call for RDS or Aurora want to know why
+the database is slow right now. Today that means leaving the shell for the
+CloudWatch Database Insights console in a browser. The console is slow to
+navigate, lives in a different place from the work, and often needs a
+separate console login when the shell already has working credentials.
+
+**Users.** Engineers and DBAs whose AWS credentials come from the SDK default
+chain (env vars, shared config, SSO, `--profile`). They work in a terminal on
+macOS or Linux and investigate one database at a time, usually during an
+incident or a performance review.
+
+**What R1 gives them.**
+1. Pick an RDS or Aurora instance in one region: Aurora and RDS PostgreSQL
+   and MySQL, MariaDB, Oracle or SQL Server.
+2. See its database load over a preset window, stacked by wait event,
+   against its vCPU count.
+3. See which SQL statements drive that load, read any statement's full text,
+   and copy it to the clipboard.
+
+All of this happens without leaving the terminal, without mutating anything
+in AWS, with a small and predictable number of API calls, and without SQL
+text ever being written to disk, logs or a cache.
+
+## 2. Goals and non-goals
+
+### Goals
+1. **Read-only by construction.** cwdi calls only `Describe*`, `Get*` and
+   `List*` actions. Anything else is rejected before it reaches the network,
+   and tests check this.
+2. **Few, predictable API calls.**
+   - Opening or refreshing an instance view makes at most 3 Performance
+     Insights calls.
+   - Listing makes one `DescribeDBInstances` call per 100 instances.
+   - Full SQL text costs one call, only when you open or copy a statement,
+     and is held in memory for the session.
+   - With no `--refresh`, a view left open makes zero calls.
+3. **Responsive while fetching.**
+   - The first frame draws in under 200 ms, before any AWS call returns.
+   - Keys are handled in under 50 ms while calls are in flight.
+   - Every fetch shows a spinner, and `Esc` or switching views cancels it.
+4. **Works with existing AWS setups.** cwdi uses the SDK default chain plus
+   `--profile` and `--region`, and adds no credential handling of its own.
+5. **Engines.**
+   - Aurora and RDS PostgreSQL and MySQL, MariaDB, Oracle and SQL Server,
+     each tested with fixtures of its dimension names.
+   - Binaries for macOS and Linux on amd64 and arm64.
+6. **SQL text stays in memory.** cwdi never writes it to disk, logs or a
+   cache. The only way out is a copy you ask for.
+
+### Non-goals
+- **Changing AWS state:** enabling Performance Insights or Enhanced
+  Monitoring, creating performance analysis reports, tagging, or changing
+  any setting.
+- **Storing or exporting data:** no local history, CSV or JSON export, or
+  offline mode.
+- **Alerting, background monitoring or a daemon:** cwdi runs only while you
+  are looking at it.
+- **A web or GUI front end.**
+- **DocumentDB**, and engines Performance Insights doesn't support.
+
+Later releases, per the roadmap and not in R1: slicing by user, host,
+database or application; drilling down; `--from/--to`; CloudWatch metrics;
+the fleet view; Windows.
+
+## 3. Behaviour and acceptance criteria
+
+### Startup and listing
+- [ ] **AC1** `cwdi` starts with the SDK default chain. `--profile` and
+  `--region` override it. With no region resolved, it exits with code 2 and
+  the message `no AWS region: set --region or AWS_REGION`.
+- [ ] **AC2** The first screen is the instance list for the region. Columns:
+  identifier, engine, class, status, Performance Insights (on or off),
+  Database Insights mode (standard or advanced), and cluster for Aurora. It
+  is sorted by identifier, and `/` filters it by substring.
+- [ ] **AC3** The list includes the supported engines (Aurora and RDS
+  PostgreSQL and MySQL, MariaDB, Oracle, SQL Server). Other engines returned
+  by `DescribeDBInstances`, such as DocumentDB and Neptune, are left out,
+  and a footer says how many.
+- [ ] **AC4** Listing pages `DescribeDBInstances` with 100 instances per
+  call. A fixture of 250 instances makes exactly 3 calls.
+
+### Instance view: load
+- [ ] **AC5** `Enter` on an instance opens its view: a load chart on top and
+  top SQL below.
+- [ ] **AC6** The load chart shows average active sessions (`db.load.avg`),
+  stacked by the top 10 `db.wait_event` values plus "other", for the
+  selected window.
+- [ ] **AC7** Window presets are 5m, 15m, 1h, 3h, 6h, 24h and 7d; the
+  default is 1h. `t` and `T` cycle through them. Each preset maps to a
+  fixed Performance Insights period: 5m and 15m use 1s, 1h and 3h use 60s,
+  6h and 24h use 300s, 7d uses 3600s. The chart resamples to the terminal
+  width.
+- [ ] **AC8** When the vCPU count is known, it's drawn as a horizontal line.
+  When unknown (for example Aurora Serverless v2, or the source isn't
+  available), the chart shows `vCPU: unknown` and no line. ADR 0010
+  decides the source.
+- [ ] **AC9** Load and top SQL for one window come from exactly 1
+  `GetResourceMetrics` call and 1 `DescribeDimensionKeys` call, plus at
+  most 1 call for the vCPU count. Test: a counting fake client.
+
+### Instance view: top SQL
+- [ ] **AC10** Top SQL lists up to 25 statements grouped by the
+  tokenized-SQL dimension for the engine, sorted by load. Each row has its
+  share of load and a bar split by wait event; the split comes from the
+  same call, so no extra call.
+- [ ] **AC11** Engine dimension names live in one per-engine table. Each
+  supported engine has a fixture test that maps its real
+  `DescribeDimensionKeys` response to rows.
+- [ ] **AC12** `Enter` on a row opens a detail pane with the full text from
+  `GetDimensionKeyDetails`. The text is fetched once per statement per
+  session and kept only in memory.
+- [ ] **AC13** When the stored text is truncated (Performance Insights
+  reports it as partial, or it's at the engine's byte limit), the pane shows
+  `[truncated by Performance Insights at N bytes]`.
+- [ ] **AC14** `y` copies the full text via OSC 52. When the terminal is
+  known not to support it (for example `TERM_PROGRAM=Apple_Terminal`), or
+  the text is over the size limit, cwdi shows a message saying why and
+  doesn't claim it copied. ADR 0011 decides any fallback.
+
+### Refresh and responsiveness
+- [ ] **AC15** `r` refetches the current view. `--refresh <d>` turns on
+  auto-refresh: values under 30s are rejected with exit 2, and without the
+  flag there's no auto-refresh. A view left idle for 10 minutes without the
+  flag makes 0 calls.
+- [ ] **AC16** While calls are in flight, the UI draws a spinner and handles
+  keys. A test with a client blocked for 5s confirms navigation and `q`
+  still work.
+- [ ] **AC17** Leaving a view or pressing `Esc` cancels its in-flight calls
+  through context. A test checks the fake client sees the cancellation.
+- [ ] **AC18** `q` or `Ctrl-C` exits with code 0 and restores the terminal,
+  even when calls are in flight.
+
+### Read-only and privacy
+- [ ] **AC19** The AWS client layer allows only `Describe*`, `Get*` and
+  `List*` operations (plus `sts:GetCallerIdentity` if used). Any other
+  operation fails before it's signed. A test tries a mutating operation and
+  checks the call is refused.
+- [ ] **AC20** SQL text never reaches the logger, error messages or the
+  filesystem. A test runs a session with a sentinel statement, then greps
+  the captured logs and the temporary directory for it.
+
+### Instances that can't be read
+- [ ] **AC21** Instances with Performance Insights off show `PI off` in the
+  list. Opening one explains that Performance Insights is disabled, and
+  cwdi offers no fix that changes anything.
+- [ ] **AC22** On `AccessDenied`, the view names the missing action when the
+  error identifies it (`pi:GetResourceMetrics`, `pi:DescribeDimensionKeys`,
+  `pi:GetDimensionKeyDetails`, or `kms:Decrypt` for a customer-managed key).
+  If the listing call itself is denied, cwdi shows
+  `rds:DescribeDBInstances`. Otherwise it shows the raw error code.
+
+### From the threat model
+- [ ] **AC23** Every string from AWS passes through one sanitiser before
+  it's drawn. A `Fuzz` test checks that its output never contains `ESC`,
+  `BEL` or C1 control bytes.
+- [ ] **AC24** When the endpoint isn't AWS's own (an override is set), the
+  header shows it.
+
+## 4. Interfaces
+
+### Command
+```
+cwdi [--profile NAME] [--region REGION] [--instance ID] [--window 1h] [--refresh DURATION]
+cwdi --version
+cwdi --help
+```
+
+| Flag | Meaning | Default and validation |
+|---|---|---|
+| `--profile` | AWS shared config profile | SDK default chain |
+| `--region` | AWS region | SDK chain; exit 2 if none resolves |
+| `--instance` | Opens this DB instance's view directly, skipping the list | none; unknown ID → message on the list screen, not an exit |
+| `--window` | Starting window preset | `1h`; must be one of 5m, 15m, 1h, 3h, 6h, 24h, 7d, else exit 2 |
+| `--refresh` | Auto-refresh interval (Go duration) | off; must be ≥ 30s, else exit 2 |
+| `--version` | Prints version, commit and build date (`internal/version`) | none |
+
+- **Environment.** Only what the AWS SDK reads (`AWS_PROFILE`,
+  `AWS_REGION`, `AWS_ENDPOINT_URL` and so on). `AWS_ENDPOINT_URL` is what
+  lets tests point cwdi at the AWS Emulator. `NO_COLOR` turns off colour.
+  cwdi has no `CWDI_*` variables in R1.
+- **Exit codes.** 0 for a normal quit. 1 for an unrecoverable runtime
+  error, with a message on stderr after the terminal is restored. 2 for a
+  usage or config error.
+- **Output.** The TUI runs on the alternate screen. cwdi writes nothing to
+  stdout once it's running, and nothing to disk.
+- **Not a terminal.** If stdout isn't a TTY, cwdi exits 2 with
+  `cwdi needs an interactive terminal`.
+
+### Keys
+| Where | Key | Action |
+|---|---|---|
+| Everywhere | `q` / `Ctrl-C` | Quit |
+| Everywhere | `?` | Key help |
+| Everywhere | `r` | Refresh the current view |
+| Everywhere | `Esc` | Back, cancelling in-flight calls |
+| List | `↑↓` / `j k` | Move |
+| List | `/` | Filter |
+| List | `Enter` | Open the instance |
+| Instance | `t` / `T` | Next / previous window |
+| Instance | `Tab` | Move focus between chart and top SQL |
+| Instance | `Enter` on SQL | Open full text |
+| SQL detail | `y` | Copy the full text (OSC 52) |
+| SQL detail | `↑↓` | Scroll |
+
+Flags, keys and exit codes count as public behaviour for
+`COMPATIBILITY.md`, which milestone 1 rewrites for a CLI.
+
+## 5. Failure modes and edge cases
+
+| # | Situation | Behaviour |
+|---|---|---|
+| F1 | **Throttling** (`ThrottlingException`, `TooManyRequests`) | The SDK's standard retryer: up to 3 attempts with jittered backoff. After that the panel shows `throttled by AWS; press r to retry` and keeps its last data, marked stale with the time it was fetched. |
+| F2 | **Network error or timeout** | Each call has a 15s timeout. On failure, the panel shows the error and keeps the last data, marked stale. cwdi never exits for this. |
+| F3 | **Credentials expired** (an SSO token or an assumed role's session) | The SDK error is shown with its own hint. cwdi doesn't try to log in. Pressing `r` after you log in elsewhere works without restarting. |
+| F4 | **Partial failure** (load loads but top SQL fails, or the reverse) | Each panel shows its own state. One failing never blanks the other. |
+| F5 | **No data in the window** (a quiet DB, or Performance Insights just turned on) | The chart says `no load data in this window`, not a flat zero line. Missing points within a series are drawn as gaps, not zeros. |
+| F6 | **Overlapping refreshes** | An auto-refresh tick is skipped while the previous fetch is still in flight. Pressing `r` cancels the in-flight fetch and starts a new one. At most one fetch runs per panel. |
+| F7 | **Instance stopped, deleted or renamed mid-session** | The next fetch shows the API's error, such as `DBInstanceNotFound`. `Esc` goes back to the list, and `r` there re-lists. |
+| F8 | **Region with no supported instances** | The list says `no RDS/Aurora instances in <region>` and names the profile and region in use. |
+| F9 | **Too many instances** (thousands) | Listing loads page by page, and the list is usable after the first page arrives. Filtering is local and makes no calls. |
+| F10 | **Small terminal** (under 80×24) | A `terminal too small (need 80×24)` screen until it's resized. Resizing redraws without refetching. |
+| F11 | **Very long or unusual SQL** (MBs, non-UTF-8, control characters) | Invalid UTF-8 and control characters, including escape sequences, are shown escaped, never passed to the terminal. Only the text Performance Insights returned is held in memory, and its truncation is marked as in AC13. |
+| F12 | **Engine-specific dimension missing** | The panel says that the engine doesn't report this, rather than showing an empty table with no reason. |
+| F13 | **Clock skew** | The window ends at the injected clock's "now" (no `time.Now()` in logic). Future points the API returns are dropped. |
+| F14 | **Unsupported or unimplemented operation** (`501 NotImplemented` from the emulator) | Shown like any other AWS error. Tests that hit an emulator gap use fixtures instead. Nothing special-cases the emulator in the product code. |
+| F15 | **Panic inside the TUI** | The terminal is restored before the panic message prints, so the shell is left usable. |
+
+## 6. Threat model
+
+### Assets
+- **The user's AWS credentials and session.** cwdi borrows them and must
+  not widen what they're used for.
+- **AWS resources.** Their integrity: cwdi must never change them.
+- **SQL text and dimension values** (statements, users, hosts) from
+  Performance Insights. They can hold customer data, such as emails, IDs and
+  tokens in literals.
+- **The user's terminal and shell session,** since cwdi writes escape
+  sequences to it.
+- **API cost and quota.** Calls are billed and throttled per account, so
+  other tools on that account share them.
+
+### Entry points and trust boundaries
+- **Trusted:** command-line flags and the environment, supplied by the
+  user; AWS config and credentials, through the SDK chain.
+- **Semi-trusted:** AWS API responses. They're authentic over TLS, but their
+  *content* is untrusted: anyone who can run SQL against the database
+  controls the SQL text, and therefore the bytes cwdi draws on screen.
+- **The terminal:** the boundary where untrusted text becomes bytes the
+  terminal interprets.
+- **The clipboard (OSC 52):** past it, the text is out of cwdi's control.
+- **`AWS_ENDPOINT_URL` and endpoint overrides:** trusted as user
+  configuration, used for the emulator. A wrong value sends signed requests
+  elsewhere.
+
+### Threats and mitigations
+
+| STRIDE | Threat | Mitigation |
+|---|---|---|
+| Tampering, Elevation | A code path, a bug or a future change calls a mutating API with the user's credentials. | An allow-list of operations in the client layer, checked before signing (AC19). Docs list the minimal read-only IAM policy and advise running under it. |
+| Tampering (of the terminal) | A database user embeds terminal escape sequences in SQL (OSC 52 clipboard writes, title changes, hyperlinks, cursor moves) that run when cwdi draws them. | Every string from AWS is sanitised before it's drawn (AC23, F11). A fuzz test on the sanitiser, plus tests with hostile fixtures. |
+| Information disclosure | SQL literals leak through logs, crash output, a cache or temporary files. | SQL is kept only in memory and never logged; errors never include statement text (AC20). Panic output prints no model state (F15). |
+| Information disclosure | Copied SQL ends up in clipboard history or a multiplexer buffer. | **Accepted risk:** copying is an explicit action by the user (`y`), and the docs say where the text goes. |
+| Information disclosure | A misconfigured or hostile `AWS_ENDPOINT_URL` captures signed requests. | **Accepted risk:** it's user configuration and the SDK's standard behaviour. The header shows the endpoint whenever it isn't AWS's own (AC24). |
+| Denial of service (cost and quota) | Auto-refresh or retry loops burn Performance Insights quota or cost, or throttle other tools on the account. | Refresh is opt-in with a 30s floor (AC15). There are at most 3 calls per view (AC9), no overlapping fetches (F6), and retries are capped (F1). |
+| Denial of service (local) | A huge response exhausts memory or freezes the UI. | Results are capped: 25 SQL rows and 10 waits plus "other" (AC6, AC10). Fetches run off the UI loop (AC16), and long text is paged in the view. |
+| Spoofing | Not applicable beyond TLS and SigV4, which the SDK handles. cwdi accepts no inbound connections. | None needed. |
+| Repudiation | Not applicable: cwdi makes only read calls, which CloudTrail records under the user's identity. | None needed. |
+
+## 7. Open questions
+
+### Decisions that need an ADR
+| ADR | Decision |
+|---|---|
+| ADR 0007 | Retire the service template's ADRs (0002 OpenTelemetry, 0004 shutdown drain, 0005 OpenTelemetry budget) now that cwdi is a CLI, and decide what replaces them, if anything. |
+| ADR 0008 | TUI and charting library. |
+| ADR 0009 | How read-only is enforced: SDK middleware allow-list, narrow per-service interfaces, or both. |
+| ADR 0010 | Source of the vCPU count, and what Serverless v2 shows. |
+| ADR 0011 | Clipboard: OSC 52 only, or with a fallback that runs `pbcopy`, `xclip` or `wl-copy`. |
+| ADR 0012 | AWS test strategy: hand-written fakes and recorded fixtures, the AWS Emulator (github.com/aws/aws-emulator), or both, and where each applies. |
+
+### Open questions (settled during the milestones)
+1. How long does Performance Insights keep 1-second data? If it's shorter
+   than 15 minutes on some engines, AC7's 15m mapping changes.
+2. What is `DescribeDimensionKeys`' real `MaxResults` cap for top SQL?
+   AC10 assumes 25.
+3. How does each engine signal truncated SQL text? AC13 needs a reliable
+   rule per engine.
+4. Should `--instance` also accept an Aurora cluster ID and open its writer?
+5. Do Database Insights' Advanced and Standard modes change what the
+   Performance Insights API returns within 7 days? If not, the mode column
+   is shown for information only.
+6. Which Performance Insights operations does the AWS Emulator actually
+   implement (rather than returning 501)? ADR 0012 needs the answer.
+7. Where does the minimal IAM policy live, the README or a policy file that
+   tests read? A new file kind is at least M-sized; decided in milestone 5.
+
+## Milestones
+
+Each milestone is one PR, aiming for under about 400 changed lines
+(milestone 1 is mostly deletions).
+
+### M1: Convert the service template to a CLI
+**Goal.** cwdi builds as a CLI binary with no service parts, and `make
+check`, `smoke` and `test-integration` exercise that binary.
+
+**Acceptance criteria**
+- [ ] HTTP server, OpenAPI contract, Helm chart, alerts, load test,
+  telemetry and their CI jobs, scripts and docs are removed (per ADR 0007).
+- [ ] `cmd/cwdi` parses the flags in section 4 and validates them (AC1's
+  region error, `--window` and `--refresh` validation, exit 2), and
+  `--version` prints build info; no TUI yet.
+- [ ] `make smoke` and `make test-integration` run the binary
+  (`--version`, `--help`, exit codes for bad flags).
+- [ ] The Readiness checklist in `.github/pull_request_template.md` no
+  longer asks about `docs/rollout.md` or runbooks; `## Readiness` stays.
+- [ ] `COMPATIBILITY.md` describes the CLI's public surface (flags, keys,
+  exit codes, archive layout).
+
+**Depends on:** ADR 0007 accepted.
+
+### M2: Read-only AWS access layer
+**Goal.** One package lists instances and fetches load, top SQL and SQL
+text for every supported engine, and can only make read calls.
+
+**Acceptance criteria**
+- [ ] AC3, AC4, AC9 (the call counts), AC11, AC19, AC22.
+- [ ] F1 and F2 (retries capped, per-call timeout) and F13 (injected
+  clock) at the client level.
+- [ ] Engine fixtures for Aurora PostgreSQL, Aurora MySQL, RDS PostgreSQL,
+  MySQL, MariaDB, Oracle and SQL Server.
+
+**Depends on:** M1, ADR 0009, ADR 0012.
+
+### M3: TUI shell and instance list
+**Goal.** A responsive TUI with the instance list, filtering, help and
+clean exit, against an interface the TUI package defines and a fake.
+
+**Acceptance criteria**
+- [ ] AC2, AC5 (navigation into an empty view), AC16, AC17, AC18, AC21
+  (list marker), AC23, AC24.
+- [ ] F8, F9, F10, F15.
+
+**Depends on:** M1, ADR 0008. Can run in parallel with M2: the TUI defines
+the interface it consumes, and M2 implements it.
+
+### M4: Instance view: load chart and top SQL
+**Goal.** Opening an instance shows load by wait and top SQL for the
+chosen window, with refresh.
+
+**Acceptance criteria**
+- [ ] AC1 end to end, AC6, AC7, AC8, AC10, AC15, AC21 (the open message).
+- [ ] F3, F4, F5, F6, F7, F12.
+- [ ] `--instance` and `--window` open the view directly.
+
+**Depends on:** M2, M3, ADR 0010.
+
+### M5: SQL detail, copy and privacy
+**Goal.** Full SQL text in a detail pane, copied safely, with the privacy
+promise tested end to end.
+
+**Acceptance criteria**
+- [ ] AC12, AC13, AC14, AC20; F11.
+- [ ] README documents usage, keys, and the minimal read-only IAM policy
+  (open question 7 settled), and says where copied text goes.
+
+**Depends on:** M4, ADR 0011.
