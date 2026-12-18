@@ -86,7 +86,7 @@ Option A, with the sources tried in this order:
    as absent.
 3. **`ec2:DescribeInstanceTypes`** for the class with its `db.` prefix
    stripped, called at most once per class for the session. Both the answer
-   and a miss are cached. Classes EC2 can't have (any `.tpc` suffix) are
+   and a miss are cached. Classes EC2 can't have (any containing `.tpc`) are
    skipped without a call, and an invalid-type error counts as a miss, not
    an error.
 
@@ -95,8 +95,9 @@ When no source answers, or the class is `db.serverless`, the chart shows
 
 `ec2:DescribeInstanceTypes` joins ADR 0009's allow-list and the documented
 IAM policy. If it's denied, the chart says so per AC22, and the rest of the
-view is unaffected. Only one vCPU call ever runs per class, which keeps
-AC9's limit.
+view is unaffected; a denial isn't cached, so it's retried on the next
+refresh once the permission may have been granted. At most one vCPU call
+runs per view refresh, which keeps AC9's limit.
 
 B was rejected because a built-in table goes stale as AWS adds classes, and
 we'd own a generator and data file. C was rejected because most instances

@@ -16,7 +16,7 @@ Almost everything cwdi does depends on AWS responses. The spec's tests need:
 - **Per-engine response shapes** for Aurora and RDS PostgreSQL and MySQL,
   MariaDB, Oracle and SQL Server (AC11).
 - **Error paths:**
-  - `AccessDenied` naming the missing action (AC22)
+  - denials naming the missing action, with each service's own code (AC22)
   - Performance Insights turned off (AC21)
   - throttling and timeouts (F1, F2)
   - expired credentials (F3)
@@ -64,7 +64,8 @@ to reality per engine; hand-built ones need no account.
   - the allow-list middleware against real signing (AC19);
   - the endpoint override (AC24);
   - listing and paging (AC4);
-  - IAM `AccessDenied` paths (AC22);
+  - denial paths per service (AC22);
+  - an assume-role profile resolving credentials (ADR 0009);
   - top SQL and SQL text on emulator-generated activity (AC10, AC12).
 - Load by wait (AC6) and the vCPU count (AC8) stay fixture-only until the
   emulator implements them.
@@ -113,15 +114,17 @@ text, identifiers and account IDs, and reviewed in the PR.
 AWS Emulator, pinned under `tools/` and started with `--telemetry off`.
 Their setup (creating instances, generating activity) lives in
 `test/integration` with plain SDK clients, under ADR 0009's one exception,
-and refuses to run unless the endpoint is loopback. Denial messages (AC22)
-are also fixture-tested with each service's real error shape, because the
-emulator may not reproduce them. They
-cover:
+and refuses to run unless the endpoint is loopback. They cover:
 - the allow-list middleware against real signing (AC19);
 - the endpoint override (AC24);
 - listing and paging (AC4);
-- IAM `AccessDenied` paths (AC22);
+- denial paths per service (AC22);
+- an assume-role profile resolving credentials (ADR 0009), or a stubbed STS
+  if the emulator's STS can't serve it;
 - top SQL and SQL text on activity the tests generate (AC10, AC12).
+
+Denial messages (AC22) are also fixture-tested with each service's real
+error shape, because the emulator may not reproduce them.
 
 Load by wait (AC6) and the vCPU count (AC8) are fixture-tested until the
 emulator implements grouped `GetResourceMetrics` and OS counters. Product

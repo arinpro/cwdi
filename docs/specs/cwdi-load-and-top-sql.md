@@ -32,17 +32,20 @@ text ever being written to disk, logs or a cache.
 ## 2. Goals and non-goals
 
 ### Goals
-1. **Read-only by construction.** cwdi calls only `Describe*`, `Get*` and
-   `List*` actions. Anything else is rejected before it reaches the network,
-   and tests check this.
+1. **Read-only by construction.** Every AWS call cwdi makes on resources
+   is a read on ADR 0009's explicit allow-list. Anything else is rejected
+   before it reaches the network, and tests check this. The SDK's
+   credential providers (STS for assume-role, SSO) obtain credentials and
+   are outside this rule.
 2. **Few, predictable API calls.**
    - Opening or refreshing an instance view makes at most 3 AWS calls: 2
      Performance Insights calls, plus at most 1 for the vCPU count.
    - Listing makes one `DescribeDBInstances` call per 100 instances;
      opening an instance not yet listed (`--instance`) adds one filtered
      call.
-   - Full SQL text costs one call, only when you open or copy a statement,
-     and is held in memory for the session.
+   - Full SQL text costs one call per statement, only when you open or
+     copy it, retried only while Performance Insights reports `PROCESSING`;
+     it's held in memory for the session.
    - With no `--refresh`, a view left open makes zero calls.
 3. **Responsive while fetching.**
    - The first frame draws in under 200 ms, before any AWS call returns.
@@ -110,14 +113,14 @@ the fleet view; Windows.
   the count comes from `ProcessorFeatures` when set, else from
   `os.general.numVCPUs` in the load call (requested only with Enhanced
   Monitoring on; 0 counts as absent), else from `ec2:DescribeInstanceTypes`
-  for the class (answers and misses cached per class; `.tpc` classes
-  skipped), else unknown; `db.serverless` is always unknown. Tests cover a
+  for the class (answers and misses cached per class; classes containing
+  `.tpc` skipped), else unknown; `db.serverless` is always unknown. Tests cover a
   customised Oracle class, Enhanced Monitoring off, and a `.tpc` class
   across two refreshes.
 - [ ] **AC9** Load and top SQL for one window come from exactly 1
   `GetResourceMetrics` call and 1 `DescribeDimensionKeys` call, plus at
   most 1 call for the vCPU count. Opening a view whose instance isn't in
-  the listed data (`--instance`, or after the list was filtered out) adds 1
+  the listed data (opened with `--instance`) adds 1
   `DescribeDBInstances` call filtered to that identifier, once per open,
   never per refresh. Test: a counting fake client.
 
@@ -306,7 +309,7 @@ Flags, keys and exit codes count as public behaviour for
 | Information disclosure | Copied SQL ends up in clipboard history or a multiplexer buffer. | **Accepted risk:** copying is an explicit action by the user (`y`), and the docs say where the text goes. |
 | Tampering, Information disclosure | A hostile binary earlier on `PATH` named `pbcopy`, `wl-copy`, `xclip` or `xsel` receives copied SQL, or the tool is abused through its arguments. | **Accepted risk** for `PATH`: it's user configuration, and whoever controls it already runs code as the user. Mitigated otherwise: no shell, fixed arguments, the text only on stdin, a 2 s timeout, and the tool's output discarded (AC14). |
 | Information disclosure | A misconfigured or hostile `AWS_ENDPOINT_URL` captures signed requests. | **Accepted risk:** it's user configuration and the SDK's standard behaviour. The header shows the endpoint whenever it isn't AWS's own (AC24). |
-| Denial of service (cost and quota) | Auto-refresh or retry loops burn Performance Insights quota or cost, or throttle other tools on the account. | Refresh is opt-in with a 30s floor (AC15). There are at most 3 calls per view (AC9), no overlapping fetches (F6), and retries are capped (F1). |
+| Denial of service (cost and quota) | Auto-refresh or retry loops burn Performance Insights quota or cost, or throttle other tools on the account. | Refresh is opt-in with a 30s floor (AC15). There are at most 3 calls per refresh, plus one filtered listing call when opening by `--instance` (AC9), no overlapping fetches (F6), and retries are capped (F1). |
 | Denial of service (local) | A huge response exhausts memory or freezes the UI. | Results are capped: 25 SQL rows and 10 waits plus "other" (AC6, AC10). Fetches run off the UI loop (AC16), and long text is paged in the view. |
 | Spoofing | Not applicable beyond TLS and SigV4, which the SDK handles. cwdi accepts no inbound connections. | None needed. |
 | Repudiation | Not applicable: cwdi makes only read calls, which CloudTrail records under the user's identity. | None needed. |
@@ -338,8 +341,9 @@ Flags, keys and exit codes count as public behaviour for
    implement?~~ Settled in ADR 0012: all four reads, but grouped
    `GetResourceMetrics` returns 501 and OS counters return 0.
 7. Where does the minimal IAM policy live, the README or a policy file that
-   tests read? ADR 0009 makes the allow-list its source and requires a
-   test that they match; the location is decided in milestone 5.
+   tests read? ADR 0009 makes the allow-list plus its named extras
+   (`kms:Decrypt`) its source and requires a test that they match; the
+   location is decided in milestone 5.
 8. ~~Does the CLI still ship a container image?~~ Settled in ADR 0007:
    no. Release archives only.
 
@@ -417,6 +421,8 @@ clean exit, against an interface the TUI package defines and a fake.
 - [ ] AC2, AC5 (navigation into an empty view), AC16, AC17, AC18, AC21
   (list marker), AC23, AC24.
 - [ ] F8, F9, F10, F15.
+- [ ] The not-a-terminal check (section 4), run after `--version`, `--help`
+  and flag validation, with its exit code and message.
 
 **Depends on:** M1, ADR 0008. Can run in parallel with M2: the TUI defines
 the interface it consumes, and M2 implements it.

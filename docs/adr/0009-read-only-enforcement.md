@@ -91,8 +91,8 @@ inline read-only session policy, so AWS itself refuses writes.
 - **Cost to change later:** medium.
 
 ## Decision
-Option A. Every AWS SDK client is built by one constructor in
-`internal/aws`. It adds an Initialize-step middleware that refuses any
+Option A. Every service client cwdi uses for resources is built by one
+constructor in `internal/aws`. It adds an Initialize-step middleware that refuses any
 operation missing from an explicit allow-list of service and operation
 pairs, before the request is serialised or signed. The error names the
 refused operation.
