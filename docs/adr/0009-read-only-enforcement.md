@@ -1,6 +1,7 @@
 # 0009. How read-only is enforced
 
 - Status: Accepted
+- Amended: 2026-12-18, before merge, after review: IAM permissions cwdi needs but never calls (chosen by the author)
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -100,8 +101,11 @@ Concrete clients never leave `internal/aws`: callers get interfaces holding
 only the read methods cwdi uses. A `depguard` rule stops every other package
 from importing `github.com/aws/aws-sdk-go-v2/service/*`.
 
-The allow-list is the single source for the README's minimal IAM policy,
-and a test checks the two match.
+The README's minimal IAM policy is the allow-list plus a short, named list
+of extra permissions that AWS checks on cwdi's behalf but that cwdi never
+calls itself. Today that list holds only `kms:Decrypt`, needed when a
+customer-managed key encrypts Performance Insights data. A test checks the
+policy equals exactly the allow-list plus that list.
 
 B was rejected because a name prefix is a heuristic, not a guarantee, and
 it catches nothing at compile time. C was rejected because code inside

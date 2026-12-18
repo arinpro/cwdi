@@ -105,10 +105,13 @@ the fleet view; Windows.
 - [ ] **AC8** When the vCPU count is known, it's drawn as a horizontal line.
   When unknown (for example Aurora Serverless v2, or the source isn't
   available), the chart shows `vCPU: unknown` and no line. Per ADR 0010
-  the count comes from `os.general.numVCPUs` in the load call, else from
-  `ec2:DescribeInstanceTypes` for the class (cached per class for the
-  session), else unknown; `db.serverless` is always unknown. A count of 0
-  counts as absent.
+  the count comes from `ProcessorFeatures` when set, else from
+  `os.general.numVCPUs` in the load call (requested only with Enhanced
+  Monitoring on; 0 counts as absent), else from `ec2:DescribeInstanceTypes`
+  for the class (answers and misses cached per class; `.tpc` classes
+  skipped), else unknown; `db.serverless` is always unknown. Tests cover a
+  customised Oracle class, Enhanced Monitoring off, and a `.tpc` class
+  across two refreshes.
 - [ ] **AC9** Load and top SQL for one window come from exactly 1
   `GetResourceMetrics` call and 1 `DescribeDimensionKeys` call, plus at
   most 1 call for the vCPU count. Test: a counting fake client.
@@ -133,7 +136,9 @@ the fleet view; Windows.
 - [ ] **AC14** `y` copies the full text per ADR 0011. In a local session
   it runs the first native tool found (`pbcopy`, `wl-copy`, `xclip`,
   `xsel`) with the text on stdin and no shell, and says "copied" only on
-  exit 0, with a 2 s timeout; the tool's stdout and stderr are discarded.
+  exit 0, with a 2 s timeout; the tool's stdout and stderr go to
+  `/dev/null`, so a tool that leaves a child running still reports success
+  (tested with a forking fake).
   Over SSH, with no tool, or when the tool fails, it sends OSC 52
   and says "sent to terminal (OSC 52)". When `TERM_PROGRAM=Apple_Terminal`
   needs OSC 52, or the text is over 100 KB, it shows why and doesn't claim
@@ -326,10 +331,8 @@ Flags, keys and exit codes count as public behaviour for
 7. Where does the minimal IAM policy live, the README or a policy file that
    tests read? ADR 0009 makes the allow-list its source and requires a
    test that they match; the location is decided in milestone 5.
-8. Does the CLI still ship a container image? M1 must decide whether
-   `Dockerfile`, `deploy/` and the image scan go, and with them which parts
-   of the readiness criteria on base-image pinning (today 11) and image
-   scanning (today 13) survive. Settle in M1's plan.
+8. ~~Does the CLI still ship a container image?~~ Settled in ADR 0007:
+   no. Release archives only.
 
 ## Milestones
 
@@ -353,9 +356,12 @@ check`, `smoke` and `test-integration` exercise that binary.
   longer asks about `docs/rollout.md` or runbooks; `## Readiness` stays.
 - [ ] `COMPATIBILITY.md` describes the CLI's public surface (flags, keys,
   exit codes, archive layout).
+- [ ] The `Dockerfile`, `deploy/`, the image scan and any image config in
+  `.goreleaser.yaml` are removed (ADR 0007: no container image).
 - [ ] `docs/production-readiness.md` is rewritten for a CLI per ADR 0007:
-  supply-chain and integration-test criteria kept, plus terminal restored
-  on exit and panic, read-only allow-list, nothing written to disk.
+  action pinning, the licence gate, CodeQL and integration tests kept;
+  base-image pinning and the image scan dropped; plus terminal restored on
+  exit and panic, read-only allow-list, nothing written to disk.
 - [ ] References to the retired ADRs are updated: the Readiness item on
   dependencies cites ADR 0007 and 0003, and the contributor docs' Commands, Layout
   and Conventions no longer describe telemetry, the HTTP server, `make
@@ -427,6 +433,7 @@ promise tested end to end.
 - [ ] AC12, AC13, AC14, AC20; F11.
 - [ ] README documents usage, keys, and the minimal read-only IAM policy
   (open question 7 settled), and says where copied text goes. A test
-  checks the documented policy matches ADR 0009's allow-list.
+  checks the documented policy is exactly ADR 0009's allow-list plus its
+  named extras (`kms:Decrypt`).
 
 **Depends on:** M4, ADR 0011.

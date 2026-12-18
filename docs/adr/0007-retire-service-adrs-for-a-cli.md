@@ -1,6 +1,7 @@
 # 0007. Retire the service ADRs now that cwdi is a CLI
 
 - Status: Accepted
+- Amended: 2026-12-18, before merge, after review: cwdi ships no container image (chosen by the author)
 - Supersedes: [0002](0002-opentelemetry-for-observability.md), [0004](0004-shutdown-drain.md), [0005](0005-opentelemetry-dependency-budget.md)
 - Date: 2026-12-18
 - Deciders: @arinpro
@@ -97,9 +98,12 @@ the binary is allowed only when all four of these hold:
 Test-only and tool dependencies need rules 1–3 and a justification in the
 approved milestone plan.
 
-M1 rewrites `docs/production-readiness.md` for a CLI. It keeps the
-supply-chain and integration-test criteria (today 10–13 and 15) and adds the
-CLI's own: the terminal is restored on exit and on panic, only allow-listed
+cwdi ships release archives only, no container image: M1 removes the
+`Dockerfile`, `deploy/` and the image scan. M1 rewrites
+`docs/production-readiness.md` for a CLI. It keeps the supply-chain criteria
+that don't concern an image (today 10, 12, and CodeQL from 13) and the
+integration-test criterion (15), drops base-image pinning (11) and the image
+scan (part of 13), and adds the CLI's own: the terminal is restored on exit and on panic, only allow-listed
 read operations are made, and nothing is written to disk. cwdi has no
 runtime telemetry or log file; problems are shown in the UI and, after
 exit, on stderr.

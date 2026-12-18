@@ -1,6 +1,7 @@
 # 0010. Source of the vCPU count
 
 - Status: Accepted
+- Amended: 2026-12-18, before merge, after review: ProcessorFeatures first, the counter only with Enhanced Monitoring, cached EC2 misses (chosen by the author)
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -74,11 +75,23 @@ Use `os.general.numVCPUs` when Enhanced Monitoring is on; otherwise unknown.
 - **Cost to change later:** low; A or B can be added later.
 
 ## Decision
-Option A. The load call also asks for `os.general.numVCPUs`. When that
-counter is absent (Enhanced Monitoring off), cwdi strips the `db.` prefix
-from the class and calls `ec2:DescribeInstanceTypes` once, caching the
-result per class for the session. When neither source answers, or the
-class is `db.serverless`, the chart shows `vCPU: unknown` (AC8).
+Option A, with the sources tried in this order:
+1. **`ProcessorFeatures`** from the `DescribeDBInstances` result cwdi
+   already has (`coreCount` × `threadsPerCore`), when both are set. This
+   costs no call and is right for customised classes, where EC2's default
+   would overstate the count.
+2. **`os.general.numVCPUs`** in the load call, requested only when the
+   listing shows Enhanced Monitoring is on (`MonitoringInterval` > 0), so an
+   instance without it never risks a failed load call. A value of 0 counts
+   as absent.
+3. **`ec2:DescribeInstanceTypes`** for the class with its `db.` prefix
+   stripped, called at most once per class for the session. Both the answer
+   and a miss are cached. Classes EC2 can't have (any `.tpc` suffix) are
+   skipped without a call, and an invalid-type error counts as a miss, not
+   an error.
+
+When no source answers, or the class is `db.serverless`, the chart shows
+`vCPU: unknown` (AC8).
 
 `ec2:DescribeInstanceTypes` joins ADR 0009's allow-list and the documented
 IAM policy. If it's denied, the chart says so per AC22, and the rest of the

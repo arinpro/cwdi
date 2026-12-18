@@ -1,6 +1,7 @@
 # 0011. Clipboard copy
 
 - Status: Accepted
+- Amended: 2026-12-18, before merge, after review: how the tool's output is discarded (chosen by the author)
 - Date: 2026-12-18
 - Deciders: @arinpro
 - Spec: [cwdi R1, load and top SQL](../specs/cwdi-load-and-top-sql.md)
@@ -92,7 +93,11 @@ uses the first native tool found:
 
 Each tool's path is resolved with `exec.LookPath` and run without a shell.
 The text goes on stdin, with a 2 s timeout and no arguments built from
-data. A tool's output is discarded: never shown and never logged. cwdi
+data. The tool's stdout and stderr are left `nil`, so they go to
+`/dev/null` rather than through a pipe cwdi reads, and `cmd.WaitDelay` caps
+the wait. `xclip`, `xsel` and `wl-copy` leave a child serving the
+selection; with a pipe, `Wait` would block on that child until the timeout.
+A test uses a fake tool that leaves a background child running. cwdi
 reports "copied" only on exit 0. If the tool fails, it falls back to
 OSC 52.
 
