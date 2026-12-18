@@ -23,7 +23,9 @@ const (
 )
 
 // Series is one band of the stack: a label for the caller's legend, and
-// values in time order, where NaN is a missing point (spec F5).
+// values in time order, where NaN is a missing point (spec F5). Every
+// series in a Spec shares one time axis: Values[i] is the same period in
+// each, and a shorter series is missing its last points.
 type Series struct {
 	Label  string
 	Values []float64
@@ -40,29 +42,34 @@ type Spec struct {
 }
 
 // Plot draws s: Height lines of Width cells, top line first, and each
-// cell's owner, a series index or Empty or LineCell, for colouring.
+// cell's owner, a series index, Empty, LineCell or Gap, for colouring.
 //
-// Each series is resampled to the width first. Values that aren't finite
-// count as missing, and negative ones as zero. A column where every series
-// is missing is a gap: blank, with Gap in its bottom cell; one missing
-// among others counts as nothing. The scale runs from 0 to the larger of
-// the tallest column and the line. A cell holding more than one band shows
-// the fill of all of them and belongs to the band at its top. The line is
-// drawn in the row holding its level, over gaps and over bands that stop
-// below it; a column whose load reaches the line hides it. A line that
-// isn't finite or positive is none.
+// Values that aren't finite count as missing, and negative ones as zero,
+// point by point; then each series is resampled to the width. A column
+// where every series is missing is a gap: blank, with Gap in its bottom
+// cell; one missing among others counts as nothing. The scale runs from 0
+// to the larger of the tallest column and the line. A cell holding more
+// than one band shows the fill of all of them and belongs to the band at
+// its top. The line is drawn in the row holding its level, only in cells
+// nothing else holds: a band reaching that row keeps its block, so every
+// load is drawn exactly and the line breaks there, and a gap keeps its
+// mark. A line that isn't finite or positive is none.
 func Plot(s Spec) (lines []string, owners [][]int) {
 	if s.Width <= 0 || s.Height <= 0 {
 		return nil, nil
 	}
+	points := 0 // the shared time axis's length
+	for _, se := range s.Series {
+		points = max(points, len(se.Values))
+	}
 	cols := make([][]float64, len(s.Series))
 	for i, se := range s.Series {
-		cols[i] = Resample(se.Values, s.Width)
+		cols[i] = Resample(clean(se.Values, points), s.Width)
 	}
 	totals, gaps := stack(cols, s.Width)
 	line := s.Line
-	if math.IsNaN(line) || math.IsInf(line, 0) || line < 0 {
-		line = 0
+	if !present(line) {
+		line = 0 // a negative line is none too: the scale ignores it and it's never drawn
 	}
 	scale := line
 	for _, t := range totals {
@@ -85,14 +92,13 @@ func Plot(s Spec) (lines []string, owners [][]int) {
 	}
 	if scale > 0 {
 		perUnit := float64(s.Height*8) / scale // eighths of a cell per unit
-		reach := make([]int, s.Width)          // each column's top, in eighths
 		for x := range s.Width {
 			if !gaps[x] {
-				reach[x] = fillColumn(grid, owners, x, cols, perUnit)
+				fillColumn(grid, owners, x, cols, perUnit)
 			}
 		}
 		if line > 0 {
-			drawLine(grid, owners, reach, line, perUnit)
+			drawLine(grid, owners, line, perUnit)
 		}
 	}
 
@@ -109,9 +115,27 @@ func Plot(s Spec) (lines []string, owners [][]int) {
 // infinities are missing.
 func present(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
-// height is what v adds to a stack: nothing if it's missing or negative.
+// clean returns values on a time axis of n points, padded at the end with
+// missing points, with infinities made missing and negatives zero, so
+// averaging can't mix them into real values.
+func clean(values []float64, n int) []float64 {
+	out := make([]float64, n)
+	for i := range out {
+		switch {
+		case i >= len(values) || !present(values[i]):
+			out[i] = math.NaN()
+		case values[i] < 0:
+			out[i] = 0
+		default:
+			out[i] = values[i]
+		}
+	}
+	return out
+}
+
+// height is what a cleaned value adds to a stack: nothing if missing.
 func height(v float64) float64 {
-	if !present(v) || v < 0 {
+	if math.IsNaN(v) {
 		return 0
 	}
 	return v
@@ -131,11 +155,10 @@ func stack(cols [][]float64, width int) (totals []float64, gaps []bool) {
 	return totals, gaps
 }
 
-// fillColumn draws column x's bands and returns their top, in eighths of
-// a cell. Band boundaries are rounded cumulatively, so each band's height
-// is as close as the glyphs allow without drift. x is never a gap, so
-// there is at least one series.
-func fillColumn(grid [][]rune, owners [][]int, x int, cols [][]float64, perUnit float64) int {
+// fillColumn draws column x's bands. Band boundaries are rounded
+// cumulatively, so each band's height is as close as the glyphs allow
+// without drift. x is never a gap, so there is at least one series.
+func fillColumn(grid [][]rune, owners [][]int, x int, cols [][]float64, perUnit float64) {
 	bounds := make([]int, len(cols)) // the top of each band, in eighths
 	cum := 0.0
 	for i, c := range cols {
@@ -157,17 +180,16 @@ func fillColumn(grid [][]rune, owners [][]int, x int, cols [][]float64, perUnit 
 			}
 		}
 	}
-	return total
 }
 
-// drawLine draws the line in the row holding its level, in every column
-// whose top (reach, in eighths) is below the level. A line too small to
-// round to an eighth still sits in the bottom row.
-func drawLine(grid [][]rune, owners [][]int, reach []int, level, perUnit float64) {
-	eighth := max(1, int(math.Round(level*perUnit)))
-	r := min(len(grid)-1, (eighth-1)/8)
+// drawLine draws the line in the row holding its level, in the cells
+// nothing else holds. The row is the one holding the line's top eighth; a
+// line too small to round to an eighth sits in the bottom row, and the
+// scale is at least the level, so the row is never above the top.
+func drawLine(grid [][]rune, owners [][]int, level, perUnit float64) {
+	r := max(0, int(math.Round(level*perUnit))-1) / 8
 	for x := range grid[r] {
-		if reach[x] < eighth {
+		if owners[r][x] == Empty {
 			grid[r][x], owners[r][x] = lineGlyph, LineCell
 		}
 	}

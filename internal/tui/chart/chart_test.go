@@ -170,11 +170,48 @@ func TestPlotLineAboveTheStack(t *testing.T) {
 }
 
 func TestPlotLineThroughTheStack(t *testing.T) {
-	// A load at or over the vCPU count hides the line; a load under it,
-	// even one reaching the line's row (1.5 in the second column), doesn't.
+	// The line shows only in cells nothing else holds: a load reaching
+	// its row (1.5 in the second column) keeps its block there, so every
+	// load is drawn exactly, and the line breaks in that column.
 	golden(t, "line-through", Spec{Width: 6, Height: 4, Line: 2, Series: []Series{
 		{Label: "CPU", Values: []float64{1, 1.5, 4, 4, 2, 1}},
 	}})
+}
+
+func TestPlotGapKeepsItsMarkUnderABottomRowLine(t *testing.T) {
+	// A small vCPU count next to a spike puts the line in the bottom row;
+	// the gap must still read as a gap, not as the idle column beside it.
+	golden(t, "gap-under-line", Spec{Width: 4, Height: 3, Line: 1, Series: []Series{
+		{Label: "CPU", Values: []float64{12, nan, 0, 0.5}},
+	}})
+}
+
+func TestPlotAlignsSeriesOnOneTimeAxis(t *testing.T) {
+	// Values[i] is the same period in every series: a shorter series is
+	// missing its last points, not stretched over the whole window.
+	golden(t, "uneven", Spec{Width: 4, Height: 2, Series: []Series{
+		{Label: "CPU", Values: []float64{1, 1, 1, 1}},
+		{Label: "IO", Values: []float64{1, 1}},
+	}})
+}
+
+func TestPlotZeroesNegativesBeforeAveraging(t *testing.T) {
+	// -1 and 5 in one column average to 2.5, not 2: each negative point
+	// counts as zero before the points are averaged.
+	golden(t, "negatives", Spec{Width: 2, Height: 2, Series: []Series{
+		{Label: "CPU", Values: []float64{-1, 5, 5, 5}},
+	}})
+}
+
+func TestPlotInfiniteLineIsNoLine(t *testing.T) {
+	s := Spec{Width: 3, Height: 2, Series: []Series{{Label: "CPU", Values: []float64{1, 2, 3}}}}
+	want, _ := Plot(s)
+	for _, line := range []float64{math.Inf(1), math.Inf(-1), nan, -2} {
+		s.Line = line
+		if got, _ := Plot(s); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("Plot() with Line %v =\n%s\nwant it as with no line:\n%s", line, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
 }
 
 func TestPlotLineInOneRow(t *testing.T) {
