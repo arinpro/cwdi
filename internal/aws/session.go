@@ -20,6 +20,13 @@ import (
 // backoff (spec F1).
 const maxAttempts = 3
 
+// callTimeout bounds each call, retries included (spec F2).
+const callTimeout = 15 * time.Second
+
+// opListInstances is the listing operation; AC22 names it when a denied
+// listing carries no action.
+const opListInstances = "rds:DescribeDBInstances"
+
 // ErrNoRegion means no region came from --region, the environment or the
 // profile. The CLI maps it to exit code 2 (spec AC1).
 var ErrNoRegion = errors.New("no AWS region: set --region or AWS_REGION")
@@ -43,6 +50,7 @@ type Session struct {
 	cfg     awssdk.Config
 	profile string
 	now     func() time.Time
+	timeout time.Duration
 	rds     *rds.Client
 	pi      *pi.Client
 }
@@ -80,6 +88,7 @@ func newSession(cfg awssdk.Config, profile string, now func() time.Time) *Sessio
 		cfg:     cfg,
 		profile: profile,
 		now:     now,
+		timeout: callTimeout,
 		rds: rds.NewFromConfig(cfg, func(o *rds.Options) {
 			o.RetryMaxAttempts = maxAttempts
 			o.APIOptions = append(o.APIOptions, addAllowList)
@@ -97,3 +106,11 @@ func (s *Session) Region() string { return s.cfg.Region }
 // Profile is the shared-config profile named with --profile, or "" for the
 // default chain.
 func (s *Session) Profile() string { return s.profile }
+
+// do runs one AWS call for op under the per-call timeout and returns its
+// error classified.
+func (s *Session) do(ctx context.Context, op string, call func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+	return classify(op, call(ctx))
+}

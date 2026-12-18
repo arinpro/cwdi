@@ -1,0 +1,9 @@
+<!-- Hand-built from the RDS API reference (Common Errors); not captured. -->
+<ErrorResponse xmlns="http://rds.amazonaws.com/doc/2014-10-31/">
+  <Error>
+    <Type>Sender</Type>
+    <Code>AccessDenied</Code>
+    <Message>User: arn:aws:iam::123456789012:user/reader is not authorized to perform: rds:DescribeDBInstances on resource: arn:aws:rds:us-east-1:123456789012:db:* because no identity-based policy allows the rds:DescribeDBInstances action</Message>
+  </Error>
+  <RequestId>4f1c8a2e-0000-0000-0000-000000000001</RequestId>
+</ErrorResponse>

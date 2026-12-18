@@ -1,0 +1,9 @@
+<!-- Hand-built from the RDS API reference (Common Errors); not captured. -->
+<ErrorResponse xmlns="http://rds.amazonaws.com/doc/2014-10-31/">
+  <Error>
+    <Type>Sender</Type>
+    <Code>AccessDeniedException</Code>
+    <Message>Access denied</Message>
+  </Error>
+  <RequestId>4f1c8a2e-0000-0000-0000-000000000002</RequestId>
+</ErrorResponse>

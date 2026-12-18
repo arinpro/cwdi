@@ -11,6 +11,7 @@ import (
 	"time"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 )
 
@@ -89,6 +90,13 @@ func newTestSession(t *testing.T, rt http.RoundTripper) *Session {
 		Region:      "us-east-1",
 		Credentials: credentials.NewStaticCredentialsProvider("AKIDTEST", "SECRETTEST", ""),
 		HTTPClient:  &http.Client{Transport: rt},
+		// The SDK's standard retryer with no backoff: the same attempts and
+		// retry rules, without seconds of sleeping in tests.
+		Retryer: func() awssdk.Retryer {
+			return retry.NewStandard(func(o *retry.StandardOptions) {
+				o.Backoff = retry.BackoffDelayerFunc(func(int, error) (time.Duration, error) { return 0, nil })
+			})
+		},
 	}
 	return newSession(cfg, "", func() time.Time { return fixedNow })
 }

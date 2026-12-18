@@ -1,6 +1,14 @@
 package aws
 
-import "fmt"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/aws/smithy-go"
+)
 
 // Kind says what went wrong with an AWS call, so callers can react without
 // inspecting SDK error types.
@@ -65,3 +73,71 @@ func (e *Error) Error() string {
 
 // Unwrap returns the underlying SDK error.
 func (e *Error) Unwrap() error { return e.err }
+
+// Error codes AWS uses for throttling, denials and missing instances,
+// across RDS (awsquery) and Performance Insights.
+var (
+	throttleCodes = map[string]bool{
+		"Throttling": true, "ThrottlingException": true, "TooManyRequests": true,
+		"TooManyRequestsException": true, "RequestLimitExceeded": true,
+	}
+	deniedCodes = map[string]bool{
+		"AccessDenied": true, "AccessDeniedException": true,
+		"NotAuthorizedException": true, "UnauthorizedOperation": true,
+	}
+	notFoundCodes = map[string]bool{"DBInstanceNotFound": true, "DBInstanceNotFoundFault": true}
+)
+
+// classify turns an SDK error from op into an *Error. Errors that are
+// already *Error (the allow-list's refusals) pass through unchanged.
+func classify(op string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if _, ok := errors.AsType[*Error](err); ok {
+		return err
+	}
+	e := &Error{Kind: KindOther, Op: op, err: err}
+	if errors.Is(err, context.DeadlineExceeded) {
+		e.Kind = KindTimeout
+		return e
+	}
+	apiErr, ok := errors.AsType[smithy.APIError](err)
+	if !ok {
+		return e
+	}
+	e.Code = apiErr.ErrorCode()
+	switch {
+	case throttleCodes[e.Code]:
+		e.Kind = KindThrottled
+	case deniedCodes[e.Code]:
+		e.Kind = KindDenied
+		e.Action = deniedAction(apiErr.ErrorMessage())
+		if e.Action == "" && op == opListInstances {
+			// AC22: a denied listing names its own action even when AWS
+			// doesn't.
+			e.Action = op
+		}
+	case notFoundCodes[e.Code]:
+		e.Kind = KindNotFound
+	}
+	return e
+}
+
+// deniedPrefix starts the action in AWS's denial messages.
+const deniedPrefix = "not authorized to perform: "
+
+// actionPattern is an IAM action: a service prefix and an operation.
+var actionPattern = regexp.MustCompile(`^[a-z0-9-]+:[A-Za-z0-9]+`)
+
+// deniedAction extracts the IAM action from a denial message such as
+// "User: ... is not authorized to perform: pi:GetResourceMetrics on ...".
+// It returns "" when the message names none. The result only ever has the
+// shape service:Action, so a hostile message can't smuggle text through.
+func deniedAction(msg string) string {
+	_, rest, ok := strings.Cut(msg, deniedPrefix)
+	if !ok {
+		return ""
+	}
+	return actionPattern.FindString(rest)
+}
