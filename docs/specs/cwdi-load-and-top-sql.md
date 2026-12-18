@@ -81,7 +81,7 @@ the fleet view; Windows.
 - [ ] **AC1** `cwdi` starts with the SDK default chain. `--profile` and
   `--region` override it. With no region resolved, it exits with code 2 and
   the message `no AWS region: set --region or AWS_REGION`.
-- [ ] **AC2** The first screen is the instance list for the region. Columns:
+- [x] **AC2** The first screen is the instance list for the region. Columns:
   identifier, engine, class, status, Performance Insights (on or off),
   Database Insights mode (standard or advanced), and cluster for Aurora. It
   is sorted by identifier, and `/` filters it by substring. While the
@@ -89,7 +89,7 @@ the fleet view; Windows.
   `j` and `k`, goes into the filter; only `Esc`, `Enter` and `Ctrl-C` keep
   their bindings. A test types `mysql-qa-replica` into the filter and checks
   cwdi neither quits nor refetches.
-- [ ] **AC3** The list includes the supported engines (Aurora and RDS
+- [x] **AC3** The list includes the supported engines (Aurora and RDS
   PostgreSQL and MySQL, MariaDB, Oracle, SQL Server). Other engines returned
   by `DescribeDBInstances`, such as DocumentDB and Neptune, are left out,
   and a footer says how many.
@@ -158,7 +158,7 @@ the fleet view; Windows.
   auto-refresh: values under 30s are rejected with exit 2, and without the
   flag there's no auto-refresh. A view left idle for 10 minutes without the
   flag makes 0 calls.
-- [ ] **AC16** While calls are in flight, the UI draws a spinner and handles
+- [x] **AC16** While calls are in flight, the UI draws a spinner and handles
   keys. A test with a client blocked for 5s confirms navigation and `q`
   still work.
 - [ ] **AC17** Leaving a view or pressing `Esc` cancels its in-flight calls
@@ -192,7 +192,7 @@ the fleet view; Windows.
   returns policy denials (ADR 0012).
 
 ### From the threat model
-- [ ] **AC23** Every string from AWS passes through one sanitiser before
+- [x] **AC23** Every string from AWS passes through one sanitiser before
   it's drawn. A `Fuzz` test checks that its output never contains `ESC`,
   `BEL` or C1 control bytes.
 - [x] **AC24** When the endpoint isn't AWS's own (an override is set), the
@@ -426,9 +426,9 @@ text for every supported engine, and can only make read calls.
 clean exit, against an interface the TUI package defines and a fake.
 
 **Acceptance criteria**
-- [ ] AC2, AC5 (navigation into an empty view), AC16, AC17, AC18, AC21
+- [x] AC2, AC5 (navigation into an empty view), AC16, AC17, AC18, AC21
   (list marker), AC23, AC24.
-- [ ] F8, F9, F10, F15.
+- [x] F8, F9, F10, F15.
 - [x] The not-a-terminal check (section 4), run after `--version`, `--help`
   and flag validation, with its exit code and message.
 
