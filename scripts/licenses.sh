@@ -42,7 +42,8 @@ testonly=${LICENSES_TESTONLY:-}
 if [ -z "$testonly" ]; then
   testonly=$tmp/testonly.csv
   GOOS=linux CGO_ENABLED=0 go list -deps ./cmd/cwdi >"$tmp/shipped.pkgs"
-  pkgs=$(GOOS=linux CGO_ENABLED=0 go list -deps -test -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... |
+  # -tags integration: test/integration's own dependencies count too.
+  pkgs=$(GOOS=linux CGO_ENABLED=0 go list -tags integration -deps -test -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... |
     grep -v ' \[' | grep -vE '\.test$' | grep -vE "^${own//./\\.}(/|$)" | grep -vxF -f "$tmp/shipped.pkgs" || true)
   : >"$testonly"
   # shellcheck disable=SC2086 # one argument per package
