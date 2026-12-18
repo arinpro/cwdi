@@ -4,8 +4,8 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/arinpro/cwdi)](https://goreportcard.com/report/github.com/arinpro/cwdi)
 <!-- scorecard-badge --> [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/arinpro/cwdi/badge)](https://scorecard.dev/viewer/?uri=github.com/arinpro/cwdi)
 
-<!-- One sentence: what this is and who it's for. -->
-A production-shaped Go HTTP service.
+A read-only terminal UI for engineers and DBAs to explore AWS CloudWatch
+Database Insights (database load, top SQL, waits) without leaving the shell.
 
 > **Status:** experimental (v0.x). APIs may change between minor versions.
 
