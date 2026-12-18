@@ -1,11 +1,9 @@
 package aws
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -45,13 +43,7 @@ func fleet(t *testing.T, engines []string) *fixtureTransport {
 
 func formOf(t *testing.T, req *http.Request) url.Values {
 	t.Helper()
-	operationOf(req) // reads the body and puts back a fresh copy
-	body, err := io.ReadAll(req.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Body = io.NopCloser(bytes.NewReader(body))
-	form, err := url.ParseQuery(string(body))
+	form, err := url.ParseQuery(string(bodyOf(req)))
 	if err != nil {
 		t.Fatal(err)
 	}

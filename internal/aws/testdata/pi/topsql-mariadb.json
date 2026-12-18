@@ -1,0 +1,49 @@
+{
+  "_comment": "Hand-built from the Performance Insights API reference; not captured from an account.",
+  "AlignedStartTime": {
+    "$time": "2026-12-18T11:00:00Z"
+  },
+  "AlignedEndTime": {
+    "$time": "2026-12-18T12:00:00Z"
+  },
+  "PartitionKeys": [
+    {
+      "Dimensions": {
+        "db.wait_event.name": "CPU",
+        "db.wait_event.type": "CPU"
+      }
+    },
+    {
+      "Dimensions": {
+        "db.wait_event.name": "IO:DataFileRead",
+        "db.wait_event.type": "IO"
+      }
+    }
+  ],
+  "Keys": [
+    {
+      "Dimensions": {
+        "db.sql_tokenized.id": "MAR0000000000000000000000000000000000000",
+        "db.sql_tokenized.statement": "SELECT `sku` FROM `stock` WHERE `qty` < ?",
+        "db.sql_tokenized.db_id": "inv"
+      },
+      "Total": 2.5,
+      "Partitions": [
+        1.5,
+        1.0
+      ]
+    },
+    {
+      "Dimensions": {
+        "db.sql_tokenized.id": "MAR0000000000000000000000000000000000001",
+        "db.sql_tokenized.statement": "REPLACE INTO `stock` ( `sku`, `qty` ) VALUES (...)",
+        "db.sql_tokenized.db_id": "inv"
+      },
+      "Total": 0.75,
+      "Partitions": [
+        0.45,
+        0.3
+      ]
+    }
+  ]
+}

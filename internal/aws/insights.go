@@ -1,0 +1,267 @@
+package aws
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	awssdk "github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/pi"
+	pitypes "github.com/aws/aws-sdk-go-v2/service/pi/types"
+)
+
+// Limits from the spec: 10 waits plus "other" in the chart (AC6), and up
+// to 25 statements in top SQL (AC10), the API's own maximum.
+const (
+	topWaits   = 10
+	topSQLRows = 25
+)
+
+// Performance Insights names cwdi uses.
+const (
+	metricLoad      = "db.load.avg"
+	metricVCPUs     = "os.general.numVCPUs.avg"
+	groupWait       = "db.wait_event"
+	dimWaitName     = "db.wait_event.name"
+	groupSQL        = "db.sql"
+	statusPartial   = "AVAILABLE_PARTIAL_DATA"
+	opLoad          = "pi:GetResourceMetrics"
+	opTopSQL        = "pi:DescribeDimensionKeys"
+	opSQLText       = "pi:GetDimensionKeyDetails"
+	dimStatementKey = "statement"
+)
+
+// LoadQuery asks for one instance's database load over a window that
+// ends at the session's clock (spec F13).
+type LoadQuery struct {
+	// ResourceID is the instance's DbiResourceId.
+	ResourceID string
+	// Span is the window's length, and Period the resolution of its points
+	// (spec AC7).
+	Span, Period time.Duration
+	// WithVCPUs adds os.general.numVCPUs to the same call (ADR 0010); use it
+	// only when Enhanced Monitoring is on.
+	WithVCPUs bool
+}
+
+// Point is one sample. Missing is true where Performance Insights has no
+// value, which a chart draws as a gap, never as zero (spec F5).
+type Point struct {
+	Time    time.Time
+	Value   float64
+	Missing bool
+}
+
+// Series is the load for one wait event.
+type Series struct {
+	Wait   string
+	Points []Point
+}
+
+// Load is average active sessions over the window: the total, the top
+// waits, the rest as Other, and the vCPU counter when asked for.
+type Load struct {
+	Total  []Point
+	ByWait []Series
+	Other  []Point
+	VCPUs  []Point
+}
+
+// TopSQLQuery asks for the statements that carried the most load.
+type TopSQLQuery struct {
+	ResourceID string
+	// Engine picks the dimension group from the engine table (AC11).
+	Engine       string
+	Span, Period time.Duration
+}
+
+// TopSQL is up to 25 statements by load, each split by wait event.
+type TopSQL struct {
+	// Waits names the partitions; each row's ByWait follows this order.
+	Waits []string
+	Rows  []SQLRow
+}
+
+// SQLRow is one tokenized statement. Text is untrusted: anyone who can
+// run SQL on the database controls it, so it must be sanitised before it
+// is drawn (spec AC23).
+type SQLRow struct {
+	ID, Text string
+	Total    float64
+	ByWait   []float64
+}
+
+// SQLText is a statement's full text as Performance Insights stores it.
+type SQLText struct {
+	Text string
+	// Status is AVAILABLE, AVAILABLE_PARTIAL_DATA, PROCESSING or
+	// UNAVAILABLE (spec AC12).
+	Status string
+	// Partial is true when Performance Insights kept only part of the text
+	// (spec AC13).
+	Partial bool
+}
+
+// Insights reads Performance Insights. Every method is one read call.
+type Insights interface {
+	// Load makes one GetResourceMetrics call (AC9).
+	Load(ctx context.Context, q LoadQuery) (Load, error)
+	// TopSQL makes one DescribeDimensionKeys call (AC9, AC10).
+	TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error)
+	// SQLText makes one GetDimensionKeyDetails call for a db.sql id.
+	SQLText(ctx context.Context, resourceID, sqlID string) (SQLText, error)
+}
+
+// Insights returns the session's Performance Insights reader.
+func (s *Session) Insights() Insights { return insights{s} }
+
+type insights struct{ s *Session }
+
+// window returns the start and end of a span that ends now.
+func (in insights) window(span time.Duration) (start, end time.Time) {
+	end = in.s.now().UTC()
+	return end.Add(-span), end
+}
+
+func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
+	start, end := in.window(q.Span)
+	queries := []pitypes.MetricQuery{
+		{Metric: awssdk.String(metricLoad)},
+		{Metric: awssdk.String(metricLoad), GroupBy: &pitypes.DimensionGroup{Group: awssdk.String(groupWait), Limit: awssdk.Int32(topWaits)}},
+	}
+	if q.WithVCPUs {
+		queries = append(queries, pitypes.MetricQuery{Metric: awssdk.String(metricVCPUs)})
+	}
+	var out *pi.GetResourceMetricsOutput
+	err := in.s.do(ctx, opLoad, func(ctx context.Context) error {
+		var err error
+		out, err = in.s.pi.GetResourceMetrics(ctx, &pi.GetResourceMetricsInput{
+			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
+			StartTime: awssdk.Time(start), EndTime: awssdk.Time(end),
+			PeriodInSeconds: awssdk.Int32(int32(q.Period / time.Second)),
+			MetricQueries:   queries,
+		})
+		return err
+	})
+	if err != nil {
+		return Load{}, err
+	}
+	var l Load
+	for _, m := range out.MetricList {
+		if m.Key == nil {
+			continue
+		}
+		points := toPoints(m.DataPoints, end)
+		switch {
+		case awssdk.ToString(m.Key.Metric) == metricVCPUs:
+			l.VCPUs = points
+		case m.Key.Dimensions[dimWaitName] != "":
+			l.ByWait = append(l.ByWait, Series{Wait: m.Key.Dimensions[dimWaitName], Points: points})
+		default:
+			l.Total = points
+		}
+	}
+	l.Other = other(l.Total, l.ByWait)
+	return l, nil
+}
+
+// toPoints converts data points, dropping any after end: Performance
+// Insights can return points past a skewed clock (spec F13).
+func toPoints(dps []pitypes.DataPoint, end time.Time) []Point {
+	points := make([]Point, 0, len(dps))
+	for _, dp := range dps {
+		if dp.Timestamp == nil || dp.Timestamp.After(end) {
+			continue
+		}
+		p := Point{Time: dp.Timestamp.UTC(), Missing: dp.Value == nil}
+		if dp.Value != nil {
+			p.Value = *dp.Value
+		}
+		points = append(points, p)
+	}
+	return points
+}
+
+// other is the load not in the top waits: the total minus their sum at
+// each time, never below zero, and missing wherever the total is.
+func other(total []Point, waits []Series) []Point {
+	sums := make(map[time.Time]float64, len(total))
+	for _, s := range waits {
+		for _, p := range s.Points {
+			if !p.Missing {
+				sums[p.Time] += p.Value
+			}
+		}
+	}
+	out := make([]Point, len(total))
+	for i, p := range total {
+		out[i] = Point{Time: p.Time, Missing: p.Missing}
+		if !p.Missing {
+			out[i].Value = max(p.Value-sums[p.Time], 0)
+		}
+	}
+	return out
+}
+
+func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
+	engine, ok := EngineFor(q.Engine)
+	if !ok {
+		return TopSQL{}, &Error{Kind: KindOther, Op: opTopSQL, Code: "UnsupportedEngine",
+			err: fmt.Errorf("engine %q is not supported", q.Engine)}
+	}
+	start, end := in.window(q.Span)
+	input := &pi.DescribeDimensionKeysInput{
+		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
+		StartTime: awssdk.Time(start), EndTime: awssdk.Time(end), Metric: awssdk.String(metricLoad),
+		GroupBy:     &pitypes.DimensionGroup{Group: awssdk.String(engine.TopSQLGroup), Limit: awssdk.Int32(topSQLRows)},
+		PartitionBy: &pitypes.DimensionGroup{Group: awssdk.String(groupWait), Limit: awssdk.Int32(topWaits)},
+		MaxResults:  awssdk.Int32(topSQLRows),
+	}
+	if q.Period > 0 {
+		input.PeriodInSeconds = awssdk.Int32(int32(q.Period / time.Second))
+	}
+	var out *pi.DescribeDimensionKeysOutput
+	err := in.s.do(ctx, opTopSQL, func(ctx context.Context) error {
+		var err error
+		out, err = in.s.pi.DescribeDimensionKeys(ctx, input)
+		return err
+	})
+	if err != nil {
+		return TopSQL{}, err
+	}
+	var top TopSQL
+	for _, pk := range out.PartitionKeys {
+		top.Waits = append(top.Waits, pk.Dimensions[dimWaitName])
+	}
+	idKey, textKey := engine.TopSQLGroup+".id", engine.TopSQLGroup+".statement"
+	for _, k := range out.Keys {
+		top.Rows = append(top.Rows, SQLRow{
+			ID: k.Dimensions[idKey], Text: k.Dimensions[textKey],
+			Total: awssdk.ToFloat64(k.Total), ByWait: k.Partitions,
+		})
+	}
+	return top, nil
+}
+
+func (in insights) SQLText(ctx context.Context, resourceID, sqlID string) (SQLText, error) {
+	var out *pi.GetDimensionKeyDetailsOutput
+	err := in.s.do(ctx, opSQLText, func(ctx context.Context) error {
+		var err error
+		out, err = in.s.pi.GetDimensionKeyDetails(ctx, &pi.GetDimensionKeyDetailsInput{
+			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(resourceID),
+			Group: awssdk.String(groupSQL), GroupIdentifier: awssdk.String(sqlID),
+			RequestedDimensions: []string{dimStatementKey},
+		})
+		return err
+	})
+	if err != nil {
+		return SQLText{}, err
+	}
+	for _, d := range out.Dimensions {
+		if awssdk.ToString(d.Dimension) == groupSQL+"."+dimStatementKey {
+			status := string(d.Status)
+			return SQLText{Text: awssdk.ToString(d.Value), Status: status, Partial: status == statusPartial}, nil
+		}
+	}
+	return SQLText{Status: string(pitypes.DetailStatusUnavailable)}, nil
+}

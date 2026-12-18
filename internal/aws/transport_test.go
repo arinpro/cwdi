@@ -27,6 +27,7 @@ type fixtureTransport struct {
 }
 
 func (f *fixtureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	keep(req)
 	op := operationOf(req)
 	f.mu.Lock()
 	if f.calls == nil {
@@ -56,18 +57,39 @@ func (f *fixtureTransport) count(op string) int {
 	return f.calls[op]
 }
 
+// keptBody is a request body the transport read once and kept, so tests
+// can inspect it after the SDK has finished with the request.
+type keptBody struct {
+	*bytes.Reader
+	b []byte
+}
+
+func (keptBody) Close() error { return nil }
+
+// keep replaces req's body with a kept copy.
+func keep(req *http.Request) {
+	if req.Body == nil {
+		return
+	}
+	b, _ := io.ReadAll(req.Body) // a test double: a read error leaves an empty body
+	req.Body = keptBody{bytes.NewReader(b), b}
+}
+
+// bodyOf returns a request's kept body.
+func bodyOf(req *http.Request) []byte {
+	if k, ok := req.Body.(keptBody); ok {
+		return k.b
+	}
+	return nil
+}
+
 // operationOf names the operation a request carries: the RPCv2 path for
 // Performance Insights, the Action form field for RDS (awsquery).
 func operationOf(req *http.Request) string {
 	if i := strings.LastIndex(req.URL.Path, "/operation/"); i >= 0 {
 		return req.URL.Path[i+len("/operation/"):]
 	}
-	if req.Body == nil {
-		return ""
-	}
-	body, _ := io.ReadAll(req.Body) // a test double: a read error just means no action
-	req.Body = io.NopCloser(bytes.NewReader(body))
-	form, _ := url.ParseQuery(string(body)) // as above
+	form, _ := url.ParseQuery(string(bodyOf(req))) // a test double: bad form means no action
 	return form.Get("Action")
 }
 

@@ -1,0 +1,280 @@
+package aws
+
+import (
+	"context"
+	"errors"
+	"math"
+	"net/http"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/aws/smithy-go/encoding/cbor"
+)
+
+// piRequest decodes the CBOR body of a Performance Insights request, so
+// tests can check what cwdi asked for.
+func piRequest(t *testing.T, req *http.Request) cbor.Map {
+	t.Helper()
+	v, err := cbor.Decode(bodyOf(req))
+	if err != nil {
+		t.Fatalf("request is not CBOR: %v", err)
+	}
+	m, ok := v.(cbor.Map)
+	if !ok {
+		t.Fatalf("request is %T, want a CBOR map", v)
+	}
+	return m
+}
+
+func cborTime(t *testing.T, v cbor.Value) time.Time {
+	t.Helper()
+	tm, err := cbor.AsTime(v)
+	if err != nil {
+		t.Fatalf("not a timestamp: %v", err)
+	}
+	return tm.UTC()
+}
+
+func cborInt(t *testing.T, v cbor.Value) int64 {
+	t.Helper()
+	n, err := cbor.AsInt64(v)
+	if err != nil {
+		t.Fatalf("not an integer: %v", err)
+	}
+	return n
+}
+
+// piFixture answers every PI request with the named JSON fixture and keeps
+// each request body for inspection.
+func piFixture(t *testing.T, name string) *fixtureTransport {
+	t.Helper()
+	body := readFixture(t, name)
+	return &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piReply(t, http.StatusOK, body)
+	}}
+}
+
+var hour = LoadQuery{ResourceID: "db-ABCDEFGHIJKLMNOPQRSTUVWXYZ", Span: time.Hour, Period: time.Minute}
+
+func TestLoadAsksForTotalAndTopTenWaitsInOneCall(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), hour); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if n := rt.count(""); n != 1 {
+		t.Fatalf("%d calls, want 1 GetResourceMetrics (AC9)", n)
+	}
+	req := piRequest(t, rt.reqs[0])
+	queries, _ := req["MetricQueries"].(cbor.List)
+	if len(queries) != 2 {
+		t.Fatalf("%d metric queries, want 2 (total, by wait)", len(queries))
+	}
+	byWait := queries[1].(cbor.Map)["GroupBy"].(cbor.Map)
+	if g := byWait["Group"].(cbor.String); g != "db.wait_event" {
+		t.Errorf("GroupBy = %q, want db.wait_event", g)
+	}
+	if l := cborInt(t, byWait["Limit"]); l != 10 {
+		t.Errorf("Limit = %d, want 10 (AC6)", l)
+	}
+}
+
+func TestLoadEndsAtInjectedNowAndDropsFuturePoints(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	got, err := newTestSession(t, rt).Insights().Load(context.Background(), hour)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	req := piRequest(t, rt.reqs[0])
+	if end := cborTime(t, req["EndTime"]); !end.Equal(fixedNow) {
+		t.Errorf("EndTime = %v, want the injected now %v (F13)", end, fixedNow)
+	}
+	if start := cborTime(t, req["StartTime"]); !start.Equal(fixedNow.Add(-time.Hour)) {
+		t.Errorf("StartTime = %v, want now - 1h", start)
+	}
+	if p := cborInt(t, req["PeriodInSeconds"]); p != 60 {
+		t.Errorf("PeriodInSeconds = %d, want 60", p)
+	}
+	for _, p := range got.Total {
+		if p.Time.After(fixedNow) {
+			t.Errorf("kept a point at %v, after now", p.Time)
+		}
+	}
+	if len(got.Total) != 3 {
+		t.Errorf("%d total points, want 3 (the future one dropped)", len(got.Total))
+	}
+}
+
+func TestLoadKeepsMissingPointsAsGaps(t *testing.T) {
+	got, err := newTestSession(t, piFixture(t, "pi/load.json")).Insights().Load(context.Background(), hour)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	gap := got.Total[1]
+	if !gap.Missing || gap.Value != 0 {
+		t.Errorf("second point = %+v, want a missing point, not a zero (F5)", gap)
+	}
+}
+
+func TestLoadSplitsByWaitWithOther(t *testing.T) {
+	got, err := newTestSession(t, piFixture(t, "pi/load.json")).Insights().Load(context.Background(), hour)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	var names []string
+	for _, s := range got.ByWait {
+		names = append(names, s.Wait)
+	}
+	if !slices.Equal(names, []string{"CPU", "IO:DataFileRead"}) {
+		t.Errorf("waits = %v, want [CPU IO:DataFileRead]", names)
+	}
+	// First point: total 3.0, waits 2.0 + 0.5, so "other" is 0.5.
+	if o := got.Other[0]; o.Missing || math.Abs(o.Value-0.5) > 1e-9 {
+		t.Errorf("other[0] = %+v, want 0.5", o)
+	}
+	if !got.Other[1].Missing {
+		t.Errorf("other[1] = %+v, want missing where the total is missing", got.Other[1])
+	}
+}
+
+func TestLoadAsksForVCPUsOnlyWhenTold(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	q := hour
+	q.WithVCPUs = true
+	got, err := newTestSession(t, rt).Insights().Load(context.Background(), q)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if n := len(piRequest(t, rt.reqs[0])["MetricQueries"].(cbor.List)); n != 3 {
+		t.Errorf("%d metric queries with vCPUs, want 3 in the same call (ADR 0010)", n)
+	}
+	if len(got.VCPUs) != 3 || got.VCPUs[0].Value != 8 {
+		t.Errorf("VCPUs = %+v, want 3 points of 8", got.VCPUs)
+	}
+}
+
+func TestTopSQLMapsEachEngineFixture(t *testing.T) {
+	tests := []struct{ engine, first string }{
+		{"aurora-postgresql", "SELECT * FROM orders WHERE customer_id = $1"},
+		{"aurora-mysql", "SELECT `id`, `total` FROM `orders` WHERE `status` = ?"},
+		{"postgres", "SELECT count ( * ) FROM sessions WHERE expires_at < $1"},
+		{"mysql", "SELECT * FROM `users` WHERE `email` = ?"},
+		{"mariadb", "SELECT `sku` FROM `stock` WHERE `qty` < ?"},
+		{"oracle-ee", "SELECT order_id FROM orders WHERE ROWNUM <= :1"},
+		{"sqlserver-se", "SELECT TOP ( @P0 ) id FROM dbo.orders WHERE status = @P1"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.engine, func(t *testing.T) {
+			rt := piFixture(t, "pi/topsql-"+tc.engine+".json")
+			got, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{
+				ResourceID: "db-X", Engine: tc.engine, Span: time.Hour, Period: time.Minute,
+			})
+			if err != nil {
+				t.Fatalf("TopSQL() error = %v", err)
+			}
+			if len(got.Rows) != 2 || got.Rows[0].Text != tc.first || got.Rows[0].ID == "" {
+				t.Fatalf("rows = %+v, want 2 with the first %q", got.Rows, tc.first)
+			}
+			if r := got.Rows[0]; r.Total != 2.5 || len(r.ByWait) != 2 || r.ByWait[0] != 1.5 {
+				t.Errorf("first row = %+v, want total 2.5 split [1.5 1]", r)
+			}
+			if !slices.Equal(got.Waits, []string{"CPU", "IO:DataFileRead"}) {
+				t.Errorf("waits = %v, want [CPU IO:DataFileRead]", got.Waits)
+			}
+		})
+	}
+}
+
+func TestTopSQLAsksForAtMost25AndSplitsByWait(t *testing.T) {
+	rt := piFixture(t, "pi/topsql-postgres.json")
+	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{
+		ResourceID: "db-X", Engine: "postgres", Span: time.Hour, Period: time.Minute,
+	})
+	if err != nil {
+		t.Fatalf("TopSQL() error = %v", err)
+	}
+	if n := rt.count("DescribeDimensionKeys"); n != 1 {
+		t.Fatalf("%d calls, want 1 DescribeDimensionKeys (AC9)", n)
+	}
+	req := piRequest(t, rt.reqs[0])
+	if m := cborInt(t, req["MaxResults"]); m != 25 {
+		t.Errorf("MaxResults = %d, want 25 (AC10)", m)
+	}
+	group := req["GroupBy"].(cbor.Map)
+	if g := group["Group"].(cbor.String); g != "db.sql_tokenized" {
+		t.Errorf("GroupBy = %q, want db.sql_tokenized", g)
+	}
+	if p := req["PartitionBy"].(cbor.Map)["Group"].(cbor.String); p != "db.wait_event" {
+		t.Errorf("PartitionBy = %q, want db.wait_event (the split needs no extra call)", p)
+	}
+}
+
+func TestTopSQLRefusesAnUnsupportedEngine(t *testing.T) {
+	rt := &fixtureTransport{}
+	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "docdb", Span: time.Hour})
+	if err == nil || rt.count("") != 0 {
+		t.Fatalf("TopSQL(docdb) = %v after %d calls, want an error and no call", err, rt.count(""))
+	}
+}
+
+func TestSQLTextReportsStatusAndPartial(t *testing.T) {
+	tests := []struct {
+		status      string
+		wantPartial bool
+	}{
+		{"AVAILABLE", false},
+		{"AVAILABLE_PARTIAL_DATA", true},
+		{"PROCESSING", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.status, func(t *testing.T) {
+			body := []byte(`{"Dimensions":[{"Dimension":"db.sql.statement","Status":"` + tc.status + `","Value":"SELECT 1"}]}`)
+			rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
+			got, err := newTestSession(t, rt).Insights().SQLText(context.Background(), "db-X", "ABC")
+			if err != nil {
+				t.Fatalf("SQLText() error = %v", err)
+			}
+			if got.Status != tc.status || got.Partial != tc.wantPartial || got.Text != "SELECT 1" {
+				t.Errorf("SQLText() = %+v, want status %s partial %v", got, tc.status, tc.wantPartial)
+			}
+			req := piRequest(t, rt.reqs[0])
+			if g := req["Group"].(cbor.String); g != "db.sql" {
+				t.Errorf("Group = %q, want db.sql", g)
+			}
+			if id := req["GroupIdentifier"].(cbor.String); id != "ABC" {
+				t.Errorf("GroupIdentifier = %q, want ABC", id)
+			}
+		})
+	}
+}
+
+func TestViewMakesOneLoadCallAndOneTopSQLCall(t *testing.T) {
+	load := readFixture(t, "pi/load.json")
+	top := readFixture(t, "pi/topsql-postgres.json")
+	rt := &fixtureTransport{respond: func(op string, _ *http.Request) *http.Response {
+		if op == "GetResourceMetrics" {
+			return piReply(t, http.StatusOK, load)
+		}
+		return piReply(t, http.StatusOK, top)
+	}}
+	in := newTestSession(t, rt).Insights()
+	if _, err := in.Load(context.Background(), hour); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "postgres", Span: time.Hour, Period: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	if a, b, all := rt.count("GetResourceMetrics"), rt.count("DescribeDimensionKeys"), rt.count(""); a != 1 || b != 1 || all != 2 {
+		t.Errorf("calls: %d load, %d top SQL, %d in all; want 1, 1, 2 (AC9)", a, b, all)
+	}
+}
+
+func TestInsightsErrorsAreClassified(t *testing.T) {
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piError(t, http.StatusBadRequest, "NotAuthorizedException", "is not authorized to perform: pi:DescribeDimensionKeys")
+	}}
+	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "mysql", Span: time.Hour})
+	if e, ok := errors.AsType[*Error](err); !ok || e.Action != "pi:DescribeDimensionKeys" {
+		t.Fatalf("error = %v, want a denial naming pi:DescribeDimensionKeys", err)
+	}
+}
