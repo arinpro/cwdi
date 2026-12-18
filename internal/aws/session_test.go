@@ -1,0 +1,92 @@
+package aws
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// isolate points the SDK at empty config files and clears the AWS
+// environment, so the developer's own AWS setup can't leak into a test.
+// It returns the path of the config file, for tests that add profiles.
+func isolate(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "config")
+	creds := filepath.Join(dir, "credentials")
+	for _, f := range []string{cfg, creds} {
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("AWS_CONFIG_FILE", cfg)
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", creds)
+	for _, k := range []string{
+		"AWS_REGION", "AWS_DEFAULT_REGION", "AWS_PROFILE", "AWS_DEFAULT_PROFILE",
+		"AWS_ENDPOINT_URL", "AWS_ENDPOINT_URL_RDS", "AWS_ENDPOINT_URL_PI",
+		"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
+	} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
+	return cfg
+}
+
+func writeConfig(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOpenResolvesRegionFromFlagThenEnvThenProfile(t *testing.T) {
+	tests := []struct {
+		name    string
+		flag    string
+		env     string
+		profile string
+		want    string
+	}{
+		{name: "flag beats env and profile", flag: "eu-west-1", env: "us-east-1", profile: "p", want: "eu-west-1"},
+		{name: "env beats profile", env: "us-east-1", profile: "p", want: "us-east-1"},
+		{name: "profile region when nothing else", profile: "p", want: "ap-south-1"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := isolate(t)
+			writeConfig(t, cfg, "[profile p]\nregion = ap-south-1\n")
+			t.Setenv("AWS_REGION", tc.env)
+			s, err := Open(context.Background(), Settings{Profile: tc.profile, Region: tc.flag})
+			if err != nil {
+				t.Fatalf("Open() error = %v", err)
+			}
+			if got := s.Region(); got != tc.want {
+				t.Errorf("Region() = %q, want %q", got, tc.want)
+			}
+			if got := s.Profile(); got != tc.profile {
+				t.Errorf("Profile() = %q, want %q", got, tc.profile)
+			}
+		})
+	}
+}
+
+func TestOpenWithNoRegionReturnsErrNoRegion(t *testing.T) {
+	isolate(t)
+	_, err := Open(context.Background(), Settings{})
+	if !errors.Is(err, ErrNoRegion) {
+		t.Fatalf("Open() error = %v, want ErrNoRegion", err)
+	}
+	if got, want := err.Error(), "no AWS region: set --region or AWS_REGION"; got != want {
+		t.Errorf("error = %q, want %q", got, want)
+	}
+}
+
+func TestOpenWithUnknownProfileIsAnError(t *testing.T) {
+	isolate(t)
+	_, err := Open(context.Background(), Settings{Profile: "missing", Region: "us-east-1"})
+	if err == nil {
+		t.Fatal("Open() with an unknown profile succeeded, want an error")
+	}
+}
