@@ -500,13 +500,19 @@ func TestViewFitsTheTerminalHeightWithHelpOpen(t *testing.T) {
 	}
 }
 
-func TestEscInTheFilterAlsoCancelsTheListing(t *testing.T) {
+func TestEscInTheFilterOnlyLeavesIt(t *testing.T) {
 	f := &awstest.Fake{Block: make(chan struct{})}
 	defer close(f.Block)
 	d := drive(t, f)
 	waitFor(t, func() bool { return f.Calls("List") == 1 })
 	d.send(press("/"))
-	d.send(press("esc"))
+	d.typeText("prod")
+	d.send(press("esc")) // backs out of the filter (AC2) ...
+	if !d.m.list.loading || d.m.list.filtering || d.m.list.filter != "" {
+		t.Fatalf("after esc in the filter: loading %v, filtering %v, filter %q; want the listing going and the filter cleared",
+			d.m.list.loading, d.m.list.filtering, d.m.list.filter)
+	}
+	d.send(press("esc"))                                  // ... and the next esc cancels
 	waitFor(t, func() bool { return f.Cancelled() == 1 }) // AC17
 }
 
@@ -534,6 +540,9 @@ func TestInstanceScreenHelpOffersOnlyItsKeys(t *testing.T) {
 		v := d.view()
 		if strings.Contains(v, "filter") || strings.Contains(v, "refresh") {
 			t.Errorf("help %v on the instance screen offers list keys:\n%s", help, v)
+		}
+		if strings.Contains(v, "cancelling calls") {
+			t.Errorf("help %v on the instance screen offers the list's esc:\n%s", help, v)
 		}
 		if !strings.Contains(v, "esc") {
 			t.Errorf("help %v on the instance screen doesn't offer esc, its way back:\n%s", help, v)
@@ -626,6 +635,9 @@ func TestStatusLineFitsAndKeepsWhatToDo(t *testing.T) {
 		d.send(press("/"))
 		d.typeText(strings.Repeat("x", 90) + "tail")
 		fits(t, d.view(), "tail▏") // what was just typed stays in view
+		if status := line(d.view(), "tail▏"); !strings.Contains(status, "/…") || !strings.Contains(status, "of 12 instances") {
+			t.Errorf("status line = %q, want the cut filter marked /… and the count kept", status)
+		}
 	})
 	t.Run("empty region with a long profile", func(t *testing.T) {
 		c := testConfig(&awstest.Fake{})

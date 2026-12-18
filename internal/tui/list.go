@@ -133,7 +133,8 @@ func (m *Model) cancelInFlight() bool {
 	}
 	wasListing := m.list.loading
 	m.cancelAll()
-	m.list.id, m.list.loading, m.list.cancelled = noListing, false, wasListing
+	m.cancelListing() // nothing left to cancel: it resets the listing's state
+	m.list.cancelled = wasListing
 	return true
 }
 
@@ -159,9 +160,10 @@ func (m *Model) filterKey(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	case "esc":
 		// Esc keeps its binding in the filter (AC2): it clears the filter
-		// and cancels calls in flight (AC17).
+		// and leaves it. Calls in flight go on, so backing out of a filter
+		// doesn't lose the pages still to come; the next Esc cancels them
+		// (AC17).
 		l.filter, l.filtering = "", false
-		m.cancelInFlight()
 	case "enter":
 		l.filtering = false
 	case "backspace":
@@ -332,11 +334,12 @@ func joinCells(cells []string, widths []int) string {
 func (m *Model) listStatus(shown int) string {
 	l := &m.list
 	var filter, count, hidden, state string
-	switch {
-	case l.filtering:
-		filter = "/" + sanitize.String(l.filter) + "▏"
-	case l.filter != "":
-		filter = "/" + sanitize.String(l.filter)
+	text, caret := sanitize.String(l.filter), ""
+	if l.filtering {
+		caret = "▏"
+	}
+	if l.filtering || l.filter != "" {
+		filter = "/" + text + caret
 	}
 	if len(l.rows) > 0 {
 		count = fmt.Sprintf("%d of %s", shown, plural(len(l.rows), "instance", "instances"))
@@ -354,19 +357,16 @@ func (m *Model) listStatus(shown int) string {
 		state = "listing cancelled · press r to reload"
 	}
 	join := func() string { return joinNonEmpty(" · ", filter, count, hidden, state) }
-	// Too wide for the terminal: drop what's least needed first, keeping
-	// what to do next (state) and the filter being typed.
-	for _, drop := range []*string{&hidden, &count} {
-		if m.width <= 0 || lipgloss.Width(join()) <= m.width {
-			break
-		}
-		*drop = ""
+	// Too wide for the terminal: the hidden-engine count goes first, then
+	// the filter gives way, keeping its end, where the user is typing.
+	if m.width > 0 && lipgloss.Width(join()) > m.width {
+		hidden = ""
 	}
 	if over := lipgloss.Width(join()) - m.width; m.width > 0 && over > 0 && filter != "" {
-		// Keep the end of the filter, where the user is typing.
-		filter = "…" + tail(filter, max(0, lipgloss.Width(filter)-over-1))
+		filter = "/…" + tail(text, max(0, lipgloss.Width(text)-over-1)) + caret
 	}
-	// The rest fits: state is at most 37 cells, and cwdi needs 80 (F10).
+	// The rest fits: count and state come to at most 63 cells, and cwdi
+	// needs 80 (F10).
 	return dimStyle.Render(join())
 }
 
