@@ -108,24 +108,31 @@ func startBinary(t *testing.T, home string) string {
 	cmd.Env = append(os.Environ(), "HOME="+home, "EMULATOR_LISTENER_PORT_RANGE="+listenerRange())
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs
+	// Its own process group, so stopping it reaches the engines it starts
+	// for instance endpoints; and Wait gives up on their copy of the
+	// output pipe rather than block on it.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = 5 * time.Second
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start aws-emulator: %v", err)
 	}
 	t.Cleanup(func() {
 		// SIGTERM first, so it closes its engine listeners and removes its
-		// folder; kill it only if it hangs.
+		// folder; kill the whole group only if it hangs.
+		group := -cmd.Process.Pid
 		done := make(chan struct{})
 		go func() {
 			_ = cmd.Wait() // a signalled process reports an error; it's ours to stop
 			close(done)
 		}()
-		_ = cmd.Process.Signal(syscall.SIGTERM) // if it already exited, Wait has returned
+		_ = syscall.Kill(group, syscall.SIGTERM) // if it already exited, Wait has returned
 		select {
 		case <-done:
 		case <-time.After(10 * time.Second):
-			_ = cmd.Process.Kill() // it ignored SIGTERM; nothing more to do on failure
+			_ = syscall.Kill(group, syscall.SIGKILL) // it ignored SIGTERM; nothing more to do on failure
 			<-done
 		}
+		_ = syscall.Kill(group, syscall.SIGKILL) // engines left behind in the group; usually none
 		if t.Failed() {
 			t.Logf("aws-emulator output:\n%s", logs.String())
 		}
@@ -390,33 +397,43 @@ func (e *Emulator) Recorder(t *testing.T) *Recorder {
 			pr.Out.Host = pr.In.Host
 		},
 		Transport: e.httpClient(t).Transport,
+		// Record a call as soon as its response arrives, before its body
+		// reaches the client: a test that reads Calls after its request
+		// returns must see it.
+		ModifyResponse: func(resp *http.Response) error {
+			r.record(resp.Request.Context(), resp.StatusCode)
+			return nil
+		},
+		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
+			r.record(req.Context(), http.StatusBadGateway)
+			http.Error(w, err.Error(), http.StatusBadGateway)
+		},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		c := Call{Op: operationOf(req), Token: req.Header.Get("X-Amz-Security-Token") != ""}
+		c := &Call{Op: operationOf(req), Token: req.Header.Get("X-Amz-Security-Token") != ""}
 		if m := credentialKey.FindStringSubmatch(req.Header.Get("Authorization")); m != nil {
 			c.KeyID = m[1]
 		}
-		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
-		proxy.ServeHTTP(sw, req)
-		c.Status = sw.status
-		r.mu.Lock()
-		r.calls = append(r.calls, c)
-		r.mu.Unlock()
+		proxy.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), callKey{}, c)))
 	}))
 	t.Cleanup(srv.Close)
 	r.URL = srv.URL
 	return r
 }
 
-// statusWriter remembers the status a handler wrote.
-type statusWriter struct {
-	http.ResponseWriter
-	status int
-}
+// callKey carries a request's Call from the handler to the proxy hooks.
+type callKey struct{}
 
-func (w *statusWriter) WriteHeader(code int) {
-	w.status = code
-	w.ResponseWriter.WriteHeader(code)
+// record appends the Call in ctx with the emulator's status.
+func (r *Recorder) record(ctx context.Context, status int) {
+	c, ok := ctx.Value(callKey{}).(*Call)
+	if !ok {
+		return
+	}
+	c.Status = status
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls = append(r.calls, *c)
 }
 
 // operationOf names a request's operation: the RPCv2 path's last element,

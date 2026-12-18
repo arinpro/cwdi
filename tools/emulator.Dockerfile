@@ -1,14 +1,16 @@
 # The pinned AWS Emulator for make test-integration where it isn't
 # installed (macOS, ADR 0012). Built by make emulator-image, which passes
 # the pins from tools/versions.env; the build context is tools/.
-# The RPM's digest is checked, then its signature against the committed
-# key. dnf refuses the package, so rpm installs it.
+# The RPM's digest is checked, then its signatures, which must be made by
+# the pinned key: the base image already trusts other keys, so rpm -K
+# alone would accept them. dnf refuses the package, so rpm installs it.
 FROM public.ecr.aws/amazonlinux/amazonlinux:2023-minimal@sha256:383fd7bb58eba4f004be4b99b5fd7fb5fe81906b9c85ff587b8aea1ab7e18e8a
 
 ARG TARGETARCH
 ARG AWS_EMULATOR_VERSION
 ARG AWS_EMULATOR_RPM_DIGEST_AMD
 ARG AWS_EMULATOR_RPM_DIGEST_ARM
+ARG AWS_EMULATOR_SIGNER_FINGERPRINT
 
 COPY aws-emulator-key.asc /tmp/aws-emulator-key.asc
 RUN set -eu; \
@@ -22,6 +24,11 @@ RUN set -eu; \
     echo "$digest  /tmp/$rpm_file" | sha256sum -c -; \
     rpm --import /tmp/aws-emulator-key.asc; \
     rpm -K "/tmp/$rpm_file" | grep -q 'digests signatures OK'; \
+    key_id=$(printf '%s' "$AWS_EMULATOR_SIGNER_FINGERPRINT" | tr 'A-F' 'a-f' | cut -c25-40); \
+    signers=$(rpm -qp --qf '%{SIGPGP:pgpsig}\n%{RSAHEADER:pgpsig}\n' "/tmp/$rpm_file" | sed 's/.*Key ID //' | sort -u); \
+    if [ -z "$key_id" ] || [ "$signers" != "$key_id" ]; then \
+      echo "RPM signed by '$signers', want key $key_id" >&2; exit 1; \
+    fi; \
     rpm -i "/tmp/$rpm_file"; \
     rm -f "/tmp/$rpm_file" /tmp/aws-emulator-key.asc
 

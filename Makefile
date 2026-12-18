@@ -109,6 +109,7 @@ emulator-image: ## Build the pinned AWS Emulator image the integration tests use
 	  --build-arg AWS_EMULATOR_VERSION=$$AWS_EMULATOR_VERSION \
 	  --build-arg AWS_EMULATOR_RPM_DIGEST_AMD=$$AWS_EMULATOR_RPM_DIGEST_AMD \
 	  --build-arg AWS_EMULATOR_RPM_DIGEST_ARM=$$AWS_EMULATOR_RPM_DIGEST_ARM \
+	  --build-arg AWS_EMULATOR_SIGNER_FINGERPRINT=$$AWS_EMULATOR_SIGNER_FINGERPRINT \
 	  -t cwdi-aws-emulator:$$AWS_EMULATOR_VERSION tools
 
 .PHONY: smoke
