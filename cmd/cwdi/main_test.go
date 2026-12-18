@@ -102,7 +102,7 @@ func TestRunWithoutTerminalExits2WithMessage(t *testing.T) {
 	if code != 2 {
 		t.Errorf("exit code = %d, want 2", code)
 	}
-	if want := "cwdi: cwdi needs an interactive terminal\n"; stderr != want {
+	if want := "cwdi needs an interactive terminal\n"; stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}
 	if stdout != "" {

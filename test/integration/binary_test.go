@@ -104,7 +104,7 @@ func TestBadFlagExits2WithMessageOnStderr(t *testing.T) {
 
 func TestValidFlagsWithoutTerminalExit2(t *testing.T) {
 	code, stdout, stderr := cwdi(t, []string{"AWS_REGION=us-east-1"}, "--window", "15m")
-	if code != 2 || stderr != "cwdi: cwdi needs an interactive terminal\n" || stdout != "" {
+	if code != 2 || stderr != "cwdi needs an interactive terminal\n" || stdout != "" {
 		t.Errorf("cwdi --window 15m = (%d, %q, %q), want (2, \"\", the terminal message)", code, stdout, stderr)
 	}
 }

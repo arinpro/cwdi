@@ -88,7 +88,7 @@ func runWith(args []string, stdout, stderr io.Writer, d deps) int {
 	// After --help, --version and every config check, so those work
 	// without a terminal (spec section 4).
 	if !d.isTerminal(stdout) {
-		fmt.Fprintln(stderr, "cwdi: cwdi needs an interactive terminal")
+		fmt.Fprintln(stderr, "cwdi needs an interactive terminal") // the spec's wording, which names cwdi
 		return exitUsage
 	}
 
