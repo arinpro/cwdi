@@ -29,13 +29,13 @@ Almost everything cwdi does depends on AWS responses. The spec's tests need:
 `make test-integration` exists for slower tests behind a build tag.
 
 **The AWS Emulator** (github.com/aws/aws-emulator, CC0, checked 2026-12-18):
-- **What it implements:**
+- **What it implements** (*amended:* unverified; see the correction below):
   - `pi:GetResourceMetrics`, `DescribeDimensionKeys`,
     `GetDimensionKeyDetails` and `ListAvailableResourceDimensions`, and
     `rds:DescribeDBInstances`.
   - Load and dimension keys come from activity that its emulated database
     engines record as they run SQL, so tests can create real-looking load.
-  - It evaluates IAM policies, so `AccessDenied` is real.
+  - ~~It evaluates IAM policies, so `AccessDenied` is real.~~
 
   *Corrected when planning M2 (2026-12-18), from the emulator's user guide
   (fidelity, security, CLI reference) and release notes:*
@@ -144,7 +144,10 @@ credentials never land in the developer's home. They cover:
 - an assume-role profile resolving credentials (ADR 0009) ~~, or a stubbed
   STS if the emulator's STS can't serve it~~ *Amended:* against a stubbed
   STS (a loopback `httptest` server answering `AssumeRole`), since the
-  emulator doesn't document `AssumeRole`;
+  emulator doesn't document `AssumeRole`. The stub hands out the
+  emulator's generated key pair (read from its folder under the temporary
+  `HOME`), because the emulator rejects requests signed with any other
+  key;
 - top SQL and SQL text on activity the tests generate (AC10, AC12).
 
 Denial messages (AC22) are fixture-tested with each service's real error
