@@ -33,5 +33,6 @@ expect 2 err '--refresh 5s: must be at least 30s' -- --refresh 5s
 expect 2 err 'flag provided but not defined' -- --nope
 expect 2 err 'no AWS region: set --region or AWS_REGION' -- --window 15m
 expect 2 err 'nosuch' -- --profile nosuch --region us-east-1
-expect 1 err "the terminal UI isn't built yet" -- --region us-east-1
+# Smoke runs without a terminal, so valid flags stop at the terminal check.
+expect 2 err 'cwdi needs an interactive terminal' -- --region us-east-1
 echo "SMOKE PASS"

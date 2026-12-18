@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/arinpro/cwdi/internal/tui"
 )
 
 // isolateAWS points the AWS SDK at empty config files and clears the AWS
@@ -90,18 +95,82 @@ func TestRunBadFlagExits2WithMessageOnStderr(t *testing.T) {
 	}
 }
 
-func TestRunValidFlagsExits1UntilTUIExists(t *testing.T) {
+func TestRunWithoutTerminalExits2WithMessage(t *testing.T) {
 	isolateAWS(t)
 	t.Setenv("AWS_REGION", "us-east-1")
 	code, stdout, stderr := runArgs("--window", "15m")
-	if code != 1 {
-		t.Errorf("exit code = %d, want 1", code)
+	if code != 2 {
+		t.Errorf("exit code = %d, want 2", code)
 	}
-	if !strings.Contains(stderr, "the terminal UI isn't built yet") {
-		t.Errorf("stderr = %q, want the not-built-yet message", stderr)
+	if want := "cwdi: cwdi needs an interactive terminal\n"; stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
 	}
 	if stdout != "" {
 		t.Errorf("stdout = %q, want empty", stdout)
+	}
+}
+
+// fakeUI records the Config the UI was started with and returns err.
+type fakeUI struct {
+	started bool
+	cfg     tui.Config
+	err     error
+}
+
+func (f *fakeUI) start(_ context.Context, c tui.Config) error {
+	f.started, f.cfg = true, c
+	return f.err
+}
+
+func runOnTerminal(ui *fakeUI, args ...string) (code int, stdout, stderr string) {
+	var out, errOut strings.Builder
+	code = runWith(args, &out, &errOut, deps{
+		isTerminal: func(io.Writer) bool { return true },
+		startUI:    ui.start,
+	})
+	return code, out.String(), errOut.String()
+}
+
+func TestRunStartsUIOnTerminalAndExits0(t *testing.T) {
+	isolateAWS(t)
+	t.Setenv("AWS_ENDPOINT_URL", "https://127.0.0.1:9297")
+	ui := &fakeUI{}
+	code, stdout, stderr := runOnTerminal(ui, "--region", "eu-west-1", "--window", "15m")
+	if code != 0 || stdout != "" || stderr != "" {
+		t.Errorf("run = (%d, %q, %q), want (0, \"\", \"\")", code, stdout, stderr)
+	}
+	if !ui.started {
+		t.Fatal("the UI wasn't started")
+	}
+	c := ui.cfg
+	if c.Region != "eu-west-1" || c.Profile != "" || c.Endpoint != "https://127.0.0.1:9297" || c.Window.Name != "15m" || c.Instances == nil {
+		t.Errorf("UI config = %+v, want region eu-west-1, no profile, the endpoint override, window 15m and instances", c)
+	}
+}
+
+func TestRunReportsUIErrorAndExits1(t *testing.T) {
+	isolateAWS(t)
+	ui := &fakeUI{err: errors.New("program experienced a panic")}
+	code, stdout, stderr := runOnTerminal(ui, "--region", "eu-west-1")
+	if code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	if want := "cwdi: program experienced a panic\n"; stderr != want || stdout != "" {
+		t.Errorf("stdout %q, stderr %q; want stderr %q", stdout, stderr, want)
+	}
+}
+
+func TestRunChecksTerminalOnlyAfterConfig(t *testing.T) {
+	isolateAWS(t)
+	ui := &fakeUI{}
+	var out, errOut strings.Builder
+	checked := false
+	code := runWith([]string{"--window", "15m"}, &out, &errOut, deps{
+		isTerminal: func(io.Writer) bool { checked = true; return false },
+		startUI:    ui.start,
+	})
+	if code != 2 || !strings.Contains(errOut.String(), "no AWS region") || checked || ui.started {
+		t.Errorf("run = %d, stderr %q, terminal checked %v, UI started %v; want the region error first", code, errOut.String(), checked, ui.started)
 	}
 }
 
@@ -121,7 +190,8 @@ func TestRunWithNoRegionExits2WithMessage(t *testing.T) {
 
 func TestRunRegionFlagSatisfiesTheRegionCheck(t *testing.T) {
 	isolateAWS(t)
-	if code, _, stderr := runArgs("--region", "eu-west-1"); code != 1 || strings.Contains(stderr, "no AWS region") {
+	// Past the region check, the next stop is the terminal check.
+	if code, _, stderr := runArgs("--region", "eu-west-1"); !strings.Contains(stderr, "interactive terminal") {
 		t.Errorf("exit %d, stderr %q; want past the region check", code, stderr)
 	}
 }
