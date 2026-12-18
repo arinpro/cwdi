@@ -5,15 +5,18 @@ package sanitize
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
 // String makes a string from AWS safe to draw (spec AC23, F11). Database
 // users control instance names, SQL text and more, so any of them could
 // carry escape sequences that move the cursor, retitle the window or write
-// the clipboard (OSC 52). String shows every C0 and C1 control, DEL and
-// invalid UTF-8 byte as visible escaped text (\x1b, \u009b, \xff) and
-// leaves everything else as it is. It is the only sanitiser: every AWS
+// the clipboard (OSC 52), or reorder and hide text (bidi overrides,
+// zero-width characters). String shows every C0 and C1 control, DEL,
+// format character and invalid UTF-8 byte as visible escaped text (\x1b,
+// \u202e, \xff), and a backslash as \\ so literal text can't pass for an
+// escape. Everything else is left as it is. It is the only sanitiser: every AWS
 // string goes through it before it reaches a style.
 func String(s string) string {
 	if !needsCleaning(s) {
@@ -29,10 +32,14 @@ func String(s string) string {
 		switch {
 		case r == utf8.RuneError && size == 1:
 			writeEscape(&b, `\x`, rune(s[0]), 2)
+		case r == '\\':
+			b.WriteString(`\\`)
 		case r < 0x80 && isControl(r):
 			writeEscape(&b, `\x`, r, 2)
-		case isControl(r):
+		case (isControl(r) || isFormat(r)) && r <= 0xffff:
 			writeEscape(&b, `\u`, r, 4)
+		case isFormat(r):
+			writeEscape(&b, `\U`, r, 8)
 		default:
 			b.WriteString(s[:size])
 		}
@@ -58,11 +65,20 @@ func needsCleaning(s string) bool {
 		return true
 	}
 	for _, r := range s {
-		if isControl(r) {
+		if r == '\\' || isControl(r) || isFormat(r) {
 			return true
 		}
 	}
 	return false
+}
+
+// isFormat reports whether r is a Unicode format character (category Cf):
+// bidi overrides and isolates, zero-width characters, the byte order mark.
+// They draw nothing yet can reverse or hide text, so a name could be shown
+// as something it isn't. A few, such as the language tags from U+E0001,
+// lie beyond U+FFFF and are written \U with eight digits.
+func isFormat(r rune) bool {
+	return r > 0x7f && unicode.Is(unicode.Cf, r)
 }
 
 // isControl reports whether r is a C0 control, DEL or a C1 control: the
