@@ -7,9 +7,9 @@ run:
 linters:
   default: standard # errcheck, govet, ineffassign, staticcheck, unused
   enable:
-    # depguard returns in M2 to keep the AWS SDK inside internal/aws (ADR 0009).
     - bodyclose      # HTTP response bodies are closed
     - contextcheck   # context is passed down, not replaced
+    - depguard       # the AWS SDK stays in internal/aws (ADR 0009)
     - errorlint      # errors.Is/As and %w wrapping
     - exhaustive     # switch statements cover every enum value
     - gocritic       # broad correctness and style checks
@@ -24,6 +24,20 @@ linters:
     - unparam
     - usestdlibvars
   settings:
+    depguard:
+      rules:
+        aws-confined:
+          files: ["$all", "!**/internal/aws/**", "!**/test/integration/**"]
+          deny:
+            - pkg: github.com/aws/aws-sdk-go-v2
+              desc: "only internal/aws imports the AWS SDK (ADR 0009); use its interfaces"
+            - pkg: github.com/aws/smithy-go
+              desc: "only internal/aws imports smithy-go (ADR 0009); use its typed errors"
+        awstest-in-tests:
+          files: ["$all", "!$test"]
+          deny:
+            - pkg: github.com/arinpro/cwdi/internal/aws/awstest
+              desc: "awstest is a fake for tests only; it must not ship"
     nolintlint:
       require-explanation: true
       require-specific: true
