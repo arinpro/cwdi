@@ -1,0 +1,23 @@
+<!-- Hand-built from the RDS API reference (DescribeDBInstances); not captured. -->
+<DescribeDBInstancesResponse xmlns="http://rds.amazonaws.com/doc/2014-10-31/">
+  <DescribeDBInstancesResult>
+    <DBInstances>
+      <DBInstance>
+        <DBInstanceIdentifier>orders-writer</DBInstanceIdentifier>
+        <DbiResourceId>db-ABCDEFGHIJKLMNOPQRSTUVWXYZ</DbiResourceId>
+        <Engine>aurora-postgresql</Engine>
+        <DBInstanceClass>db.r6g.2xlarge</DBInstanceClass>
+        <DBInstanceStatus>available</DBInstanceStatus>
+        <DBClusterIdentifier>orders</DBClusterIdentifier>
+        <PerformanceInsightsEnabled>true</PerformanceInsightsEnabled>
+        <DatabaseInsightsMode>advanced</DatabaseInsightsMode>
+        <MonitoringInterval>60</MonitoringInterval>
+        <ProcessorFeatures>
+          <ProcessorFeature><Name>coreCount</Name><Value>4</Value></ProcessorFeature>
+          <ProcessorFeature><Name>threadsPerCore</Name><Value>2</Value></ProcessorFeature>
+        </ProcessorFeatures>
+      </DBInstance>
+    </DBInstances>
+  </DescribeDBInstancesResult>
+  <ResponseMetadata><RequestId>4f1c8a2e-0000-0000-0000-000000000010</RequestId></ResponseMetadata>
+</DescribeDBInstancesResponse>
