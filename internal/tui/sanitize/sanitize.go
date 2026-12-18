@@ -28,11 +28,11 @@ func String(s string) string {
 		r, size := utf8.DecodeRuneInString(s)
 		switch {
 		case r == utf8.RuneError && size == 1:
-			writeEscape(&b, `\x`, uint32(s[0]), 2)
+			writeEscape(&b, `\x`, rune(s[0]), 2)
 		case r < 0x80 && isControl(r):
-			writeEscape(&b, `\x`, uint32(r), 2)
+			writeEscape(&b, `\x`, r, 2)
 		case isControl(r):
-			writeEscape(&b, `\u`, uint32(r), 4)
+			writeEscape(&b, `\u`, r, 4)
 		default:
 			b.WriteString(s[:size])
 		}
@@ -41,8 +41,9 @@ func String(s string) string {
 	return b.String()
 }
 
-// writeEscape writes prefix, then v as that many lowercase hex digits.
-func writeEscape(b *strings.Builder, prefix string, v uint32, digits int) {
+// writeEscape writes prefix, then v as that many lowercase hex digits;
+// v is a byte or a control code point, so it is never negative.
+func writeEscape(b *strings.Builder, prefix string, v rune, digits int) {
 	const hex = "0123456789abcdef"
 	b.WriteString(prefix)
 	for shift := 4 * (digits - 1); shift >= 0; shift -= 4 {
