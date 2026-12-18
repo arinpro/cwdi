@@ -19,8 +19,9 @@ report >"$tmp/csv" || { cat "$tmp/err" >&2; exit 1; }
 own=$(go list -m)
 want=$(grep -cvE "^${own//./\\.}(/[^,]*)?," "$tmp/csv" || true)
 got=$(grep -c '^Licence: ' "$tmp/notices" || true)
-# A standard-library-only binary has nothing to list, which is valid.
-if [ "$want" -eq 0 ] && [ "$got" -eq 0 ]; then
+# A standard-library-only binary has nothing to list, which is valid; the
+# report must still name our own module, or go-licenses produced nothing.
+if [ "$want" -eq 0 ] && [ "$got" -eq 0 ] && grep -q "^${own//./\\.}" "$tmp/csv"; then
   printf 'cwdi links no third-party packages.\n' >"$out"
   echo "wrote $out: no third-party packages"
   exit 0

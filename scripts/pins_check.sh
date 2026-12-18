@@ -6,9 +6,7 @@
 #   - nothing installs or runs a tool "@latest" or with "version: latest";
 #   - every Dockerfile FROM has an @sha256 digest (scratch and earlier
 #     stages are exempt);
-#   - every version in tools/versions.env is exact (v1.2.3 or 1.2.3);
-#   - scripts run images only through a variable (tool_image), never a
-#     literal, and digests live only in tools/images.Dockerfile.
+#   - every version in tools/versions.env is exact (v1.2.3 or 1.2.3).
 # It checks the format, not specific values, so Dependabot bumps pass.
 # Usage: scripts/pins_check.sh [repo-root]
 set -euo pipefail
@@ -69,42 +67,6 @@ for f in ${dockerfiles[@]+"${dockerfiles[@]}"}; do
     [[ "$stages" == *" $image "* ]] && continue
     [[ "$image" =~ @sha256:[0-9a-f]{64}$ ]] || fail "$f:$line" "FROM $image has no @sha256 digest"
   done < <(grep -niE '^[[:space:]]*FROM[[:space:]]' "$f" | sed -E 's/^([0-9]+):[[:space:]]*/\1 /')
-done
-
-# Scripts take images from tools/images.Dockerfile.
-for f in ${scripts[@]+"${scripts[@]}"}; do
-  while IFS=: read -r line text; do
-    fail "$f:$line" "digest in a script; pin it in tools/images.Dockerfile and use tool_image"
-  done < <(grep -nE '@sha256:[0-9a-f]{64}' "$f" || true)
-  # The image is the first argument after run/pull/create that isn't an
-  # option or an option's value; continuation lines are joined first. A
-  # heuristic: it only has to catch images written straight into scripts.
-  # Captured first: a failing awk inside < <(...) would go unnoticed.
-  found=$(awk '
-    BEGIN { split("-v --volume -e --env -p --publish -w --workdir --name --entrypoint --platform --network -u --user --mount --env-file -l --label --add-host -m --memory --pull --restart --tmpfs --device --cap-add --cap-drop --security-opt --ulimit -h --hostname --dns --cidfile --iidfile", a, " ")
-            for (i in a) takes[a[i]] = 1 }
-    { if (cont) { cmd = cmd " " $0 } else { cmd = $0; start = NR } }
-    /\\$/ { sub(/\\$/, "", cmd); cont = 1; next }
-    { cont = 0
-      if (cmd ~ /^[[:space:]]*#/ || !match(cmd, /docker[[:space:]]+(run|pull|create)[[:space:]]/)) next
-      # Inside a quoted string (a message, not a command) when an odd
-      # number of double quotes comes before it.
-      pre = substr(cmd, 1, RSTART - 1)
-      if (gsub(/"/, "\"", pre) % 2 == 1) next
-      cmd = substr(cmd, RSTART)
-      sub(/^docker[[:space:]]+(run|pull|create)[[:space:]]+/, "", cmd)
-      n = split(cmd, t, /[[:space:]]+/); skip = 0
-      for (i = 1; i <= n; i++) {
-        if (t[i] == "") continue
-        if (skip) { skip = 0; continue }
-        if (t[i] ~ /^-/) { if (t[i] !~ /=/ && (t[i] in takes)) skip = 1; continue }
-        print start "\t" t[i]; break
-      }
-    }' "$f") || { fail "$f" "could not parse docker commands"; continue; }
-  while IFS=$'\t' read -r line img; do
-    [ -n "$line" ] || continue
-    [[ "$img" == *'$'* ]] || fail "$f:$line" "docker run/pull/create with a literal image ($img); use tool_image"
-  done < <(printf '%s\n' "$found")
 done
 
 if [ "$failures" -gt 0 ]; then

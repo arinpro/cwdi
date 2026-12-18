@@ -10,7 +10,7 @@ flowchart LR
   main[cmd/cwdi\nrun] --> cli[internal/cli\nflags and window presets]
   main --> ver[internal/version\nbuild info]
   main -. M3 .-> tui[internal/tui\nBubble Tea UI]
-  tui -. M2 .-> aws[internal/aws\nread-only AWS access]
+  tui -. M4 .-> aws[internal/aws\nread-only AWS access]
   aws -. allow-listed reads .-> AWS[(RDS, Performance Insights, EC2)]
 ```
 

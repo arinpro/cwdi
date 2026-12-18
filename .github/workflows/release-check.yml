@@ -16,7 +16,6 @@ on:
       - tools/**
       - scripts/notices.sh
       - scripts/release_contents.sh
-      - scripts/lib.sh
       - .github/workflows/release*.yml
   schedule:
     - cron: "17 5 * * 1"

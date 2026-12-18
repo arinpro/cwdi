@@ -18,6 +18,7 @@ expect() {
   [ "$rc" = "$code" ] || fail "cwdi $*: exit $rc, want $code"
   local file=$out; [ "$stream" = err ] && file=$err
   grep -qF -- "$want" "$file" || fail "cwdi $*: std$stream lacks '$want'"
+  [ "$code" != 2 ] || [ ! -s "$out" ] || fail "cwdi $*: usage error wrote to stdout"
   echo "ok  cwdi $* -> $rc"
 }
 
@@ -26,6 +27,4 @@ expect 0 out 'Usage:' -- --help
 expect 2 err '--window "2h": must be one of' -- --window 2h
 expect 2 err '--refresh 5s: must be at least 30s' -- --refresh 5s
 expect 2 err 'flag provided but not defined' -- --nope
-[ ! -s "$out" ] || fail "usage error wrote to stdout"
-echo "ok  usage errors write nothing to stdout"
 echo "SMOKE PASS"
