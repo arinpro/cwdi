@@ -389,24 +389,24 @@ check`, `smoke` and `test-integration` exercise that binary.
 text for every supported engine, and can only make read calls.
 
 **Acceptance criteria**
-- [ ] AC1's region resolution through the SDK default chain (flag, env,
+- [x] AC1's region resolution through the SDK default chain (flag, env,
   then the profile's `region` in shared config), with exit 2 and its
   message when none resolves.
-- [ ] AC3, AC4, AC9 (the call counts), AC11, AC19, AC22.
-- [ ] F1 and F2 (retries capped, per-call timeout) and F13 (injected
+- [x] AC3, AC4, AC9 (the call counts), AC11, AC19, AC22.
+- [x] F1 and F2 (retries capped, per-call timeout) and F13 (injected
   clock) at the client level.
-- [ ] Engine fixtures for Aurora PostgreSQL, Aurora MySQL, RDS PostgreSQL,
+- [x] Engine fixtures for Aurora PostgreSQL, Aurora MySQL, RDS PostgreSQL,
   MySQL, MariaDB, Oracle and SQL Server.
-- [ ] Per ADR 0009: an explicit operation allow-list enforced by middleware
+- [x] Per ADR 0009: an explicit operation allow-list enforced by middleware
   on each service client (not the shared config) before signing; read-only
   interfaces, typed errors and region resolution as the package's only
   exports; a `depguard` rule keeping all of `aws-sdk-go-v2` and `smithy-go`
   inside `internal/aws`, except `test/integration`.
 - [ ] An assume-role profile still resolves credentials (integration
   test, against a stubbed STS per ADR 0012).
-- [ ] F14: a `501 NotImplemented` is shown like any other AWS error, and
+- [x] F14: a `501 NotImplemented` is shown like any other AWS error, and
   product code has no emulator-specific path.
-- [ ] The endpoint override is detected and exposed through the interface
+- [x] The endpoint override is detected and exposed through the interface
   the TUI consumes (AC24's data; the header itself is M3).
 - [ ] Per ADR 0012 (as amended): fakes and per-engine fixtures in `make
   check`, including AC22's denials in each service's real error shape. A
