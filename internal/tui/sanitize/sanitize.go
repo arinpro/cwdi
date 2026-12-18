@@ -13,7 +13,7 @@ import (
 // users control instance names, SQL text and more, so any of them could
 // carry escape sequences that move the cursor, retitle the window or write
 // the clipboard (OSC 52), or reorder and hide text (bidi overrides,
-// zero-width characters). String shows every C0 and C1 control, DEL,
+// zero-width characters, line separators, blank-drawing fillers). String shows every C0 and C1 control, DEL,
 // format character and invalid UTF-8 byte as visible escaped text (\x1b,
 // \u202e, \xff), and a backslash as \\ so literal text can't pass for an
 // escape. Everything else is left as it is. It is the only sanitiser: every AWS
@@ -72,13 +72,22 @@ func needsCleaning(s string) bool {
 	return false
 }
 
-// isFormat reports whether r is a Unicode format character (category Cf):
-// bidi overrides and isolates, zero-width characters, the byte order mark.
-// They draw nothing yet can reverse or hide text, so a name could be shown
-// as something it isn't. A few, such as the language tags from U+E0001,
-// lie beyond U+FFFF and are written \U with eight digits.
+// isFormat reports whether r draws nothing yet can reorder, hide or break
+// text, so a name could be shown as something it isn't:
+//   - Unicode format characters (category Cf): bidi overrides and
+//     isolates, zero-width characters, the byte order mark;
+//   - the line and paragraph separators U+2028 and U+2029, which some
+//     terminals break lines at;
+//   - the Hangul fillers, letters that render as blank space.
+//
+// A few format characters, such as the language tags from U+E0001, lie
+// beyond U+FFFF and are written \U with eight digits.
 func isFormat(r rune) bool {
-	return r > 0x7f && unicode.Is(unicode.Cf, r)
+	switch r {
+	case 0x115f, 0x1160, 0x3164, 0xffa0: // Hangul fillers
+		return true
+	}
+	return r > 0x7f && unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
 }
 
 // isControl reports whether r is a C0 control, DEL or a C1 control: the

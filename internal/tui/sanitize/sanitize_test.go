@@ -30,6 +30,10 @@ func TestStringEscapesControlAndInvalidBytes(t *testing.T) {
 		{"zero-width space", "a\u200bb", `a\u200bb`},
 		{"byte order mark", "\ufeffdb", `\ufeffdb`},
 		{"format character beyond U+FFFF", "a\U000e0001b", `a\U000e0001b`},
+		{"line separator", "prod\u2028db", `prod\u2028db`},
+		{"paragraph separator", "prod\u2029db", `prod\u2029db`},
+		{"Hangul filler drawn as blank", "prod\u3164db", `prod\u3164db`},
+		{"halfwidth Hangul filler", "a\uffa0b", `a\uffa0b`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := String(tc.in); got != tc.want {
@@ -52,7 +56,9 @@ func FuzzString(f *testing.F) {
 			t.Fatalf("String(%q) = %q, not valid UTF-8", s, got)
 		}
 		for _, r := range got {
-			if isControl(r) || unicode.Is(unicode.Cf, r) {
+			// Checked from Unicode's categories, not isFormat, so the
+			// property doesn't test the code against itself.
+			if isControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
 				t.Fatalf("String(%q) = %q, contains control or format character %U", s, got, r)
 			}
 		}
