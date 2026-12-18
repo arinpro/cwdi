@@ -1,0 +1,215 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/cli"
+)
+
+// Minimum terminal size the UI draws in (spec F10).
+const (
+	minWidth  = 80
+	minHeight = 24
+)
+
+// Instances is what the UI needs from AWS to list instances. The session
+// from internal/aws and its test fake both satisfy it.
+type Instances interface {
+	List(ctx context.Context, page func([]aws.Instance) error) (skipped int, err error)
+}
+
+// Config is everything the UI needs from the command.
+type Config struct {
+	// Instances lists the region's instances.
+	Instances Instances
+	// Region and Profile name where cwdi is looking; Profile is "" for the
+	// SDK default chain.
+	Region, Profile string
+	// Endpoint is the AWS endpoint override, or "" for AWS's own (AC24).
+	Endpoint string
+	// Window is the time window shown in the header.
+	Window cli.Window
+}
+
+// Model is the UI's Bubble Tea model. Every AWS call runs as a command
+// with its own context, whose cancel function the model holds, so Esc and
+// quitting cancel calls in flight (ADR 0008, spec AC17 and AC18).
+type Model struct {
+	cfg           Config
+	width, height int
+	showHelp      bool
+	keys          keyMap
+	help          help.Model
+	spinner       spinner.Model
+
+	// fetches maps each call in flight to its cancel function.
+	fetches   map[int]context.CancelFunc
+	nextFetch int
+}
+
+// fetchDoneMsg ends the fetch id, carrying what it returned.
+type fetchDoneMsg struct {
+	id     int
+	result tea.Msg
+}
+
+// New returns the model for c.
+func New(c Config) *Model {
+	return &Model{
+		cfg:     c,
+		keys:    newKeyMap(),
+		help:    help.New(),
+		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
+		fetches: map[int]context.CancelFunc{},
+	}
+}
+
+// Init implements tea.Model.
+func (m *Model) Init() tea.Cmd { return nil }
+
+// Update implements tea.Model.
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		// Only a redraw: resizing never refetches (F10).
+		m.width, m.height = msg.Width, msg.Height
+		return m, nil
+	case tea.KeyPressMsg:
+		return m.handleKey(msg)
+	case fetchDoneMsg:
+		if cancel, ok := m.fetches[msg.id]; ok {
+			cancel()
+			delete(m.fetches, msg.id)
+		}
+		return m, nil
+	case spinner.TickMsg:
+		// Tick only while something is in flight, so an idle cwdi does
+		// nothing at all.
+		if len(m.fetches) == 0 {
+			return m, nil
+		}
+		var cmd tea.Cmd
+		m.spinner, cmd = m.spinner.Update(msg)
+		return m, cmd
+	}
+	return m, nil
+}
+
+func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case key.Matches(msg, m.keys.Quit):
+		m.cancelAll()
+		return m, tea.Quit
+	case key.Matches(msg, m.keys.Help):
+		m.showHelp = !m.showHelp
+	case key.Matches(msg, m.keys.Back):
+		m.cancelAll()
+	}
+	return m, nil
+}
+
+// startFetch registers a call in flight and returns the command that runs
+// it. fetch must return when its context is cancelled.
+func (m *Model) startFetch(fetch func(context.Context) tea.Msg) tea.Cmd {
+	// Calls end through their own cancel, never a parent context: the model
+	// owns every call, and Run cancels what's left when the program ends.
+	ctx, cancel := context.WithCancel(context.Background())
+	id := m.nextFetch
+	m.nextFetch++
+	m.fetches[id] = cancel
+	return func() tea.Msg { return fetchDoneMsg{id: id, result: fetch(ctx)} }
+}
+
+// fetch starts a call like startFetch and, if it's the only one in
+// flight, starts the spinner too (AC16).
+func (m *Model) fetch(f func(context.Context) tea.Msg) tea.Cmd {
+	cmd := m.startFetch(f)
+	if len(m.fetches) == 1 {
+		return tea.Batch(cmd, m.spinner.Tick)
+	}
+	return cmd
+}
+
+// cancelAll cancels every call in flight.
+func (m *Model) cancelAll() {
+	for id, cancel := range m.fetches {
+		cancel()
+		delete(m.fetches, id)
+	}
+}
+
+var (
+	headerStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12"))
+	dimStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+)
+
+// View implements tea.Model.
+func (m *Model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	return v
+}
+
+func (m *Model) render() string {
+	// Before the first size message the size is unknown, not small.
+	if m.width > 0 && (m.width < minWidth || m.height < minHeight) {
+		return fmt.Sprintf("terminal too small (need %d×%d)", minWidth, minHeight)
+	}
+	var b strings.Builder
+	b.WriteString(m.header())
+	b.WriteString("\n\n")
+	if m.showHelp {
+		b.WriteString(m.help.FullHelpView(m.keys.FullHelp()))
+	} else {
+		b.WriteString(dimStyle.Render(m.help.ShortHelpView(m.keys.ShortHelp())))
+	}
+	return b.String()
+}
+
+// header names where cwdi is looking: region, profile, window, and the
+// endpoint when it isn't AWS's own (AC24), plus a spinner while calls are
+// in flight (AC16). The values come from configuration, which can hold
+// anything, so they are cleaned like AWS strings.
+func (m *Model) header() string {
+	profile := m.cfg.Profile
+	if profile == "" {
+		profile = "default chain"
+	}
+	line := fmt.Sprintf("cwdi · %s · profile %s · window %s", clean(m.cfg.Region), clean(profile), m.cfg.Window.Name)
+	if len(m.fetches) > 0 {
+		line += " " + m.spinner.View()
+	}
+	out := headerStyle.Render(line)
+	if m.cfg.Endpoint != "" {
+		out += "\n" + dimStyle.Render("endpoint: "+clean(m.cfg.Endpoint))
+	}
+	return out
+}
+
+// Run draws the UI on the alternate screen until the user quits. Bubble
+// Tea restores the terminal before Run returns, even after a panic, which
+// it reports as tea.ErrProgramPanic (F15). opts let tests use in-memory
+// input and output.
+func Run(ctx context.Context, c Config, opts ...tea.ProgramOption) error {
+	return runProgram(ctx, New(c), opts...)
+}
+
+// runProgram runs model to completion and then cancels any call it left in
+// flight.
+func runProgram(ctx context.Context, model tea.Model, opts ...tea.ProgramOption) error {
+	p := tea.NewProgram(model, append([]tea.ProgramOption{tea.WithContext(ctx)}, opts...)...)
+	_, err := p.Run()
+	if m, ok := model.(*Model); ok {
+		m.cancelAll()
+	}
+	return err
+}

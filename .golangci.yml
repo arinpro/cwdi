@@ -33,6 +33,22 @@ linters:
               desc: "only internal/aws imports the AWS SDK (ADR 0009); use its interfaces"
             - pkg: github.com/aws/smithy-go
               desc: "only internal/aws imports smithy-go (ADR 0009); use its typed errors"
+        tui-confined:
+          files: ["$all", "!**/internal/tui/**"]
+          deny:
+            - pkg: charm.land/
+              desc: "only internal/tui imports Bubble Tea, Lip Gloss and Bubbles (ADR 0008)"
+        clipboard-confined:
+          files: ["$all", "!**/internal/tui/clipboard/**"]
+          deny:
+            - pkg: github.com/atotto/clipboard
+              desc: "clipboard access lives in internal/tui/clipboard (ADR 0011)"
+            # depguard sees only direct imports, so the Bubbles widgets that
+            # import the clipboard library are denied by name.
+            - pkg: charm.land/bubbles/v2/textinput
+              desc: "textinput reads the clipboard by running pbpaste/xclip (ADR 0011); use the list's own filter input"
+            - pkg: charm.land/bubbles/v2/textarea
+              desc: "textarea reads the clipboard by running pbpaste/xclip (ADR 0011)"
         awstest-in-tests:
           files: ["$all", "!$test"]
           deny:
