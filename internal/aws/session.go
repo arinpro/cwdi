@@ -79,7 +79,22 @@ func Open(ctx context.Context, s Settings) (*Session, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return newSession(cfg, s.Profile, now), nil
+	return newSession(cfg, resolvedProfile(s.Profile, cfg), now), nil
+}
+
+// resolvedProfile names the shared-config profile the SDK loaded: flag,
+// else AWS_PROFILE or AWS_DEFAULT_PROFILE, else "" for the default chain.
+// The UI shows it, so it must match the credentials actually used.
+func resolvedProfile(flag string, cfg awssdk.Config) string {
+	if flag != "" {
+		return flag
+	}
+	for _, src := range cfg.ConfigSources {
+		if env, ok := src.(config.EnvConfig); ok && env.SharedConfigProfile != "" {
+			return env.SharedConfigProfile
+		}
+	}
+	return ""
 }
 
 // newSession builds the allow-listed clients for cfg. The allow-list goes
@@ -105,8 +120,8 @@ func newSession(cfg awssdk.Config, profile string, now func() time.Time) *Sessio
 // Region is the region the session uses.
 func (s *Session) Region() string { return s.cfg.Region }
 
-// Profile is the shared-config profile named with --profile, or "" for the
-// default chain.
+// Profile is the shared-config profile in use: from --profile, else from
+// AWS_PROFILE or AWS_DEFAULT_PROFILE, else "" for the default chain.
 func (s *Session) Profile() string { return s.profile }
 
 // do runs one AWS call for op under the per-call timeout and returns its

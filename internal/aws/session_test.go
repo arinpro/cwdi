@@ -122,3 +122,30 @@ func TestEndpointReportsOverrideOnlyWhenSet(t *testing.T) {
 		})
 	}
 }
+
+func TestProfileNamesTheProfileTheSDKUses(t *testing.T) {
+	tests := []struct {
+		name, flag, envProfile, envDefault, want string
+	}{
+		{name: "flag", flag: "p", want: "p"},
+		{name: "AWS_PROFILE", envProfile: "p", want: "p"},
+		{name: "AWS_DEFAULT_PROFILE", envDefault: "p", want: "p"},
+		{name: "flag beats AWS_PROFILE", flag: "p", envProfile: "q", want: "p"},
+		{name: "none is the default chain", want: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := isolate(t)
+			writeConfig(t, cfg, "[profile p]\nregion = ap-south-1\n[profile q]\nregion = ap-south-1\n")
+			t.Setenv("AWS_PROFILE", tc.envProfile)
+			t.Setenv("AWS_DEFAULT_PROFILE", tc.envDefault)
+			s, err := Open(context.Background(), Settings{Profile: tc.flag, Region: "eu-west-1"})
+			if err != nil {
+				t.Fatalf("Open() error = %v", err)
+			}
+			if got := s.Profile(); got != tc.want {
+				t.Errorf("Profile() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
