@@ -43,6 +43,14 @@ type Fake struct {
 	lastLoad  aws.LoadQuery
 	lastTop   aws.TopSQLQuery
 	lastText  aws.SQLTextQuery
+	lastEx    aws.ExampleQuery
+}
+
+// LastExampleQuery returns the query of the latest ExampleSQL call.
+func (f *Fake) LastExampleQuery() aws.ExampleQuery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastEx
 }
 
 // LastSQLTextQuery returns the query of the latest SQLText call.
@@ -151,6 +159,9 @@ func (f *Fake) TopSQL(ctx context.Context, q aws.TopSQLQuery) (aws.TopSQL, error
 
 // ExampleSQL implements aws.Insights.
 func (f *Fake) ExampleSQL(ctx context.Context, q aws.ExampleQuery) (string, error) {
+	f.mu.Lock()
+	f.lastEx = q
+	f.mu.Unlock()
 	if err := f.enter(ctx, "ExampleSQL"); err != nil {
 		return "", err
 	}

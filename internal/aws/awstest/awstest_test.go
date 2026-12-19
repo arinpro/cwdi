@@ -97,6 +97,9 @@ func TestFakeAnswersExampleSQLByDigest(t *testing.T) {
 	if id, err := f.ExampleSQL(ctx, aws.ExampleQuery{TokenizedID: "T2"}); id != "" || err != nil {
 		t.Errorf("ExampleSQL(T2) = %q, %v; want none", id, err)
 	}
+	if q := f.LastExampleQuery(); q.TokenizedID != "T2" {
+		t.Errorf("LastExampleQuery() = %+v, want T2's", q)
+	}
 	if n := f.Calls("ExampleSQL"); n != 2 {
 		t.Errorf("Calls(ExampleSQL) = %d, want 2", n)
 	}
