@@ -33,8 +33,9 @@ func readmePolicy(t *testing.T) []string {
 	}
 	var policy struct {
 		Statement []struct {
-			Effect string
-			Action []string
+			Effect   string
+			Action   []string
+			Resource string
 		}
 	}
 	if err := json.Unmarshal([]byte(block), &policy); err != nil {
@@ -44,6 +45,9 @@ func readmePolicy(t *testing.T) []string {
 	for _, s := range policy.Statement {
 		if s.Effect != "Allow" {
 			t.Errorf("statement effect %q, want only Allow", s.Effect)
+		}
+		if slices.Contains(s.Action, "kms:Decrypt") && s.Resource == "*" {
+			t.Error("kms:Decrypt on every key: the policy must name the one key that encrypts Performance Insights data")
 		}
 		actions = append(actions, s.Action...)
 	}

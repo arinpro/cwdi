@@ -81,7 +81,7 @@ that allow-list, so the two can't drift apart (ADR 0009).
       "Sid": "CwdiDecryptInsightsData",
       "Effect": "Allow",
       "Action": ["kms:Decrypt"],
-      "Resource": "*"
+      "Resource": "arn:aws:kms:REGION:ACCOUNT:key/KEY-ID"
     }
   ]
 }
@@ -90,8 +90,10 @@ that allow-list, so the two can't drift apart (ADR 0009).
 - `ec2:DescribeInstanceTypes` is the last place cwdi looks for an
   instance's vCPU count; without it the vCPU line may say `unknown`.
 - `kms:Decrypt` is needed only when a customer-managed KMS key encrypts
-  Performance Insights data; AWS checks it when cwdi reads that data. Set
-  its `Resource` to that key's ARN.
+  Performance Insights data; AWS checks it when cwdi reads that data.
+  Replace `REGION`, `ACCOUNT` and `KEY-ID` with that key's ARN, or drop
+  the statement if your data uses the AWS-managed key. Never widen it to
+  `*`: that would let the role decrypt with every key in the account.
 - The `pi:` actions can be narrowed to
   `arn:aws:pi:<region>:<account>:metrics/rds/<DbiResourceId>`.
 

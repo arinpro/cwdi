@@ -8,7 +8,8 @@ type Engine struct {
 	TopSQLGroup string
 	// SQLTextLimit is the most bytes of a statement Performance Insights
 	// keeps for this engine, or 0 when it isn't fixed or not documented. A
-	// text of exactly this length is marked truncated (spec AC13).
+	// text that ends at this limit, or within a multibyte character of it,
+	// is marked truncated (spec AC13).
 	SQLTextLimit int
 }
 

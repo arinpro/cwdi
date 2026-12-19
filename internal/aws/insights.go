@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"time"
+	"unicode/utf8"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/pi"
@@ -173,7 +174,8 @@ type Insights interface {
 	TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error)
 	// ExampleSQL makes one DescribeDimensionKeys call and returns the
 	// db.sql id of the heaviest statement of a digest in the window, or ""
-	// when none ran in it (spec AC12). Performance Insights keeps full
+	// when none ran in it, or when the digest is empty (no call then)
+	// (spec AC12). Performance Insights keeps full
 	// text only for db.sql, never for the digest itself.
 	ExampleSQL(ctx context.Context, q ExampleQuery) (string, error)
 	// SQLText makes one GetDimensionKeyDetails call for a db.sql id: the
@@ -329,6 +331,9 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 }
 
 func (in insights) ExampleSQL(ctx context.Context, q ExampleQuery) (string, error) {
+	if q.TokenizedID == "" {
+		return "", nil
+	}
 	start, end := in.window(q.Span, q.Period)
 	input := &pi.DescribeDimensionKeysInput{
 		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
@@ -377,9 +382,18 @@ func (in insights) SQLText(ctx context.Context, q SQLTextQuery) (SQLText, error)
 			limit := engines[q.Engine].SQLTextLimit
 			return SQLText{
 				Text: text, Status: status,
-				Truncated: status == statusPartial || (limit > 0 && len(text) == limit),
+				Truncated: status == statusPartial || atLimit(len(text), limit),
 			}, nil
 		}
 	}
 	return SQLText{Status: string(pitypes.DetailStatusUnavailable)}, nil
+}
+
+// atLimit reports whether a text of n bytes was cut at an engine's limit.
+// An engine may cut before a multibyte character rather than split it, so
+// the text can stop up to utf8.UTFMax-1 bytes short. A complete statement
+// that happens to end in that band is marked too: a rare false mark beats
+// showing a cut statement as whole.
+func atLimit(n, limit int) bool {
+	return limit > 0 && n <= limit && n > limit-utf8.UTFMax
 }

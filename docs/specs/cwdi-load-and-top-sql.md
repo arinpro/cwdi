@@ -342,7 +342,8 @@ Flags, keys and exit codes count as public behaviour for
    Settled: the API model caps it at 25 (0..25), matching AC10.
 3. ~~How does each engine signal truncated SQL text? AC13 needs a
    reliable rule per engine.~~ Settled in M5: `AVAILABLE_PARTIAL_DATA` for
-   every engine, plus a text exactly at the engine's fixed limit (Oracle
+   every engine, plus a text that ends at the engine's fixed limit or
+   within a multibyte character of it (Oracle
    1,000 bytes, MySQL and Aurora MySQL 4,096). PostgreSQL's limit is set
    per instance (`track_activity_query_size`), and no fixed figure was
    found for SQL Server or MariaDB, so for them only

@@ -271,6 +271,14 @@ func TestExampleSQLWithNoStatementInTheWindowIsEmpty(t *testing.T) {
 	}
 }
 
+func TestExampleSQLWithoutADigestMakesNoCall(t *testing.T) {
+	rt := &fixtureTransport{}
+	got, err := newTestSession(t, rt).Insights().ExampleSQL(context.Background(), ExampleQuery{ResourceID: "db-X", Span: time.Hour})
+	if got != "" || err != nil || rt.count("") != 0 {
+		t.Fatalf("ExampleSQL(no digest) = %q, %v after %d calls; want none and no call: an empty filter could name another digest's statement", got, err, rt.count(""))
+	}
+}
+
 func TestExampleSQLDenialNamesTheAction(t *testing.T) {
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
 		return piError(t, http.StatusBadRequest, "NotAuthorizedException", "is not authorized to perform: pi:DescribeDimensionKeys")
@@ -289,7 +297,8 @@ func TestSQLTextMarksTruncation(t *testing.T) {
 	}{
 		{"partial data", "postgres", "AVAILABLE_PARTIAL_DATA", 10, true},
 		{"at oracle's limit", "oracle-ee", "AVAILABLE", 1000, true},
-		{"under oracle's limit", "oracle-ee", "AVAILABLE", 999, false},
+		{"a 3-byte rune short of oracle's limit", "oracle-ee", "AVAILABLE", 997, true},
+		{"under oracle's limit", "oracle-ee", "AVAILABLE", 996, false},
 		{"at mysql's limit", "mysql", "AVAILABLE", 4096, true},
 		{"at aurora mysql's limit", "aurora-mysql", "AVAILABLE", 4096, true},
 		{"over mysql's limit", "mysql", "AVAILABLE", 5000, false},
