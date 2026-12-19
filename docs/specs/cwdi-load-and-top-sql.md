@@ -124,8 +124,8 @@ the fleet view; Windows.
   the listed data (opened with `--instance`) adds 1
   `DescribeDBInstances` call filtered to that identifier, once per open,
   never per refresh. Opening a statement's detail adds at most 2 calls
-  (AC12), once per statement per session, never per refresh. Test: a
-  counting fake client.
+  (AC12), never per refresh: the example once per digest per window, the
+  text once per statement per session. Test: a counting fake client.
 
 ### Instance view: top SQL
 - [x] **AC10** Top SQL lists up to 25 statements grouped by the
@@ -142,8 +142,9 @@ the fleet view; Windows.
   row's `db.sql.tokenized_id`, limit 1, then 1 `GetDimensionKeyDetails`
   call for that statement. The pane says it shows the heaviest example,
   literals included; with no statement of the digest in the window it
-  says so. The text is fetched once per statement per session and kept
-  only in memory. Only `AVAILABLE` and
+  says so. The example is looked up once per digest per window (the
+  heaviest statement can differ between windows), and the text is fetched
+  once per statement per session; both are kept only in memory. Only `AVAILABLE` and
   `AVAILABLE_PARTIAL_DATA` results are kept; for `PROCESSING` the pane says
   `still loading in Performance Insights; press r`, `y` copies nothing, and
   a later open or `r` fetches again.
@@ -183,9 +184,11 @@ the fleet view; Windows.
   reads. Any other operation fails before it's signed. Tests try a mutating
   operation and an unlisted read operation and check both are refused.
 - [x] **AC20** SQL text never reaches the logger, error messages or the
-  filesystem. A test runs a session with a sentinel statement, then greps
-  the captured stderr, every error string and the temporary directory for
-  it (cwdi has no log; ADR 0007).
+  filesystem. A test runs the binary with a sentinel statement, then greps
+  the captured stderr and the binary's `HOME` and temporary directory for
+  it (cwdi has no log; ADR 0007). Error strings hold AWS's messages, so a
+  second test checks no request cwdi sends carries statement text that AWS
+  could echo back.
 
 ### Instances that can't be read
 - [x] **AC21** Instances with Performance Insights off show `PI off` in the
