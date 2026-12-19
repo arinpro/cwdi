@@ -116,6 +116,22 @@ func TestCopySendsOSC52WhenNoToolCopies(t *testing.T) {
 	}
 }
 
+func TestCopyAbandonedByTheCallerSendsNothing(t *testing.T) {
+	f := &fakeTools{found: map[string]bool{"pbcopy": true}}
+	c := f.copier()
+	ctx, cancel := context.WithCancel(context.Background())
+	run := c.Run
+	c.Run = func(rctx context.Context, path string, args []string, stdin string) error {
+		cancel() // the user leaves the view while the tool runs
+		_ = run(rctx, path, args, stdin)
+		return errors.New("signal: killed")
+	}
+	got := c.Copy(ctx, "SELECT 1")
+	if got.Outcome != Refused {
+		t.Fatalf("Copy() = %+v after the caller cancelled, want Refused: nothing may be sent", got)
+	}
+}
+
 func TestCopyRefusesWhatOSC52CantCarry(t *testing.T) {
 	big := strings.Repeat("x", maxOSC52+1)
 	tests := []struct {
@@ -212,15 +228,35 @@ func TestRunToolReportsAFailingTool(t *testing.T) {
 // TestRunToolStopsWaitingOnStdinAChildHolds: a tool that exits while its
 // child keeps stdin open unread would block the copy into the pipe
 // forever; WaitDelay gives up on it.
+//
+// The script must work in every POSIX shell: dash (Ubuntu's /bin/sh)
+// points a background job's stdin at /dev/null before applying <&0, so
+// stdin is kept on fd 3 first. The test runs under each shell present.
 func TestRunToolStopsWaitingOnStdinAChildHolds(t *testing.T) {
-	tool := script(t, t.TempDir(), "leaves", "sleep 5 <&0 &\nexit 0\n")
-	start := time.Now()
-	err := runTool(context.Background(), tool, nil, strings.Repeat("x", 1<<20))
-	if !errors.Is(err, exec.ErrWaitDelay) {
-		t.Errorf("runTool() error = %v, want ErrWaitDelay: input the tool never took isn't a copy", err)
+	ran := false
+	for _, sh := range []string{"/bin/sh", "/bin/dash", "/bin/bash"} {
+		if _, err := os.Stat(sh); err != nil {
+			continue
+		}
+		ran = true
+		t.Run(sh, func(t *testing.T) {
+			tool := filepath.Join(t.TempDir(), "leaves")
+			body := "#!" + sh + "\nexec 3<&0\nsleep 5 <&3 3<&- &\nexit 0\n"
+			if err := os.WriteFile(tool, []byte(body), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			err := runTool(context.Background(), tool, nil, strings.Repeat("x", 1<<20))
+			if !errors.Is(err, exec.ErrWaitDelay) {
+				t.Errorf("runTool() error = %v, want ErrWaitDelay: input the tool never took isn't a copy", err)
+			}
+			if d := time.Since(start); d > 3*time.Second {
+				t.Errorf("runTool() took %v: it waited on stdin the child never read", d)
+			}
+		})
 	}
-	if d := time.Since(start); d > 3*time.Second {
-		t.Errorf("runTool() took %v: it waited on stdin the child never read", d)
+	if !ran {
+		t.Skip("no POSIX shell found")
 	}
 }
 

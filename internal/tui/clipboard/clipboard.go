@@ -76,17 +76,23 @@ type tool struct {
 
 // Copy copies text. Locally it runs only the first tool found, waiting
 // at most 2 s plus 0.5 s to release its pipes; a tool that exits 0 with
-// its input not fully taken hasn't copied. It falls back to OSC 52 when that tool fails, when none is
-// found, and always over SSH, where a local tool would fill the remote
-// machine's clipboard.
+// its input not fully taken hasn't copied. It falls back to OSC 52 when
+// that tool fails, when none is found, and always over SSH, where a local
+// tool would fill the remote machine's clipboard. A copy whose ctx ends
+// while the tool runs is Refused, never sent as OSC 52.
 func (c Copier) Copy(ctx context.Context, text string) Result {
 	if !c.remote() {
 		if t, path, ok := c.find(); ok {
-			ctx, cancel := context.WithTimeout(ctx, toolTimeout)
-			err := c.Run(ctx, path, t.args, text)
+			tctx, cancel := context.WithTimeout(ctx, toolTimeout)
+			err := c.Run(tctx, path, t.args, text)
 			cancel()
 			if err == nil {
 				return Result{Outcome: Copied}
+			}
+			// The caller gave up (the user left the view): the copy is
+			// abandoned, so nothing goes to the terminal either.
+			if ctx.Err() != nil {
+				return Result{Outcome: Refused, Reason: "copy cancelled"}
 			}
 		}
 	}
