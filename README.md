@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/arinpro/cwdi/actions/workflows/ci.yml/badge.svg)](https://github.com/arinpro/cwdi/actions/workflows/ci.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/arinpro/cwdi)](https://goreportcard.com/report/github.com/arinpro/cwdi)
-<!-- scorecard-badge --> [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/arinpro/cwdi/badge)](https://scorecard.dev/viewer/?uri=github.com/arinpro/cwdi)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/arinpro/cwdi/badge)](https://scorecard.dev/viewer/?uri=github.com/arinpro/cwdi)
 
 A read-only terminal UI for engineers and DBAs to explore AWS CloudWatch
 Database Insights (database load, top SQL, waits) without leaving the shell.
