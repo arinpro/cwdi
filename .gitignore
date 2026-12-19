@@ -10,6 +10,7 @@ coverage.out
 .idea/
 .vscode/
 .claude/settings.local.json
+*.swp
 .worktrees/
 bench.txt
 THIRD_PARTY_NOTICES
