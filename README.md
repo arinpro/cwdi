@@ -52,7 +52,29 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | List | `Enter` | Open the instance: its load by wait and top SQL |
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` / `T` | Next / previous time window |
+| Instance | `Tab` | Move focus between the chart and top SQL |
+| Instance | `↑`/`k`, `↓`/`j` | Move through top SQL (when it has focus) |
+| Instance | `Enter` | Open the statement's full text |
 | Instance | `Esc` | Back to the list, cancelling the view's calls |
+| SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll |
+| SQL detail | `y` | Copy the full text (see below) |
+| SQL detail | `r` | Fetch again what's missing, such as text still loading |
+| SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
+
+A top-SQL row is a digest: its literals are replaced by placeholders.
+`Enter` shows the heaviest statement of that digest in the window, as
+Performance Insights stored it, literals included. cwdi keeps fetched
+text in memory for the session only, and never writes it to disk or to
+its error output.
+
+**Where copied text goes.** On your own machine, `y` hands the text to
+the first clipboard tool found (`pbcopy`, `wl-copy`, `xclip` or `xsel`)
+on its standard input, and says `copied` only when that tool succeeds.
+Over SSH, or with no tool, it asks your terminal to set the clipboard
+(OSC 52) and says `sent to terminal (OSC 52)`: whether the terminal or
+tmux honours that is up to its settings. Terminal.app doesn't, and over
+100 KB of text isn't sent; cwdi says why instead. Once copied, the text
+is wherever your clipboard keeps it, including any clipboard history.
 
 ### IAM permissions
 
