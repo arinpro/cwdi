@@ -123,7 +123,9 @@ the fleet view; Windows.
   most 1 call for the vCPU count. Opening a view whose instance isn't in
   the listed data (opened with `--instance`) adds 1
   `DescribeDBInstances` call filtered to that identifier, once per open,
-  never per refresh. Test: a counting fake client.
+  never per refresh. Opening a statement's detail adds at most 2 calls
+  (AC12), once per statement per session, never per refresh. Test: a
+  counting fake client.
 
 ### Instance view: top SQL
 - [x] **AC10** Top SQL lists up to 25 statements grouped by the
@@ -133,9 +135,15 @@ the fleet view; Windows.
 - [ ] **AC11** Engine dimension names live in one per-engine table. Each
   supported engine has a fixture test that maps its real
   `DescribeDimensionKeys` response to rows.
-- [ ] **AC12** `Enter` on a row opens a detail pane with the full text from
-  `GetDimensionKeyDetails`. The text is fetched once per statement per
-  session and kept only in memory. Only `AVAILABLE` and
+- [ ] **AC12** `Enter` on a row opens a detail pane with the full text of
+  the heaviest statement of that row's digest in the window. Performance
+  Insights keeps full text only for `db.sql` statements, so cwdi makes 1
+  `DescribeDimensionKeys` call grouped by `db.sql`, filtered to the
+  row's `db.sql.tokenized_id`, limit 1, then 1 `GetDimensionKeyDetails`
+  call for that statement. The pane says it shows the heaviest example,
+  literals included; with no statement of the digest in the window it
+  says so. The text is fetched once per statement per session and kept
+  only in memory. Only `AVAILABLE` and
   `AVAILABLE_PARTIAL_DATA` results are kept; for `PROCESSING` the pane says
   `still loading in Performance Insights; press r`, `y` copies nothing, and
   a later open or `r` fetches again.
@@ -332,8 +340,12 @@ Flags, keys and exit codes count as public behaviour for
    than 15 minutes on some engines, AC7's 15m mapping changes.
 2. ~~What is `DescribeDimensionKeys`' real `MaxResults` cap for top SQL?~~
    Settled: the API model caps it at 25 (0..25), matching AC10.
-3. How does each engine signal truncated SQL text? AC13 needs a reliable
-   rule per engine.
+3. ~~How does each engine signal truncated SQL text? AC13 needs a
+   reliable rule per engine.~~ Settled in M5: `AVAILABLE_PARTIAL_DATA` for
+   every engine, plus a text exactly at the engine's fixed limit (Oracle
+   1,000 bytes, MySQL and Aurora MySQL 4,096). PostgreSQL's limit is set
+   per instance (`track_activity_query_size`), and SQL Server and MariaDB
+   document none, so for them only `AVAILABLE_PARTIAL_DATA` counts.
 4. Should `--instance` also accept an Aurora cluster ID and open its writer?
 5. Do Database Insights' Advanced and Standard modes change what the
    Performance Insights API returns within 7 days? If not, the mode column
@@ -346,10 +358,11 @@ Flags, keys and exit codes count as public behaviour for
    **Settled in M2b:** all four reads, with grouped `GetResourceMetrics`
    a 501, OS counters 0 and full text for `db.sql` only; see ADR 0012's
    Consequences.
-7. Where does the minimal IAM policy live, the README or a policy file that
-   tests read? ADR 0009 makes the allow-list plus its named extras
-   (`kms:Decrypt`) its source and requires a test that they match; the
-   location is decided in milestone 5.
+7. ~~Where does the minimal IAM policy live, the README or a policy file
+   that tests read?~~ Settled in M5: the README, after a marker that
+   `internal/aws/policy_test.go` finds. ADR 0009 makes the allow-list
+   plus its named extras (`kms:Decrypt`) its source, and that test checks
+   they match.
 8. ~~Does the CLI still ship a container image?~~ Settled in ADR 0007:
    no. Release archives only.
 
