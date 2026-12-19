@@ -18,9 +18,8 @@
 <!-- The one or two places worth reading carefully (file:line). -->
 
 ## Readiness
-- [ ] I read the whole diff, tests first, and can explain each change
-- [ ] Each acceptance criterion maps to a test that would fail without it
-- [ ] `COMPATIBILITY.md` checked: no unversioned breaking change
-- [ ] I know how this reaches users and how to undo it (release notes, `COMPATIBILITY.md`)
+- [ ] I read the whole diff and can explain each change
+- [ ] New behaviour has a test that fails without it
+- [ ] `COMPATIBILITY.md` checked: no unversioned breaking change to flags, keys, exit codes, IAM permissions or archive layout
 - [ ] New failure modes are shown to the user (UI message or stderr)
-- [ ] No secrets; new dependencies meet ADR 0007 and 0003
+- [ ] No secrets; any new dependency is justified and meets ADR 0003 and 0007
