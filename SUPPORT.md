@@ -3,7 +3,8 @@
 - **Questions and ideas:** open a [discussion](../../discussions) or an
   issue using the feature-request template.
 - **Bugs:** open an issue using the bug-report template. Include the output
-  of `GET /version` and the smallest reproduction you can.
+  of `cwdi --version`, your OS and terminal, and the smallest reproduction
+  you can.
 - **Security problems:** don't open an issue. Follow [SECURITY.md](SECURITY.md).
 
 ## What to expect

@@ -1,0 +1,24 @@
+# Architecture decision records
+
+Why cwdi is built the way it is. Each record states the context, the
+options considered and the decision ([ADR 0001](0001-record-architecture-decisions.md)).
+Superseded records stay, so the reasoning behind earlier designs is kept.
+New records start from [the template](0000-template.md).
+
+cwdi began as a project generated from a Go service template; 0002–0005
+were made for that service and retired when cwdi became a CLI (0007).
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-opentelemetry-for-observability.md) | OpenTelemetry for metrics and tracing | Superseded by 0007 |
+| [0003](0003-dependency-licence-policy.md) | Dependency licence policy | Accepted |
+| [0004](0004-shutdown-drain.md) | Drain traffic before shutting down | Superseded by 0007 |
+| [0005](0005-opentelemetry-dependency-budget.md) | OpenTelemetry dependency budget | Superseded by 0007 |
+| 0006 | Withdrawn: it described the maintainer's own working process, not the software | Withdrawn |
+| [0007](0007-retire-service-adrs-for-a-cli.md) | Retire the service ADRs now that cwdi is a CLI | Accepted |
+| [0008](0008-tui-and-charting-library.md) | TUI and charting library | Accepted |
+| [0009](0009-read-only-enforcement.md) | How read-only is enforced | Accepted |
+| [0010](0010-vcpu-count-source.md) | Source of the vCPU count | Accepted |
+| [0011](0011-clipboard-copy.md) | Clipboard copy | Accepted |
+| [0012](0012-aws-test-strategy.md) | AWS test strategy | Accepted |

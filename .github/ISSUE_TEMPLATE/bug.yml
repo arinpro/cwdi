@@ -23,4 +23,11 @@ body:
     id: version
     attributes:
       label: Version
-      description: Output of `GET /version`, or the release tag.
+      description: Output of `cwdi --version`, or the release tag.
+    validations: { required: true }
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, terminal (and tmux, if any), and the database engine, e.g. "macOS 15, iTerm2, Aurora PostgreSQL 16".
+    validations: { required: true }

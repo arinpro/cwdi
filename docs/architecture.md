@@ -11,6 +11,7 @@ flowchart LR
   main --> ver[internal/version\nbuild info]
   main --> tui[internal/tui\nBubble Tea UI]
   main --> aws[internal/aws\nread-only AWS access]
+  main --> clip
   tui --> aws
   tui --> chart[internal/tui/chart\nload chart as text]
   tui --> san[internal/tui/sanitize\nsafe terminal text]
@@ -42,8 +43,9 @@ so the UI depends on interfaces it can be tested with.
 - **`internal/tui/sanitize`**: makes every string from AWS safe to draw:
   control and escape sequences, invalid UTF-8.
 - **`internal/tui/clipboard`** (ADR 0011): copies SQL text to the
-  clipboard through a local tool on its standard input, or asks for OSC 52
-  over SSH. The only package that runs programs.
+  clipboard through a local tool on its standard input, or asks the
+  terminal to set it (OSC 52) over SSH or when no local tool is found. The
+  only package that runs programs.
 
 ## Decisions
 See [adr/](adr/). ADR 0007 retired the service template's ADRs; 0008–0012
