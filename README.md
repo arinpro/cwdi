@@ -41,8 +41,21 @@ cwdi --help
 | `--refresh` | Auto-refresh interval, at least `30s`; off by default (press `r` to refresh) |
 
 Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
-The keys and the minimal read-only IAM policy will be documented here as
-the milestones that add them land.
+
+| Where | Key | Does |
+|---|---|---|
+| Anywhere | `q`, `Ctrl-C` | Quit, cancelling calls in flight |
+| Anywhere | `?` | Show or hide every key |
+| Anywhere | `r` | Refresh what's shown |
+| List | `↑`/`k`, `↓`/`j` | Move |
+| List | `/` | Filter by substring; `Esc` clears it, `Enter` keeps it |
+| List | `Enter` | Open the instance: its load by wait and top SQL |
+| List | `Esc` | Cancel calls in flight, or clear the filter |
+| Instance | `t` / `T` | Next / previous time window |
+| Instance | `Esc` | Back to the list, cancelling the view's calls |
+
+The minimal read-only IAM policy will be documented here with the
+milestone that adds it.
 
 ## Install
 
