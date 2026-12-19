@@ -377,7 +377,7 @@ func TestHiddenEngineCountInFooter(t *testing.T) {
 	}
 }
 
-func TestEnterOpensEmptyInstanceViewAndEscReturns(t *testing.T) {
+func TestEnterOpensInstanceViewAndEscReturns(t *testing.T) {
 	f := &awstest.Fake{Pages: [][]aws.Instance{{inst("alpha", "mysql"), inst("beta", "mysql"), inst("bravo", "mysql")}}}
 	d := drive(t, f)
 	d.settle()
@@ -388,8 +388,8 @@ func TestEnterOpensEmptyInstanceViewAndEscReturns(t *testing.T) {
 	d.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	v := d.view()
-	if !strings.Contains(v, "bravo") || strings.Contains(v, "beta") || !strings.Contains(v, "load and top SQL") {
-		t.Errorf("instance view =\n%s\nwant bravo's empty view (AC5)", v)
+	if !strings.Contains(v, "bravo") || strings.Contains(v, "beta") || !strings.Contains(v, "top SQL") {
+		t.Errorf("instance view =\n%s\nwant bravo's view (AC5)", v)
 	}
 	d.send(press("esc"))
 	v = d.view()
@@ -538,8 +538,12 @@ func TestInstanceScreenHelpOffersOnlyItsKeys(t *testing.T) {
 			d.send(press("?"))
 		}
 		v := d.view()
-		if strings.Contains(v, "filter") || strings.Contains(v, "refresh") {
+		if strings.Contains(v, "filter") || strings.Contains(v, "open") {
 			t.Errorf("help %v on the instance screen offers list keys:\n%s", help, v)
+		}
+		// r refreshes the view too (AC15), and t/T change its window (AC7).
+		if !strings.Contains(v, "refresh") || !strings.Contains(v, "window") {
+			t.Errorf("help %v on the instance screen lacks refresh or window:\n%s", help, v)
 		}
 		if strings.Contains(v, "cancelling calls") {
 			t.Errorf("help %v on the instance screen offers the list's esc:\n%s", help, v)

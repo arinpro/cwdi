@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -21,17 +22,32 @@ import (
 
 func testConfig(f *awstest.Fake) Config {
 	w, _ := cli.ParseWindow("1h") // a preset, so it can't fail
-	return Config{Instances: f, Region: "eu-west-1", Profile: "dev", Window: w}
+	return Config{
+		Instances: f, Insights: f, VCPUs: f, Now: func() time.Time { return testNow },
+		Region: "eu-west-1", Profile: "dev", Window: w,
+	}
+}
+
+// windowNamed returns the preset name.
+func windowNamed(t *testing.T, name string) cli.Window {
+	t.Helper()
+	w, err := cli.ParseWindow(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
 }
 
 // press builds the message Bubble Tea sends for a key press: "q", "?",
-// "ctrl+c" or "esc".
+// "ctrl+c", "esc" or "enter".
 func press(s string) tea.KeyPressMsg {
 	switch s {
 	case "ctrl+c":
 		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	case "esc":
 		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	}
 	r := []rune(s)[0]
 	return tea.KeyPressMsg{Code: r, Text: s}
@@ -45,13 +61,12 @@ func sized(t *testing.T, c Config) *Model {
 	return m
 }
 
-// isQuit reports whether cmd, run, asks the program to quit.
+// isQuit reports whether cmd is tea.Quit. It compares the functions
+// rather than running cmd: some commands deliver only once (tea.Tick's
+// timer starts when it's built), so running one here would steal the
+// message from the driver that runs it next.
 func isQuit(cmd tea.Cmd) bool {
-	if cmd == nil {
-		return false
-	}
-	_, ok := cmd().(tea.QuitMsg)
-	return ok
+	return cmd != nil && reflect.ValueOf(cmd).Pointer() == reflect.ValueOf(tea.Quit).Pointer()
 }
 
 // blockedListing starts a fetch that lists through f, which blocks until

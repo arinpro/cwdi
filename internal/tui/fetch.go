@@ -33,6 +33,7 @@ type listDoneMsg struct {
 // cancelled, so the call can't outlive Esc, refresh or quitting.
 func (m *Model) startListing() tea.Cmd {
 	m.cancelListing()
+	m.listed = true
 	instances := m.cfg.Instances // read here, never from the call's goroutine
 	ch := make(chan tea.Msg)
 	// The call reads id, which is set below before Bubble Tea can run the

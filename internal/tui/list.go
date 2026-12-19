@@ -110,8 +110,7 @@ func (m *Model) listKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 		return m.startListing(), true
 	case key.Matches(msg, m.keys.Open):
 		if i, ok := l.current(); ok {
-			m.selected = i
-			m.setScreen(screenInstance)
+			return m.openView(i), true
 		}
 	case key.Matches(msg, m.keys.Back):
 		// Esc cancels the calls in flight (AC17); with none, it clears

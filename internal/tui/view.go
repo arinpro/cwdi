@@ -1,0 +1,385 @@
+package tui
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/tui/chart"
+	"github.com/arinpro/cwdi/internal/tui/sanitize"
+)
+
+// screen is which view the UI shows.
+type screen int
+
+const (
+	screenList screen = iota
+	screenInstance
+)
+
+// Messages the view shows; tests and the spec quote them.
+const (
+	piOffText   = "Performance Insights is off for this instance"
+	noLoadText  = "no load data in this window"
+	noSQLText   = "no SQL load in this window"
+	throttled   = "throttled by AWS; press r to retry"
+	goneHint    = "instance may be gone; Esc and r to re-list"
+	staleFormat = "stale · fetched %s"
+	// barWidth is the cells of a top-SQL row's bar.
+	barWidth = 16
+)
+
+// The colours of the chart's bands, in stack order: the top waits get
+// palette in turn, "other" is grey, and the vCPU line stands out in red.
+var (
+	palette    = []string{"2", "4", "3", "5", "6", "10", "12", "11", "13", "14"}
+	otherStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	lineStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
+)
+
+// viewKey handles a key on the instance screen.
+func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
+	switch {
+	case key.Matches(msg, m.keys.Return):
+		// Leaving a view cancels its calls (AC17). A view opened by
+		// --instance has no list behind it yet, so leaving starts one.
+		m.cancelView()
+		m.setScreen(screenList)
+		if !m.listed {
+			return m.startListing()
+		}
+	case key.Matches(msg, m.keys.Refresh):
+		return m.refreshView()
+	case key.Matches(msg, m.keys.Window):
+		return m.shiftWindow(1)
+	case key.Matches(msg, m.keys.WindowBack):
+		return m.shiftWindow(-1)
+	}
+	return nil
+}
+
+// renderInstance draws the instance view in lines lines: a title, the
+// load panel and the top-SQL panel below it (AC5).
+func (m *Model) renderInstance(lines int) string {
+	v := &m.view
+	i := v.inst
+	out := []string{headerStyle.Render(truncate(joinNonEmpty(" · ", sanitize.String(i.ID),
+		sanitize.String(i.Engine), sanitize.String(i.Class), sanitize.String(i.Status)), m.width))}
+	switch {
+	case v.describeID != noFetch:
+		out = append(out, dimStyle.Render("looking up "+truncate(sanitize.String(i.ID), m.width-14)+" …"))
+	case !i.PIEnabled:
+		// It explains, and offers no fix: cwdi changes nothing (AC21).
+		out = append(out, piOffText)
+	default:
+		avail := lines - 1
+		loadLines := max(5, avail*2/5)
+		colours := waitColours(v)
+		out = append(out, m.loadPanel(loadLines, colours)...)
+		out = append(out, "")
+		out = append(out, m.sqlPanel(avail-loadLines-1, colours)...)
+	}
+	if lines > 0 && len(out) > lines {
+		out = out[:lines]
+	}
+	return strings.Join(out, "\n")
+}
+
+// loadPanel draws the chart in n lines: a caption, a status line when the
+// last fetch failed, the chart and its legend (AC6, AC8).
+func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
+	v := &m.view
+	p := &v.load
+	status := panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), errorText(p.err))
+	if !p.have {
+		out := []string{dimStyle.Render("load")}
+		if status != "" {
+			out = append(out, truncate(status, m.width))
+		}
+		return out
+	}
+	top, any := peak(p.data.Total)
+	// The chart's scale: the top of the stack or the line, whichever is
+	// higher, as chart.Plot draws it.
+	caption := fmt.Sprintf("load · max %.2f AAS · %s", max(top, float64(v.vcpus)), m.vcpuLabel())
+	out := []string{dimStyle.Render(truncate(caption, m.width))}
+	if status != "" {
+		out = append(out, truncate(status, m.width))
+	}
+	if !any {
+		return append(out, noLoadText) // F5: not a flat zero line
+	}
+	series, labels := loadSeries(p.data)
+	rows := max(1, n-len(out)-1) // the legend takes the last line
+	lines, owners := chart.Plot(chart.Spec{Width: m.width, Height: rows, Series: series, Line: float64(v.vcpus)})
+	styles := make([]lipgloss.Style, len(labels))
+	for k, l := range labels {
+		styles[k] = colours[l]
+	}
+	for r, l := range lines {
+		out = append(out, colourCells(l, owners[r], styles))
+	}
+	return append(out, legend(labels, colours, m.width))
+}
+
+// vcpuLabel names the chart's line: the count, or unknown with why when a
+// lookup failed (AC8, AC22).
+func (m *Model) vcpuLabel() string {
+	v := &m.view
+	switch {
+	case v.vcpus > 0:
+		return fmt.Sprintf("vCPU: %d", v.vcpus)
+	case v.vcpuErr != nil:
+		return "vCPU: unknown (" + shortError(v.vcpuErr) + ")"
+	}
+	return "vCPU: unknown"
+}
+
+// shortError is err as briefly as a label allows: a denial names only the
+// action it lacks.
+func shortError(err error) string {
+	if e, ok := errors.AsType[*aws.Error](err); ok && e.Kind == aws.KindDenied && e.Action != "" {
+		return "missing permission " + e.Action
+	}
+	return sanitize.String(err.Error())
+}
+
+// sqlPanel draws top SQL in n lines: a heading, a status line when the
+// last fetch failed, and a row per statement (AC10).
+func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
+	v := &m.view
+	p := &v.sql
+	text := errorText(p.err)
+	if p.err != nil && !p.have && noTopSQL(p.err, v.load.err) {
+		text = sanitize.String(v.inst.Engine) + " doesn't report top SQL" // F12
+	}
+	out := []string{dimStyle.Render("top SQL · share of load")}
+	if status := panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
+		out = append(out, truncate(status, m.width))
+	}
+	if !p.have {
+		return out
+	}
+	rows := slices.Clone(p.data.Rows)
+	slices.SortStableFunc(rows, func(a, b aws.SQLRow) int { return cmpDesc(a.Total, b.Total) })
+	if len(rows) == 0 {
+		return append(out, noSQLText)
+	}
+	rows = rows[:min(len(rows), 25, max(0, n-len(out)))]
+	sum, top := 0.0, rows[0].Total
+	for _, r := range p.data.Rows {
+		sum += r.Total
+	}
+	for _, r := range rows {
+		share := 0.0
+		if sum > 0 {
+			share = r.Total / sum * 100
+		}
+		head := fmt.Sprintf("%5.1f%% ", share) + bar(r, p.data.Waits, top, colours) + " "
+		out = append(out, head+truncate(oneLine(sanitize.String(r.Text)), m.width-lipgloss.Width(head)))
+	}
+	return out
+}
+
+func cmpDesc(a, b float64) int {
+	switch {
+	case a > b:
+		return -1
+	case a < b:
+		return 1
+	}
+	return 0
+}
+
+// bar draws r's load as barWidth cells scaled to top, split by wait in
+// the legend's colours; load beyond the listed waits is grey.
+func bar(r aws.SQLRow, waits []string, top float64, colours map[string]lipgloss.Style) string {
+	if top <= 0 {
+		return strings.Repeat(" ", barWidth)
+	}
+	var b strings.Builder
+	used, cum := 0, 0.0
+	for k, w := range r.ByWait {
+		if k >= len(waits) || w <= 0 {
+			continue
+		}
+		cum += w
+		end := min(barWidth, int(math.Round(cum/top*barWidth)))
+		if end > used {
+			b.WriteString(styleFor(colours, waits[k]).Render(strings.Repeat("█", end-used)))
+			used = end
+		}
+	}
+	if end := min(barWidth, int(math.Round(r.Total/top*barWidth))); end > used {
+		b.WriteString(otherStyle.Render(strings.Repeat("█", end-used)))
+		used = end
+	}
+	return b.String() + strings.Repeat(" ", barWidth-used)
+}
+
+// noTopSQL reports whether a top-SQL failure means the engine doesn't
+// report the dimension (F12), rather than that the instance is gone: the
+// load call, on the same resource, didn't fail the same way.
+func noTopSQL(sqlErr, loadErr error) bool {
+	e, ok := errors.AsType[*aws.Error](sqlErr)
+	if !ok {
+		return false
+	}
+	return e.Kind == aws.KindUnsupported || (e.Code == "InvalidArgumentException" && !gone(loadErr))
+}
+
+// gone reports whether err says the instance's resource isn't there (F7).
+func gone(err error) bool {
+	e, ok := errors.AsType[*aws.Error](err)
+	return ok && (e.Kind == aws.KindNotFound || e.Code == "InvalidArgumentException")
+}
+
+// errorText is how a panel states err: throttling and a missing instance
+// get the spec's words (F1, F7); anything else, a denial naming its action
+// included (AC22), is its own message, sanitised as AWS text is.
+func errorText(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case isKind(err, aws.KindThrottled):
+		return throttled
+	case gone(err):
+		return goneHint + " · " + sanitize.String(err.Error())
+	}
+	return sanitize.String(err.Error())
+}
+
+func isKind(err error, k aws.Kind) bool {
+	e, ok := errors.AsType[*aws.Error](err)
+	return ok && e.Kind == k
+}
+
+// panelStatus is a panel's status line: the failure, and, when older data
+// is still shown, that it's stale and since when (F1, F2). "" if fine.
+func panelStatus(err error, have bool, fetched, text string) string {
+	if err == nil {
+		return ""
+	}
+	s := errStyle.Render(text)
+	if have {
+		s += dimStyle.Render(" · " + fmt.Sprintf(staleFormat, fetched))
+	}
+	return s
+}
+
+// loadSeries returns the chart's series, the top waits then "other", on
+// the total's time axis, and their labels. A point the total lacks a time
+// for can't be placed, so it's left out.
+func loadSeries(l aws.Load) ([]chart.Series, []string) {
+	at := make(map[int64]int, len(l.Total))
+	for k, p := range l.Total {
+		at[p.Time.UnixNano()] = k
+	}
+	values := func(points []aws.Point) []float64 {
+		v := make([]float64, len(l.Total))
+		for k := range v {
+			v[k] = math.NaN()
+		}
+		for _, p := range points {
+			if k, ok := at[p.Time.UnixNano()]; ok && !p.Missing {
+				v[k] = p.Value
+			}
+		}
+		return v
+	}
+	series := make([]chart.Series, 0, len(l.ByWait)+1)
+	labels := make([]string, 0, len(l.ByWait)+1)
+	for _, w := range l.ByWait {
+		name := sanitize.String(w.Wait)
+		series = append(series, chart.Series{Label: name, Values: values(w.Points)})
+		labels = append(labels, name)
+	}
+	series = append(series, chart.Series{Label: "other", Values: values(l.Other)})
+	return series, append(labels, "other")
+}
+
+// peak returns the largest value in points, and whether any point isn't
+// missing.
+func peak(points []aws.Point) (top float64, any bool) {
+	for _, p := range points {
+		if !p.Missing {
+			top, any = max(top, p.Value), true
+		}
+	}
+	return top, any
+}
+
+// waitColours gives each wait its colour: the chart's waits in stack
+// order, then any other wait top SQL names, so a wait has one colour in
+// both panels. Wait names are sanitised, as the labels are.
+func waitColours(v *viewState) map[string]lipgloss.Style {
+	c := map[string]lipgloss.Style{"other": otherStyle}
+	add := func(name string) {
+		name = sanitize.String(name)
+		if _, ok := c[name]; !ok {
+			c[name] = lipgloss.NewStyle().Foreground(lipgloss.Color(palette[(len(c)-1)%len(palette)]))
+		}
+	}
+	for _, w := range v.load.data.ByWait {
+		add(w.Wait)
+	}
+	for _, w := range v.sql.data.Waits {
+		add(w)
+	}
+	return c
+}
+
+func styleFor(c map[string]lipgloss.Style, wait string) lipgloss.Style {
+	if s, ok := c[sanitize.String(wait)]; ok {
+		return s
+	}
+	return otherStyle
+}
+
+// colourCells colours a chart line by its cells' owners, a run at a time.
+func colourCells(line string, owners []int, styles []lipgloss.Style) string {
+	cells := []rune(line)
+	var b strings.Builder
+	for start := 0; start < len(cells); {
+		end := start + 1
+		for end < len(cells) && owners[end] == owners[start] {
+			end++
+		}
+		run := string(cells[start:end])
+		switch o := owners[start]; {
+		case o >= 0 && o < len(styles):
+			b.WriteString(styles[o].Render(run))
+		case o == chart.LineCell:
+			b.WriteString(lineStyle.Render(run))
+		case o == chart.Gap:
+			b.WriteString(dimStyle.Render(run))
+		default:
+			b.WriteString(run)
+		}
+		start = end
+	}
+	return b.String()
+}
+
+// legend names the bands in their colours, as many as fit in width.
+func legend(labels []string, colours map[string]lipgloss.Style, width int) string {
+	var b strings.Builder
+	used := 0
+	for _, l := range labels {
+		item := "■ " + l
+		w := lipgloss.Width(item) + 2
+		if width > 0 && used+w > width {
+			break
+		}
+		b.WriteString(colours[l].Render("■") + " " + l + "  ")
+		used += w
+	}
+	return strings.TrimRight(b.String(), " ")
+}

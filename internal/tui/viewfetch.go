@@ -1,0 +1,274 @@
+package tui
+
+import (
+	"context"
+	"math"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/cli"
+)
+
+// noFetch is a panel's fetch id when nothing is in flight for it.
+const noFetch = -1
+
+// panel is one part of the instance view and what it last fetched. Data
+// stays when a later fetch fails, marked stale with when it arrived (F1,
+// F2); each panel fails on its own (F4).
+type panel[T any] struct {
+	data    T
+	have    bool      // data holds a fetched result
+	fetched time.Time // when data arrived, by the injected clock
+	err     error     // the latest fetch's failure, if it failed
+	id      int       // the fetch in flight, or noFetch; one at most (F6)
+}
+
+// settle records a fetch's outcome.
+func (p *panel[T]) settle(data T, err error, now time.Time) {
+	p.id = noFetch
+	if err != nil {
+		p.err = err
+		return
+	}
+	p.data, p.have, p.fetched, p.err = data, true, now, nil
+}
+
+// viewState is the instance view: its instance, its two panels and the
+// vCPU count for the chart's line.
+type viewState struct {
+	inst aws.Instance
+	// describeID is the Describe call of a view opened by --instance,
+	// until it answers; the panels wait for it.
+	describeID int
+	load       panel[aws.Load]
+	sql        panel[aws.TopSQL]
+	// vcpus is the count once known (0 until then), vcpuErr why the last
+	// lookup failed, and vcpuID that lookup in flight (ADR 0010).
+	vcpus   int
+	vcpuErr error
+	vcpuID  int
+	// askedLoad says the load in flight asks for os.general.numVCPUs.
+	askedLoad bool
+	// gen tells this view's auto-refresh ticks from those of a view left
+	// before: leaving or opening a view changes it.
+	gen int
+}
+
+// Results of the view's calls, delivered inside fetchDoneMsg.
+type (
+	loadResult struct {
+		load aws.Load
+		err  error
+	}
+	sqlResult struct {
+		top aws.TopSQL
+		err error
+	}
+	vcpuResult struct {
+		n   int
+		err error
+	}
+	describeResult struct {
+		inst aws.Instance
+		err  error
+	}
+)
+
+// refreshTickMsg is an auto-refresh tick of the view generation gen.
+type refreshTickMsg struct{ gen int }
+
+// openView shows i's view and fetches it, unless Performance Insights is
+// off there: then it makes no call at all (AC21).
+func (m *Model) openView(i aws.Instance) tea.Cmd {
+	m.cancelView()
+	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
+		sql: panel[aws.TopSQL]{id: noFetch}, vcpuID: noFetch, gen: m.view.gen + 1}
+	m.notice = ""
+	m.setScreen(screenInstance)
+	if !i.PIEnabled {
+		return nil
+	}
+	return tea.Batch(m.refreshView(), m.tick())
+}
+
+// openByID opens the view of the instance named by --instance: one
+// filtered Describe call, then the view's own calls (AC9).
+func (m *Model) openByID(id string) tea.Cmd {
+	m.view = viewState{inst: aws.Instance{ID: id}, load: panel[aws.Load]{id: noFetch},
+		sql: panel[aws.TopSQL]{id: noFetch}, vcpuID: noFetch}
+	m.setScreen(screenInstance)
+	instances := m.cfg.Instances
+	var cmd tea.Cmd
+	m.view.describeID, cmd = m.fetch(func(ctx context.Context) tea.Msg {
+		i, err := instances.Describe(ctx, id)
+		return describeResult{inst: i, err: err}
+	})
+	return cmd
+}
+
+// refreshView cancels the view's calls in flight and starts them again
+// (F6): one load and one top-SQL call (AC9), and the vCPU lookup when the
+// count isn't known and the load call can't carry it (ADR 0010).
+func (m *Model) refreshView() tea.Cmd {
+	v := &m.view
+	if !v.inst.PIEnabled || v.describeID != noFetch {
+		return nil
+	}
+	m.cancelPanels()
+	n, askLoad := v.inst.KnownVCPUs()
+	if n > 0 {
+		v.vcpus = n
+	}
+	v.askedLoad = askLoad && v.vcpus == 0
+	insights, w := m.cfg.Insights, m.window
+	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Span: w.Span, Period: w.Period, WithVCPUs: v.askedLoad}
+	sq := aws.TopSQLQuery{ResourceID: v.inst.ResourceID, Engine: v.inst.Engine, Span: w.Span, Period: w.Period}
+	var loadCmd, sqlCmd tea.Cmd
+	v.load.id, loadCmd = m.fetch(func(ctx context.Context) tea.Msg {
+		l, err := insights.Load(ctx, lq)
+		return loadResult{load: l, err: err}
+	})
+	v.sql.id, sqlCmd = m.fetch(func(ctx context.Context) tea.Msg {
+		t, err := insights.TopSQL(ctx, sq)
+		return sqlResult{top: t, err: err}
+	})
+	cmds := []tea.Cmd{loadCmd, sqlCmd}
+	if v.vcpus == 0 && !v.askedLoad {
+		cmds = append(cmds, m.lookUpVCPUs())
+	}
+	return tea.Batch(cmds...)
+}
+
+// lookUpVCPUs asks EC2 for the class's count: the last source before
+// unknown, never for db.serverless (ADR 0010).
+func (m *Model) lookUpVCPUs() tea.Cmd {
+	v := &m.view
+	if v.inst.Serverless() || v.vcpuID != noFetch {
+		return nil
+	}
+	vcpus, class := m.cfg.VCPUs, v.inst.Class
+	var cmd tea.Cmd
+	v.vcpuID, cmd = m.fetch(func(ctx context.Context) tea.Msg {
+		n, err := vcpus.ForClass(ctx, class)
+		return vcpuResult{n: n, err: err}
+	})
+	return cmd
+}
+
+// viewResult takes the result of the view's call id. A result of a call
+// since cancelled or replaced is dropped.
+func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
+	v := &m.view
+	switch r := result.(type) {
+	case loadResult:
+		if id != v.load.id {
+			return nil
+		}
+		v.load.settle(r.load, r.err, m.cfg.Now())
+		if r.err == nil && v.askedLoad {
+			if n := lastVCPUs(r.load.VCPUs); n > 0 {
+				v.vcpus, v.vcpuErr = n, nil
+				return nil
+			}
+			return m.lookUpVCPUs() // Enhanced Monitoring had no count: 0 is absent
+		}
+	case sqlResult:
+		if id == v.sql.id {
+			v.sql.settle(r.top, r.err, m.cfg.Now())
+		}
+	case vcpuResult:
+		if id != v.vcpuID {
+			return nil
+		}
+		v.vcpuID = noFetch
+		v.vcpuErr = r.err
+		if r.err == nil {
+			v.vcpus = r.n
+		}
+	case describeResult:
+		if id != v.describeID {
+			return nil
+		}
+		v.describeID = noFetch
+		if r.err != nil {
+			// An unknown ID lands on the list with the reason (F7).
+			m.notice = "can't open " + v.inst.ID + ": " + r.err.Error()
+			m.setScreen(screenList)
+			return m.startListing()
+		}
+		return m.openView(r.inst)
+	}
+	return nil
+}
+
+// lastVCPUs is the latest count in points, or 0 when there's none.
+func lastVCPUs(points []aws.Point) int {
+	for i := len(points) - 1; i >= 0; i-- {
+		if !points[i].Missing {
+			return int(math.Round(points[i].Value))
+		}
+	}
+	return 0
+}
+
+// tick schedules the view's next auto-refresh, only with --refresh, so an
+// idle view without it makes no calls (AC15).
+func (m *Model) tick() tea.Cmd {
+	if m.cfg.Refresh <= 0 {
+		return nil
+	}
+	gen := m.view.gen
+	return tea.Tick(m.cfg.Refresh, func(time.Time) tea.Msg { return refreshTickMsg{gen: gen} })
+}
+
+// autoRefresh handles a tick: it refetches unless a fetch is still in
+// flight, which it leaves alone (F6), and schedules the next tick. A tick
+// from a view since left ends that view's ticking.
+func (m *Model) autoRefresh(t refreshTickMsg) tea.Cmd {
+	if t.gen != m.view.gen || m.screen != screenInstance {
+		return nil
+	}
+	if m.panelsInFlight() {
+		return m.tick()
+	}
+	return tea.Batch(m.refreshView(), m.tick())
+}
+
+func (m *Model) panelsInFlight() bool {
+	v := m.view
+	return v.load.id != noFetch || v.sql.id != noFetch || v.vcpuID != noFetch
+}
+
+// cancelPanels cancels the view's calls in flight.
+func (m *Model) cancelPanels() {
+	v := &m.view
+	for _, id := range []*int{&v.load.id, &v.sql.id, &v.vcpuID} {
+		m.finish(*id) // cancels it, if it is in flight
+		*id = noFetch
+	}
+}
+
+// cancelView cancels every call of the view, its Describe included, and
+// stops its auto-refresh (AC17).
+func (m *Model) cancelView() {
+	m.cancelPanels()
+	m.finish(m.view.describeID)
+	m.view.describeID = noFetch
+	m.view.gen++
+}
+
+// shiftWindow moves to the preset by steps from the current one, wrapping
+// around, and refetches the view for it (AC7).
+func (m *Model) shiftWindow(by int) tea.Cmd {
+	ws := cli.Windows()
+	at := 0
+	for i, w := range ws {
+		if w.Name == m.window.Name {
+			at = i
+		}
+	}
+	m.window = ws[(at+by+len(ws))%len(ws)]
+	return m.refreshView()
+}

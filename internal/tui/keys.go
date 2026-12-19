@@ -8,8 +8,9 @@ type keyMap struct {
 	Quit, Help, Back, Refresh key.Binding
 	Up, Down, Filter, Open    key.Binding
 	// Return is Esc on the instance screen, where going back is all it
-	// does; it's offered only there (setScreen enables it).
-	Return key.Binding
+	// does; it, Window and WindowBack act only there (setScreen enables
+	// them).
+	Return, Window, WindowBack key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -23,18 +24,22 @@ func newKeyMap() keyMap {
 		Filter:  key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
 		Open:    key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open")),
 		Return:  key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"), key.WithDisabled()),
+		// t/T name both in the footer; T has its own line in the ? help.
+		Window:     key.NewBinding(key.WithKeys("t"), key.WithHelp("t/T", "window"), key.WithDisabled()),
+		WindowBack: key.NewBinding(key.WithKeys("T"), key.WithHelp("T", "previous window"), key.WithDisabled()),
 	}
 }
 
 // ShortHelp is the one-line footer.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Return, k.Filter, k.Open, k.Refresh, k.Help, k.Quit}
+	return []key.Binding{k.Return, k.Filter, k.Open, k.Window, k.Refresh, k.Help, k.Quit}
 }
 
 // FullHelp is what ? shows.
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.Open, k.Filter},
-		{k.Return, k.Refresh, k.Back, k.Help, k.Quit},
+		{k.Window, k.WindowBack, k.Return, k.Refresh},
+		{k.Back, k.Help, k.Quit},
 	}
 }

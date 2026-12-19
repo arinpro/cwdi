@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
@@ -22,23 +23,46 @@ const (
 	minHeight = 24
 )
 
-// Instances is what the UI needs from AWS to list instances. The session
-// from internal/aws and its test fake both satisfy it.
+// Instances is what the UI needs from AWS to list instances, and to find
+// the one --instance names. The session from internal/aws and its test
+// fake both satisfy it, as they do Insights and VCPUs.
 type Instances interface {
 	List(ctx context.Context, page func([]aws.Instance) error) (skipped int, err error)
+	Describe(ctx context.Context, id string) (aws.Instance, error)
+}
+
+// Insights is what the instance view reads from Performance Insights.
+type Insights interface {
+	Load(ctx context.Context, q aws.LoadQuery) (aws.Load, error)
+	TopSQL(ctx context.Context, q aws.TopSQLQuery) (aws.TopSQL, error)
+}
+
+// VCPUs looks up an instance class's vCPU count (ADR 0010).
+type VCPUs interface {
+	ForClass(ctx context.Context, class string) (int, error)
 }
 
 // Config is everything the UI needs from the command.
 type Config struct {
 	// Instances lists the region's instances.
 	Instances Instances
+	// Insights and VCPUs feed the instance view.
+	Insights Insights
+	VCPUs    VCPUs
+	// Now is the clock that stamps fetched data (spec F1, F2).
+	Now func() time.Time
 	// Region and Profile name where cwdi is looking; Profile is "" for the
 	// SDK default chain.
 	Region, Profile string
 	// Endpoint is the AWS endpoint override, or "" for AWS's own (AC24).
 	Endpoint string
-	// Window is the time window shown in the header.
+	// Window is the starting time window (--window).
 	Window cli.Window
+	// Instance opens this instance's view at start instead of the list
+	// (--instance); "" shows the list.
+	Instance string
+	// Refresh is the auto-refresh interval (--refresh); 0 is off.
+	Refresh time.Duration
 }
 
 // Model is the UI's Bubble Tea model. Every AWS call runs as a command
@@ -56,9 +80,13 @@ type Model struct {
 	fetches   map[int]context.CancelFunc
 	nextFetch int
 
-	screen   screen
-	list     listState
-	selected aws.Instance // the instance screenInstance shows
+	screen screen
+	list   listState
+	listed bool // a listing has been started this session
+	// notice is said above the list, such as why --instance didn't open.
+	notice string
+	window cli.Window // the view's time window, cycled with t and T
+	view   viewState
 }
 
 // fetchDoneMsg ends the fetch id, carrying what it returned.
@@ -76,11 +104,19 @@ func New(c Config) *Model {
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		fetches: map[int]context.CancelFunc{},
 		list:    listState{id: noListing},
+		window:  c.Window,
+		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, sql: panel[aws.TopSQL]{id: noFetch}, vcpuID: noFetch},
 	}
 }
 
-// Init implements tea.Model: it starts listing the region's instances.
-func (m *Model) Init() tea.Cmd { return m.startListing() }
+// Init implements tea.Model: it starts listing the region's instances, or
+// opens the instance --instance names.
+func (m *Model) Init() tea.Cmd {
+	if m.cfg.Instance != "" {
+		return m.openByID(m.cfg.Instance)
+	}
+	return m.startListing()
+}
 
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -93,7 +129,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 	case fetchDoneMsg:
 		m.finish(msg.id)
-		return m, nil
+		return m, m.viewResult(msg.id, msg.result)
+	case refreshTickMsg:
+		return m, m.autoRefresh(msg)
 	case tea.PasteMsg:
 		if m.screen == screenList && m.list.filtering {
 			m.list.filter += oneLine(msg.Content)
@@ -134,12 +172,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 	case screenInstance:
-		if key.Matches(msg, m.keys.Return) {
-			// Leaving a view cancels its calls (AC17); the list's own
-			// listing keeps running.
-			m.setScreen(screenList)
-		}
-		return m, nil
+		return m, m.viewKey(msg)
 	}
 	return m, nil
 }
@@ -179,10 +212,12 @@ func (m *Model) finish(id int) {
 func (m *Model) setScreen(s screen) {
 	m.screen = s
 	onList := s == screenList
-	for _, b := range []*key.Binding{&m.keys.Up, &m.keys.Down, &m.keys.Filter, &m.keys.Open, &m.keys.Refresh, &m.keys.Back} {
+	for _, b := range []*key.Binding{&m.keys.Up, &m.keys.Down, &m.keys.Filter, &m.keys.Open, &m.keys.Back} {
 		b.SetEnabled(onList)
 	}
-	m.keys.Return.SetEnabled(!onList)
+	for _, b := range []*key.Binding{&m.keys.Return, &m.keys.Window, &m.keys.WindowBack} {
+		b.SetEnabled(!onList)
+	}
 }
 
 // profileName is how the UI names the profile: "default chain" without one.
@@ -226,14 +261,19 @@ func (m *Model) render() string {
 	} else {
 		foot = dimStyle.Render(m.help.ShortHelpView(m.keys.ShortHelp()))
 	}
+	// The lines left for the body once the header, the footer (as tall as
+	// it is drawn now) and the two blank lines are placed.
+	lines := m.height - lipgloss.Height(head) - lipgloss.Height(foot) - 2
 	var body string
 	switch m.screen {
 	case screenList:
-		// The lines left for the list once the header, the footer (as
-		// tall as it is drawn now) and the two blank lines are placed.
-		body = m.renderList(m.height - lipgloss.Height(head) - lipgloss.Height(foot) - 2)
+		if m.notice != "" {
+			body = errStyle.Render(truncate(sanitize.String(m.notice), m.width)) + "\n"
+			lines--
+		}
+		body += m.renderList(lines)
 	case screenInstance:
-		body = m.renderInstance()
+		body = m.renderInstance(lines)
 	}
 	return head + "\n\n" + body + "\n\n" + foot
 }
@@ -245,7 +285,7 @@ func (m *Model) render() string {
 func (m *Model) header() string {
 	profile := sanitize.String(m.profileName())
 	line := func() string {
-		l := fmt.Sprintf("cwdi · %s · profile %s · window %s", sanitize.String(m.cfg.Region), profile, m.cfg.Window.Name)
+		l := fmt.Sprintf("cwdi · %s · profile %s · window %s", sanitize.String(m.cfg.Region), profile, m.window.Name)
 		if len(m.fetches) > 0 {
 			l += " " + m.spinner.View()
 		}
