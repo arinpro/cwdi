@@ -96,10 +96,15 @@ func runWith(args []string, stdout, stderr io.Writer, d deps) int {
 	// recovered panic included (F15), prints on a usable shell.
 	if err := d.startUI(ctx, tui.Config{
 		Instances: session.Instances(),
+		Insights:  session.Insights(),
+		VCPUs:     session.VCPUs(),
+		Now:       time.Now, // main is where the real clock is injected
 		Region:    session.Region(),
 		Profile:   session.Profile(),
 		Endpoint:  session.Endpoint(),
 		Window:    opts.Window,
+		Instance:  opts.Instance,
+		Refresh:   opts.Refresh,
 	}); err != nil {
 		fmt.Fprintf(stderr, "cwdi: %v\n", err)
 		return exitRuntime

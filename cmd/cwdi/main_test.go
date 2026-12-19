@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/arinpro/cwdi/internal/tui"
 )
@@ -145,6 +146,22 @@ func TestRunStartsUIOnTerminalAndExits0(t *testing.T) {
 	c := ui.cfg
 	if c.Region != "eu-west-1" || c.Profile != "" || c.Endpoint != "https://127.0.0.1:9297" || c.Window.Name != "15m" || c.Instances == nil {
 		t.Errorf("UI config = %+v, want region eu-west-1, no profile, the endpoint override, window 15m and instances", c)
+	}
+}
+
+func TestRunPassesInstanceWindowRefreshToUI(t *testing.T) {
+	isolateAWS(t)
+	ui := &fakeUI{}
+	code, _, stderr := runOnTerminal(ui, "--region", "eu-west-1", "--instance", "db-1", "--window", "6h", "--refresh", "45s")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	c := ui.cfg
+	if c.Instance != "db-1" || c.Window.Name != "6h" || c.Refresh != 45*time.Second {
+		t.Errorf("UI config: instance %q, window %q, refresh %v; want db-1, 6h, 45s", c.Instance, c.Window.Name, c.Refresh)
+	}
+	if c.Insights == nil || c.VCPUs == nil || c.Now == nil {
+		t.Errorf("UI config lacks the view's readers or clock: %+v", c)
 	}
 }
 
