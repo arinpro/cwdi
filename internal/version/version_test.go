@@ -50,6 +50,13 @@ func TestGetFallsBackToBuildInfo(t *testing.T) {
 			want:  Info{Version: "dev", Commit: "0123abcd", Date: "2026-12-19T10:00:00Z"},
 		},
 		{
+			name:  "a build without a module version keeps the default",
+			flags: [3]string{"dev", "none", "unknown"},
+			bi:    &debug.BuildInfo{},
+			ok:    true,
+			want:  Info{Version: "dev", Commit: "none", Date: "unknown"},
+		},
+		{
 			name:  "no build info keeps the defaults",
 			flags: [3]string{"dev", "none", "unknown"},
 			ok:    false,

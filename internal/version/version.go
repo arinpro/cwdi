@@ -38,7 +38,7 @@ func get(read func() (*debug.BuildInfo, bool)) Info {
 		return info
 	}
 	bi, ok := read()
-	if !ok || bi == nil {
+	if !ok {
 		return info
 	}
 	if v := bi.Main.Version; v != "" && v != "(devel)" {

@@ -45,6 +45,6 @@ func readmeEngines(t *testing.T) []string {
 func TestReadmeEnginesMatchSupportedEngines(t *testing.T) {
 	want := slices.Sorted(maps.Keys(engines))
 	if got := readmeEngines(t); !slices.Equal(got, want) {
-		t.Errorf("README lists engines\n  %v\nwant exactly the supported engines\n  %v", got, want)
+		t.Errorf("README lists engines (the code spans in the table's second column, \"RDS engine names\")\n  %v\nwant exactly the supported engines\n  %v", got, want)
 	}
 }

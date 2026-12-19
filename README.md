@@ -49,7 +49,7 @@ cwdi --region eu-west-1          # or set AWS_REGION / AWS_PROFILE as usual
 
 1. Pick an instance with `↑`/`↓` (or `/` to filter) and press `Enter`.
 2. Read its load by wait event against its vCPUs, with the top SQL below.
-   Press `t` for a longer window.
+   Press `t`/`T` to change the time window.
 3. Move through top SQL with `↑`/`↓`, press `Enter` to read a statement
    in full, and `y` to copy it. `?` shows every key; `q` quits.
 
@@ -172,6 +172,8 @@ can't drift apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
   `arn:aws:pi:<region>:<account>:metrics/rds/<DbiResourceId>`.
 
 ## How it works
+
+The full behaviour is in the [R1 spec](docs/specs/cwdi-load-and-top-sql.md).
 
 See [docs/architecture.md](docs/architecture.md) and the decisions in
 [docs/adr](docs/adr). In short: `cmd/cwdi` parses flags through
