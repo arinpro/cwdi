@@ -15,6 +15,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/rds v1.139.1
 	github.com/aws/smithy-go v1.31.2
 	github.com/charmbracelet/x/ansi v0.12.0
+	github.com/creack/pty v1.1.24
 	github.com/jackc/pgx/v5 v5.13.0
 	golang.org/x/term v0.49.0
 )
