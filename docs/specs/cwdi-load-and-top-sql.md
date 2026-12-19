@@ -78,7 +78,7 @@ the fleet view; Windows.
 ## 3. Behaviour and acceptance criteria
 
 ### Startup and listing
-- [ ] **AC1** `cwdi` starts with the SDK default chain. `--profile` and
+- [x] **AC1** `cwdi` starts with the SDK default chain. `--profile` and
   `--region` override it. With no region resolved, it exits with code 2 and
   the message `no AWS region: set --region or AWS_REGION`.
 - [x] **AC2** The first screen is the instance list for the region. Columns:
@@ -98,17 +98,17 @@ the fleet view; Windows.
   call. A fixture of 250 instances makes exactly 3 calls.
 
 ### Instance view: load
-- [ ] **AC5** `Enter` on an instance opens its view: a load chart on top and
+- [x] **AC5** `Enter` on an instance opens its view: a load chart on top and
   top SQL below.
-- [ ] **AC6** The load chart shows average active sessions (`db.load.avg`),
+- [x] **AC6** The load chart shows average active sessions (`db.load.avg`),
   stacked by the top 10 `db.wait_event` values plus "other", for the
   selected window.
-- [ ] **AC7** Window presets are 5m, 15m, 1h, 3h, 6h, 24h and 7d; the
+- [x] **AC7** Window presets are 5m, 15m, 1h, 3h, 6h, 24h and 7d; the
   default is 1h. `t` and `T` cycle through them. Each preset maps to a
   fixed Performance Insights period: 5m and 15m use 1s, 1h and 3h use 60s,
   6h and 24h use 300s, 7d uses 3600s. The chart resamples to the terminal
   width.
-- [ ] **AC8** When the vCPU count is known, it's drawn as a horizontal line.
+- [x] **AC8** When the vCPU count is known, it's drawn as a horizontal line.
   When unknown (for example Aurora Serverless v2, or the source isn't
   available), the chart shows `vCPU: unknown` and no line. Per ADR 0010
   the count comes from `ProcessorFeatures` when set, else from
@@ -118,7 +118,7 @@ the fleet view; Windows.
   `.tpc` skipped), else unknown; `db.serverless` is always unknown. Tests cover a
   customised Oracle class, Enhanced Monitoring off, and a `.tpc` class
   across two refreshes.
-- [ ] **AC9** Load and top SQL for one window come from exactly 1
+- [x] **AC9** Load and top SQL for one window come from exactly 1
   `GetResourceMetrics` call and 1 `DescribeDimensionKeys` call, plus at
   most 1 call for the vCPU count. Opening a view whose instance isn't in
   the listed data (opened with `--instance`) adds 1
@@ -126,7 +126,7 @@ the fleet view; Windows.
   never per refresh. Test: a counting fake client.
 
 ### Instance view: top SQL
-- [ ] **AC10** Top SQL lists up to 25 statements grouped by the
+- [x] **AC10** Top SQL lists up to 25 statements grouped by the
   tokenized-SQL dimension for the engine, sorted by load. Each row has its
   share of load and a bar split by wait event; the split comes from the
   same call, so no extra call.
@@ -155,14 +155,14 @@ the fleet view; Windows.
   environment.
 
 ### Refresh and responsiveness
-- [ ] **AC15** `r` refetches the current view. `--refresh <d>` turns on
+- [x] **AC15** `r` refetches the current view. `--refresh <d>` turns on
   auto-refresh: values under 30s are rejected with exit 2, and without the
   flag there's no auto-refresh. A view left idle for 10 minutes without the
   flag makes 0 calls.
 - [x] **AC16** While calls are in flight, the UI draws a spinner and handles
   keys. A test with a client blocked for 5s confirms navigation and `q`
   still work.
-- [ ] **AC17** Leaving a view or pressing `Esc` (outside the filter) cancels its in-flight calls
+- [x] **AC17** Leaving a view or pressing `Esc` (outside the filter) cancels its in-flight calls
   through context. A test checks the fake client sees the cancellation.
 - [x] **AC18** `q` or `Ctrl-C` exits with code 0 and restores the terminal,
   even when calls are in flight.
@@ -178,7 +178,7 @@ the fleet view; Windows.
   it (cwdi has no log; ADR 0007).
 
 ### Instances that can't be read
-- [ ] **AC21** Instances with Performance Insights off show `PI off` in the
+- [x] **AC21** Instances with Performance Insights off show `PI off` in the
   list. Opening one explains that Performance Insights is disabled, and
   cwdi offers no fix that changes anything.
 - [ ] **AC22** On a denial (RDS `AccessDenied` or
@@ -441,12 +441,12 @@ the interface it consumes, and M2 implements it.
 chosen window, with refresh.
 
 **Acceptance criteria**
-- [ ] AC1 end to end, AC6, AC7, AC8, AC10, AC15, AC21 (the open message).
-- [ ] F1 and F2 in the UI (the throttle message, last data kept and
+- [x] AC1 end to end, AC6, AC7, AC8, AC10, AC15, AC21 (the open message).
+- [x] F1 and F2 in the UI (the throttle message, last data kept and
   marked stale with its fetch time, no exit), F3, F4, F5, F6, F7, F12.
-- [ ] AC9's vCPU call bound (at most one call, cached per class) and AC22's
+- [x] AC9's vCPU call bound (at most one call, cached per class) and AC22's
   `ec2:DescribeInstanceTypes` message, once the EC2 call exists.
-- [ ] `--instance` and `--window` open the view directly.
+- [x] `--instance` and `--window` open the view directly.
 - [x] The vCPU source per ADR 0010, with `ec2:DescribeInstanceTypes` added
   to the allow-list and its interface in `internal/aws`.
 
