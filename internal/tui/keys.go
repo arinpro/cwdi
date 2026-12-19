@@ -24,9 +24,9 @@ func newKeyMap() keyMap {
 		Filter:  key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
 		Open:    key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open")),
 		Return:  key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"), key.WithDisabled()),
-		// t/T name both in the footer; T has its own line in the ? help.
+		// Window's help names both keys, so WindowBack has none of its own.
 		Window:     key.NewBinding(key.WithKeys("t"), key.WithHelp("t/T", "window"), key.WithDisabled()),
-		WindowBack: key.NewBinding(key.WithKeys("T"), key.WithHelp("T", "previous window"), key.WithDisabled()),
+		WindowBack: key.NewBinding(key.WithKeys("T"), key.WithDisabled()),
 	}
 }
 
@@ -39,7 +39,7 @@ func (k keyMap) ShortHelp() []key.Binding {
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.Open, k.Filter},
-		{k.Window, k.WindowBack, k.Return, k.Refresh},
+		{k.Window, k.Return, k.Refresh}, // Window's help names T too
 		{k.Back, k.Help, k.Quit},
 	}
 }

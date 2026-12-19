@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -280,8 +281,8 @@ func TestAtMostOneVCPUCallPerRefresh(t *testing.T) {
 	for n := 2; n <= 3; n++ {
 		d.send(press("r"))
 		d.settleAll()
-		if got := f.Calls("ForClass"); got > n {
-			t.Errorf("after %d refreshes: Calls(ForClass) = %d, want at most %d (AC9)", n-1, got, n)
+		if got := f.Calls("ForClass"); got != n {
+			t.Errorf("after %d refreshes: Calls(ForClass) = %d, want %d: one per refresh (AC9)", n-1, got, n)
 		}
 	}
 	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
@@ -670,5 +671,174 @@ func TestSQLTextAndWaitNamesSanitised(t *testing.T) {
 	if strings.ContainsRune(v, '\a') || strings.ContainsRune(v, '\u009b') || strings.Contains(v, "\x9b") ||
 		strings.Contains(v, "\x1b]") || strings.Contains(v, "\x1b[2J") {
 		t.Errorf("view passed AWS control bytes through (AC23): %q", v)
+	}
+}
+
+func TestTopSQLBarSplitsByWait(t *testing.T) {
+	tag := func(s string) lipgloss.Style {
+		return lipgloss.NewStyle().Transform(func(in string) string { return strings.Repeat(s, len([]rune(in))) })
+	}
+	colours := map[string]lipgloss.Style{"CPU": tag("C"), "IO": tag("I")}
+	grey := otherStyle
+	otherStyle = tag("o")
+	t.Cleanup(func() { otherStyle = grey })
+	waits := []string{"CPU", "IO"}
+	cases := []struct {
+		name string
+		row  aws.SQLRow
+		want string
+	}{
+		{"two waits", aws.SQLRow{Total: 3, ByWait: []float64{2, 1}}, "CCCCCCCCCCCIIIII"},
+		{"load beyond the listed waits is grey", aws.SQLRow{Total: 3, ByWait: []float64{1.5, 0}}, "CCCCCCCCoooooooo"},
+		{"a lighter row is shorter", aws.SQLRow{Total: 1.5, ByWait: []float64{0, 1.5}}, "IIIIIIII        "},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := bar(tc.row, waits, 3, colours); got != tc.want {
+				t.Errorf("bar() = %q, want %q (AC10)", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTopSQLSortedByLoad(t *testing.T) {
+	f := fakeWith(viewInst())
+	slices.Reverse(f.TopSQLResult.Rows) // lightest first
+	d := open(t, f)
+	v := d.view()
+	if strings.Index(v, "SELECT * FROM orders") > strings.Index(v, "UPDATE stock") {
+		t.Errorf("rows aren't sorted by load (AC10):\n%s", v)
+	}
+}
+
+func TestMissingPointsInASeriesAreGaps(t *testing.T) {
+	f := fakeWith(viewInst())
+	f.LoadResult = aws.Load{
+		Total:  pts(1, nan, 2),
+		ByWait: []aws.Series{{Wait: "CPU", Points: pts(1, nan, 2)}},
+		Other:  pts(0, nan, 0),
+	}
+	d := open(t, f)
+	v := d.view()
+	// A run of gap marks: the header's · separators never come in a row.
+	if !strings.Contains(v, "···") || strings.Contains(v, noLoadText) {
+		t.Errorf("a missing point isn't drawn as a gap (F5):\n%s", v)
+	}
+}
+
+func TestVCPUMissOrDenialIsAskedAgainOnRefresh(t *testing.T) {
+	i := viewInst()
+	i.ProcessorVCPUs = 0
+	f := fakeWith(i) // a miss
+	d := open(t, f)
+	for n := 2; n <= 3; n++ {
+		d.send(press("r"))
+		d.settleAll()
+		if got := f.Calls("ForClass"); got != n {
+			t.Errorf("after %d refreshes: Calls(ForClass) = %d, want %d (ADR 0010)", n-1, got, n)
+		}
+	}
+	f.Errs = map[string]error{"ForClass": &aws.Error{Kind: aws.KindDenied, Op: "ec2:DescribeInstanceTypes", Action: "ec2:DescribeInstanceTypes"}}
+	d.send(press("r"))
+	d.settleAll()
+	f.Errs, f.VCPUsByClass = nil, map[string]int{"db.r6g.large": 2}
+	d.send(press("r"))
+	d.settleAll()
+	if l := line(d.view(), "vCPU"); !strings.Contains(l, "vCPU: 2") || strings.Contains(l, "missing permission") {
+		t.Errorf("after the permission was granted, label %q; want vCPU: 2 (ADR 0010: denials aren't cached)", l)
+	}
+}
+
+func TestLoadFailureStillAsksEC2ForTheCount(t *testing.T) {
+	i := viewInst()
+	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
+	f := fakeWith(i)
+	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
+	f.Errs = map[string]error{"Load": &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"}}
+	d := open(t, f)
+	if n := f.Calls("ForClass"); n != 1 || d.m.view.vcpus != 2 {
+		t.Errorf("after a failed load: Calls(ForClass) = %d, count %d; want 1 and 2 (ADR 0010)", n, d.m.view.vcpus)
+	}
+}
+
+func TestWindowChangeDropsTheOldWindowsData(t *testing.T) {
+	f := fakeWith(viewInst())
+	d := open(t, f)
+	f.Errs = map[string]error{
+		"Load":   &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"},
+		"TopSQL": &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"},
+	}
+	d.send(press("t"))
+	d.settleAll()
+	v := d.view()
+	if chartDrawn(v) || strings.Contains(v, "SELECT * FROM orders") || strings.Contains(v, "stale") {
+		t.Errorf("the 1h window's data shows under window 3h:\n%s", v)
+	}
+	if !strings.Contains(v, throttled) {
+		t.Errorf("view lacks why the 3h window has no data:\n%s", v)
+	}
+}
+
+func TestEngineWithoutTopSQLOnlyOnceLoadAnswered(t *testing.T) {
+	f := fakeWith(viewInst())
+	f.Errs = map[string]error{
+		"Load":   &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"},
+		"TopSQL": &aws.Error{Kind: aws.KindOther, Op: "pi:DescribeDimensionKeys", Code: "InvalidArgumentException"},
+	}
+	d := open(t, f)
+	if v := d.view(); strings.Contains(v, "doesn't report top SQL") || !strings.Contains(v, goneHint) {
+		t.Errorf("with the load call failing otherwise, top SQL must not blame the engine (F7, F12):\n%s", v)
+	}
+	// While the load call is still in flight, it can't tell either.
+	f.Errs = map[string]error{"TopSQL": f.Errs["TopSQL"]}
+	d.send(press("r"))
+	d.settleAll()
+	d.m.view.load.id = 99 // as if a refresh's load call were in flight
+	if v := d.view(); strings.Contains(v, "doesn't report top SQL") {
+		t.Errorf("top SQL blamed the engine before the load call answered:\n%s", v)
+	}
+}
+
+func TestViewBeforeAnySizeDoesNotPanic(t *testing.T) {
+	f := fakeWith(viewInst())
+	m := New(testConfig(f))
+	m.listed = true
+	m.openView(viewInst())
+	m.view.sql.settle(someSQL(), nil, testNow)
+	m.view.load.settle(someLoad(), nil, testNow)
+	_ = m.render() // no WindowSizeMsg yet: height 0
+}
+
+func TestCaptionShowsTheChartsOwnScale(t *testing.T) {
+	f := fakeWith(viewInst())
+	vals := make([]float64, 300)
+	for k := range vals {
+		vals[k] = 2
+	}
+	vals[150] = 12 // a one-second spike among 300 points
+	f.LoadResult = aws.Load{Total: pts(vals...), Other: pts(vals...)}
+	d := open(t, f)
+	if l := line(d.view(), "AAS"); strings.Contains(l, "12.00") {
+		t.Errorf("caption %q states the raw spike, not the resampled chart's top", l)
+	}
+}
+
+func TestPIOffViewOffersNoFetchKeys(t *testing.T) {
+	i := viewInst()
+	i.PIEnabled = false
+	d := open(t, fakeWith(i))
+	if v := d.view(); strings.Contains(v, "refresh") || strings.Contains(v, "window") && !strings.Contains(line(v, "window"), "cwdi") {
+		t.Errorf("a PI-off view offers keys that can't fetch anything:\n%s", v)
+	}
+}
+
+func TestRelistingClearsTheInstanceFlagsNotice(t *testing.T) {
+	f := fakeWith(viewInst())
+	d := driveConfig(t, f, func(c *Config) { c.Instance = "db-nope" })
+	d.settleAll()
+	d.send(press("r"))
+	d.settleAll()
+	if v := d.view(); strings.Contains(v, "can't open") {
+		t.Errorf("r re-listed but the old --instance notice stayed:\n%s", v)
 	}
 }

@@ -98,7 +98,7 @@ func TestBinaryOpensAnInstanceAgainstTheEmulator(t *testing.T) {
 	// The load panel answers with a chart, or with the emulator's 501 for
 	// grouped metrics, shown like any AWS error (F14, ADR 0012).
 	waitForText(t, s, "vCPU", "pi:GetResourceMetrics")
-	waitForText(t, s, "no SQL load in this window", "%") // top SQL answered too
+	waitForText(t, s, "no SQL load in this window", "% █") // top SQL answered: no load, or a row's share and bar
 	if _, err := term.Write([]byte("q")); err != nil {
 		t.Fatal(err)
 	}

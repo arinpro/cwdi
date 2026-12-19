@@ -107,6 +107,7 @@ func (m *Model) listKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 	case key.Matches(msg, m.keys.Filter):
 		l.filtering = true
 	case key.Matches(msg, m.keys.Refresh):
+		m.notice = "" // a fresh listing; an old --instance failure is done
 		return m.startListing(), true
 	case key.Matches(msg, m.keys.Open):
 		if i, ok := l.current(); ok {

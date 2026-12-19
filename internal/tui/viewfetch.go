@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/arinpro/cwdi/internal/aws"
@@ -88,6 +89,10 @@ func (m *Model) openView(i aws.Instance) tea.Cmd {
 	m.notice = ""
 	m.setScreen(screenInstance)
 	if !i.PIEnabled {
+		// Nothing to fetch, so no refresh or window to offer (AC21).
+		for _, b := range []*key.Binding{&m.keys.Refresh, &m.keys.Window, &m.keys.WindowBack} {
+			b.SetEnabled(false)
+		}
 		return nil
 	}
 	return tea.Batch(m.refreshView(), m.tick())
@@ -113,6 +118,8 @@ func (m *Model) openByID(id string) tea.Cmd {
 // count isn't known and the load call can't carry it (ADR 0010).
 func (m *Model) refreshView() tea.Cmd {
 	v := &m.view
+	// A view waiting for --instance's Describe has a placeholder instance,
+	// PI off, so the first check covers it too; the second says so.
 	if !v.inst.PIEnabled || v.describeID != noFetch {
 		return nil
 	}
@@ -167,13 +174,16 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			return nil
 		}
 		v.load.settle(r.load, r.err, m.cfg.Now())
-		if r.err == nil && v.askedLoad {
-			if n := lastVCPUs(r.load.VCPUs); n > 0 {
-				v.vcpus, v.vcpuErr = n, nil
-				return nil
-			}
-			return m.lookUpVCPUs() // Enhanced Monitoring had no count: 0 is absent
+		if !v.askedLoad {
+			return nil
 		}
+		if n := lastVCPUs(r.load.VCPUs); r.err == nil && n > 0 {
+			v.vcpus, v.vcpuErr = n, nil
+			return nil
+		}
+		// No count from Enhanced Monitoring, 0 being absent, or no answer
+		// at all: the class is the next source (ADR 0010).
+		return m.lookUpVCPUs()
 	case sqlResult:
 		if id == v.sql.id {
 			v.sql.settle(r.top, r.err, m.cfg.Now())
@@ -227,7 +237,7 @@ func (m *Model) tick() tea.Cmd {
 // flight, which it leaves alone (F6), and schedules the next tick. A tick
 // from a view since left ends that view's ticking.
 func (m *Model) autoRefresh(t refreshTickMsg) tea.Cmd {
-	if t.gen != m.view.gen || m.screen != screenInstance {
+	if t.gen != m.view.gen { // leaving or reopening a view changes gen
 		return nil
 	}
 	if m.panelsInFlight() {
@@ -270,5 +280,10 @@ func (m *Model) shiftWindow(by int) tea.Cmd {
 		}
 	}
 	m.window = ws[(at+by+len(ws))%len(ws)]
+	// The old window's data would be wrong under the new header, even
+	// marked stale, so the panels start empty.
+	m.cancelPanels()
+	m.view.load = panel[aws.Load]{id: noFetch}
+	m.view.sql = panel[aws.TopSQL]{id: noFetch}
 	return m.refreshView()
 }

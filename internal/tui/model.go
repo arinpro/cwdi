@@ -218,6 +218,7 @@ func (m *Model) setScreen(s screen) {
 	for _, b := range []*key.Binding{&m.keys.Return, &m.keys.Window, &m.keys.WindowBack} {
 		b.SetEnabled(!onList)
 	}
+	m.keys.Refresh.SetEnabled(true) // a PI-off view turns it off again
 }
 
 // profileName is how the UI names the profile: "default chain" without one.

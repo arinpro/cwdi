@@ -105,20 +105,20 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		return out
 	}
-	top, any := peak(p.data.Total)
-	// The chart's scale: the top of the stack or the line, whichever is
-	// higher, as chart.Plot draws it.
-	caption := fmt.Sprintf("load · max %.2f AAS · %s", max(top, float64(v.vcpus)), m.vcpuLabel())
+	series, labels := loadSeries(p.data)
+	spec := chart.Spec{Width: m.width, Series: series, Line: float64(v.vcpus)}
+	// The caption names the top of the chart as drawn: a narrow chart
+	// averages points, so the raw peak would overstate it.
+	caption := fmt.Sprintf("load · max %.2f AAS · %s", chart.Scale(spec), m.vcpuLabel())
 	out := []string{dimStyle.Render(truncate(caption, m.width))}
 	if status != "" {
 		out = append(out, truncate(status, m.width))
 	}
-	if !any {
+	if !anyPoint(p.data.Total) {
 		return append(out, noLoadText) // F5: not a flat zero line
 	}
-	series, labels := loadSeries(p.data)
-	rows := max(1, n-len(out)-1) // the legend takes the last line
-	lines, owners := chart.Plot(chart.Spec{Width: m.width, Height: rows, Series: series, Line: float64(v.vcpus)})
+	spec.Height = max(1, n-len(out)-1) // the legend takes the last line
+	lines, owners := chart.Plot(spec)
 	styles := make([]lipgloss.Style, len(labels))
 	for k, l := range labels {
 		styles[k] = colours[l]
@@ -157,10 +157,12 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	v := &m.view
 	p := &v.sql
 	text := errorText(p.err)
-	if p.err != nil && !p.have && noTopSQL(p.err, v.load.err) {
+	if noTopSQL(p.err, &v.load) {
 		text = sanitize.String(v.inst.Engine) + " doesn't report top SQL" // F12
 	}
-	out := []string{dimStyle.Render("top SQL · share of load")}
+	// The share is of the top statements' load, the ones this call
+	// returned, so the panel needs nothing from the chart (F4).
+	out := []string{dimStyle.Render("top SQL · share of top-SQL load")}
 	if status := panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
 		out = append(out, truncate(status, m.width))
 	}
@@ -172,8 +174,13 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	if len(rows) == 0 {
 		return append(out, noSQLText)
 	}
-	rows = rows[:min(len(rows), 25, max(0, n-len(out)))]
-	sum, top := 0.0, rows[0].Total
+	top := rows[0].Total
+	if room := min(len(rows), 25, n-len(out)); room > 0 {
+		rows = rows[:room]
+	} else {
+		return out // no room, as before the first size message
+	}
+	sum := 0.0
 	for _, r := range p.data.Rows {
 		sum += r.Total
 	}
@@ -225,20 +232,19 @@ func bar(r aws.SQLRow, waits []string, top float64, colours map[string]lipgloss.
 }
 
 // noTopSQL reports whether a top-SQL failure means the engine doesn't
-// report the dimension (F12), rather than that the instance is gone: the
-// load call, on the same resource, didn't fail the same way.
-func noTopSQL(sqlErr, loadErr error) bool {
-	e, ok := errors.AsType[*aws.Error](sqlErr)
-	if !ok {
-		return false
-	}
-	return e.Kind == aws.KindUnsupported || (e.Code == "InvalidArgumentException" && !gone(loadErr))
+// report the dimension (F12), rather than that the instance is gone (F7):
+// Performance Insights says InvalidArgumentException for both, so only a
+// load call that answered well on the same resource tells them apart.
+// While it's in flight or after it failed, the gone hint stands.
+func noTopSQL(sqlErr error, load *panel[aws.Load]) bool {
+	return gone(sqlErr) && load.id == noFetch && load.have && load.err == nil
 }
 
-// gone reports whether err says the instance's resource isn't there (F7).
+// gone reports whether err may say the instance's resource isn't there
+// (F7). The PI error shape for it is unconfirmed (see the M4 plan).
 func gone(err error) bool {
 	e, ok := errors.AsType[*aws.Error](err)
-	return ok && (e.Kind == aws.KindNotFound || e.Code == "InvalidArgumentException")
+	return ok && e.Code == "InvalidArgumentException"
 }
 
 // errorText is how a panel states err: throttling and a missing instance
@@ -305,15 +311,14 @@ func loadSeries(l aws.Load) ([]chart.Series, []string) {
 	return series, append(labels, "other")
 }
 
-// peak returns the largest value in points, and whether any point isn't
-// missing.
-func peak(points []aws.Point) (top float64, any bool) {
+// anyPoint reports whether any of points isn't missing.
+func anyPoint(points []aws.Point) bool {
 	for _, p := range points {
 		if !p.Missing {
-			top, any = max(top, p.Value), true
+			return true
 		}
 	}
-	return top, any
+	return false
 }
 
 // waitColours gives each wait its colour: the chart's waits in stack
