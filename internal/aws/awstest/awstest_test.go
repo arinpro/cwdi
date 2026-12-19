@@ -87,3 +87,17 @@ func TestFakeReleasesBlockedCallsWhenBlockCloses(t *testing.T) {
 		t.Fatalf("SQLText() = %+v, %v; want SELECT 1", got, err)
 	}
 }
+
+func TestFakeRecordsTheLatestQueries(t *testing.T) {
+	f := &awstest.Fake{}
+	ctx := context.Background()
+	_, _ = f.Load(ctx, aws.LoadQuery{ResourceID: "db-A", Period: time.Second})
+	_, _ = f.Load(ctx, aws.LoadQuery{ResourceID: "db-B", Period: time.Minute})
+	_, _ = f.TopSQL(ctx, aws.TopSQLQuery{ResourceID: "db-B", Engine: "mysql"})
+	if q := f.LastLoadQuery(); q.ResourceID != "db-B" || q.Period != time.Minute {
+		t.Errorf("LastLoadQuery() = %+v, want db-B with a 1m period", q)
+	}
+	if q := f.LastTopSQLQuery(); q.ResourceID != "db-B" || q.Engine != "mysql" {
+		t.Errorf("LastTopSQLQuery() = %+v, want db-B on mysql", q)
+	}
+}

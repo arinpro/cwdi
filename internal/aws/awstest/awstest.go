@@ -37,6 +37,22 @@ type Fake struct {
 	mu        sync.Mutex
 	calls     map[string]int
 	cancelled int
+	lastLoad  aws.LoadQuery
+	lastTop   aws.TopSQLQuery
+}
+
+// LastLoadQuery returns the query of the latest Load call.
+func (f *Fake) LastLoadQuery() aws.LoadQuery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastLoad
+}
+
+// LastTopSQLQuery returns the query of the latest TopSQL call.
+func (f *Fake) LastTopSQLQuery() aws.TopSQLQuery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastTop
 }
 
 // Calls returns how many times method was called.
@@ -101,7 +117,10 @@ func (f *Fake) Describe(ctx context.Context, id string) (aws.Instance, error) {
 }
 
 // Load implements aws.Insights.
-func (f *Fake) Load(ctx context.Context, _ aws.LoadQuery) (aws.Load, error) {
+func (f *Fake) Load(ctx context.Context, q aws.LoadQuery) (aws.Load, error) {
+	f.mu.Lock()
+	f.lastLoad = q
+	f.mu.Unlock()
 	if err := f.enter(ctx, "Load"); err != nil {
 		return aws.Load{}, err
 	}
@@ -109,7 +128,10 @@ func (f *Fake) Load(ctx context.Context, _ aws.LoadQuery) (aws.Load, error) {
 }
 
 // TopSQL implements aws.Insights.
-func (f *Fake) TopSQL(ctx context.Context, _ aws.TopSQLQuery) (aws.TopSQL, error) {
+func (f *Fake) TopSQL(ctx context.Context, q aws.TopSQLQuery) (aws.TopSQL, error) {
+	f.mu.Lock()
+	f.lastTop = q
+	f.mu.Unlock()
 	if err := f.enter(ctx, "TopSQL"); err != nil {
 		return aws.TopSQL{}, err
 	}
