@@ -7,9 +7,9 @@
 A read-only terminal UI for engineers and DBAs to explore AWS CloudWatch
 Database Insights (database load, top SQL, waits) without leaving the shell.
 
-> **Status:** in development, working towards the first release (R1 in the
-> [roadmap](docs/roadmaps/cwdi.md)). Today the binary parses its flags; the
-> terminal UI and AWS access arrive in the next milestones.
+> **Status:** experimental (v0.x), before its first release. R1 in the
+> [roadmap](docs/roadmaps/cwdi.md) is built: list instances, see load and
+> top SQL, open and copy a statement. Keys and flags may still change.
 
 ## Why
 
