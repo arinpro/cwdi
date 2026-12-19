@@ -22,6 +22,12 @@ var allowed = map[string]map[string]bool{
 	"EC2": {"DescribeInstanceTypes": true},
 }
 
+// extraPermissions are what AWS checks on cwdi's behalf without cwdi
+// calling them, so the documented IAM policy needs them too (ADR 0009):
+// kms:Decrypt when a customer-managed key encrypts Performance Insights
+// data.
+var extraPermissions = []string{"kms:Decrypt"}
+
 // allowListID names the middleware in the SDK's stack.
 const allowListID = "cwdiReadOnlyAllowList"
 

@@ -54,8 +54,46 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | Instance | `t` / `T` | Next / previous time window |
 | Instance | `Esc` | Back to the list, cancelling the view's calls |
 
-The minimal read-only IAM policy will be documented here with the
-milestone that adds it.
+### IAM permissions
+
+cwdi only reads. This is the whole policy it needs; the AWS layer refuses
+any other call before signing it, and a test checks this block against
+that allow-list, so the two can't drift apart (ADR 0009).
+
+<!-- minimal-iam-policy: checked by internal/aws/policy_test.go -->
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CwdiReads",
+      "Effect": "Allow",
+      "Action": [
+        "rds:DescribeDBInstances",
+        "pi:GetResourceMetrics",
+        "pi:DescribeDimensionKeys",
+        "pi:GetDimensionKeyDetails",
+        "ec2:DescribeInstanceTypes"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CwdiDecryptInsightsData",
+      "Effect": "Allow",
+      "Action": ["kms:Decrypt"],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+- `ec2:DescribeInstanceTypes` is the last place cwdi looks for an
+  instance's vCPU count; without it the vCPU line may say `unknown`.
+- `kms:Decrypt` is needed only when a customer-managed KMS key encrypts
+  Performance Insights data; AWS checks it when cwdi reads that data. Set
+  its `Resource` to that key's ARN.
+- The `pi:` actions can be narrowed to
+  `arn:aws:pi:<region>:<account>:metrics/rds/<DbiResourceId>`.
 
 ## Install
 
@@ -71,7 +109,7 @@ commands to verify a download are at the bottom of each release's notes.
 
 See [docs/architecture.md](docs/architecture.md) and the decisions in
 [docs/adr](docs/adr). In short: `cmd/cwdi` parses flags through
-`internal/cli`; the AWS layer (`internal/aws`) will be the only package
+`internal/cli`; the AWS layer (`internal/aws`) is the only package
 that talks to AWS, and refuses anything but allow-listed reads before
 signing; the UI (`internal/tui`) is built on Bubble Tea.
 
