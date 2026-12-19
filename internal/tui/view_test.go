@@ -825,7 +825,12 @@ func TestEngineWithoutTopSQLOnlyOnceLoadAnswered(t *testing.T) {
 		// Hand over top SQL's answer and hold the load's back.
 		var held []tea.Msg
 		for {
-			msg := <-d.msgs
+			var msg tea.Msg
+			select {
+			case msg = <-d.msgs:
+			case <-time.After(5 * time.Second):
+				t.Fatal("no top SQL answer within 5s")
+			}
 			if done, ok := msg.(fetchDoneMsg); ok {
 				if _, isSQL := done.result.(sqlResult); isSQL {
 					d.send(msg)
@@ -880,7 +885,11 @@ func TestPIOffViewOffersNoFetchKeys(t *testing.T) {
 			t.Errorf("a PI-off view offers %s, which can't fetch anything (AC21)", name)
 		}
 	}
-	if foot := line(d.view(), "quit"); strings.Contains(foot, "refresh") || strings.Contains(foot, "window") {
+	foot := line(d.view(), "quit")
+	if foot == "" {
+		t.Fatalf("no footer:\n%s", d.view())
+	}
+	if strings.Contains(foot, "refresh") || strings.Contains(foot, "window") {
 		t.Errorf("footer %q offers fetch keys", foot)
 	}
 	d.send(press("esc"))
