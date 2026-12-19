@@ -79,9 +79,10 @@ is wherever your clipboard keeps it, including any clipboard history.
 
 ### IAM permissions
 
-cwdi only reads. This is the whole policy it needs; the AWS layer refuses
-any other call before signing it, and a test checks this block against
-that allow-list, so the two can't drift apart (ADR 0009).
+cwdi only reads. This is the whole policy it needs; cwdi's RDS,
+Performance Insights and EC2 clients refuse any other call before signing
+it, and a test checks this block against that allow-list, so the two
+can't drift apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
 
 <!-- minimal-iam-policy: checked by internal/aws/policy_test.go -->
 ```json

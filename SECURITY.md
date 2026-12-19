@@ -20,7 +20,7 @@ code and covered by tests.
 
 - **Read-only.** cwdi never changes anything in AWS. Its RDS,
   Performance Insights and EC2 clients refuse, before signing, any
-  operation not on its read-only allow-list
+  operation not on cwdi's read-only allow-list
   ([ADR 0009](docs/adr/0009-read-only-enforcement.md)). The IAM policy in
   the [README](README.md#iam-permissions) is that list plus
   `kms:Decrypt`, which AWS checks when cwdi reads encrypted Performance
