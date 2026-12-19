@@ -18,10 +18,15 @@ you unless you prefer otherwise.
 These are the guarantees a report can show broken; each is enforced in
 code and covered by tests.
 
-- **Read-only.** cwdi never changes anything in AWS. Every AWS client
-  refuses, before signing, any operation not on its read-only allow-list
+- **Read-only.** cwdi never changes anything in AWS. Its RDS,
+  Performance Insights and EC2 clients refuse, before signing, any
+  operation not on its read-only allow-list
   ([ADR 0009](docs/adr/0009-read-only-enforcement.md)). The IAM policy in
-  the [README](README.md#iam-permissions) is exactly that list.
+  the [README](README.md#iam-permissions) is that list plus
+  `kms:Decrypt`, which AWS checks when cwdi reads encrypted Performance
+  Insights data. The AWS SDK's own credential providers (STS for assumed
+  roles, SSO) make their usual calls to get credentials; those are
+  outside the allow-list by design and change nothing.
 - **SQL text stays private.** Statement text fetched from Performance
   Insights is kept in memory for the session only. It is never written to
   disk, logs or error output, and leaves the process only when you copy it
