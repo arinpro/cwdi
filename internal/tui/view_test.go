@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -780,23 +781,70 @@ func TestWindowChangeDropsTheOldWindowsData(t *testing.T) {
 }
 
 func TestEngineWithoutTopSQLOnlyOnceLoadAnswered(t *testing.T) {
-	f := fakeWith(viewInst())
-	f.Errs = map[string]error{
-		"Load":   &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"},
-		"TopSQL": &aws.Error{Kind: aws.KindOther, Op: "pi:DescribeDimensionKeys", Code: "InvalidArgumentException"},
-	}
-	d := open(t, f)
-	if v := d.view(); strings.Contains(v, "doesn't report top SQL") || !strings.Contains(v, goneHint) {
-		t.Errorf("with the load call failing otherwise, top SQL must not blame the engine (F7, F12):\n%s", v)
-	}
-	// While the load call is still in flight, it can't tell either.
-	f.Errs = map[string]error{"TopSQL": f.Errs["TopSQL"]}
-	d.send(press("r"))
-	d.settleAll()
-	d.m.view.load.id = 99 // as if a refresh's load call were in flight
-	if v := d.view(); strings.Contains(v, "doesn't report top SQL") {
-		t.Errorf("top SQL blamed the engine before the load call answered:\n%s", v)
-	}
+	invalid := &aws.Error{Kind: aws.KindOther, Op: "pi:DescribeDimensionKeys", Code: "InvalidArgumentException"}
+	throttle := &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"}
+	blamesEngine := func(d *driver) bool { return strings.Contains(d.view(), "doesn't report top SQL") }
+
+	t.Run("load failing on open", func(t *testing.T) {
+		f := fakeWith(viewInst())
+		f.Errs = map[string]error{"Load": throttle, "TopSQL": invalid}
+		d := open(t, f)
+		if blamesEngine(d) || !strings.Contains(d.view(), goneHint) {
+			t.Errorf("want the gone hint, not the engine (F7, F12):\n%s", d.view())
+		}
+	})
+	t.Run("load failing after it once answered", func(t *testing.T) {
+		f := fakeWith(viewInst())
+		f.Errs = map[string]error{"TopSQL": invalid}
+		d := open(t, f) // load data, so only load.err can tell
+		f.Errs["Load"] = throttle
+		d.send(press("r"))
+		d.settleAll()
+		if blamesEngine(d) || !strings.Contains(d.view(), goneHint) {
+			t.Errorf("an earlier good load must not stand for this refresh's (F7, F12):\n%s", d.view())
+		}
+	})
+	t.Run("top SQL that once had rows", func(t *testing.T) {
+		f := fakeWith(viewInst())
+		d := open(t, f)
+		f.Errs = map[string]error{"TopSQL": invalid}
+		d.send(press("r"))
+		d.settleAll()
+		if blamesEngine(d) {
+			t.Errorf("an engine that just reported top SQL is said not to (F12):\n%s", d.view())
+		}
+	})
+	t.Run("load still in flight", func(t *testing.T) {
+		f := fakeWith(viewInst())
+		f.Errs = map[string]error{"TopSQL": invalid}
+		d := open(t, f) // the engine message, once the load answers
+		if !blamesEngine(d) {
+			t.Fatalf("want the engine message after a good load (F12):\n%s", d.view())
+		}
+		d.send(press("r"))
+		// Hand over top SQL's answer and hold the load's back.
+		var held []tea.Msg
+		for {
+			msg := <-d.msgs
+			if done, ok := msg.(fetchDoneMsg); ok {
+				if _, isSQL := done.result.(sqlResult); isSQL {
+					d.send(msg)
+					break
+				}
+			}
+			held = append(held, msg)
+		}
+		if blamesEngine(d) {
+			t.Errorf("top SQL blamed the engine before this refresh's load answered:\n%s", d.view())
+		}
+		for _, msg := range held {
+			d.send(msg)
+		}
+		d.settleAll()
+		if !blamesEngine(d) {
+			t.Errorf("want the engine message once the load answered well (F12):\n%s", d.view())
+		}
+	})
 }
 
 func TestViewBeforeAnySizeDoesNotPanic(t *testing.T) {
@@ -827,8 +875,17 @@ func TestPIOffViewOffersNoFetchKeys(t *testing.T) {
 	i := viewInst()
 	i.PIEnabled = false
 	d := open(t, fakeWith(i))
-	if v := d.view(); strings.Contains(v, "refresh") || strings.Contains(v, "window") && !strings.Contains(line(v, "window"), "cwdi") {
-		t.Errorf("a PI-off view offers keys that can't fetch anything:\n%s", v)
+	for name, k := range map[string]key.Binding{"r": d.m.keys.Refresh, "t": d.m.keys.Window, "T": d.m.keys.WindowBack} {
+		if k.Enabled() {
+			t.Errorf("a PI-off view offers %s, which can't fetch anything (AC21)", name)
+		}
+	}
+	if foot := line(d.view(), "quit"); strings.Contains(foot, "refresh") || strings.Contains(foot, "window") {
+		t.Errorf("footer %q offers fetch keys", foot)
+	}
+	d.send(press("esc"))
+	if !d.m.keys.Refresh.Enabled() {
+		t.Error("back on the list, r is still off")
 	}
 }
 

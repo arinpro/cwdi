@@ -444,7 +444,8 @@ chosen window, with refresh.
 - [x] AC1 end to end, AC6, AC7, AC8, AC10, AC15, AC21 (the open message).
 - [x] F1 and F2 in the UI (the throttle message, last data kept and
   marked stale with its fetch time, no exit), F3, F4, F5, F6, F7, F12.
-- [x] AC9's vCPU call bound (at most one call, cached per class) and AC22's
+- [x] AC9's vCPU call bound (at most one call per refresh, the cache per
+  class living in `internal/aws`) and AC22's
   `ec2:DescribeInstanceTypes` message, once the EC2 call exists.
 - [x] `--instance` and `--window` open the view directly.
 - [x] The vCPU source per ADR 0010, with `ec2:DescribeInstanceTypes` added

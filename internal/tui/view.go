@@ -157,7 +157,9 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	v := &m.view
 	p := &v.sql
 	text := errorText(p.err)
-	if noTopSQL(p.err, &v.load) {
+	// Only with no rows of its own: "doesn't report" above stale rows
+	// would contradict itself.
+	if !p.have && noTopSQL(p.err, &v.load) {
 		text = sanitize.String(v.inst.Engine) + " doesn't report top SQL" // F12
 	}
 	// The share is of the top statements' load, the ones this call
