@@ -196,9 +196,12 @@ type insights struct{ s *Session }
 // so the 7d preset isn't refused.
 func (in insights) window(span, period time.Duration) (start, end time.Time) {
 	end = in.s.now().UTC()
-	margin := max(period, time.Minute)
-	return end.Add(-min(span, retention-margin)), end
+	return end.Add(-min(span, retention-margin(period))), end
 }
+
+// margin is how far inside retention a window's start stays: one period,
+// or a minute if none is set.
+func margin(period time.Duration) time.Duration { return max(period, time.Minute) }
 
 func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 	start, end := in.window(q.Span, q.Period)
@@ -337,9 +340,16 @@ func (in insights) ExampleSQL(ctx context.Context, q ExampleQuery) (string, erro
 	if q.TokenizedID == "" {
 		return "", nil
 	}
+	// The rows' start may have aged past retention while the view stayed
+	// open (a 7d window with no refresh), and Performance Insights refuses
+	// such a start, so it's kept inside as window() keeps it.
+	start := q.Start
+	if earliest := in.s.now().UTC().Add(-(retention - margin(q.Period))); start.Before(earliest) {
+		start = earliest
+	}
 	input := &pi.DescribeDimensionKeysInput{
 		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
-		StartTime: awssdk.Time(q.Start), EndTime: awssdk.Time(q.End), Metric: awssdk.String(metricLoad),
+		StartTime: awssdk.Time(start), EndTime: awssdk.Time(q.End), Metric: awssdk.String(metricLoad),
 		// Only the id: the text, with its literals, comes from SQLText, so
 		// this call carries none.
 		GroupBy:    &pitypes.DimensionGroup{Group: awssdk.String(groupSQL), Dimensions: []string{dimSQLID}, Limit: awssdk.Int32(1)},

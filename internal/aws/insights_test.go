@@ -281,6 +281,27 @@ func TestExampleSQLAsksForTheHeaviestStatementOfTheDigest(t *testing.T) {
 	}
 }
 
+func TestExampleSQLKeepsAnOldSevenDayWindowInsideRetention(t *testing.T) {
+	body := []byte(`{"Keys":[]}`)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
+	// Rows fetched with --window 7d two hours ago, with no refresh since:
+	// their start is now past retention.
+	start, end := fixedNow.Add(-2*time.Hour-(retention-time.Hour)), fixedNow.Add(-2*time.Hour)
+	_, err := newTestSession(t, rt).Insights().ExampleSQL(context.Background(), ExampleQuery{
+		ResourceID: "db-X", TokenizedID: "T1", Start: start, End: end, Period: time.Hour,
+	})
+	if err != nil {
+		t.Fatalf("ExampleSQL() error = %v", err)
+	}
+	req := piRequest(t, rt.reqs[0])
+	if got, want := cborTime(t, req["StartTime"]), fixedNow.Add(-(retention - time.Hour)); !got.Equal(want) {
+		t.Errorf("StartTime = %v, want %v: one period inside retention, or Performance Insights refuses it", got, want)
+	}
+	if got := cborTime(t, req["EndTime"]); !got.Equal(end) {
+		t.Errorf("EndTime = %v, want the rows' end %v", got, end)
+	}
+}
+
 func TestExampleSQLWithNoStatementInTheWindowIsEmpty(t *testing.T) {
 	body := []byte(`{"Keys":[]}`)
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
