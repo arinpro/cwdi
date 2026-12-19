@@ -111,9 +111,9 @@ func TestFakeRecordsTheLatestQueries(t *testing.T) {
 	if q := f.LastLoadQuery(); q.ResourceID != "db-B" || q.Period != time.Minute {
 		t.Errorf("LastLoadQuery() = %+v, want db-B with a 1m period", q)
 	}
-	_, _ = f.SQLText(ctx, aws.SQLTextQuery{ResourceID: "db-B", Engine: "oracle-ee", SQLID: "S1"})
-	if q := f.LastSQLTextQuery(); q.Engine != "oracle-ee" || q.SQLID != "S1" {
-		t.Errorf("LastSQLTextQuery() = %+v, want S1 on oracle-ee", q)
+	_, _ = f.SQLText(ctx, aws.SQLTextQuery{ResourceID: "db-B", SQLID: "S1"})
+	if q := f.LastSQLTextQuery(); q.ResourceID != "db-B" || q.SQLID != "S1" {
+		t.Errorf("LastSQLTextQuery() = %+v, want S1 on db-B", q)
 	}
 	if q := f.LastTopSQLQuery(); q.ResourceID != "db-B" || q.Engine != "mysql" {
 		t.Errorf("LastTopSQLQuery() = %+v, want db-B on mysql", q)

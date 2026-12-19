@@ -81,12 +81,12 @@ func ExampleInsights_ExampleSQL() {
 	if err != nil || len(top.Rows) == 0 {
 		return
 	}
-	id, err := s.Insights().ExampleSQL(ctx, aws.ExampleQuery{ResourceID: in.ResourceID, TokenizedID: top.Rows[0].ID, Span: time.Hour, Period: time.Minute})
+	id, err := s.Insights().ExampleSQL(ctx, aws.ExampleQuery{ResourceID: in.ResourceID, TokenizedID: top.Rows[0].ID, Start: top.Start, End: top.End, Period: time.Minute})
 	if err != nil || id == "" {
 		fmt.Println("no statement of this digest in this window")
 		return
 	}
-	text, err := s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, Engine: in.Engine, SQLID: id})
+	text, err := s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, SQLID: id})
 	if err == nil && text.Truncated {
 		fmt.Printf("[truncated by Performance Insights at %d bytes]\n", len(text.Text))
 	}

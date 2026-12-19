@@ -108,8 +108,8 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	// The emulator answers these two with errors (grouped load is 501, the
 	// id is unknown); what matters here is what reached it and how.
 	_, _ = s.Insights().Load(ctx, aws.LoadQuery{ResourceID: in.ResourceID, Span: time.Hour, Period: time.Minute})
-	_, _ = s.Insights().ExampleSQL(ctx, aws.ExampleQuery{ResourceID: in.ResourceID, TokenizedID: "UNKNOWN", Span: time.Hour, Period: time.Minute})
-	_, _ = s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, Engine: in.Engine, SQLID: "UNKNOWN"})
+	_, _ = s.Insights().ExampleSQL(ctx, aws.ExampleQuery{ResourceID: in.ResourceID, TokenizedID: "UNKNOWN", Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
+	_, _ = s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, SQLID: "UNKNOWN"})
 	_, _ = s.VCPUs().ForClass(ctx, in.Class)
 
 	calls := rec.Calls()
@@ -236,11 +236,11 @@ func TestEmulatorTopSQLAndTextFromGeneratedActivity(t *testing.T) {
 	if digest == "" {
 		t.Fatalf("no cwdi_orders digest among %d top-SQL rows", len(top.Rows))
 	}
-	sqlID, err := s.Insights().ExampleSQL(ctx, aws.ExampleQuery{ResourceID: in.ResourceID, TokenizedID: digest, Span: time.Hour, Period: time.Minute})
+	sqlID, err := s.Insights().ExampleSQL(ctx, aws.ExampleQuery{ResourceID: in.ResourceID, TokenizedID: digest, Start: top.Start, End: top.End, Period: time.Minute})
 	if err != nil || sqlID == "" {
 		t.Fatalf("ExampleSQL(%s) = %q, %v; want the digest's heaviest statement", digest, sqlID, err)
 	}
-	text, err := s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, Engine: in.Engine, SQLID: sqlID})
+	text, err := s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, SQLID: sqlID})
 	if err != nil {
 		t.Fatalf("SQLText() error = %v", err)
 	}

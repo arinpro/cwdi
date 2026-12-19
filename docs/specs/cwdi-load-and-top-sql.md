@@ -147,9 +147,11 @@ the fleet view; Windows.
   `AVAILABLE_PARTIAL_DATA` results are kept; for `PROCESSING` the pane says
   `still loading in Performance Insights; press r`, `y` copies nothing, and
   a later open or `r` fetches again.
-- [ ] **AC13** When the stored text is truncated (Performance Insights
-  reports it as partial, or it's at the engine's byte limit), the pane shows
-  `[truncated by Performance Insights at N bytes]`.
+- [ ] **AC13** When Performance Insights reports the stored text as partial
+  (`AVAILABLE_PARTIAL_DATA`), the pane shows
+  `[truncated by Performance Insights at N bytes]`. A rule for text cut at
+  an engine's fixed byte limit waits until those limits are confirmed from
+  AWS's documentation (open question 3).
 - [ ] **AC14** `y` copies the full text per ADR 0011. In a local session
   it runs the first native tool found (`pbcopy`, `wl-copy`, `xclip`,
   `xsel`) with the text on stdin and no shell, and says "copied" only on
@@ -341,15 +343,14 @@ Flags, keys and exit codes count as public behaviour for
 2. ~~What is `DescribeDimensionKeys`' real `MaxResults` cap for top SQL?~~
    Settled: the API model caps it at 25 (0..25), matching AC10.
 3. ~~How does each engine signal truncated SQL text? AC13 needs a
-   reliable rule per engine.~~ Settled in M5: `AVAILABLE_PARTIAL_DATA` for
-   every engine, plus a text that ends at the engine's fixed limit or
-   within a multibyte character of it (Oracle
-   1,000 bytes, MySQL and Aurora MySQL 4,096). PostgreSQL's limit is set
-   per instance (`track_activity_query_size`), and no fixed figure was
-   found for SQL Server or MariaDB, so for them only
-   `AVAILABLE_PARTIAL_DATA` counts. The figures come from AWS's "Accessing
-   more SQL text" page as search results quoted it; the page itself
-   didn't load for checking.
+   reliable rule per engine.~~ Partly settled in M5: `AVAILABLE_PARTIAL_DATA`
+   marks truncation for every engine. Still open: the fixed per-engine
+   limits on AWS's "Accessing more SQL text in the Performance Insights
+   dashboard" page. Search results quoted Oracle 1,000 bytes and MySQL
+   4,096, but the page didn't load for checking, PostgreSQL's limit is set
+   per instance (`track_activity_query_size`), and an engine may cut
+   before a multibyte character or replace a broken one, so a length rule
+   needs confirmed figures and real samples first.
 4. Should `--instance` also accept an Aurora cluster ID and open its writer?
 5. Do Database Insights' Advanced and Standard modes change what the
    Performance Insights API returns within 7 days? If not, the mode column

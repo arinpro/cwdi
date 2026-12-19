@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"time"
-	"unicode/utf8"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/pi"
@@ -111,6 +110,9 @@ type TopSQLQuery struct {
 type TopSQL struct {
 	// Waits names the partitions; each row's ByWait follows this order.
 	Waits []string
+	// Start and End are the window the rows cover; ExampleQuery takes
+	// them so a later lookup asks about the same window.
+	Start, End time.Time
 	// Rows are the statements, heaviest first, as Performance Insights
 	// returns them.
 	Rows []SQLRow
@@ -139,9 +141,8 @@ type SQLText struct {
 	// Status is AVAILABLE, AVAILABLE_PARTIAL_DATA, PROCESSING or
 	// UNAVAILABLE (spec AC12).
 	Status string
-	// Truncated is true when the text is incomplete: Status is
-	// AVAILABLE_PARTIAL_DATA, or the text is exactly the engine's
-	// SQLTextLimit long (spec AC13).
+	// Truncated is true when Performance Insights kept only part of the
+	// text: Status is AVAILABLE_PARTIAL_DATA (spec AC13).
 	Truncated bool
 }
 
@@ -152,16 +153,18 @@ type ExampleQuery struct {
 	ResourceID string
 	// TokenizedID is the digest: SQLRow.ID.
 	TokenizedID string
-	// Span and Period are the view's window, as in TopSQLQuery.
-	Span, Period time.Duration
+	// Start and End are the window of the rows the digest came from:
+	// TopSQL.Start and TopSQL.End. Rebuilding the window from the clock
+	// later would ask about a different stretch of time.
+	Start, End time.Time
+	// Period is the resolution, as in TopSQLQuery.
+	Period time.Duration
 }
 
 // SQLTextQuery asks for one statement's full text.
 type SQLTextQuery struct {
 	// ResourceID is the instance's DbiResourceId.
 	ResourceID string
-	// Engine picks the text limit from the engine table (AC13).
-	Engine string
 	// SQLID is a db.sql id, as ExampleSQL returns.
 	SQLID string
 }
@@ -316,7 +319,7 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 	if err != nil {
 		return TopSQL{}, err
 	}
-	var top TopSQL
+	top := TopSQL{Start: start, End: end}
 	for _, pk := range out.PartitionKeys {
 		top.Waits = append(top.Waits, pk.Dimensions[dimWaitName])
 	}
@@ -334,10 +337,9 @@ func (in insights) ExampleSQL(ctx context.Context, q ExampleQuery) (string, erro
 	if q.TokenizedID == "" {
 		return "", nil
 	}
-	start, end := in.window(q.Span, q.Period)
 	input := &pi.DescribeDimensionKeysInput{
 		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
-		StartTime: awssdk.Time(start), EndTime: awssdk.Time(end), Metric: awssdk.String(metricLoad),
+		StartTime: awssdk.Time(q.Start), EndTime: awssdk.Time(q.End), Metric: awssdk.String(metricLoad),
 		// Only the id: the text, with its literals, comes from SQLText, so
 		// this call carries none.
 		GroupBy:    &pitypes.DimensionGroup{Group: awssdk.String(groupSQL), Dimensions: []string{dimSQLID}, Limit: awssdk.Int32(1)},
@@ -378,22 +380,9 @@ func (in insights) SQLText(ctx context.Context, q SQLTextQuery) (SQLText, error)
 	}
 	for _, d := range out.Dimensions {
 		if awssdk.ToString(d.Dimension) == groupSQL+"."+dimStatement {
-			text, status := awssdk.ToString(d.Value), string(d.Status)
-			limit := engines[q.Engine].SQLTextLimit
-			return SQLText{
-				Text: text, Status: status,
-				Truncated: status == statusPartial || atLimit(len(text), limit),
-			}, nil
+			status := string(d.Status)
+			return SQLText{Text: awssdk.ToString(d.Value), Status: status, Truncated: status == statusPartial}, nil
 		}
 	}
 	return SQLText{Status: string(pitypes.DetailStatusUnavailable)}, nil
-}
-
-// atLimit reports whether a text of n bytes was cut at an engine's limit.
-// An engine may cut before a multibyte character rather than split it, so
-// the text can stop up to utf8.UTFMax-1 bytes short. A complete statement
-// that happens to end in that band is marked too: a rare false mark beats
-// showing a cut statement as whole.
-func atLimit(n, limit int) bool {
-	return limit > 0 && n <= limit && n > limit-utf8.UTFMax
 }

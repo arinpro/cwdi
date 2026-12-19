@@ -7,7 +7,6 @@ import (
 	"math"
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -211,6 +210,23 @@ func TestTopSQLAsksForAtMost25AndSplitsByWait(t *testing.T) {
 	}
 }
 
+func TestTopSQLReportsTheWindowItsRowsCover(t *testing.T) {
+	rt := piFixture(t, "pi/topsql-postgres.json")
+	top, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{
+		ResourceID: "db-X", Engine: "postgres", Span: time.Hour, Period: time.Minute,
+	})
+	if err != nil {
+		t.Fatalf("TopSQL() error = %v", err)
+	}
+	req := piRequest(t, rt.reqs[0])
+	if start := cborTime(t, req["StartTime"]); !top.Start.Equal(start) {
+		t.Errorf("TopSQL.Start = %v, want the start it asked for, %v", top.Start, start)
+	}
+	if end := cborTime(t, req["EndTime"]); !top.End.Equal(end) {
+		t.Errorf("TopSQL.End = %v, want the end it asked for, %v", top.End, end)
+	}
+}
+
 func TestTopSQLRefusesAnUnsupportedEngine(t *testing.T) {
 	rt := &fixtureTransport{}
 	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "docdb", Span: time.Hour})
@@ -222,8 +238,11 @@ func TestTopSQLRefusesAnUnsupportedEngine(t *testing.T) {
 func TestExampleSQLAsksForTheHeaviestStatementOfTheDigest(t *testing.T) {
 	body := []byte(`{"Keys":[{"Dimensions":{"db.sql.id":"S1"},"Total":0.5}]}`)
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
+	// The rows were fetched earlier: the lookup must use their window,
+	// not one rebuilt from the clock when Enter is pressed.
+	start, end := fixedNow.Add(-2*time.Hour), fixedNow.Add(-90*time.Minute)
 	got, err := newTestSession(t, rt).Insights().ExampleSQL(context.Background(), ExampleQuery{
-		ResourceID: "db-X", TokenizedID: "T1", Span: time.Hour, Period: time.Minute,
+		ResourceID: "db-X", TokenizedID: "T1", Start: start, End: end, Period: time.Minute,
 	})
 	if err != nil || got != "S1" {
 		t.Fatalf("ExampleSQL() = %q, %v; want S1", got, err)
@@ -251,11 +270,11 @@ func TestExampleSQLAsksForTheHeaviestStatementOfTheDigest(t *testing.T) {
 	if _, ok := req["PartitionBy"]; ok {
 		t.Error("asked for a wait split the detail doesn't draw")
 	}
-	if end := cborTime(t, req["EndTime"]); !end.Equal(fixedNow) {
-		t.Errorf("EndTime = %v, want the injected now %v (F13)", end, fixedNow)
+	if got := cborTime(t, req["StartTime"]); !got.Equal(start) {
+		t.Errorf("StartTime = %v, want the rows' start %v", got, start)
 	}
-	if start := cborTime(t, req["StartTime"]); !start.Equal(fixedNow.Add(-time.Hour)) {
-		t.Errorf("StartTime = %v, want now - 1h: the view's window", start)
+	if got := cborTime(t, req["EndTime"]); !got.Equal(end) {
+		t.Errorf("EndTime = %v, want the rows' end %v, not now", got, end)
 	}
 	if p := cborInt(t, req["PeriodInSeconds"]); p != 60 {
 		t.Errorf("PeriodInSeconds = %d, want 60", p)
@@ -265,7 +284,7 @@ func TestExampleSQLAsksForTheHeaviestStatementOfTheDigest(t *testing.T) {
 func TestExampleSQLWithNoStatementInTheWindowIsEmpty(t *testing.T) {
 	body := []byte(`{"Keys":[]}`)
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
-	got, err := newTestSession(t, rt).Insights().ExampleSQL(context.Background(), ExampleQuery{ResourceID: "db-X", TokenizedID: "T1", Span: time.Hour})
+	got, err := newTestSession(t, rt).Insights().ExampleSQL(context.Background(), ExampleQuery{ResourceID: "db-X", TokenizedID: "T1", Start: fixedNow.Add(-time.Hour), End: fixedNow})
 	if err != nil || got != "" {
 		t.Fatalf("ExampleSQL() = %q, %v; want no statement and no error", got, err)
 	}
@@ -273,7 +292,7 @@ func TestExampleSQLWithNoStatementInTheWindowIsEmpty(t *testing.T) {
 
 func TestExampleSQLWithoutADigestMakesNoCall(t *testing.T) {
 	rt := &fixtureTransport{}
-	got, err := newTestSession(t, rt).Insights().ExampleSQL(context.Background(), ExampleQuery{ResourceID: "db-X", Span: time.Hour})
+	got, err := newTestSession(t, rt).Insights().ExampleSQL(context.Background(), ExampleQuery{ResourceID: "db-X", Start: fixedNow.Add(-time.Hour), End: fixedNow})
 	if got != "" || err != nil || rt.count("") != 0 {
 		t.Fatalf("ExampleSQL(no digest) = %q, %v after %d calls; want none and no call: an empty filter could name another digest's statement", got, err, rt.count(""))
 	}
@@ -283,50 +302,9 @@ func TestExampleSQLDenialNamesTheAction(t *testing.T) {
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
 		return piError(t, http.StatusBadRequest, "NotAuthorizedException", "is not authorized to perform: pi:DescribeDimensionKeys")
 	}}
-	_, err := newTestSession(t, rt).Insights().ExampleSQL(context.Background(), ExampleQuery{ResourceID: "db-X", TokenizedID: "T1", Span: time.Hour})
+	_, err := newTestSession(t, rt).Insights().ExampleSQL(context.Background(), ExampleQuery{ResourceID: "db-X", TokenizedID: "T1", Start: fixedNow.Add(-time.Hour), End: fixedNow})
 	if e, ok := errors.AsType[*Error](err); !ok || e.Kind != KindDenied || e.Op != "pi:DescribeDimensionKeys" || e.Action != "pi:DescribeDimensionKeys" {
 		t.Fatalf("error = %v, want a denial naming pi:DescribeDimensionKeys (AC22)", err)
-	}
-}
-
-func TestSQLTextMarksTruncation(t *testing.T) {
-	tests := []struct {
-		name, engine, status string
-		size                 int
-		want                 bool
-	}{
-		{"partial data", "postgres", "AVAILABLE_PARTIAL_DATA", 10, true},
-		{"at oracle's limit", "oracle-ee", "AVAILABLE", 1000, true},
-		{"a 3-byte rune short of oracle's limit", "oracle-ee", "AVAILABLE", 997, true},
-		{"under oracle's limit", "oracle-ee", "AVAILABLE", 996, false},
-		{"at mysql's limit", "mysql", "AVAILABLE", 4096, true},
-		{"at aurora mysql's limit", "aurora-mysql", "AVAILABLE", 4096, true},
-		{"over mysql's limit", "mysql", "AVAILABLE", 5000, false},
-		{"no known limit", "postgres", "AVAILABLE", 4096, false},
-		{"unknown engine", "docdb", "AVAILABLE", 1000, false},
-		{"empty text, no known limit", "postgres", "AVAILABLE", 0, false},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			text := strings.Repeat("x", tc.size)
-			body := []byte(`{"Dimensions":[{"Dimension":"db.sql.statement","Status":"` + tc.status + `","Value":"` + text + `"}]}`)
-			rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
-			got, err := newTestSession(t, rt).Insights().SQLText(context.Background(), SQLTextQuery{ResourceID: "db-X", Engine: tc.engine, SQLID: "ABC"})
-			if err != nil {
-				t.Fatalf("SQLText() error = %v", err)
-			}
-			if got.Truncated != tc.want {
-				t.Errorf("Truncated = %v for %d bytes of %s %s, want %v (AC13)", got.Truncated, tc.size, tc.engine, tc.status, tc.want)
-			}
-		})
-	}
-}
-
-func TestEveryTextLimitNamesASupportedEngine(t *testing.T) {
-	for name, limit := range sqlTextLimits {
-		if e, ok := EngineFor(name); !ok || e.SQLTextLimit != limit {
-			t.Errorf("sqlTextLimits[%q] = %d, but EngineFor gives %+v, %v: a misspelt engine never gets its limit", name, limit, e, ok)
-		}
 	}
 }
 
@@ -343,7 +321,7 @@ func TestSQLTextReportsStatus(t *testing.T) {
 		t.Run(tc.status, func(t *testing.T) {
 			body := []byte(`{"Dimensions":[{"Dimension":"db.sql.statement","Status":"` + tc.status + `","Value":"SELECT 1"}]}`)
 			rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
-			got, err := newTestSession(t, rt).Insights().SQLText(context.Background(), SQLTextQuery{ResourceID: "db-X", Engine: "postgres", SQLID: "ABC"})
+			got, err := newTestSession(t, rt).Insights().SQLText(context.Background(), SQLTextQuery{ResourceID: "db-X", SQLID: "ABC"})
 			if err != nil {
 				t.Fatalf("SQLText() error = %v", err)
 			}
