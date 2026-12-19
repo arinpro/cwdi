@@ -1,8 +1,8 @@
 # cwdi
 
 [![ci](https://github.com/arinpro/cwdi/actions/workflows/ci.yml/badge.svg)](https://github.com/arinpro/cwdi/actions/workflows/ci.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/arinpro/cwdi)](https://goreportcard.com/report/github.com/arinpro/cwdi)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/arinpro/cwdi/badge)](https://scorecard.dev/viewer/?uri=github.com/arinpro/cwdi)
+[![Go Reference](https://pkg.go.dev/badge/github.com/arinpro/cwdi.svg)](https://pkg.go.dev/github.com/arinpro/cwdi)
+[![License](https://img.shields.io/github/license/arinpro/cwdi)](LICENSE)
 
 A read-only terminal UI for engineers and DBAs to explore AWS CloudWatch
 Database Insights (database load, top SQL, waits) without leaving the shell.
@@ -125,7 +125,16 @@ that allow-list, so the two can't drift apart (ADR 0009).
 | Method | Command |
 |---|---|
 | Binary | Download from [Releases](https://github.com/arinpro/cwdi/releases) (macOS and Linux, amd64 and arm64) |
+| Go | `go install github.com/arinpro/cwdi/cmd/cwdi@latest` (Go 1.26 or later) |
 | From source | `make build`, then `bin/cwdi` |
+
+**Requirements:**
+- AWS credentials that the AWS CLI would find (environment, shared config,
+  SSO or an instance role), allowed the read-only actions in
+  [IAM permissions](#iam-permissions).
+- RDS or Aurora instances with Performance Insights (Database Insights)
+  turned on. cwdi lists the others but can't show their load.
+- A terminal of at least 80×24.
 
 Every release is signed and comes with SBOMs and build provenance. The
 commands to verify a download are at the bottom of each release's notes.
@@ -146,31 +155,12 @@ you're looking at it, and doesn't support DocumentDB. Later releases add
 slicing and drill-down, CloudWatch metrics and a fleet view; see the
 [roadmap](docs/roadmaps/cwdi.md).
 
-## Engineering practices
+## Contributing
 
-- **Quality gate:** `make check` runs gofmt, golangci-lint (incl. gosec,
-  errorlint), race tests with ≥70% coverage, govulncheck, gitleaks, the pin
-  and licence checks and a build. CI runs the same checks plus fuzzing,
-  `make smoke` and the integration tests against the real binary.
-- **Tests:** table-driven unit tests, `Example` tests and fuzz targets for
-  every parser; AWS behaviour is tested with fakes and hand-built
-  fixtures in `make check`, and against the pinned AWS Emulator in
-  `make test-integration`, which also runs the race-built binary
-  (ADR 0012). Locally the emulator runs in Docker: `make emulator-image`
-  once, then run the tests outside any sandbox that hides `.aws` folders
-  or Docker; without it the emulator tests skip.
-- **Decisions:** specs in [docs/specs](docs/specs), ADRs in
-  [docs/adr](docs/adr), and a numbered
-  [production-readiness bar](docs/production-readiness.md).
-- **Releases:** [semver](COMPATIBILITY.md); GoReleaser builds linux/darwin ×
-  amd64/arm64 archives, with a changelog from Conventional Commits. The
-  release config is checked on every relevant PR.
-- **Supply chain:** cosign-signed checksums (keyless), SPDX SBOMs and
-  build-provenance attestations. Everything a build pulls in is pinned, and
-  `make pins-check` (in CI) fails if something isn't: GitHub Actions by
-  commit SHA, Go tools as `tool` directives in `tools/go.mod`, other
-  binaries in `tools/versions.env`. `make licenses` enforces the licence
-  policy (ADR 0003), and every release ships `THIRD_PARTY_NOTICES`. CodeQL
-  runs on PRs and weekly.
-- **AI-assisted:** developed with Claude Code. Specs, design decisions and
-  final reviews are mine; automated guardrails keep tests and checks honest.
+Bug reports, ideas and pull requests are welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately, as
+[SECURITY.md](SECURITY.md) describes.
+
+## License
+
+[Apache 2.0](LICENSE).
