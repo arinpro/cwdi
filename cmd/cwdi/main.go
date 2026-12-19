@@ -15,6 +15,7 @@ import (
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/cli"
 	"github.com/arinpro/cwdi/internal/tui"
+	"github.com/arinpro/cwdi/internal/tui/clipboard"
 	"github.com/arinpro/cwdi/internal/version"
 )
 
@@ -105,6 +106,7 @@ func runWith(args []string, stdout, stderr io.Writer, d deps) int {
 		Window:    opts.Window,
 		Instance:  opts.Instance,
 		Refresh:   opts.Refresh,
+		Copier:    clipboard.New(os.Getenv), // only the clipboard package runs programs (ADR 0011)
 	}); err != nil {
 		fmt.Fprintf(stderr, "cwdi: %v\n", err)
 		return exitRuntime

@@ -163,6 +163,9 @@ func TestRunPassesInstanceWindowRefreshToUI(t *testing.T) {
 	if c.Insights == nil || c.VCPUs == nil || c.Now == nil {
 		t.Errorf("UI config lacks the view's readers or clock: %+v", c)
 	}
+	if cp := c.Copier; cp.Env == nil || cp.LookPath == nil || cp.Run == nil {
+		t.Errorf("UI config lacks a working copier for y: %+v", cp)
+	}
 }
 
 func TestRunReportsUIErrorAndExits1(t *testing.T) {
