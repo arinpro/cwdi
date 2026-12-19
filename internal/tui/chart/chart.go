@@ -58,23 +58,7 @@ func Plot(s Spec) (lines []string, owners [][]int) {
 	if s.Width <= 0 || s.Height <= 0 {
 		return nil, nil
 	}
-	points := 0 // the shared time axis's length
-	for _, se := range s.Series {
-		points = max(points, len(se.Values))
-	}
-	cols := make([][]float64, len(s.Series))
-	for i, se := range s.Series {
-		cols[i] = Resample(clean(se.Values, points), s.Width)
-	}
-	totals, gaps := stack(cols, s.Width)
-	line := s.Line
-	if !present(line) || line < 0 {
-		line = 0
-	}
-	scale := line
-	for _, t := range totals {
-		scale = max(scale, t)
-	}
+	cols, gaps, line, scale := prepare(s)
 
 	grid := make([][]rune, s.Height) // grid[0] is the bottom row
 	owners = make([][]int, s.Height)
@@ -139,6 +123,42 @@ func height(v float64) float64 {
 		return 0
 	}
 	return v
+}
+
+// Scale is the value at the top of the chart Plot draws for s: the
+// larger of its tallest column, once resampled to the width, and the
+// line. A caption naming the chart's top should use it, not the raw
+// points, which a narrow chart averages.
+func Scale(s Spec) float64 {
+	if s.Width <= 0 {
+		return 0
+	}
+	_, _, _, scale := prepare(s)
+	return scale
+}
+
+// prepare is the part of Plot that Scale shares: each series cleaned onto
+// one time axis and resampled to the width, the columns that are gaps,
+// the usable line, and the scale.
+func prepare(s Spec) (cols [][]float64, gaps []bool, line, scale float64) {
+	points := 0 // the shared time axis's length
+	for _, se := range s.Series {
+		points = max(points, len(se.Values))
+	}
+	cols = make([][]float64, len(s.Series))
+	for i, se := range s.Series {
+		cols[i] = Resample(clean(se.Values, points), s.Width)
+	}
+	totals, gaps := stack(cols, s.Width)
+	line = s.Line
+	if !present(line) || line < 0 {
+		line = 0
+	}
+	scale = line
+	for _, t := range totals {
+		scale = max(scale, t)
+	}
+	return cols, gaps, line, scale
 }
 
 // stack returns each column's total and whether every series is missing

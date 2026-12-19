@@ -286,3 +286,30 @@ func BenchmarkPlot(b *testing.B) {
 		Plot(s)
 	}
 }
+
+func TestScaleIsWhatPlotDrawsTo(t *testing.T) {
+	spike := make([]float64, 40)
+	for i := range spike {
+		spike[i] = 2
+	}
+	spike[20] = 12
+	cases := []struct {
+		name string
+		spec Spec
+		want float64
+	}{
+		{"tallest stacked column", Spec{Width: 2, Height: 2, Series: []Series{
+			{Values: []float64{1, 3}}, {Values: []float64{2, 2}},
+		}}, 5},
+		{"the line when higher", Spec{Width: 2, Height: 2, Line: 8, Series: []Series{{Values: []float64{1, 3}}}}, 8},
+		{"a spike averaged away by resampling", Spec{Width: 4, Height: 2, Series: []Series{{Values: spike}}}, 3},
+		{"nothing to draw", Spec{Width: 4, Height: 2}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Scale(tc.spec); got != tc.want {
+				t.Errorf("Scale() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
