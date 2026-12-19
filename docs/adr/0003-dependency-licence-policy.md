@@ -16,7 +16,7 @@ The [production-readiness bar](../production-readiness.md) (criterion 12)
 requires:
 - **Allowlist:** `make licenses` fails on any dependency licence outside
   MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC and MPL-2.0. The
-  maintainer chose these when specifying the template: permissive only, plus MPL-2.0, whose copyleft
+  maintainer chose these when specifying cwdi: permissive only, plus MPL-2.0, whose copyleft
   covers only modified files of the dependency itself.
 - **Exceptions:** each needs an entry with a reason.
 - **Undetectable licences** are denied until an exception exists.

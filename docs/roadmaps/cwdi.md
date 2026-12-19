@@ -3,8 +3,7 @@
 A read-only terminal UI for AWS CloudWatch Database Insights. Each release is
 useful on its own; each gets its own spec when it starts. This is
 a plan, not a tracker: change it only when the plan changes. Version numbers
-are set at release time under semver 0.x rules (`COMPATIBILITY.md`), not
-here.
+follow semver 0.x rules (`COMPATIBILITY.md`), not this file.
 
 | Release | After it, the user can… |
 |---|---|

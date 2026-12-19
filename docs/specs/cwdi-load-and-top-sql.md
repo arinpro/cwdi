@@ -411,8 +411,8 @@ check`, `smoke` and `test-integration` exercise that binary.
   base-image pinning and the image scan dropped; plus terminal restored on
   exit and panic, read-only allow-list, nothing written to disk.
 - [x] References to the retired ADRs are updated: the Readiness item on
-  dependencies cites ADR 0007 and 0003, and the contributor docs' Commands, Layout
-  and Conventions no longer describe telemetry, the HTTP server, `make
+  dependencies cites ADR 0007 and 0003, and the contributor docs no
+  longer describe telemetry, the HTTP server, `make
   load`, `helm-lint` or `alerts-check`.
 
 **Depends on:** ADR 0007 accepted.
