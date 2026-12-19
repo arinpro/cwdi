@@ -425,7 +425,10 @@ text for every supported engine, and can only make read calls.
 - [x] AC1's region resolution through the SDK default chain (flag, env,
   then the profile's `region` in shared config), with exit 2 and its
   message when none resolves.
-- [x] AC3, AC4, AC9 (the call counts), AC11, AC19, AC22.
+- [x] AC3, AC4, AC9 (the call counts), AC19.
+- [ ] AC11 and AC22: built and tested, but on fixtures from AWS's
+  documented shapes; open until real responses are captured (see their
+  notes).
 - [x] F1 and F2 (retries capped, per-call timeout) and F13 (injected
   clock) at the client level.
 - [x] Engine fixtures for Aurora PostgreSQL, Aurora MySQL, RDS PostgreSQL,
@@ -442,7 +445,8 @@ text for every supported engine, and can only make read calls.
 - [x] The endpoint override is detected and exposed through the interface
   the TUI consumes (AC24's data; the header itself is M3).
 - [x] Per ADR 0012 (as amended): fakes and per-engine fixtures in `make
-  check`, including AC22's denials in each service's real error shape. A
+  check`, including AC22's denials in each service's documented error
+  shape (captures from a real account are still open; see AC22). A
   spike first records what the pinned AWS Emulator (`--telemetry off`)
   serves; it then runs in `make test-integration` and Linux CI, covering
   AC19 against real signing and the endpoint override, plus whichever of
