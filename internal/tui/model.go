@@ -237,11 +237,12 @@ func (m *Model) setScreen(s screen) {
 
 // syncKeys enables the keys that act on the screen shown, so the footer
 // and the ? help offer only those. A view with nothing to fetch (PI off,
-// or still looking up --instance) offers no refresh, window or focus
-// (AC21); arrows and Enter act on top SQL only while it has focus.
+// as is the placeholder while --instance is looked up) offers no
+// refresh, window or focus (AC21); arrows and Enter act on top SQL only
+// while it has focus, and a detail offers r only while it lacks text.
 func (m *Model) syncKeys() {
 	onList, onView, onSQL := m.screen == screenList, m.screen == screenInstance, m.screen == screenSQL
-	live := onView && m.view.inst.PIEnabled && m.view.describeID == noFetch
+	live := onView && m.view.inst.PIEnabled
 	sqlFocus := live && m.view.focus == focusSQL
 	set := func(on bool, bs ...*key.Binding) {
 		for _, b := range bs {
@@ -254,7 +255,7 @@ func (m *Model) syncKeys() {
 	set(!onList, &m.keys.Return)
 	set(live, &m.keys.Window, &m.keys.WindowBack, &m.keys.Focus)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
-	set(onList || live || onSQL, &m.keys.Refresh)
+	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 }
 
 // profileName is how the UI names the profile: "default chain" without one.

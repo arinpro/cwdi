@@ -73,7 +73,12 @@ type (
 		text aws.SQLText
 		err  error
 	}
-	copyResult struct{ res clipboard.Result }
+	// copyResult carries the text y was pressed on, so OSC 52 sends
+	// that and nothing the detail holds later.
+	copyResult struct {
+		res  clipboard.Result
+		text string
+	}
 )
 
 // openDetail shows row's statement: from memory when this session has it,
@@ -96,6 +101,7 @@ func (m *Model) openDetail(row aws.SQLRow, share float64) tea.Cmd {
 // What memory holds costs no call, so r with the text shown does nothing;
 // after a failure, PROCESSING or no example, it asks again.
 func (m *Model) loadDetail() tea.Cmd {
+	defer m.syncKeys() // r is offered only while text is missing
 	d := &m.detail
 	m.finish(d.id)
 	d.id, d.err, d.noExample = noFetch, nil, false
@@ -161,6 +167,7 @@ func (m *Model) detailResult(id int, result tea.Msg) tea.Cmd {
 		if keep(r.text) {
 			m.texts[d.sqlID] = r.text
 			d.show(r.text, m.width)
+			m.syncKeys()
 		}
 	case copyResult:
 		if id != d.copyID {
@@ -174,7 +181,7 @@ func (m *Model) detailResult(id int, result tea.Msg) tea.Cmd {
 			d.notice = osc52Text
 			// Through Bubble Tea's own output, so the request can't
 			// interleave with a frame (ADR 0011).
-			return tea.SetClipboard(d.text.Text)
+			return tea.SetClipboard(r.text)
 		case clipboard.Refused:
 			d.notice = r.res.Reason
 		}
@@ -265,7 +272,7 @@ func (m *Model) copyText() tea.Cmd {
 	d.notice = ""
 	var cmd tea.Cmd
 	d.copyID, cmd = m.fetch(func(ctx context.Context) tea.Msg {
-		return copyResult{res: copier.Copy(ctx, text)}
+		return copyResult{res: copier.Copy(ctx, text), text: text}
 	})
 	return cmd
 }

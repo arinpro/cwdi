@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,6 +43,8 @@ type copyTools struct {
 	env   map[string]string
 	found bool
 	ran   []string // stdin of each run
+	// stuck makes the tool run until its context ends, then send why.
+	stuck chan error
 }
 
 func (c *copyTools) copier() clipboard.Copier {
@@ -53,7 +56,12 @@ func (c *copyTools) copier() clipboard.Copier {
 			}
 			return "", errors.New("not found")
 		},
-		Run: func(_ context.Context, _ string, _ []string, stdin string) error {
+		Run: func(ctx context.Context, _ string, _ []string, stdin string) error {
+			if c.stuck != nil {
+				<-ctx.Done()
+				c.stuck <- ctx.Err()
+				return ctx.Err()
+			}
 			c.ran = append(c.ran, stdin)
 			return nil
 		},
@@ -299,11 +307,25 @@ func hasLine(v, w string) bool {
 
 func TestHugeTextDrawsOnlyWhatFits(t *testing.T) {
 	f := fakeDetail()
-	f.SQLTexts["q1"] = aws.SQLText{Text: strings.Repeat("SELECT 1; ", 500_000), Status: "AVAILABLE"} // 5 MB
+	text := strings.Repeat("SELECT 1; ", 500_000) // 5 MB
+	f.SQLTexts["q1"] = aws.SQLText{Text: text, Status: "AVAILABLE"}
 	d := openDetail(t, f, func(*Config) {})
 	assertFits(t, d.view(), 100, 30)
 	d.send(press("pgdown"))
 	assertFits(t, d.view(), 100, 30)
+	// F11: a frame costs the lines in view. One that rewraps the text,
+	// or draws every line and trims after, allocates megabytes; so does
+	// rewrapping on a size message that doesn't change the width.
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for range 10 {
+		d.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+		_ = d.m.render()
+	}
+	runtime.ReadMemStats(&after)
+	if per := (after.TotalAlloc - before.TotalAlloc) / 10; per > uint64(len(text)/50) {
+		t.Errorf("a frame allocates %d bytes for a %d-byte statement: it touches the whole text", per, len(text))
+	}
 }
 
 func BenchmarkDetailFrame5MB(b *testing.B) {
@@ -379,6 +401,48 @@ func TestCopyAbandonedByEscSendsNothing(t *testing.T) {
 	}
 	if n := d.m.detail.notice; n != "" {
 		t.Errorf("the abandoned copy's result still landed: notice %q", n)
+	}
+}
+
+func TestEscCancelsACopyInProgress(t *testing.T) {
+	f := fakeDetail()
+	tools := &copyTools{env: map[string]string{}, found: true, stuck: make(chan error, 1)}
+	d := openDetail(t, f, func(c *Config) { c.Copier = tools.copier() })
+	d.send(press("y"))
+	d.send(press("esc"))
+	select {
+	case err := <-tools.stuck:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("the tool's context ended with %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Esc left the copy tool running: its context was never cancelled")
+	}
+}
+
+func TestUnknownTextStatusSaysThereIsNone(t *testing.T) {
+	f := fakeDetail()
+	f.SQLTexts["q1"] = aws.SQLText{Status: "UNAVAILABLE"}
+	d := openDetail(t, f, func(*Config) {})
+	if !strings.Contains(d.view(), unavailableText) {
+		t.Errorf("an UNAVAILABLE answer doesn't say so:\n%s", d.view())
+	}
+	if !d.m.keys.Refresh.Enabled() {
+		t.Error("with no text, r isn't offered to ask again")
+	}
+}
+
+func TestRefreshIsOfferedOnlyWhileTextIsMissing(t *testing.T) {
+	f := fakeDetail()
+	d := openDetail(t, f, func(*Config) {})
+	if d.m.keys.Refresh.Enabled() || strings.Contains(line(d.view(), "quit"), "refresh") {
+		t.Errorf("with the text shown, the detail still offers r:\n%s", d.view())
+	}
+	calls := f.Calls("SQLText") + f.Calls("ExampleSQL")
+	d.send(press("r"))
+	d.quiet()
+	if n := f.Calls("SQLText") + f.Calls("ExampleSQL"); n != calls {
+		t.Errorf("r with the text shown made %d calls", n-calls)
 	}
 }
 
@@ -470,7 +534,7 @@ func TestDetailOffersItsOwnKeys(t *testing.T) {
 
 // TestSQLNeverReachesAnErrorOrNotice is AC20's unit half: a failure in
 // the detail shows the error, never the statement.
-func TestSQLNeverReachesAnErrorOrNotice(t *testing.T) {
+func TestCopyNoticeNeverHoldsTheStatement(t *testing.T) {
 	f := fakeDetail()
 	const sentinel = "SELECT 'cwdi-sentinel-7f3a'"
 	f.SQLTexts["q1"] = aws.SQLText{Text: sentinel, Status: "AVAILABLE"}

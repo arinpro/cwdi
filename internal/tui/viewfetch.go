@@ -118,7 +118,6 @@ func (m *Model) openByID(id string) tea.Cmd {
 		i, err := instances.Describe(ctx, id)
 		return describeResult{inst: i, err: err}
 	})
-	m.syncKeys() // nothing to refresh or move between until it answers
 	return cmd
 }
 

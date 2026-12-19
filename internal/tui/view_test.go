@@ -880,7 +880,10 @@ func TestPIOffViewOffersNoFetchKeys(t *testing.T) {
 	i := viewInst()
 	i.PIEnabled = false
 	d := open(t, fakeWith(i))
-	for name, k := range map[string]key.Binding{"r": d.m.keys.Refresh, "t": d.m.keys.Window, "T": d.m.keys.WindowBack} {
+	for name, k := range map[string]key.Binding{
+		"r": d.m.keys.Refresh, "t": d.m.keys.Window, "T": d.m.keys.WindowBack,
+		"tab": d.m.keys.Focus, "enter": d.m.keys.Open, "↓": d.m.keys.Down,
+	} {
 		if k.Enabled() {
 			t.Errorf("a PI-off view offers %s, which can't fetch anything (AC21)", name)
 		}
