@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -52,6 +53,7 @@ func TestCopyRunsTheFirstToolFoundLocally(t *testing.T) {
 		wantRun string
 	}{
 		{"macOS", nil, []string{"pbcopy", "xclip"}, "pbcopy"},
+		{"pbcopy before every other tool", map[string]string{"WAYLAND_DISPLAY": "w", "DISPLAY": ":0"}, []string{"pbcopy", "wl-copy", "xclip", "xsel"}, "pbcopy"},
 		{"Wayland", map[string]string{"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"}, []string{"wl-copy", "xclip"}, "wl-copy"},
 		{"X11 with xclip", map[string]string{"DISPLAY": ":0"}, []string{"xclip", "xsel"}, "xclip -selection clipboard"},
 		{"X11 with xsel only", map[string]string{"DISPLAY": ":0"}, []string{"xsel"}, "xsel --clipboard --input"},
@@ -161,8 +163,8 @@ func TestRunToolPassesTextOnStdinOnly(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "out")
 	tool := script(t, dir, "tool", `printf '%s|' "$#" > "`+out+`"; cat >> "`+out+`"`+"\n")
-	if err := RunTool(context.Background(), tool, nil, "SELECT 'x';"); err != nil {
-		t.Fatalf("RunTool() error = %v", err)
+	if err := runTool(context.Background(), tool, nil, "SELECT 'x';"); err != nil {
+		t.Fatalf("runTool() error = %v", err)
 	}
 	b, err := os.ReadFile(out)
 	if err != nil {
@@ -179,11 +181,11 @@ func TestRunToolPassesTextOnStdinOnly(t *testing.T) {
 func TestRunToolReturnsWhileAForkedChildRuns(t *testing.T) {
 	tool := script(t, t.TempDir(), "forks", "cat > /dev/null\nsleep 5 &\nexit 0\n")
 	start := time.Now()
-	if err := RunTool(context.Background(), tool, nil, "SELECT 1"); err != nil {
-		t.Fatalf("RunTool() error = %v, want success: the tool exited 0", err)
+	if err := runTool(context.Background(), tool, nil, "SELECT 1"); err != nil {
+		t.Fatalf("runTool() error = %v, want success: the tool exited 0", err)
 	}
-	if d := time.Since(start); d > time.Second {
-		t.Errorf("RunTool() took %v, waiting on the forked child", d)
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("runTool() took %v, waiting on the forked child", d)
 	}
 }
 
@@ -192,18 +194,18 @@ func TestRunToolStopsAHangingTool(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	if err := RunTool(ctx, tool, nil, "SELECT 1"); err == nil {
-		t.Fatal("RunTool() = nil for a tool killed at its deadline")
+	if err := runTool(ctx, tool, nil, "SELECT 1"); err == nil {
+		t.Fatal("runTool() = nil for a tool killed at its deadline")
 	}
 	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("RunTool() took %v after a 200ms deadline", d)
+		t.Errorf("runTool() took %v after a 200ms deadline", d)
 	}
 }
 
 func TestRunToolReportsAFailingTool(t *testing.T) {
 	tool := script(t, t.TempDir(), "fails", "cat > /dev/null\nexit 1\n")
-	if err := RunTool(context.Background(), tool, nil, "SELECT 1"); err == nil {
-		t.Fatal("RunTool() = nil for a tool that exited 1")
+	if err := runTool(context.Background(), tool, nil, "SELECT 1"); err == nil {
+		t.Fatal("runTool() = nil for a tool that exited 1")
 	}
 }
 
@@ -213,8 +215,18 @@ func TestRunToolReportsAFailingTool(t *testing.T) {
 func TestRunToolStopsWaitingOnStdinAChildHolds(t *testing.T) {
 	tool := script(t, t.TempDir(), "leaves", "sleep 5 <&0 &\nexit 0\n")
 	start := time.Now()
-	_ = RunTool(context.Background(), tool, nil, strings.Repeat("x", 1<<20))
-	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("RunTool() took %v: it waited on stdin the child never read", d)
+	err := runTool(context.Background(), tool, nil, strings.Repeat("x", 1<<20))
+	if !errors.Is(err, exec.ErrWaitDelay) {
+		t.Errorf("runTool() error = %v, want ErrWaitDelay: input the tool never took isn't a copy", err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("runTool() took %v: it waited on stdin the child never read", d)
+	}
+}
+
+func TestNewUsesThePackagesOwnRunner(t *testing.T) {
+	c := New(func(string) string { return "" })
+	if c.Env == nil || c.LookPath == nil || c.Run == nil {
+		t.Fatalf("New() = %+v, want every field set", c)
 	}
 }

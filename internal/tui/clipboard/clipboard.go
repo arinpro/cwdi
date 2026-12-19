@@ -21,9 +21,10 @@ const toolTimeout = 2 * time.Second
 // exited, for its stdin copy to finish before giving up on it.
 const waitDelay = 500 * time.Millisecond
 
-// maxOSC52 is the most text sent as OSC 52: terminals drop or truncate
-// larger requests, so a bigger copy is refused rather than half-sent.
-const maxOSC52 = 100 * 1024
+// maxOSC52 caps the text sent as OSC 52 at 100 KB (spec AC14), about
+// 133 KB once base64-encoded. Terminals drop or truncate large requests,
+// and their caps vary, so a bigger copy is refused rather than half-sent.
+const maxOSC52 = 100_000
 
 // Outcome says what Copy did.
 type Outcome int
@@ -46,8 +47,8 @@ type Result struct {
 	Reason string
 }
 
-// Copier copies text to the clipboard. Every field must be set; main
-// passes os.Getenv, exec.LookPath and RunTool, and tests pass fakes.
+// Copier copies text to the clipboard. New fills it for real use; tests
+// set every field with fakes.
 type Copier struct {
 	// Env reads an environment variable.
 	Env func(key string) string
@@ -59,6 +60,13 @@ type Copier struct {
 	Run func(ctx context.Context, path string, args []string, stdin string) error
 }
 
+// New returns a Copier that reads the environment through getenv (main
+// passes os.Getenv), finds tools on PATH and runs them. Only this package
+// runs programs (ADR 0011), so main needs no os/exec.
+func New(getenv func(string) string) Copier {
+	return Copier{Env: getenv, LookPath: exec.LookPath, Run: runTool}
+}
+
 // tool is a native clipboard command and the arguments that make it read
 // the clipboard text from stdin.
 type tool struct {
@@ -67,7 +75,8 @@ type tool struct {
 }
 
 // Copy copies text. Locally it runs only the first tool found, waiting
-// at most 2 s; it falls back to OSC 52 when that tool fails, when none is
+// at most 2 s plus 0.5 s to release its pipes; a tool that exits 0 with
+// its input not fully taken hasn't copied. It falls back to OSC 52 when that tool fails, when none is
 // found, and always over SSH, where a local tool would fill the remote
 // machine's clipboard.
 func (c Copier) Copy(ctx context.Context, text string) Result {
@@ -83,7 +92,7 @@ func (c Copier) Copy(ctx context.Context, text string) Result {
 	}
 	switch {
 	case c.Env("TERM_PROGRAM") == "Apple_Terminal":
-		return Result{Outcome: Refused, Reason: "can't copy: Terminal.app ignores OSC 52 and no clipboard tool worked"}
+		return Result{Outcome: Refused, Reason: "can't copy here: Terminal.app ignores OSC 52, the terminal clipboard request"}
 	case len(text) > maxOSC52:
 		return Result{Outcome: Refused, Reason: "can't copy: over 100 KB is too much to send to the terminal (OSC 52)"}
 	}
@@ -114,13 +123,13 @@ func (c Copier) find() (tool, string, bool) {
 	return tool{}, "", false
 }
 
-// RunTool runs a clipboard tool without a shell, with stdin as its input.
+// runTool runs a clipboard tool without a shell, with stdin as its input.
 // Its stdout and stderr stay nil, so they go to /dev/null: xclip, xsel and
 // wl-copy leave a child serving the selection, and with a pipe Wait would
 // block on that child until the deadline. WaitDelay caps the wait for the
 // stdin copy once the tool is killed or has exited.
-func RunTool(ctx context.Context, path string, args []string, stdin string) error {
-	cmd := exec.CommandContext(ctx, path, args...) //nolint:gosec // G204: path comes from LookPath of a fixed tool name, args are constants; no data reaches them
+func runTool(ctx context.Context, path string, args []string, stdin string) error {
+	cmd := exec.CommandContext(ctx, path, args...) //nolint:gosec // G204: its only caller, Copy, passes LookPath of a fixed tool name and constant args; no data reaches them
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.WaitDelay = waitDelay
 	return cmd.Run()

@@ -15,7 +15,7 @@ func ExampleCopier_Copy() {
 	c := clipboard.Copier{
 		Env:      func(k string) string { return env[k] },
 		LookPath: func(string) (string, error) { return "", errors.New("not found") },
-		Run:      clipboard.RunTool,
+		Run:      func(context.Context, string, []string, string) error { return nil },
 	}
 	r := c.Copy(context.Background(), "SELECT 1")
 	fmt.Println(r.Outcome == clipboard.OSC52)
