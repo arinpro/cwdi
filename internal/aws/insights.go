@@ -138,10 +138,9 @@ type SQLText struct {
 	// Status is AVAILABLE, AVAILABLE_PARTIAL_DATA, PROCESSING or
 	// UNAVAILABLE (spec AC12).
 	Status string
-	// Partial is true when Performance Insights kept only part of the text.
-	Partial bool
-	// Truncated is true when the text is incomplete: Partial, or exactly
-	// the engine's SQLTextLimit long (spec AC13).
+	// Truncated is true when the text is incomplete: Status is
+	// AVAILABLE_PARTIAL_DATA, or the text is exactly the engine's
+	// SQLTextLimit long (spec AC13).
 	Truncated bool
 }
 
@@ -375,11 +374,10 @@ func (in insights) SQLText(ctx context.Context, q SQLTextQuery) (SQLText, error)
 	for _, d := range out.Dimensions {
 		if awssdk.ToString(d.Dimension) == groupSQL+"."+dimStatement {
 			text, status := awssdk.ToString(d.Value), string(d.Status)
-			partial := status == statusPartial
 			limit := engines[q.Engine].SQLTextLimit
 			return SQLText{
-				Text: text, Status: status, Partial: partial,
-				Truncated: partial || (limit > 0 && len(text) == limit),
+				Text: text, Status: status,
+				Truncated: status == statusPartial || (limit > 0 && len(text) == limit),
 			}, nil
 		}
 	}

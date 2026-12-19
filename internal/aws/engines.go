@@ -12,14 +12,14 @@ type Engine struct {
 	SQLTextLimit int
 }
 
-// sqlTextLimits are the fixed limits from "Accessing more SQL text in the
-// Performance Insights dashboard":
+// sqlTextLimits are the fixed limits AWS gives on "Accessing more SQL text
+// in the Performance Insights dashboard":
 // https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PerfInsights.UsingDashboard.SQLTextSize.html
-// Oracle keeps 1,000 bytes; MySQL 4,096 with the Performance Schema on
-// (65,535 without it, where a statement of exactly 4,096 bytes would be
-// wrongly marked, which is rare enough to accept). PostgreSQL's limit is
-// track_activity_query_size, set per instance, so it isn't fixed; SQL
-// Server and MariaDB have no documented limit. Those engines rely on
+// Oracle 1,000 bytes and MySQL 4,096. These figures were taken from
+// search summaries of that page, which didn't load here; confirm them
+// against the page when it changes. PostgreSQL's limit is
+// track_activity_query_size, set per instance, so it isn't fixed, and no
+// fixed figure was found for SQL Server or MariaDB: those engines rely on
 // Performance Insights reporting AVAILABLE_PARTIAL_DATA.
 var sqlTextLimits = map[string]int{
 	"mysql": 4096, "aurora-mysql": 4096,

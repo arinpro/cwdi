@@ -276,7 +276,7 @@ func TestExampleSQLDenialNamesTheAction(t *testing.T) {
 		return piError(t, http.StatusBadRequest, "NotAuthorizedException", "is not authorized to perform: pi:DescribeDimensionKeys")
 	}}
 	_, err := newTestSession(t, rt).Insights().ExampleSQL(context.Background(), ExampleQuery{ResourceID: "db-X", TokenizedID: "T1", Span: time.Hour})
-	if e, ok := errors.AsType[*Error](err); !ok || e.Kind != KindDenied || e.Action != "pi:DescribeDimensionKeys" {
+	if e, ok := errors.AsType[*Error](err); !ok || e.Kind != KindDenied || e.Op != "pi:DescribeDimensionKeys" || e.Action != "pi:DescribeDimensionKeys" {
 		t.Fatalf("error = %v, want a denial naming pi:DescribeDimensionKeys (AC22)", err)
 	}
 }
@@ -313,10 +313,18 @@ func TestSQLTextMarksTruncation(t *testing.T) {
 	}
 }
 
-func TestSQLTextReportsStatusAndPartial(t *testing.T) {
+func TestEveryTextLimitNamesASupportedEngine(t *testing.T) {
+	for name, limit := range sqlTextLimits {
+		if e, ok := EngineFor(name); !ok || e.SQLTextLimit != limit {
+			t.Errorf("sqlTextLimits[%q] = %d, but EngineFor gives %+v, %v: a misspelt engine never gets its limit", name, limit, e, ok)
+		}
+	}
+}
+
+func TestSQLTextReportsStatus(t *testing.T) {
 	tests := []struct {
-		status      string
-		wantPartial bool
+		status        string
+		wantTruncated bool
 	}{
 		{"AVAILABLE", false},
 		{"AVAILABLE_PARTIAL_DATA", true},
@@ -330,8 +338,8 @@ func TestSQLTextReportsStatusAndPartial(t *testing.T) {
 			if err != nil {
 				t.Fatalf("SQLText() error = %v", err)
 			}
-			if got.Status != tc.status || got.Partial != tc.wantPartial || got.Text != "SELECT 1" {
-				t.Errorf("SQLText() = %+v, want status %s partial %v", got, tc.status, tc.wantPartial)
+			if got.Status != tc.status || got.Truncated != tc.wantTruncated || got.Text != "SELECT 1" {
+				t.Errorf("SQLText() = %+v, want status %s truncated %v", got, tc.status, tc.wantTruncated)
 			}
 			req := piRequest(t, rt.reqs[0])
 			if g := req["Group"].(cbor.String); g != "db.sql" {

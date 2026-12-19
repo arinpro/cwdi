@@ -344,8 +344,11 @@ Flags, keys and exit codes count as public behaviour for
    reliable rule per engine.~~ Settled in M5: `AVAILABLE_PARTIAL_DATA` for
    every engine, plus a text exactly at the engine's fixed limit (Oracle
    1,000 bytes, MySQL and Aurora MySQL 4,096). PostgreSQL's limit is set
-   per instance (`track_activity_query_size`), and SQL Server and MariaDB
-   document none, so for them only `AVAILABLE_PARTIAL_DATA` counts.
+   per instance (`track_activity_query_size`), and no fixed figure was
+   found for SQL Server or MariaDB, so for them only
+   `AVAILABLE_PARTIAL_DATA` counts. The figures come from AWS's "Accessing
+   more SQL text" page as search results quoted it; the page itself
+   didn't load for checking.
 4. Should `--instance` also accept an Aurora cluster ID and open its writer?
 5. Do Database Insights' Advanced and Standard modes change what the
    Performance Insights API returns within 7 days? If not, the mode column

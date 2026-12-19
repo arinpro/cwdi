@@ -233,6 +233,9 @@ func TestEmulatorTopSQLAndTextFromGeneratedActivity(t *testing.T) {
 			break
 		}
 	}
+	if digest == "" {
+		t.Fatalf("no cwdi_orders digest among %d top-SQL rows", len(top.Rows))
+	}
 	sqlID, err := s.Insights().ExampleSQL(ctx, aws.ExampleQuery{ResourceID: in.ResourceID, TokenizedID: digest, Span: time.Hour, Period: time.Minute})
 	if err != nil || sqlID == "" {
 		t.Fatalf("ExampleSQL(%s) = %q, %v; want the digest's heaviest statement", digest, sqlID, err)
