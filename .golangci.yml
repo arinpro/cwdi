@@ -53,6 +53,16 @@ linters:
               desc: "textarea reads the clipboard by running pbpaste/xclip (ADR 0011)"
             - pkg: charm.land/bubbles/v2/list
               desc: "list's filter is a textinput, which reads the clipboard (ADR 0011); cmd/cwdi's TestBinaryLinksNoClipboardWidgets checks indirect routes"
+        exec-confined:
+          files: ["$all", "!$test", "!**/internal/tui/clipboard/**", "!**/test/integration/**"]
+          deny:
+            - pkg: os/exec
+              desc: "only internal/tui/clipboard runs programs (ADR 0011)"
+        clipboard-plain:
+          files: ["**/internal/tui/clipboard/**"]
+          deny:
+            - pkg: charm.land/
+              desc: "the clipboard package never writes to the terminal; internal/tui sends OSC 52 through Bubble Tea (ADR 0011)"
         awstest-in-tests:
           files: ["$all", "!$test"]
           deny:
