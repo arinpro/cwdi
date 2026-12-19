@@ -135,7 +135,7 @@ the fleet view; Windows.
 - [ ] **AC11** Engine dimension names live in one per-engine table. Each
   supported engine has a fixture test that maps its real
   `DescribeDimensionKeys` response to rows.
-- [ ] **AC12** `Enter` on a row opens a detail pane with the full text of
+- [x] **AC12** `Enter` on a row opens a detail pane with the full text of
   the heaviest statement of that row's digest in the window. Performance
   Insights keeps full text only for `db.sql` statements, so cwdi makes 1
   `DescribeDimensionKeys` call grouped by `db.sql`, filtered to the
@@ -147,12 +147,12 @@ the fleet view; Windows.
   `AVAILABLE_PARTIAL_DATA` results are kept; for `PROCESSING` the pane says
   `still loading in Performance Insights; press r`, `y` copies nothing, and
   a later open or `r` fetches again.
-- [ ] **AC13** When Performance Insights reports the stored text as partial
+- [x] **AC13** When Performance Insights reports the stored text as partial
   (`AVAILABLE_PARTIAL_DATA`), the pane shows
   `[truncated by Performance Insights at N bytes]`. A rule for text cut at
   an engine's fixed byte limit waits until those limits are confirmed from
   AWS's documentation (open question 3).
-- [ ] **AC14** `y` copies the full text per ADR 0011. In a local session
+- [x] **AC14** `y` copies the full text per ADR 0011. In a local session
   it runs the first native tool found (`pbcopy`, `wl-copy`, `xclip`,
   `xsel`) with the text on stdin and no shell, and says "copied" only on
   exit 0, with a 2 s timeout; the tool's stdout and stderr go to
@@ -182,7 +182,7 @@ the fleet view; Windows.
   0009's explicit allow-list of service and operation pairs, all of them
   reads. Any other operation fails before it's signed. Tests try a mutating
   operation and an unlisted read operation and check both are refused.
-- [ ] **AC20** SQL text never reaches the logger, error messages or the
+- [x] **AC20** SQL text never reaches the logger, error messages or the
   filesystem. A test runs a session with a sentinel statement, then greps
   the captured stderr, every error string and the temporary directory for
   it (cwdi has no log; ADR 0007).
@@ -476,8 +476,8 @@ chosen window, with refresh.
 promise tested end to end.
 
 **Acceptance criteria**
-- [ ] AC12, AC13, AC14, AC20; F11.
-- [ ] README documents usage, keys, and the minimal read-only IAM policy
+- [x] AC12, AC13, AC14, AC20; F11.
+- [x] README documents usage, keys, and the minimal read-only IAM policy
   (open question 7 settled), and says where copied text goes. A test
   checks the documented policy is exactly ADR 0009's allow-list plus its
   named extras (`kms:Decrypt`).
