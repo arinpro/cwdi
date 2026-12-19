@@ -1,12 +1,14 @@
 package aws
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -469,5 +471,48 @@ func TestLoadWithAnotherPageIsAnError(t *testing.T) {
 	}
 	if n := rt.count(""); n != 1 {
 		t.Errorf("%d calls, want 1 (AC9)", n)
+	}
+}
+
+func TestRequestsNeverCarryStatementText(t *testing.T) {
+	// AC20: AWS's error messages reach the screen inside an Error, so
+	// what cwdi sends must hold no SQL that AWS could echo back. Every
+	// answer below carries statement text; no request may.
+	const secret = "zqsecret41"
+	keys := []byte(`{"Keys":[{"Dimensions":{"db.sql_tokenized.id":"T1","db.sql_tokenized.statement":"SELECT ? FROM t WHERE c = '` + secret + `'",` +
+		`"db.sql.id":"S1","db.sql.statement":"SELECT 1 FROM t WHERE c = '` + secret + `'"},"Total":0.5}]}`)
+	text := []byte(`{"Dimensions":[{"Dimension":"db.sql.statement","Status":"AVAILABLE","Value":"SELECT 1 FROM t WHERE c = '` + secret + `'"}]}`)
+	rt := &fixtureTransport{respond: func(op string, _ *http.Request) *http.Response {
+		if op == "GetDimensionKeyDetails" {
+			return piReply(t, http.StatusOK, text)
+		}
+		return piReply(t, http.StatusOK, keys)
+	}}
+	in := newTestSession(t, rt).Insights()
+	ctx := context.Background()
+	top, err := in.TopSQL(ctx, TopSQLQuery{ResourceID: "db-X", Engine: "postgres", Span: time.Hour, Period: time.Minute})
+	if err != nil || len(top.Rows) != 1 {
+		t.Fatalf("TopSQL() = %+v, %v; want one row", top, err)
+	}
+	id, err := in.ExampleSQL(ctx, ExampleQuery{ResourceID: "db-X", TokenizedID: top.Rows[0].ID, Start: top.Start, End: top.End, Period: time.Minute})
+	if err != nil || id != "S1" {
+		t.Fatalf("ExampleSQL() = %q, %v; want S1", id, err)
+	}
+	got, err := in.SQLText(ctx, SQLTextQuery{ResourceID: "db-X", SQLID: id})
+	if err != nil || !strings.Contains(got.Text, secret) {
+		t.Fatalf("SQLText() = %+v, %v; want the statement", got, err)
+	}
+	if n := rt.count(""); n != 3 {
+		t.Fatalf("%d requests, want 3", n)
+	}
+	for _, req := range rt.reqs {
+		if strings.Contains(req.URL.String(), secret) || bytes.Contains(bodyOf(req), []byte(secret)) {
+			t.Errorf("%s request carries statement text: %s", operationOf(req), bodyOf(req))
+		}
+		for k, v := range req.Header {
+			if strings.Contains(strings.Join(v, " "), secret) {
+				t.Errorf("%s request header %s carries statement text", operationOf(req), k)
+			}
+		}
 	}
 }
