@@ -144,7 +144,9 @@ the fleet view; Windows.
   literals included; with no statement of the digest in the window it
   says so. The example is looked up once per digest per window (the
   heaviest statement can differ between windows), and the text is fetched
-  once per statement per session; both are kept only in memory. Only `AVAILABLE` and
+  once per statement per session; both are kept only in memory. An empty
+  answer isn't kept: the window's last minutes may not be in Performance
+  Insights yet, so a later open or `r` asks again. Only `AVAILABLE` and
   `AVAILABLE_PARTIAL_DATA` results are kept; for `PROCESSING` the pane says
   `still loading in Performance Insights; press r`, `y` copies nothing, and
   a later open or `r` fetches again.

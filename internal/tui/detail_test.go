@@ -228,6 +228,14 @@ func TestNoExampleInWindowSaysSo(t *testing.T) {
 	if s := f.Calls("SQLText"); s != 0 {
 		t.Errorf("%d SQLText calls with no statement to ask about", s)
 	}
+	// Not kept, like PROCESSING: the window's last minutes may not be in
+	// Performance Insights yet, so a later open asks again (AC12).
+	d.send(press("esc"))
+	d.send(press("enter"))
+	d.settleAll()
+	if n := f.Calls("ExampleSQL"); n != 2 {
+		t.Errorf("%d ExampleSQL calls after reopening, want 2: an empty answer isn't kept", n)
+	}
 }
 
 func TestTruncatedTextIsMarked(t *testing.T) {
