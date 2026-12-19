@@ -14,8 +14,6 @@ import (
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
-	"github.com/aws/aws-sdk-go-v2/service/pi"
-	pitypes "github.com/aws/aws-sdk-go-v2/service/pi/types"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 	"github.com/jackc/pgx/v5"
 
@@ -110,12 +108,13 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	// The emulator answers these two with errors (grouped load is 501, the
 	// id is unknown); what matters here is what reached it and how.
 	_, _ = s.Insights().Load(ctx, aws.LoadQuery{ResourceID: in.ResourceID, Span: time.Hour, Period: time.Minute})
-	_, _ = s.Insights().SQLText(ctx, in.ResourceID, "UNKNOWN")
+	_, _ = s.Insights().ExampleSQL(ctx, aws.ExampleQuery{ResourceID: in.ResourceID, TokenizedID: "UNKNOWN", Span: time.Hour, Period: time.Minute})
+	_, _ = s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, Engine: in.Engine, SQLID: "UNKNOWN"})
 	_, _ = s.VCPUs().ForClass(ctx, in.Class)
 
 	calls := rec.Calls()
-	if len(calls) < 6 {
-		t.Fatalf("%d calls reached the emulator, want at least 6: %+v", len(calls), calls)
+	if len(calls) < 7 {
+		t.Fatalf("%d calls reached the emulator, want at least 7: %+v", len(calls), calls)
 	}
 	for _, c := range calls {
 		// cwdi's API can only send reads; this catches the SDK adding a
@@ -224,27 +223,21 @@ func TestEmulatorTopSQLAndTextFromGeneratedActivity(t *testing.T) {
 		t.Errorf("%d top SQL rows, want at most 25 (AC10)", len(top.Rows))
 	}
 
-	// cwdi's rows are tokenized; full text is keyed by a db.sql id, which
-	// setup finds directly (how the TUI finds one is decided in M5).
-	keys, err := pi.NewFromConfig(setup).DescribeDimensionKeys(ctx, &pi.DescribeDimensionKeysInput{
-		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(in.ResourceID),
-		StartTime: awssdk.Time(time.Now().Add(-time.Hour)), EndTime: awssdk.Time(time.Now()),
-		Metric: awssdk.String("db.load.avg"), GroupBy: &pitypes.DimensionGroup{Group: awssdk.String("db.sql")},
-	})
-	if err != nil {
-		t.Fatalf("setup DescribeDimensionKeys(db.sql): %v", err)
-	}
-	var sqlID string
-	for _, k := range keys.Keys {
-		if strings.Contains(k.Dimensions["db.sql.statement"], "cwdi_orders") {
-			sqlID = k.Dimensions["db.sql.id"]
+	// cwdi's rows are tokenized digests; full text is keyed by a db.sql
+	// id, which ExampleSQL finds from the digest (AC12). The orders digest
+	// must lead to an orders statement, never to another digest's.
+	var digest string
+	for _, row := range top.Rows {
+		if strings.Contains(row.Text, "cwdi_orders") {
+			digest = row.ID
 			break
 		}
 	}
-	if sqlID == "" {
-		t.Fatalf("no db.sql key for cwdi_orders among %d keys", len(keys.Keys))
+	sqlID, err := s.Insights().ExampleSQL(ctx, aws.ExampleQuery{ResourceID: in.ResourceID, TokenizedID: digest, Span: time.Hour, Period: time.Minute})
+	if err != nil || sqlID == "" {
+		t.Fatalf("ExampleSQL(%s) = %q, %v; want the digest's heaviest statement", digest, sqlID, err)
 	}
-	text, err := s.Insights().SQLText(ctx, in.ResourceID, sqlID)
+	text, err := s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, Engine: in.Engine, SQLID: sqlID})
 	if err != nil {
 		t.Fatalf("SQLText() error = %v", err)
 	}

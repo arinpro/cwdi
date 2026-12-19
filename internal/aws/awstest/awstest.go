@@ -23,6 +23,9 @@ type Fake struct {
 	// LoadResult and TopSQLResult answer Load and TopSQL.
 	LoadResult   aws.Load
 	TopSQLResult aws.TopSQL
+	// Examples answers ExampleSQL by digest; a missing one is "" (no
+	// statement in the window).
+	Examples map[string]string
 	// SQLTexts answers SQLText by SQL id.
 	SQLTexts map[string]aws.SQLText
 	// VCPUsByClass answers ForClass; a missing class is a miss (0). Unlike
@@ -39,6 +42,14 @@ type Fake struct {
 	cancelled int
 	lastLoad  aws.LoadQuery
 	lastTop   aws.TopSQLQuery
+	lastText  aws.SQLTextQuery
+}
+
+// LastSQLTextQuery returns the query of the latest SQLText call.
+func (f *Fake) LastSQLTextQuery() aws.SQLTextQuery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastText
 }
 
 // LastLoadQuery returns the query of the latest Load call.
@@ -138,12 +149,23 @@ func (f *Fake) TopSQL(ctx context.Context, q aws.TopSQLQuery) (aws.TopSQL, error
 	return f.TopSQLResult, nil
 }
 
+// ExampleSQL implements aws.Insights.
+func (f *Fake) ExampleSQL(ctx context.Context, q aws.ExampleQuery) (string, error) {
+	if err := f.enter(ctx, "ExampleSQL"); err != nil {
+		return "", err
+	}
+	return f.Examples[q.TokenizedID], nil
+}
+
 // SQLText implements aws.Insights.
-func (f *Fake) SQLText(ctx context.Context, _, sqlID string) (aws.SQLText, error) {
+func (f *Fake) SQLText(ctx context.Context, q aws.SQLTextQuery) (aws.SQLText, error) {
+	f.mu.Lock()
+	f.lastText = q
+	f.mu.Unlock()
 	if err := f.enter(ctx, "SQLText"); err != nil {
 		return aws.SQLText{}, err
 	}
-	return f.SQLTexts[sqlID], nil
+	return f.SQLTexts[q.SQLID], nil
 }
 
 // ForClass implements aws.VCPUs.

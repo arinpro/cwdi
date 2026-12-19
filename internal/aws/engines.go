@@ -6,6 +6,25 @@ type Engine struct {
 	Name string
 	// TopSQLGroup is the dimension group top SQL is grouped by.
 	TopSQLGroup string
+	// SQLTextLimit is the most bytes of a statement Performance Insights
+	// keeps for this engine, or 0 when it isn't fixed or not documented. A
+	// text of exactly this length is marked truncated (spec AC13).
+	SQLTextLimit int
+}
+
+// sqlTextLimits are the fixed limits from "Accessing more SQL text in the
+// Performance Insights dashboard":
+// https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PerfInsights.UsingDashboard.SQLTextSize.html
+// Oracle keeps 1,000 bytes; MySQL 4,096 with the Performance Schema on
+// (65,535 without it, where a statement of exactly 4,096 bytes would be
+// wrongly marked, which is rare enough to accept). PostgreSQL's limit is
+// track_activity_query_size, set per instance, so it isn't fixed; SQL
+// Server and MariaDB have no documented limit. Those engines rely on
+// Performance Insights reporting AVAILABLE_PARTIAL_DATA.
+var sqlTextLimits = map[string]int{
+	"mysql": 4096, "aurora-mysql": 4096,
+	"oracle-ee": 1000, "oracle-se2": 1000, "oracle-ee-cdb": 1000, "oracle-se2-cdb": 1000,
+	"custom-oracle-ee": 1000, "custom-oracle-ee-cdb": 1000,
 }
 
 // engines lists every engine cwdi supports (spec AC3): all that
@@ -19,7 +38,7 @@ var engines = func() map[string]Engine {
 	}
 	m := make(map[string]Engine, len(names))
 	for _, n := range names {
-		m[n] = Engine{Name: n, TopSQLGroup: "db.sql_tokenized"}
+		m[n] = Engine{Name: n, TopSQLGroup: "db.sql_tokenized", SQLTextLimit: sqlTextLimits[n]}
 	}
 	return m
 }()

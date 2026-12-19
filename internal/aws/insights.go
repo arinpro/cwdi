@@ -37,6 +37,8 @@ const (
 	// groupSQL is where full SQL text lives for every engine: the M2 spike
 	// found GetDimensionKeyDetails serves no other group.
 	groupSQL      = "db.sql"
+	dimSQLID      = groupSQL + ".id"
+	dimDigest     = groupSQL + ".tokenized_id"
 	dimStatement  = "statement"
 	statusPartial = "AVAILABLE_PARTIAL_DATA"
 )
@@ -117,8 +119,9 @@ type TopSQL struct {
 // run SQL on the database controls it, so it must be sanitised before it
 // is drawn (spec AC23).
 type SQLRow struct {
-	// ID is the db.sql_tokenized id. It is not a db.sql id, so it can't
-	// be passed to Insights.SQLText.
+	// ID is the db.sql_tokenized id: the digest. It is not a db.sql id,
+	// so it can't be passed to Insights.SQLText; Insights.ExampleSQL finds
+	// one from it.
 	ID string
 	// Text is the tokenized statement: literals replaced by placeholders.
 	Text string
@@ -135,9 +138,32 @@ type SQLText struct {
 	// Status is AVAILABLE, AVAILABLE_PARTIAL_DATA, PROCESSING or
 	// UNAVAILABLE (spec AC12).
 	Status string
-	// Partial is true when Performance Insights kept only part of the text
-	// (spec AC13).
+	// Partial is true when Performance Insights kept only part of the text.
 	Partial bool
+	// Truncated is true when the text is incomplete: Partial, or exactly
+	// the engine's SQLTextLimit long (spec AC13).
+	Truncated bool
+}
+
+// ExampleQuery asks for the statement that carried the most load among
+// those of one digest.
+type ExampleQuery struct {
+	// ResourceID is the instance's DbiResourceId.
+	ResourceID string
+	// TokenizedID is the digest: SQLRow.ID.
+	TokenizedID string
+	// Span and Period are the view's window, as in TopSQLQuery.
+	Span, Period time.Duration
+}
+
+// SQLTextQuery asks for one statement's full text.
+type SQLTextQuery struct {
+	// ResourceID is the instance's DbiResourceId.
+	ResourceID string
+	// Engine picks the text limit from the engine table (AC13).
+	Engine string
+	// SQLID is a db.sql id, as ExampleSQL returns.
+	SQLID string
 }
 
 // Insights reads Performance Insights. Every method is one read call.
@@ -146,12 +172,14 @@ type Insights interface {
 	Load(ctx context.Context, q LoadQuery) (Load, error)
 	// TopSQL makes one DescribeDimensionKeys call (AC9, AC10).
 	TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error)
+	// ExampleSQL makes one DescribeDimensionKeys call and returns the
+	// db.sql id of the heaviest statement of a digest in the window, or ""
+	// when none ran in it (spec AC12). Performance Insights keeps full
+	// text only for db.sql, never for the digest itself.
+	ExampleSQL(ctx context.Context, q ExampleQuery) (string, error)
 	// SQLText makes one GetDimensionKeyDetails call for a db.sql id: the
-	// id of one concrete statement. It is not SQLRow.ID, which is a
-	// db.sql_tokenized id that Performance Insights keeps no full text
-	// for; how a top-SQL row finds its db.sql id is decided with AC12 in
-	// milestone M5.
-	SQLText(ctx context.Context, resourceID, sqlID string) (SQLText, error)
+	// id of one concrete statement, as ExampleSQL returns.
+	SQLText(ctx context.Context, q SQLTextQuery) (SQLText, error)
 }
 
 // Insights returns the session's Performance Insights reader.
@@ -301,13 +329,42 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 	return top, nil
 }
 
-func (in insights) SQLText(ctx context.Context, resourceID, sqlID string) (SQLText, error) {
+func (in insights) ExampleSQL(ctx context.Context, q ExampleQuery) (string, error) {
+	start, end := in.window(q.Span, q.Period)
+	input := &pi.DescribeDimensionKeysInput{
+		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
+		StartTime: awssdk.Time(start), EndTime: awssdk.Time(end), Metric: awssdk.String(metricLoad),
+		// Only the id: the text, with its literals, comes from SQLText, so
+		// this call carries none.
+		GroupBy:    &pitypes.DimensionGroup{Group: awssdk.String(groupSQL), Dimensions: []string{dimSQLID}, Limit: awssdk.Int32(1)},
+		Filter:     map[string]string{dimDigest: q.TokenizedID},
+		MaxResults: awssdk.Int32(1),
+	}
+	if q.Period > 0 {
+		input.PeriodInSeconds = awssdk.Int32(periodSeconds(q.Period))
+	}
+	var out *pi.DescribeDimensionKeysOutput
+	err := in.s.do(ctx, opTopSQL, func(ctx context.Context) error {
+		var err error
+		out, err = in.s.pi.DescribeDimensionKeys(ctx, input)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(out.Keys) == 0 {
+		return "", nil
+	}
+	return out.Keys[0].Dimensions[dimSQLID], nil
+}
+
+func (in insights) SQLText(ctx context.Context, q SQLTextQuery) (SQLText, error) {
 	var out *pi.GetDimensionKeyDetailsOutput
 	err := in.s.do(ctx, opSQLText, func(ctx context.Context) error {
 		var err error
 		out, err = in.s.pi.GetDimensionKeyDetails(ctx, &pi.GetDimensionKeyDetailsInput{
-			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(resourceID),
-			Group: awssdk.String(groupSQL), GroupIdentifier: awssdk.String(sqlID),
+			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
+			Group: awssdk.String(groupSQL), GroupIdentifier: awssdk.String(q.SQLID),
 			RequestedDimensions: []string{dimStatement},
 		})
 		return err
@@ -317,8 +374,13 @@ func (in insights) SQLText(ctx context.Context, resourceID, sqlID string) (SQLTe
 	}
 	for _, d := range out.Dimensions {
 		if awssdk.ToString(d.Dimension) == groupSQL+"."+dimStatement {
-			status := string(d.Status)
-			return SQLText{Text: awssdk.ToString(d.Value), Status: status, Partial: status == statusPartial}, nil
+			text, status := awssdk.ToString(d.Value), string(d.Status)
+			partial := status == statusPartial
+			limit := engines[q.Engine].SQLTextLimit
+			return SQLText{
+				Text: text, Status: status, Partial: partial,
+				Truncated: partial || (limit > 0 && len(text) == limit),
+			}, nil
 		}
 	}
 	return SQLText{Status: string(pitypes.DetailStatusUnavailable)}, nil

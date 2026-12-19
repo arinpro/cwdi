@@ -82,9 +82,23 @@ func TestFakeBlocksUntilCancelledAndRecordsIt(t *testing.T) {
 func TestFakeReleasesBlockedCallsWhenBlockCloses(t *testing.T) {
 	f := &awstest.Fake{Block: make(chan struct{}), SQLTexts: map[string]aws.SQLText{"x": {Text: "SELECT 1", Status: "AVAILABLE"}}}
 	close(f.Block)
-	got, err := f.SQLText(context.Background(), "db-X", "x")
+	got, err := f.SQLText(context.Background(), aws.SQLTextQuery{ResourceID: "db-X", SQLID: "x"})
 	if err != nil || got.Text != "SELECT 1" {
 		t.Fatalf("SQLText() = %+v, %v; want SELECT 1", got, err)
+	}
+}
+
+func TestFakeAnswersExampleSQLByDigest(t *testing.T) {
+	f := &awstest.Fake{Examples: map[string]string{"T1": "S1"}}
+	ctx := context.Background()
+	if id, err := f.ExampleSQL(ctx, aws.ExampleQuery{TokenizedID: "T1"}); id != "S1" || err != nil {
+		t.Errorf("ExampleSQL(T1) = %q, %v; want S1", id, err)
+	}
+	if id, err := f.ExampleSQL(ctx, aws.ExampleQuery{TokenizedID: "T2"}); id != "" || err != nil {
+		t.Errorf("ExampleSQL(T2) = %q, %v; want none", id, err)
+	}
+	if n := f.Calls("ExampleSQL"); n != 2 {
+		t.Errorf("Calls(ExampleSQL) = %d, want 2", n)
 	}
 }
 
@@ -96,6 +110,10 @@ func TestFakeRecordsTheLatestQueries(t *testing.T) {
 	_, _ = f.TopSQL(ctx, aws.TopSQLQuery{ResourceID: "db-B", Engine: "mysql"})
 	if q := f.LastLoadQuery(); q.ResourceID != "db-B" || q.Period != time.Minute {
 		t.Errorf("LastLoadQuery() = %+v, want db-B with a 1m period", q)
+	}
+	_, _ = f.SQLText(ctx, aws.SQLTextQuery{ResourceID: "db-B", Engine: "oracle-ee", SQLID: "S1"})
+	if q := f.LastSQLTextQuery(); q.Engine != "oracle-ee" || q.SQLID != "S1" {
+		t.Errorf("LastSQLTextQuery() = %+v, want S1 on oracle-ee", q)
 	}
 	if q := f.LastTopSQLQuery(); q.ResourceID != "db-B" || q.Engine != "mysql" {
 		t.Errorf("LastTopSQLQuery() = %+v, want db-B on mysql", q)
