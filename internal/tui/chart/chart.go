@@ -68,8 +68,8 @@ func Plot(s Spec) (lines []string, owners [][]int) {
 	}
 	totals, gaps := stack(cols, s.Width)
 	line := s.Line
-	if !present(line) {
-		line = 0 // a negative line is none too: the scale ignores it and it's never drawn
+	if !present(line) || line < 0 {
+		line = 0
 	}
 	scale := line
 	for _, t := range totals {
