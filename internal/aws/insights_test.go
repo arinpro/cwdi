@@ -295,6 +295,7 @@ func TestSQLTextMarksTruncation(t *testing.T) {
 		{"over mysql's limit", "mysql", "AVAILABLE", 5000, false},
 		{"no known limit", "postgres", "AVAILABLE", 4096, false},
 		{"unknown engine", "docdb", "AVAILABLE", 1000, false},
+		{"empty text, no known limit", "postgres", "AVAILABLE", 0, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
