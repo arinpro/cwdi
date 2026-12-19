@@ -78,8 +78,8 @@ type tool struct {
 // at most 2 s plus 0.5 s to release its pipes; a tool that exits 0 with
 // its input not fully taken hasn't copied. It falls back to OSC 52 when
 // that tool fails, when none is found, and always over SSH, where a local
-// tool would fill the remote machine's clipboard. A copy whose ctx ends
-// while the tool runs is Refused, never sent as OSC 52.
+// tool would fill the remote machine's clipboard. A copy whose ctx has
+// ended is Refused, never sent as OSC 52.
 func (c Copier) Copy(ctx context.Context, text string) Result {
 	if !c.remote() {
 		if t, path, ok := c.find(); ok {
@@ -89,14 +89,13 @@ func (c Copier) Copy(ctx context.Context, text string) Result {
 			if err == nil {
 				return Result{Outcome: Copied}
 			}
-			// The caller gave up (the user left the view): the copy is
-			// abandoned, so nothing goes to the terminal either.
-			if ctx.Err() != nil {
-				return Result{Outcome: Refused, Reason: "copy cancelled"}
-			}
 		}
 	}
 	switch {
+	case ctx.Err() != nil:
+		// The caller gave up (the user left the view), before or while a
+		// tool ran: the copy is abandoned, so nothing goes to the terminal.
+		return Result{Outcome: Refused, Reason: "copy cancelled"}
 	case c.Env("TERM_PROGRAM") == "Apple_Terminal":
 		return Result{Outcome: Refused, Reason: "can't copy here: Terminal.app ignores OSC 52, the terminal clipboard request"}
 	case len(text) > maxOSC52:

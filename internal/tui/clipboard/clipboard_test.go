@@ -132,6 +132,33 @@ func TestCopyAbandonedByTheCallerSendsNothing(t *testing.T) {
 	}
 }
 
+func TestCopyAfterTheCallerGaveUpSendsNothing(t *testing.T) {
+	tests := []struct {
+		name  string
+		env   map[string]string
+		found []string
+	}{
+		{"over SSH", map[string]string{"SSH_TTY": "/dev/pts/1"}, nil},
+		{"no tool found", nil, nil},
+		{"a local tool", nil, []string{"pbcopy"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeTools{env: tc.env, found: map[string]bool{}}
+			for _, n := range tc.found {
+				f.found[n] = true
+			}
+			c := f.copier()
+			c.Run = func(ctx context.Context, _ string, _ []string, _ string) error { return ctx.Err() }
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel() // the user left the view before the copy ran
+			if got := c.Copy(ctx, "SELECT 1"); got.Outcome != Refused {
+				t.Fatalf("Copy() = %+v with its context done, want Refused: nothing may be sent", got)
+			}
+		})
+	}
+}
+
 func TestCopyRefusesWhatOSC52CantCarry(t *testing.T) {
 	big := strings.Repeat("x", maxOSC52+1)
 	tests := []struct {
