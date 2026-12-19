@@ -209,7 +209,7 @@ the fleet view; Windows.
   `rds:DescribeDBInstances`. Otherwise it shows the raw error code.
   Fixtures use each service's real denial shape, since the emulator never
   returns policy denials (ADR 0012).
-  *Open:* every denial is tested end to end, but the fixtures follow each
+  *Open:* every denial is mapped and rendered under test, but the fixtures follow each
   service's documented shape, and `kms:Decrypt` has no real sample; this
   waits for denials captured from a real account.
 

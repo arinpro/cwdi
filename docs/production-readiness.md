@@ -9,12 +9,12 @@ ADR 0007; an item not yet met names the milestone of
 ## Runtime
 1. The terminal is restored on every exit: `q`, `Ctrl-C`, a runtime error
    and a panic. The panic message prints after the terminal is restored
-   (spec AC18, F15). *Delivered by M3.*
+   (spec AC18, F15).
 2. Only read operations on ADR 0009's explicit allow-list reach AWS. Any
    other operation is refused before it's signed, and a test proves it
-   (spec AC19). *Delivered by M2.*
+   (spec AC19).
 3. cwdi writes nothing to disk, and SQL text never reaches stderr, error
-   messages or a file (spec goal 6, AC20). *Delivered by M5.*
+   messages or a file (spec goal 6, AC20).
 4. Usage errors exit 2 with a message on stderr and nothing on stdout;
    `--version` and `--help` work without a terminal or AWS credentials
    (spec section 4). `make smoke` and the integration tests check it.

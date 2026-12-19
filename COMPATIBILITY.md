@@ -12,7 +12,9 @@ change**:
 - Keys in the terminal UI and what they do.
 - Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage
   error.
-- Release artifacts: the binary name (`cwdi`) and the archive layout.
+- Release artifacts: the binary name (`cwdi`) and the archive layout:
+  `cwdi_<version>_<os>_<arch>.tar.gz` holding `cwdi`, `LICENSE`,
+  `README.md` and `THIRD_PARTY_NOTICES` (`.goreleaser.yaml`).
 - The AWS permissions cwdi needs (the documented IAM policy). Needing a new
   permission for an existing feature is breaking; a new feature that needs
   one is not.
