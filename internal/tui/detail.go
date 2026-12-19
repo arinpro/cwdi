@@ -306,9 +306,7 @@ func (m *Model) renderDetail(lines int) string {
 		}
 		d.room = max(1, room)
 		d.scroll = max(0, min(d.scroll, len(d.lines)-d.room))
-		for _, l := range d.lines[d.scroll:min(len(d.lines), d.scroll+d.room)] {
-			out = append(out, l)
-		}
+		out = append(out, d.lines[d.scroll:min(len(d.lines), d.scroll+d.room)]...)
 	}
 	out = append(out, tail...)
 	if lines > 0 && len(out) > lines {
