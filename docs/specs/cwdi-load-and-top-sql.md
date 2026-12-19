@@ -94,7 +94,7 @@ the fleet view; Windows.
   PostgreSQL and MySQL, MariaDB, Oracle, SQL Server). Other engines returned
   by `DescribeDBInstances`, such as DocumentDB and Neptune, are left out,
   and a footer says how many.
-- [ ] **AC4** Listing pages `DescribeDBInstances` with 100 instances per
+- [x] **AC4** Listing pages `DescribeDBInstances` with 100 instances per
   call. A fixture of 250 instances makes exactly 3 calls.
 
 ### Instance view: load
@@ -135,6 +135,9 @@ the fleet view; Windows.
 - [ ] **AC11** Engine dimension names live in one per-engine table. Each
   supported engine has a fixture test that maps its real
   `DescribeDimensionKeys` response to rows.
+  *Open:* the table and a test per engine exist, but every fixture is
+  hand-built from the API reference; this waits for responses captured
+  from a real account.
 - [x] **AC12** `Enter` on a row opens a detail pane with the full text of
   the heaviest statement of that row's digest in the window. Performance
   Insights keeps full text only for `db.sql` statements, so cwdi makes 1
@@ -181,7 +184,7 @@ the fleet view; Windows.
   even when calls are in flight.
 
 ### Read-only and privacy
-- [ ] **AC19** The AWS client layer allows only the operations on ADR
+- [x] **AC19** The AWS client layer allows only the operations on ADR
   0009's explicit allow-list of service and operation pairs, all of them
   reads. Any other operation fails before it's signed. Tests try a mutating
   operation and an unlisted read operation and check both are refused.
@@ -206,6 +209,9 @@ the fleet view; Windows.
   `rds:DescribeDBInstances`. Otherwise it shows the raw error code.
   Fixtures use each service's real denial shape, since the emulator never
   returns policy denials (ADR 0012).
+  *Open:* every denial is tested end to end, but the fixtures follow each
+  service's documented shape, and `kms:Decrypt` has no real sample; this
+  waits for denials captured from a real account.
 
 ### From the threat model
 - [x] **AC23** Every string from AWS passes through one sanitiser before
@@ -386,7 +392,7 @@ Each milestone is one PR, aiming for under about 400 changed lines
 check`, `smoke` and `test-integration` exercise that binary.
 
 **Acceptance criteria**
-- [ ] HTTP server, OpenAPI contract, Helm chart, alerts, load test,
+- [x] HTTP server, OpenAPI contract, Helm chart, alerts, load test,
   telemetry and their CI jobs, scripts and docs are removed (per ADR 0007).
 - [x] `cmd/cwdi` parses the flags in section 4 and validates them
   (`--window` and `--refresh` validation, exit 2 with a message), and
@@ -394,17 +400,17 @@ check`, `smoke` and `test-integration` exercise that binary.
   (AC1) needs the SDK chain, so it's in M2.
 - [x] `make smoke` and `make test-integration` run the binary
   (`--version`, `--help`, exit codes for bad flags).
-- [ ] The Readiness checklist in `.github/pull_request_template.md` no
+- [x] The Readiness checklist in `.github/pull_request_template.md` no
   longer asks about `docs/rollout.md` or runbooks; `## Readiness` stays.
-- [ ] `COMPATIBILITY.md` describes the CLI's public surface (flags, keys,
+- [x] `COMPATIBILITY.md` describes the CLI's public surface (flags, keys,
   exit codes, archive layout).
-- [ ] The `Dockerfile`, `deploy/`, the image scan and any image config in
+- [x] The `Dockerfile`, `deploy/`, the image scan and any image config in
   `.goreleaser.yaml` are removed (ADR 0007: no container image).
-- [ ] `docs/production-readiness.md` is rewritten for a CLI per ADR 0007:
+- [x] `docs/production-readiness.md` is rewritten for a CLI per ADR 0007:
   action pinning, the licence gate, CodeQL and integration tests kept;
   base-image pinning and the image scan dropped; plus terminal restored on
   exit and panic, read-only allow-list, nothing written to disk.
-- [ ] References to the retired ADRs are updated: the Readiness item on
+- [x] References to the retired ADRs are updated: the Readiness item on
   dependencies cites ADR 0007 and 0003, and the contributor docs' Commands, Layout
   and Conventions no longer describe telemetry, the HTTP server, `make
   load`, `helm-lint` or `alerts-check`.
