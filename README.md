@@ -161,6 +161,9 @@ Bug reports, ideas and pull requests are welcome: see
 [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately, as
 [SECURITY.md](SECURITY.md) describes.
 
+cwdi is built with AI assistance (Claude Code); every change is reviewed
+and must pass the same tests and checks.
+
 ## License
 
 [Apache 2.0](LICENSE).
