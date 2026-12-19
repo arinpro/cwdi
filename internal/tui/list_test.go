@@ -538,8 +538,13 @@ func TestInstanceScreenHelpOffersOnlyItsKeys(t *testing.T) {
 			d.send(press("?"))
 		}
 		v := d.view()
-		if strings.Contains(v, "filter") || strings.Contains(v, "open") {
-			t.Errorf("help %v on the instance screen offers list keys:\n%s", help, v)
+		if strings.Contains(v, "filter") {
+			t.Errorf("help %v on the instance screen offers the list's filter:\n%s", help, v)
+		}
+		// Enter opens the statement under the top-SQL cursor, and Tab
+		// moves focus (AC12, spec keys).
+		if !strings.Contains(v, "open") || !strings.Contains(v, "focus") {
+			t.Errorf("help %v on the instance screen lacks open or focus:\n%s", help, v)
 		}
 		// r refreshes the view too (AC15), and t/T change its window (AC7).
 		if !strings.Contains(v, "refresh") || !strings.Contains(v, "window") {

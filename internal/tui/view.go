@@ -22,6 +22,7 @@ type screen int
 const (
 	screenList screen = iota
 	screenInstance
+	screenSQL // a statement's full text (AC12)
 )
 
 // Messages the view shows; tests and the spec quote them.
@@ -61,8 +62,61 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.shiftWindow(1)
 	case key.Matches(msg, m.keys.WindowBack):
 		return m.shiftWindow(-1)
+	case key.Matches(msg, m.keys.Focus):
+		m.view.focus = 1 - m.view.focus // two panels
+		m.syncKeys()
+	case key.Matches(msg, m.keys.Up):
+		m.view.cursor = max(0, m.view.cursor-1)
+	case key.Matches(msg, m.keys.Down):
+		m.view.cursor = max(0, min(m.view.cursor+1, len(m.view.sql.data.Rows)-1))
+	case key.Matches(msg, m.keys.Open):
+		rows := sortedRows(m.view.sql.data)
+		if !m.view.sql.have || m.view.cursor >= len(rows) {
+			return nil
+		}
+		return m.openDetail(rows[m.view.cursor], share(rows[m.view.cursor], m.view.sql.data))
 	}
 	return nil
+}
+
+// sortedRows is top SQL as the panel draws it, heaviest first.
+func sortedRows(top aws.TopSQL) []aws.SQLRow {
+	rows := slices.Clone(top.Rows)
+	slices.SortStableFunc(rows, func(a, b aws.SQLRow) int { return cmpDesc(a.Total, b.Total) })
+	return rows
+}
+
+// share is r's percentage of the load of the statements top returned.
+func share(r aws.SQLRow, top aws.TopSQL) float64 {
+	sum := 0.0
+	for _, x := range top.Rows {
+		sum += x.Total
+	}
+	if sum <= 0 {
+		return 0
+	}
+	return r.Total / sum * 100
+}
+
+// cursorRow is the digest under the top-SQL cursor, or "".
+func (m *Model) cursorRow() string {
+	rows := sortedRows(m.view.sql.data)
+	if m.view.cursor < len(rows) {
+		return rows[m.view.cursor].ID
+	}
+	return ""
+}
+
+// keepCursorOn puts the cursor back on the digest id after new rows
+// arrive, as the list keeps its cursor on an instance; when the digest
+// is gone it stays at its place, within the rows.
+func (m *Model) keepCursorOn(id string) {
+	rows := sortedRows(m.view.sql.data)
+	if k := slices.IndexFunc(rows, func(r aws.SQLRow) bool { return r.ID == id }); k >= 0 {
+		m.view.cursor = k
+		return
+	}
+	m.view.cursor = max(0, min(m.view.cursor, len(rows)-1))
 }
 
 // renderInstance draws the instance view in lines lines: a title, the
@@ -171,27 +225,25 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	if !p.have {
 		return out
 	}
-	rows := slices.Clone(p.data.Rows)
-	slices.SortStableFunc(rows, func(a, b aws.SQLRow) int { return cmpDesc(a.Total, b.Total) })
+	rows := sortedRows(p.data)
 	if len(rows) == 0 {
 		return append(out, noSQLText)
 	}
 	top := rows[0].Total
-	if room := min(len(rows), 25, n-len(out)); room > 0 {
-		rows = rows[:room]
-	} else {
+	rows = rows[:min(len(rows), 25)]
+	room := n - len(out)
+	if room <= 0 {
 		return out // no room, as before the first size message
 	}
-	sum := 0.0
-	for _, r := range p.data.Rows {
-		sum += r.Total
-	}
-	for _, r := range rows {
-		share := 0.0
-		if sum > 0 {
-			share = r.Total / sum * 100
+	// The rows shown keep the cursor in view.
+	start := max(0, min(v.cursor-room+1, len(rows)-room))
+	focused := v.focus == focusSQL
+	for k, r := range rows[start:min(len(rows), start+room)] {
+		marker := "  "
+		if focused && start+k == v.cursor {
+			marker = "› "
 		}
-		head := fmt.Sprintf("%5.1f%% ", share) + bar(r, p.data.Waits, top, colours) + " "
+		head := marker + fmt.Sprintf("%5.1f%% ", share(r, p.data)) + bar(r, p.data.Waits, top, colours) + " "
 		out = append(out, head+truncate(oneLine(sanitize.String(r.Text)), m.width-lipgloss.Width(head)))
 	}
 	return out

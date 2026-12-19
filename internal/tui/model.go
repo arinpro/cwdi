@@ -14,6 +14,7 @@ import (
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/cli"
+	"github.com/arinpro/cwdi/internal/tui/clipboard"
 	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
 
@@ -31,10 +32,13 @@ type Instances interface {
 	Describe(ctx context.Context, id string) (aws.Instance, error)
 }
 
-// Insights is what the instance view reads from Performance Insights.
+// Insights is what the instance view and the SQL detail read from
+// Performance Insights.
 type Insights interface {
 	Load(ctx context.Context, q aws.LoadQuery) (aws.Load, error)
 	TopSQL(ctx context.Context, q aws.TopSQLQuery) (aws.TopSQL, error)
+	ExampleSQL(ctx context.Context, q aws.ExampleQuery) (string, error)
+	SQLText(ctx context.Context, q aws.SQLTextQuery) (aws.SQLText, error)
 }
 
 // VCPUs looks up an instance class's vCPU count (ADR 0010).
@@ -63,6 +67,9 @@ type Config struct {
 	Instance string
 	// Refresh is the auto-refresh interval (--refresh); 0 is off.
 	Refresh time.Duration
+	// Copier copies a statement's text for y (ADR 0011); main passes
+	// clipboard.New(os.Getenv).
+	Copier clipboard.Copier
 }
 
 // Model is the UI's Bubble Tea model. Every AWS call runs as a command
@@ -87,6 +94,12 @@ type Model struct {
 	notice string
 	window cli.Window // the view's time window, cycled with t and T
 	view   viewState
+	detail detailState
+	// examples and texts keep what the SQL detail fetched, in memory only
+	// and for the session (AC12): a digest's heaviest statement in a
+	// window, and a statement's text once Performance Insights has it.
+	examples map[exampleKey]string
+	texts    map[string]aws.SQLText
 }
 
 // fetchDoneMsg ends the fetch id, carrying what it returned.
@@ -106,6 +119,10 @@ func New(c Config) *Model {
 		list:    listState{id: noListing},
 		window:  c.Window,
 		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, sql: panel[aws.TopSQL]{id: noFetch}, vcpuID: noFetch},
+		detail:  detailState{id: noFetch, copyID: noFetch},
+
+		examples: map[exampleKey]string{},
+		texts:    map[string]aws.SQLText{},
 	}
 }
 
@@ -124,6 +141,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		// Only a redraw: resizing never refetches (F10).
 		m.width, m.height = msg.Width, msg.Height
+		if m.screen == screenSQL {
+			m.detail.wrap(m.width)
+		}
 		return m, nil
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
@@ -173,6 +193,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case screenInstance:
 		return m, m.viewKey(msg)
+	case screenSQL:
+		return m, m.detailKey(msg)
 	}
 	return m, nil
 }
@@ -207,18 +229,32 @@ func (m *Model) finish(id int) {
 	}
 }
 
-// setScreen shows s, offering only the keys that act there in the footer
-// and the ? help.
+// setScreen shows s, offering only the keys that act there.
 func (m *Model) setScreen(s screen) {
 	m.screen = s
-	onList := s == screenList
-	for _, b := range []*key.Binding{&m.keys.Up, &m.keys.Down, &m.keys.Filter, &m.keys.Open, &m.keys.Back} {
-		b.SetEnabled(onList)
+	m.syncKeys()
+}
+
+// syncKeys enables the keys that act on the screen shown, so the footer
+// and the ? help offer only those. A view with nothing to fetch (PI off,
+// or still looking up --instance) offers no refresh, window or focus
+// (AC21); arrows and Enter act on top SQL only while it has focus.
+func (m *Model) syncKeys() {
+	onList, onView, onSQL := m.screen == screenList, m.screen == screenInstance, m.screen == screenSQL
+	live := onView && m.view.inst.PIEnabled && m.view.describeID == noFetch
+	sqlFocus := live && m.view.focus == focusSQL
+	set := func(on bool, bs ...*key.Binding) {
+		for _, b := range bs {
+			b.SetEnabled(on)
+		}
 	}
-	for _, b := range []*key.Binding{&m.keys.Return, &m.keys.Window, &m.keys.WindowBack} {
-		b.SetEnabled(!onList)
-	}
-	m.keys.Refresh.SetEnabled(true) // a PI-off view turns it off again
+	set(onList, &m.keys.Filter, &m.keys.Back)
+	set(onList || sqlFocus || onSQL, &m.keys.Up, &m.keys.Down)
+	set(onList || sqlFocus, &m.keys.Open)
+	set(!onList, &m.keys.Return)
+	set(live, &m.keys.Window, &m.keys.WindowBack, &m.keys.Focus)
+	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
+	set(onList || live || onSQL, &m.keys.Refresh)
 }
 
 // profileName is how the UI names the profile: "default chain" without one.
@@ -275,6 +311,8 @@ func (m *Model) render() string {
 		body += m.renderList(lines)
 	case screenInstance:
 		body = m.renderInstance(lines)
+	case screenSQL:
+		body = m.renderDetail(lines)
 	}
 	return head + "\n\n" + body + "\n\n" + foot
 }

@@ -39,7 +39,7 @@ func windowNamed(t *testing.T, name string) cli.Window {
 }
 
 // press builds the message Bubble Tea sends for a key press: "q", "?",
-// "ctrl+c", "esc" or "enter".
+// "ctrl+c", "esc", "enter", "tab", "up", "down", "pgup" or "pgdown".
 func press(s string) tea.KeyPressMsg {
 	switch s {
 	case "ctrl+c":
@@ -48,6 +48,16 @@ func press(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "enter":
 		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "up":
+		return tea.KeyPressMsg{Code: tea.KeyUp}
+	case "down":
+		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "pgup":
+		return tea.KeyPressMsg{Code: tea.KeyPgUp}
+	case "pgdown":
+		return tea.KeyPressMsg{Code: tea.KeyPgDown}
 	}
 	r := []rune(s)[0]
 	return tea.KeyPressMsg{Code: r, Text: s}

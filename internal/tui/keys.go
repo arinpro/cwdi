@@ -3,14 +3,16 @@ package tui
 import "charm.land/bubbles/v2/key"
 
 // keyMap holds the UI's bindings (spec section 4, Keys). It implements
-// help.KeyMap for the footer and the ? help.
+// help.KeyMap for the footer and the ? help. syncKeys enables each only
+// where it acts, so the footer and ? offer nothing that does nothing.
 type keyMap struct {
 	Quit, Help, Back, Refresh key.Binding
 	Up, Down, Filter, Open    key.Binding
-	// Return is Esc on the instance screen, where going back is all it
-	// does; it, Window and WindowBack act only there (setScreen enables
-	// them).
+	// Return is Esc off the list, where going back is all it does.
 	Return, Window, WindowBack key.Binding
+	// Focus moves between the chart and top SQL; PageUp, PageDown and
+	// Copy act in the SQL detail.
+	Focus, PageUp, PageDown, Copy key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -27,19 +29,24 @@ func newKeyMap() keyMap {
 		// Window's help names both keys, so WindowBack has none of its own.
 		Window:     key.NewBinding(key.WithKeys("t"), key.WithHelp("t/T", "window"), key.WithDisabled()),
 		WindowBack: key.NewBinding(key.WithKeys("T"), key.WithDisabled()),
+		Focus:      key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "focus"), key.WithDisabled()),
+		PageUp:     key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup", "page up"), key.WithDisabled()),
+		PageDown:   key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdn", "page down"), key.WithDisabled()),
+		Copy:       key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy"), key.WithDisabled()),
 	}
 }
 
 // ShortHelp is the one-line footer.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Return, k.Filter, k.Open, k.Window, k.Refresh, k.Help, k.Quit}
+	return []key.Binding{k.Return, k.Filter, k.Open, k.Focus, k.Window, k.Copy, k.Refresh, k.Help, k.Quit}
 }
 
 // FullHelp is what ? shows.
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.Open, k.Filter},
-		{k.Window, k.Return, k.Refresh}, // Window's help names T too
+		{k.Focus, k.Window, k.Return, k.Refresh}, // Window's help names T too
+		{k.PageUp, k.PageDown, k.Copy},
 		{k.Back, k.Help, k.Quit},
 	}
 }

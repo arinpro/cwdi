@@ -5,7 +5,6 @@ import (
 	"math"
 	"time"
 
-	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/arinpro/cwdi/internal/aws"
@@ -55,7 +54,20 @@ type viewState struct {
 	// gen tells this view's auto-refresh ticks from those of a view left
 	// before: leaving or opening a view changes it.
 	gen int
+	// focus is the panel Tab has moved to, and cursor the top-SQL row
+	// under the marker, in the order the panel draws them.
+	focus  focusPanel
+	cursor int
 }
+
+// focusPanel is the part of the instance view keys act on.
+type focusPanel int
+
+const (
+	// focusSQL comes first: the chart has no keys of its own yet.
+	focusSQL focusPanel = iota
+	focusChart
+)
 
 // Results of the view's calls, delivered inside fetchDoneMsg.
 type (
@@ -87,12 +99,8 @@ func (m *Model) openView(i aws.Instance) tea.Cmd {
 	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
 		sql: panel[aws.TopSQL]{id: noFetch}, vcpuID: noFetch, gen: m.view.gen + 1}
 	m.notice = ""
-	m.setScreen(screenInstance)
+	m.setScreen(screenInstance) // with PI off, it offers no fetch keys (AC21)
 	if !i.PIEnabled {
-		// Nothing to fetch, so no refresh or window to offer (AC21).
-		for _, b := range []*key.Binding{&m.keys.Refresh, &m.keys.Window, &m.keys.WindowBack} {
-			b.SetEnabled(false)
-		}
 		return nil
 	}
 	return tea.Batch(m.refreshView(), m.tick())
@@ -110,6 +118,7 @@ func (m *Model) openByID(id string) tea.Cmd {
 		i, err := instances.Describe(ctx, id)
 		return describeResult{inst: i, err: err}
 	})
+	m.syncKeys() // nothing to refresh or move between until it answers
 	return cmd
 }
 
@@ -186,7 +195,9 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		return m.lookUpVCPUs()
 	case sqlResult:
 		if id == v.sql.id {
+			at := m.cursorRow()
 			v.sql.settle(r.top, r.err, m.cfg.Now())
+			m.keepCursorOn(at)
 		}
 	case vcpuResult:
 		if id != v.vcpuID {
@@ -209,6 +220,8 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			return m.startListing()
 		}
 		return m.openView(r.inst)
+	case exampleResult, textResult, copyResult:
+		return m.detailResult(id, r)
 	}
 	return nil
 }
@@ -285,5 +298,6 @@ func (m *Model) shiftWindow(by int) tea.Cmd {
 	m.cancelPanels()
 	m.view.load = panel[aws.Load]{id: noFetch}
 	m.view.sql = panel[aws.TopSQL]{id: noFetch}
+	m.view.cursor = 0
 	return m.refreshView()
 }
