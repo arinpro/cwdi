@@ -252,7 +252,9 @@ func (m *Model) autoRefresh(t refreshTickMsg) tea.Cmd {
 	if t.gen != m.view.gen { // leaving or reopening a view changes gen
 		return nil
 	}
-	if m.panelsInFlight() {
+	// While a statement's detail covers the view, or calls are in flight,
+	// only keep ticking: a hidden view's refetch costs calls nobody sees.
+	if m.screen != screenInstance || m.panelsInFlight() {
 		return m.tick()
 	}
 	return tea.Batch(m.refreshView(), m.tick())

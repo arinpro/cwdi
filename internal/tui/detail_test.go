@@ -574,3 +574,25 @@ func TestCursorStaysOnItsStatementAcrossARefresh(t *testing.T) {
 		t.Errorf("Enter opened %q, want s2: the row under the cursor", q.TokenizedID)
 	}
 }
+
+func TestAutoRefreshWaitsWhileTheDetailIsOpen(t *testing.T) {
+	f := fakeDetail()
+	d := openDetail(t, f, func(c *Config) { c.Refresh = time.Hour })
+	load, top := f.Calls("Load"), f.Calls("TopSQL")
+	for range 3 {
+		d.send(refreshTickMsg{gen: d.m.view.gen})
+		d.quiet()
+	}
+	// The view behind the detail isn't shown: refetching it costs calls
+	// nobody sees, and its spinner would claim the statement is loading.
+	if l, s := f.Calls("Load")-load, f.Calls("TopSQL")-top; l != 0 || s != 0 {
+		t.Errorf("ticks with the detail open made %d Load and %d TopSQL calls, want none", l, s)
+	}
+	// Ticking goes on, so back on the view the next tick refreshes it.
+	d.send(press("esc"))
+	d.send(refreshTickMsg{gen: d.m.view.gen})
+	d.settleAll()
+	if l := f.Calls("Load") - load; l != 1 {
+		t.Errorf("a tick back on the view made %d Load calls, want 1", l)
+	}
+}
