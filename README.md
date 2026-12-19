@@ -15,15 +15,65 @@ Database Insights (database load, top SQL, waits) without leaving the shell.
 ## Why
 
 When an RDS or Aurora database is slow, the question is "what is it doing
-right now?". Today that means leaving the terminal for the Database Insights
-console in a browser, which is slow to navigate and often needs a separate
-console login even though the shell already has working credentials.
+right now?". Usually that means leaving the terminal for the Database
+Insights console, which is slow to navigate and often needs a separate
+console login. cwdi answers it in the terminal with the AWS credentials you
+already use: pick an instance, see its database load by wait event against
+its vCPUs, and see which SQL statements drive it. It never changes anything
+in AWS, and it keeps API calls (and their cost) few and predictable.
 
-cwdi answers it in the terminal, with the AWS credentials you already use:
-pick an instance, see its database load by wait event against its vCPUs, and
-see which SQL statements drive it. It never changes anything in AWS, and it
-keeps API calls (and their cost) few and predictable. The full behaviour is
-in the [R1 spec](docs/specs/cwdi-load-and-top-sql.md).
+## Install
+
+| Method | Command |
+|---|---|
+| Binary | Download from [Releases](https://github.com/arinpro/cwdi/releases) (macOS and Linux, amd64 and arm64) |
+| Go | `go install github.com/arinpro/cwdi/cmd/cwdi@latest` (Go 1.26 or later) |
+| From source | `make build`, then `bin/cwdi` |
+
+**Requirements:**
+- AWS credentials that the AWS CLI would find (environment, shared config,
+  SSO or an instance role), allowed the read-only actions in
+  [IAM permissions](#iam-permissions).
+- RDS or Aurora instances with Performance Insights (Database Insights)
+  turned on. cwdi lists the others but can't show their load.
+- A terminal of at least 80×24.
+
+Every release is signed and comes with SBOMs and build provenance. The
+commands to verify a download are at the bottom of each release's notes.
+
+## Quick start
+
+```sh
+cwdi --region eu-west-1          # or set AWS_REGION / AWS_PROFILE as usual
+```
+
+1. Pick an instance with `↑`/`↓` (or `/` to filter) and press `Enter`.
+2. Read its load by wait event against its vCPUs, with the top SQL below.
+   Press `t` for a longer window.
+3. Move through top SQL with `↑`/`↓`, press `Enter` to read a statement
+   in full, and `y` to copy it. `?` shows every key; `q` quits.
+
+## Supported database engines
+
+Every engine Performance Insights supports, except DocumentDB:
+
+<!-- supported-engines: checked by internal/aws/engines_readme_test.go -->
+| Engine | RDS engine names |
+|---|---|
+| Aurora PostgreSQL | `aurora-postgresql` |
+| Aurora MySQL | `aurora-mysql` |
+| RDS for PostgreSQL | `postgres` |
+| RDS for MySQL | `mysql` |
+| RDS for MariaDB | `mariadb` |
+| RDS for Oracle | `oracle-ee`, `oracle-se2`, `oracle-ee-cdb`, `oracle-se2-cdb` |
+| RDS for SQL Server | `sqlserver-ee`, `sqlserver-se`, `sqlserver-ex`, `sqlserver-web` |
+| RDS Custom for Oracle | `custom-oracle-ee`, `custom-oracle-ee-cdb` |
+| RDS Custom for SQL Server | `custom-sqlserver-ee`, `custom-sqlserver-se`, `custom-sqlserver-web` |
+
+Instances of other engines are hidden, and the list says how many.
+Performance Insights must be turned on for an instance to show its load;
+without it the list marks the instance `PI off`. Aurora Serverless v2
+has no fixed vCPU count, so its chart shows `vCPU: unknown`.
 
 ## Usage
 
@@ -77,7 +127,7 @@ tmux honours that is up to its settings. Terminal.app doesn't, and over
 100 KB of text isn't sent; cwdi says why instead. Once copied, the text
 is wherever your clipboard keeps it, including any clipboard history.
 
-### IAM permissions
+## IAM permissions
 
 cwdi only reads. This is the whole policy it needs; cwdi's RDS,
 Performance Insights and EC2 clients refuse any other call before signing
@@ -120,25 +170,6 @@ can't drift apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
   `*`: that would let the role decrypt with every key in the account.
 - The `pi:` actions can be narrowed to
   `arn:aws:pi:<region>:<account>:metrics/rds/<DbiResourceId>`.
-
-## Install
-
-| Method | Command |
-|---|---|
-| Binary | Download from [Releases](https://github.com/arinpro/cwdi/releases) (macOS and Linux, amd64 and arm64) |
-| Go | `go install github.com/arinpro/cwdi/cmd/cwdi@latest` (Go 1.26 or later) |
-| From source | `make build`, then `bin/cwdi` |
-
-**Requirements:**
-- AWS credentials that the AWS CLI would find (environment, shared config,
-  SSO or an instance role), allowed the read-only actions in
-  [IAM permissions](#iam-permissions).
-- RDS or Aurora instances with Performance Insights (Database Insights)
-  turned on. cwdi lists the others but can't show their load.
-- A terminal of at least 80×24.
-
-Every release is signed and comes with SBOMs and build provenance. The
-commands to verify a download are at the bottom of each release's notes.
 
 ## How it works
 
