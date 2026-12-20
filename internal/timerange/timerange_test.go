@@ -240,3 +240,21 @@ func TestClampRetention(t *testing.T) {
 		}
 	}
 }
+
+func TestFixedRangeAtZeroTimeIsStillFixed(t *testing.T) {
+	r := Fixed(time.Time{}, time.Date(2026, 12, 18, 14, 0, 0, 0, time.UTC))
+	if !r.IsFixed() {
+		t.Fatal("Fixed(zero time, …).IsFixed() = false: a fixed range must not depend on From being non-zero")
+	}
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	var be *BeforeRetentionError
+	if _, err := Resolve(r, now, week); !errors.As(err, &be) {
+		t.Errorf("Resolve() error = %v, want *BeforeRetentionError", err)
+	}
+}
+
+func TestNameOfSpanThatIsNotWholeMinutes(t *testing.T) {
+	if got := Relative(90 * time.Second).Name(); got != "1m30s" {
+		t.Errorf("Name() = %q, want %q", got, "1m30s")
+	}
+}

@@ -98,3 +98,25 @@ func TestParseTimeTakesEarlierOfRepeatedLocalTime(t *testing.T) {
 		t.Errorf("ParseTime() = %v, %v; want %v", got, err, want)
 	}
 }
+
+func TestParseTimeRefusesYearsOutsideRange(t *testing.T) {
+	for _, s := range []string{"0000/01/01 00:00:00", "0001-01-01T00:00:00Z", "1969/12/31 23:59:59", "9999/01/01 00:00:00", "9998-12-31T23:00:00-02:00"} {
+		_, err := ParseTime(s, time.UTC)
+		if err == nil || !strings.Contains(err.Error(), "1970") {
+			t.Errorf("ParseTime(%q) error = %v, want one naming the allowed years", s, err)
+		}
+	}
+	for _, s := range []string{"1970/01/01 00:00:00", "9998/12/31 23:59:59"} {
+		if _, err := ParseTime(s, time.UTC); err != nil {
+			t.Errorf("ParseTime(%q) error = %v", s, err)
+		}
+	}
+}
+
+func TestParseWindowRefusesLeadingZerosAndLongNumbers(t *testing.T) {
+	for _, s := range []string{"01h", "0030m", "00001h"} {
+		if _, err := ParseWindow(s); err == nil {
+			t.Errorf("ParseWindow(%q) accepted it", s)
+		}
+	}
+}

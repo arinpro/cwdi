@@ -28,6 +28,9 @@ func ParseWindow(s string) (time.Duration, error) {
 		return 0, bad
 	}
 	digits, unit := s[:len(s)-1], s[len(s)-1]
+	if len(digits) > 4 || digits[0] == '0' { // exactly <1-9999>, no padding
+		return 0, bad
+	}
 	for _, c := range []byte(digits) {
 		if c < '0' || c > '9' { // Atoi alone would also take a sign
 			return 0, bad
@@ -53,19 +56,47 @@ const (
 	layoutRFC3339 = time.RFC3339
 )
 
+// The years ParseTime accepts. Far wider than any retention, so they refuse
+// nothing useful; they keep zone arithmetic away from year 0 and leave the
+// year four digits wide after any offset (spec threat model).
+const (
+	minYear = 1970
+	maxYear = 9998
+)
+
+// errYear reports a time outside minYear to maxYear.
+var errYear = fmt.Errorf("the year must be from %d to %d", minYear, maxYear)
+
 // ParseTime parses an absolute time: YYYY/MM/DD hh:mm:ss, or RFC 3339 with
 // or without the offset (spec B3). Without one, the time is read in loc. A
 // local time that a daylight-saving change skipped is refused; one that
-// happened twice is the earlier (FB7).
+// happened twice is the earlier (FB7). Times outside the years 1970 to 9998
+// are refused.
 func ParseTime(s string, loc *time.Location) (time.Time, error) {
+	t, err := parseTime(s, loc)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if y := t.UTC().Year(); y < minYear || y > maxYear {
+		return time.Time{}, errYear
+	}
+	return t, nil
+}
+
+func parseTime(s string, loc *time.Location) (time.Time, error) {
 	if t, err := time.Parse(layoutRFC3339, s); err == nil {
 		return t, nil
 	}
 	for _, layout := range []string{layoutSlash, layoutLocal} {
 		// Parsed in UTC only to read the wall clock's fields.
-		if wall, err := time.Parse(layout, s); err == nil {
-			return inZone(wall, loc)
+		wall, err := time.Parse(layout, s)
+		if err != nil {
+			continue
 		}
+		if y := wall.Year(); y < minYear || y > maxYear { // before any zone arithmetic
+			return time.Time{}, errYear
+		}
+		return inZone(wall, loc)
 	}
 	return time.Time{}, fmt.Errorf("%q isn't YYYY/MM/DD hh:mm:ss or RFC 3339 (for example 2026-12-18T14:00:00Z)", s)
 }
@@ -78,16 +109,18 @@ var errSkipped = errors.New("that local time doesn't exist (a daylight-saving ga
 // time.Date can't be used: it moves a skipped time to a real one without
 // saying so, and doesn't promise which of a repeated time's two instants it
 // picks. So this tries each offset loc has in the days around the time,
-// keeps the instants that read back as wall, and takes the earliest.
+// keeps the instants that read back as wall, and takes the earliest. (The
+// probes run oldest first, so the first match is already the earliest;
+// the comparison keeps that true if they're ever reordered.)
 func inZone(wall time.Time, loc *time.Location) (time.Time, error) {
 	var (
 		found time.Time
 		ok    bool
 		tried = map[int]bool{}
 	)
-	// Zone offsets are within ±26h of UTC, so these probes see the offset
-	// on both sides of any change near the time.
-	for _, probe := range []time.Duration{-36 * time.Hour, -12 * time.Hour, 0, 12 * time.Hour, 36 * time.Hour} {
+	// Zone offsets are within -12h to +14h of UTC, so probes a day either
+	// side see the offset before and after any change near the time.
+	for _, probe := range []time.Duration{-24 * time.Hour, 0, 24 * time.Hour} {
 		_, offset := wall.Add(probe).In(loc).Zone()
 		if tried[offset] {
 			continue

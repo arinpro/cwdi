@@ -41,21 +41,23 @@ const (
 // one. The zero Range is a relative window of no length; build one with
 // Relative or Fixed.
 type Range struct {
-	// Span is how far back a relative window reaches; it is used only
-	// when From is zero.
+	// Span is how far back a relative window reaches; unused when fixed.
 	Span time.Duration
-	// From and To bound a fixed range; From isn't zero when it is one.
+	// From and To bound a fixed range; unused when relative.
 	From, To time.Time
+	// fixed marks a fixed range. A flag, not a zero From, so no instant
+	// is mistaken for "relative".
+	fixed bool
 }
 
 // Relative returns the window of span ending now.
 func Relative(span time.Duration) Range { return Range{Span: span} }
 
 // Fixed returns the range from from to to.
-func Fixed(from, to time.Time) Range { return Range{From: from, To: to} }
+func Fixed(from, to time.Time) Range { return Range{From: from, To: to, fixed: true} }
 
 // IsFixed reports whether r is a fixed range (spec B7).
-func (r Range) IsFixed() bool { return !r.From.IsZero() }
+func (r Range) IsFixed() bool { return r.fixed }
 
 // Length is how long r is.
 func (r Range) Length() time.Duration {
@@ -100,11 +102,9 @@ func Period(length time.Duration) time.Duration {
 // From a relative window it's the next preset longer (t) or shorter (T)
 // than it, wrapping around, so presets cycle and a custom window joins
 // the cycle where it fits. From a fixed range, both keys go to the
-// preset nearest its length. A by of 0 returns r unchanged.
+// preset nearest its length.
 func Step(r Range, by int) Range {
 	switch {
-	case by == 0:
-		return r
 	case r.IsFixed():
 		return Relative(nearest(r.Length()))
 	case by > 0:
@@ -139,12 +139,9 @@ func nearest(length time.Duration) time.Duration {
 }
 
 // ratio is how many times longer the longer of a and b is; at least 1.
+// A b of zero gives +Inf for every preset, so nearest takes the longest.
 func ratio(a, b time.Duration) float64 {
-	lo, hi := float64(min(a, b)), float64(max(a, b))
-	if lo <= 0 {
-		return hi // a zero-length range: no preset is nearer than another by ratio
-	}
-	return hi / lo
+	return float64(max(a, b)) / float64(min(a, b))
 }
 
 // Bounds is what a fetch asks Performance Insights for.
@@ -202,8 +199,5 @@ func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 // cwdi uses: 7 days when the listing has none (zero), and otherwise kept
 // within the 7 to 731 days Performance Insights offers (FB4, FB12).
 func ClampRetention(d time.Duration) time.Duration {
-	if d <= 0 {
-		return minRetention
-	}
 	return min(max(d, minRetention), maxRetention)
 }
