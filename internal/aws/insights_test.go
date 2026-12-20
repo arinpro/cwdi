@@ -441,19 +441,6 @@ func TestShortWindowIsNotClamped(t *testing.T) {
 	}
 }
 
-func TestLoadAsksForEverySeriesInOnePage(t *testing.T) {
-	rt := piFixture(t, "pi/load.json")
-	q := hour
-	q.WithVCPUs = true
-	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-	// total + 10 waits + vCPUs = 12 series.
-	if m := cborInt(t, piRequest(t, rt.reqs[0])["MaxResults"]); m < 12 {
-		t.Errorf("MaxResults = %d, want room for all 12 series (AC9: one call)", m)
-	}
-}
-
 func TestLoadWithAnotherPageIsAnError(t *testing.T) {
 	var doc map[string]any
 	if err := json.Unmarshal(readFixture(t, "pi/load.json"), &doc); err != nil {
@@ -514,5 +501,20 @@ func TestRequestsNeverCarryStatementText(t *testing.T) {
 				t.Errorf("%s request header %s carries statement text", operationOf(req), k)
 			}
 		}
+	}
+}
+
+// Performance Insights applies MaxResults to the data points of each series,
+// not to the number of series, and returns no NextToken when it cuts them:
+// seen on RDS for PostgreSQL in us-east-1, where a 15m window at 1s periods
+// came back with 25 points and no waits. Load must leave it unset so every
+// point of the window arrives.
+func TestLoadDoesNotCapPointsWithMaxResults(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), hour); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if m, ok := piRequest(t, rt.reqs[0])["MaxResults"]; ok {
+		t.Errorf("MaxResults = %v, want unset: it caps points per series, so a window past 25 periods loses data", m)
 	}
 }
