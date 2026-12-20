@@ -1,0 +1,242 @@
+package timerange
+
+import (
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestPeriodIsFinestWithAtMost2000Points(t *testing.T) {
+	cases := []struct {
+		name   string
+		length time.Duration
+		want   time.Duration
+	}{
+		{"5m", 5 * time.Minute, time.Second},
+		{"30m", 30 * time.Minute, time.Second},
+		{"33m20s is exactly 2,000 seconds", 33*time.Minute + 20*time.Second, time.Second},
+		{"one second past 33m20s", 33*time.Minute + 21*time.Second, time.Minute},
+		{"34m", 34 * time.Minute, time.Minute},
+		{"1h", time.Hour, time.Minute},
+		{"3h", 3 * time.Hour, time.Minute},
+		{"12h", 12 * time.Hour, time.Minute},
+		{"1d", day, time.Minute},
+		{"33h20m is exactly 2,000 minutes", 33*time.Hour + 20*time.Minute, time.Minute},
+		{"2d", 2 * day, 5 * time.Minute},
+		{"6d22h40m is exactly 2,000 five-minute points", 6*day + 22*time.Hour + 40*time.Minute, 5 * time.Minute},
+		{"7d", week, time.Hour},
+		{"4w", 4 * week, time.Hour},
+		{"83d", 83 * day, time.Hour},
+		{"83d8h is exactly 2,000 hours", 83*day + 8*time.Hour, time.Hour},
+		{"84d", 84 * day, day},
+		{"15 months", 456 * day, day},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Period(tc.length); got != tc.want {
+				t.Errorf("Period(%v) = %v, want %v", tc.length, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPresetsAreTheConsoles(t *testing.T) {
+	want := []time.Duration{5 * time.Minute, 30 * time.Minute, 3 * time.Hour, 12 * time.Hour}
+	got := Presets()
+	if len(got) != len(want) {
+		t.Fatalf("Presets() = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("Presets() = %v, want %v", got, want)
+		}
+	}
+	got[0] = time.Hour // callers can't change the table
+	if Presets()[0] != want[0] {
+		t.Error("Presets() shares its table with callers")
+	}
+	if Default != 3*time.Hour {
+		t.Errorf("Default = %v, want 3h", Default)
+	}
+}
+
+func TestStepCyclesPresetsAndWraps(t *testing.T) {
+	cases := []struct {
+		from time.Duration
+		by   int
+		want time.Duration
+	}{
+		{5 * time.Minute, 1, 30 * time.Minute},
+		{30 * time.Minute, 1, 3 * time.Hour},
+		{3 * time.Hour, 1, 12 * time.Hour},
+		{12 * time.Hour, 1, 5 * time.Minute},
+		{5 * time.Minute, -1, 12 * time.Hour},
+		{3 * time.Hour, -1, 30 * time.Minute},
+	}
+	for _, tc := range cases {
+		got := Step(Relative(tc.from), tc.by)
+		if got != Relative(tc.want) {
+			t.Errorf("Step(%v, %d) = %+v, want %v", tc.from, tc.by, got, tc.want)
+		}
+	}
+}
+
+func TestStepFromCustomWindowGoesToNextPresetEachWay(t *testing.T) {
+	cases := []struct {
+		from time.Duration
+		by   int
+		want time.Duration
+	}{
+		{time.Hour, 1, 3 * time.Hour},
+		{time.Hour, -1, 30 * time.Minute},
+		{2 * day, 1, 5 * time.Minute},     // longer than every preset: wraps to the first
+		{2 * day, -1, 12 * time.Hour},     // the longest shorter one
+		{time.Minute, -1, 12 * time.Hour}, // shorter than every preset: wraps to the last
+		{time.Minute, 1, 5 * time.Minute},
+	}
+	for _, tc := range cases {
+		got := Step(Relative(tc.from), tc.by)
+		if got != Relative(tc.want) {
+			t.Errorf("Step(%v, %d) = %+v, want %v", tc.from, tc.by, got, tc.want)
+		}
+	}
+}
+
+func TestStepFromFixedRangeTakesNearestPresetByRatio(t *testing.T) {
+	from := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		length, want time.Duration
+	}{
+		{2 * time.Hour, 3 * time.Hour},
+		{7 * time.Hour, 12 * time.Hour},
+		{day, 12 * time.Hour},
+		{10 * time.Minute, 5 * time.Minute},
+		{15 * time.Minute, 30 * time.Minute},
+		{6 * time.Hour, 12 * time.Hour}, // a tie (both 2×): the longer
+	}
+	for _, tc := range cases {
+		for _, by := range []int{1, -1} {
+			got := Step(Fixed(from, from.Add(tc.length)), by)
+			if got != Relative(tc.want) {
+				t.Errorf("Step(fixed %v, %d) = %+v, want %v", tc.length, by, got, tc.want)
+			}
+		}
+	}
+}
+
+func TestRangeNameAndLength(t *testing.T) {
+	from := time.Date(2026, 12, 18, 14, 0, 0, 0, time.UTC)
+	cases := []struct {
+		r      Range
+		name   string
+		length time.Duration
+		fixed  bool
+	}{
+		{Relative(3 * time.Hour), "3h", 3 * time.Hour, false},
+		{Relative(90 * time.Minute), "90m", 90 * time.Minute, false},
+		{Relative(2 * day), "2d", 2 * day, false},
+		{Relative(2 * week), "2w", 2 * week, false},
+		{Fixed(from, from.Add(time.Hour)), "", time.Hour, true},
+	}
+	for _, tc := range cases {
+		if got := tc.r.Name(); got != tc.name {
+			t.Errorf("%+v.Name() = %q, want %q", tc.r, got, tc.name)
+		}
+		if got := tc.r.Length(); got != tc.length {
+			t.Errorf("%+v.Length() = %v, want %v", tc.r, got, tc.length)
+		}
+		if got := tc.r.IsFixed(); got != tc.fixed {
+			t.Errorf("%+v.IsFixed() = %v, want %v", tc.r, got, tc.fixed)
+		}
+	}
+}
+
+func TestResolve(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name      string
+		r         Range
+		retention time.Duration
+		want      Bounds
+	}{
+		{
+			"a relative window ends now",
+			Relative(3 * time.Hour), week,
+			Bounds{now.Add(-3 * time.Hour), now, time.Minute},
+		},
+		{
+			"7d on 7-day retention uses 1h and starts 6d23h back",
+			Relative(week), week,
+			Bounds{now.Add(-(6*day + 23*time.Hour)), now, time.Hour},
+		},
+		{
+			"a 1s-period window's margin is a minute",
+			Relative(30 * time.Minute), 30*time.Minute + 30*time.Second,
+			Bounds{now.Add(-(29*time.Minute + 30*time.Second)), now, time.Second},
+		},
+		{
+			"a relative window on long retention isn't clipped",
+			Relative(30 * day), 31 * day,
+			Bounds{now.Add(-30 * day), now, time.Hour},
+		},
+		{
+			"a fixed range is kept as given",
+			Fixed(now.Add(-2*day), now.Add(-day)), week,
+			Bounds{now.Add(-2 * day), now.Add(-day), time.Minute},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Resolve(tc.r, now, tc.retention)
+			if err != nil {
+				t.Fatalf("Resolve() error = %v", err)
+			}
+			if !got.Start.Equal(tc.want.Start) || !got.End.Equal(tc.want.End) || got.Period != tc.want.Period {
+				t.Errorf("Resolve() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestResolveRefusesRangesPastRetention(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		r    Range
+	}{
+		{"a relative window longer than the retention", Relative(8 * day)},
+		{"a fixed range starting before the limit", Fixed(now.Add(-8*day), now.Add(-day))},
+		{"a fixed range starting inside the margin", Fixed(now.Add(-week+30*time.Second), now.Add(-week+10*time.Minute))},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Resolve(tc.r, now, week)
+			var be *BeforeRetentionError
+			if !errors.As(err, &be) {
+				t.Fatalf("Resolve() error = %v, want *BeforeRetentionError", err)
+			}
+			if want := "range starts before this instance's retention (7 days)"; err.Error() != want {
+				t.Errorf("error = %q, want %q", err, want)
+			}
+		})
+	}
+}
+
+func TestClampRetention(t *testing.T) {
+	cases := []struct {
+		in, want time.Duration
+	}{
+		{0, week},
+		{-day, week},
+		{day, week},
+		{week, week},
+		{31 * day, 31 * day},
+		{731 * day, 731 * day},
+		{9999 * day, 731 * day},
+	}
+	for _, tc := range cases {
+		if got := ClampRetention(tc.in); got != tc.want {
+			t.Errorf("ClampRetention(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
