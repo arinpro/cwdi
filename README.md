@@ -188,7 +188,7 @@ create reports), stores no history and exports nothing, runs only while
 you're looking at it, and doesn't support DocumentDB. The goal is
 read-only parity with the Database Insights instance dashboard: later
 releases add slicing and drill-down, telemetry (metrics, events, OS
-processes, logs), Advanced-mode views and a fleet view; see the
+processes, logs), a fleet view and Advanced-mode views; see the
 [roadmap](docs/roadmaps/cwdi.md).
 
 ## Contributing
