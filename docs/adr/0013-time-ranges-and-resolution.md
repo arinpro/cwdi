@@ -1,6 +1,6 @@
 # 0013. Time ranges and resolution
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-20
 - Deciders: @arinpro
 - Spec: [cwdi R1b, console parity for R1's screens](../specs/cwdi-r1b-console-parity.md)
@@ -75,5 +75,35 @@ Cycle 5m, 15m, 30m, 1h, 3h, 6h, 12h, 24h, 7d; default 1h; custom ranges as A.
 - Cost to change later: removing presets after v0.1.0 is breaking.
 
 ## Decision
+<!-- Drafted with Claude; chosen by the author from presented options. -->
+Option A. cwdi's windows match the Database Insights console:
+
+- `t`/`T` cycle the presets 5m, 30m, 3h and 12h; the default is 3h.
+- Custom relative ranges of 1 to 9999 minutes, hours, days or weeks come
+  from `--window` or the picker (quick grid or typed).
+- Custom absolute ranges come from `--from`/`--to` or the picker's typed
+  fields (`YYYY/MM/DD hh:mm:ss` or ISO 8601), read in the selected zone.
+- The period is the coarsest of 1s, 1m, 5m, 1h and 1d that gives at least
+  100 points, independent of the terminal's size.
+- The earliest start is the instance's `PerformanceInsightsRetentionPeriod`
+  (7 days when absent); ranges starting earlier are refused before any
+  call.
+
+Option B was rejected because resizing would refetch and change the
+numbers shown. Option C needs rounding rules for custom spans, a rule
+anyway, plus a growing table. Option D keeps nine presets that differ from
+the console, which R1b exists to fix.
 
 ## Consequences
+- R1's `--window` values still work as durations, but the default moves
+  from 1h to 3h and `t`/`T` cycle four presets instead of seven. That's
+  free only before the first tag, so R1b ships before v0.1.0.
+- One rule covers every span. Load stays one call, with at most about
+  1,800 points per series (30m at 1s).
+- Watch the 30m window: if AWS caps points per series below 1,800 without
+  `MaxResults` (spec open question 1), the floor or 30m's period changes
+  before v0.1.0.
+- The retention limit is the instance's own, so Advanced instances can look
+  back further, if the API reports their retention there (open question 3).
+- The calendar grid for absolute ranges is deferred; typing is the only
+  input until then.
