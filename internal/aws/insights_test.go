@@ -441,19 +441,6 @@ func TestShortWindowIsNotClamped(t *testing.T) {
 	}
 }
 
-func TestLoadAsksForEverySeriesInOnePage(t *testing.T) {
-	rt := piFixture(t, "pi/load.json")
-	q := hour
-	q.WithVCPUs = true
-	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-	// total + 10 waits + vCPUs = 12 series.
-	if m := cborInt(t, piRequest(t, rt.reqs[0])["MaxResults"]); m < 12 {
-		t.Errorf("MaxResults = %d, want room for all 12 series (AC9: one call)", m)
-	}
-}
-
 func TestLoadWithAnotherPageIsAnError(t *testing.T) {
 	var doc map[string]any
 	if err := json.Unmarshal(readFixture(t, "pi/load.json"), &doc); err != nil {

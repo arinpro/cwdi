@@ -2,7 +2,7 @@ package aws
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"math"
 	"time"
 
@@ -17,11 +17,6 @@ const (
 	topWaits   = 10
 	topSQLRows = 25
 )
-
-// loadPageSize is the most series one GetResourceMetrics page may hold:
-// the API's maximum, well above the 12 a load asks for (total, 10 waits,
-// vCPUs), so the load stays one call (AC9).
-const loadPageSize = 25
 
 // retention is how far back the API accepts a StartTime by default.
 // Performance Insights refuses an earlier start, and its clock runs a
@@ -221,8 +216,10 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 			PeriodInSeconds: awssdk.Int32(periodSeconds(q.Period)),
 			// Point.Time is a period's start; the API defaults to its end.
 			PeriodAlignment: pitypes.PeriodAlignmentStartTime,
-			MetricQueries:   queries,
-			MaxResults:      awssdk.Int32(loadPageSize),
+			// No MaxResults: Performance Insights applies it to the points
+			// of each series, not to the series, and cuts them without a
+			// NextToken, so any cap would truncate windows past it.
+			MetricQueries: queries,
 		})
 		return err
 	})
@@ -232,7 +229,7 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 	if out.NextToken != nil {
 		// A chart missing some series would look right and be wrong.
 		return Load{}, &Error{Kind: KindOther, Op: opLoad, Code: "IncompleteResponse",
-			err: fmt.Errorf("series continue on another page despite MaxResults %d", loadPageSize)}
+			err: errors.New("series continue on another page")}
 	}
 	var l Load
 	for _, m := range out.MetricList {
