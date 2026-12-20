@@ -31,7 +31,12 @@
       "Partitions": [
         1.5,
         1.0
-      ]
+      ],
+      "AdditionalMetrics": {
+        "db.sql_tokenized.stats.calls_per_sec.avg": 12.5,
+        "db.sql_tokenized.stats.rows_per_sec.avg": 40.0,
+        "db.sql_tokenized.stats.avg_latency_per_call.avg": 0.75
+      }
     },
     {
       "Dimensions": {
@@ -43,7 +48,10 @@
       "Partitions": [
         0.45,
         0.3
-      ]
+      ],
+      "AdditionalMetrics": {
+        "db.sql_tokenized.stats.calls_per_sec.avg": 3.0
+      }
     }
   ]
 }

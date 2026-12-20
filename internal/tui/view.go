@@ -74,7 +74,7 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		if !m.view.sql.have || m.view.cursor >= len(rows) {
 			return nil
 		}
-		return m.openDetail(rows[m.view.cursor], share(rows[m.view.cursor], m.view.sql.data))
+		return m.openDetail(rows[m.view.cursor])
 	}
 	return nil
 }
@@ -86,16 +86,31 @@ func sortedRows(top aws.TopSQL) []aws.SQLRow {
 	return rows
 }
 
-// share is r's percentage of the load of the statements top returned.
-func share(r aws.SQLRow, top aws.TopSQL) float64 {
-	sum := 0.0
-	for _, x := range top.Rows {
-		sum += x.Total
+// statsWidth is the narrowest terminal that shows the statistics
+// columns (R1b B12); below it the statement text keeps the room.
+const statsWidth = 110
+
+// statText is a statistic as a cell: "-" when unknown, two decimals below
+// 10,000 and k, M or G with one decimal above, so it fits 8 cells.
+func statText(s aws.Stat) string {
+	v := s.Value
+	if !s.Known || math.IsNaN(v) || math.IsInf(v, 0) {
+		return "-"
 	}
-	if sum <= 0 {
-		return 0
+	switch {
+	case v < 1e4:
+		return fmt.Sprintf("%.2f", v)
+	case v < 1e6:
+		return fmt.Sprintf("%.1fk", v/1e3)
+	case v < 1e9:
+		return fmt.Sprintf("%.1fM", v/1e6)
 	}
-	return r.Total / sum * 100
+	return fmt.Sprintf("%.1fG", v/1e9)
+}
+
+// statCells are r's three statistics as right-aligned cells.
+func statCells(r aws.SQLRow) string {
+	return fmt.Sprintf("%8s %8s %8s ", statText(r.Calls), statText(r.Rows), statText(r.LatencyMS))
 }
 
 // cursorRow is the digest under the top-SQL cursor, or "".
@@ -218,9 +233,16 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	if !p.have && noTopSQL(p.err, &v.load) {
 		text = sanitize.String(v.inst.Engine) + " doesn't report top SQL" // F12
 	}
-	// The share is of the top statements' load, the ones this call
-	// returned, so the panel needs nothing from the chart (F4).
-	out := []string{dimStyle.Render("top SQL · share of top-SQL load")}
+	// Each row's load is its average active sessions (R1b B10), from this
+	// call alone, so the panel needs nothing from the chart (F4).
+	wide := m.width >= statsWidth
+	heading := "top SQL · load (AAS)"
+	if wide {
+		// The labels sit over the cells: after the marker, load and bar.
+		pad := max(0, 2+7+barWidth+1-lipgloss.Width(heading))
+		heading += strings.Repeat(" ", pad) + fmt.Sprintf("%8s %8s %8s", "calls/s", "rows/s", "ms/call")
+	}
+	out := []string{dimStyle.Render(truncate(heading, m.width))}
 	if status := panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
 		out = append(out, truncate(status, m.width))
 	}
@@ -245,7 +267,10 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		if focused && start+k == v.cursor {
 			marker = "› "
 		}
-		head := marker + fmt.Sprintf("%5.1f%% ", share(r, p.data)) + bar(r, p.data.Waits, top, colours) + " "
+		head := marker + fmt.Sprintf("%6.2f ", r.Total) + bar(r, p.data.Waits, top, colours) + " "
+		if wide {
+			head += statCells(r)
+		}
 		out = append(out, head+truncate(oneLine(sanitize.String(r.Text)), m.width-lipgloss.Width(head)))
 	}
 	return out

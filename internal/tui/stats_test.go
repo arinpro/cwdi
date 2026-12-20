@@ -1,0 +1,102 @@
+package tui
+
+import (
+	"math"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"charm.land/lipgloss/v2"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/aws/awstest"
+)
+
+// withStats is fakeWith's top SQL with statistics: the first row has all
+// three, the second only calls (FB3).
+func withStats() *awstest.Fake {
+	f := fakeDetail()
+	f.TopSQLResult.Rows[0].Calls = aws.Stat{Value: 12.5, Known: true}
+	f.TopSQLResult.Rows[0].Rows = aws.Stat{Value: 40, Known: true}
+	f.TopSQLResult.Rows[0].LatencyMS = aws.Stat{Value: 0.75, Known: true}
+	f.TopSQLResult.Rows[1].Calls = aws.Stat{Value: 3, Known: true}
+	return f
+}
+
+func TestStatisticsShownAt110Columns(t *testing.T) {
+	d := open(t, withStats())
+	d.send(tea.WindowSizeMsg{Width: 110, Height: 30})
+	v := d.view()
+	if h := line(v, "top SQL"); !strings.Contains(h, "calls/s") || !strings.Contains(h, "rows/s") || !strings.Contains(h, "ms/call") {
+		t.Errorf("heading %q lacks the statistics' labels", h)
+	}
+	if l := line(v, "SELECT * FROM orders"); !strings.Contains(l, "   12.50    40.00     0.75 ") {
+		t.Errorf("row %q lacks calls 12.50, rows 40.00 and 0.75 ms (B11)", l)
+	}
+	if l := line(v, "UPDATE stock"); !strings.Contains(l, "    3.00        -        - ") {
+		t.Errorf("row %q: want calls 3.00 and - for the missing two (FB3)", l)
+	}
+	for _, l := range strings.Split(v, "\n") {
+		if w := lipgloss.Width(l); w > 110 {
+			t.Errorf("line is %d wide, over 110: %q", w, l)
+		}
+	}
+}
+
+func TestStatisticsHiddenBelow110Columns(t *testing.T) {
+	for _, width := range []int{109, 80} {
+		d := open(t, withStats())
+		d.send(tea.WindowSizeMsg{Width: width, Height: 24})
+		v := d.view()
+		if strings.Contains(v, "calls/s") || strings.Contains(v, "12.50") {
+			t.Errorf("at %d columns the statistics show (B12, FB11):\n%s", width, v)
+		}
+		if !strings.Contains(line(v, "SELECT * FROM orders"), "3.00") {
+			t.Errorf("at %d columns the row lost its load:\n%s", width, v)
+		}
+	}
+}
+
+func TestStatTextFormatsLargeNumbers(t *testing.T) {
+	tests := []struct {
+		s    aws.Stat
+		want string
+	}{
+		{aws.Stat{}, "-"},
+		{aws.Stat{Value: 0, Known: true}, "0.00"},
+		{aws.Stat{Value: 9999.994, Known: true}, "9999.99"},
+		{aws.Stat{Value: 12345, Known: true}, "12.3k"},
+		{aws.Stat{Value: 4.5e6, Known: true}, "4.5M"},
+		{aws.Stat{Value: 7.26e9, Known: true}, "7.3G"},
+		{aws.Stat{Value: 2e15, Known: true}, "2000000.0G"},
+		{aws.Stat{Value: math.NaN(), Known: true}, "-"},
+	}
+	for _, tc := range tests {
+		if got := statText(tc.s); got != tc.want {
+			t.Errorf("statText(%+v) = %q, want %q", tc.s, got, tc.want)
+		}
+	}
+}
+
+func TestDetailShowsStatisticsAtAnyWidth(t *testing.T) {
+	d := openDetail(t, withStats(), func(*Config) {})
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	v := d.view()
+	if !strings.Contains(v, "SQL · 3.00 AAS") {
+		t.Errorf("detail heading lacks the load in AAS (B10):\n%s", v)
+	}
+	if !strings.Contains(v, "calls/s 12.50 · rows/s 40.00 · ms/call 0.75") {
+		t.Errorf("detail lacks the statistics at 80 columns (B12):\n%s", v)
+	}
+}
+
+func TestDetailUnknownStatisticShowsDash(t *testing.T) {
+	d := open(t, withStats())
+	d.send(press("down"))
+	d.send(press("enter"))
+	d.settleAll()
+	if v := d.view(); !strings.Contains(v, "calls/s 3.00 · rows/s - · ms/call -") {
+		t.Errorf("detail lacks dashes for the missing statistics (FB3):\n%s", v)
+	}
+}

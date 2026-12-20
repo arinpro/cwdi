@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
@@ -54,6 +55,30 @@ type Session struct {
 	pi      *pi.Client
 	ec2     *ec2.Client
 	vcpus   classCache
+	// noStats holds the engines whose statistics Performance Insights
+	// refused this session (R1b FB2).
+	noStats engineSet
+}
+
+// engineSet is a set of engine names, safe for concurrent use.
+type engineSet struct {
+	mu    sync.Mutex
+	names map[string]bool
+}
+
+func (s *engineSet) has(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.names[name]
+}
+
+func (s *engineSet) add(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.names == nil {
+		s.names = map[string]bool{}
+	}
+	s.names[name] = true
 }
 
 // Open loads the AWS configuration for s. It reads only the environment
