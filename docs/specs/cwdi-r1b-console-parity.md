@@ -43,7 +43,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 5. Resolution follows the span: the finest Performance Insights period
    that gives at most 2,000 points per series.
 6. Ranges past the instance's actual retention (7 days to 24 months) are
-   refused with the limit stated, keeping R1's one-period margin.
+   refused with the limit stated, keeping R1's margin (one period, at least a minute).
 7. Top SQL in AAS, with Calls/sec, Rows/sec and average latency per call
    where the engine has them; hidden below 110 columns, always in
    the detail pane.
@@ -98,29 +98,35 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   changes it; the chart still resamples to the terminal width (R1 AC7).
 - [ ] **B6** The retention limit is the instance's
   `PerformanceInsightsRetentionPeriod` from the listing, 7 days when
-  absent. As in R1, the earliest start is one period inside that limit,
-  because Performance Insights' clock runs ahead and it refuses a start at
-  the limit. A relative window reaching past it starts there instead (so
-  `--window 7d` works on 7-day retention, as in R1). An absolute range
+  absent. As in R1, the earliest start is a margin inside that limit, one
+  period or one minute, whichever is longer, because Performance
+  Insights' clock runs ahead and it refuses a start at the limit. The
+  period comes from the requested span (B5); then a relative window
+  reaching past the margin starts there instead, as R1's window does (so
+  `--window 7d` on 7-day retention uses 1h and starts 6d23h back; a test
+  covers that case). An absolute range
   starting before it shows `range starts before this instance's retention
   (N days)` and makes no Performance Insights call; so does a relative
   window longer than the retention itself.
 - [ ] **B7** An absolute range is fixed: the header always shows the range
   and `fixed range`, not a window name; `r` refetches the same range, and
-  `--refresh` doesn't move it.
+  `--refresh` doesn't move it. If the range ages past retention while the
+  view is open, `r` and `--refresh` show B6's message and make no call;
+  the range isn't clamped.
 
 ### Chart
 - [ ] **B8** The y-axis has at least 3 labels in AAS (0, middle, top of the
   scale) with 2 decimals. The x-axis has at least 3 time labels under tick
-  marks: `hh:mm` for spans up to a day that stay within one date,
-  `MM/DD hh:mm` for spans up to 7 days or crossing midnight, `MM/DD`
-  beyond, and `YYYY/MM/DD` when the range crosses a year or spans more
-  than 6 months; the zone (`local` or `UTC`) is shown. Both fit at
+  marks, chosen in this order: `hh:mm` for a range within one date;
+  `MM/DD hh:mm` for any other range of up to 7 days (across midnight or a
+  year included); for longer ranges `YYYY/MM/DD` when the range crosses a
+  year or spans more than 6 months, else `MM/DD`. The zone (`local` or
+  `UTC`) is shown. Both fit at
   80×24.
-- [ ] **B9** `z` switches how times are shown, local or UTC: the axis, the
-  header's range and the picker's fields. An applied range keeps the same
-  instants and switching makes no call. Typed times are read in the zone
-  selected when they're entered. `--utc` starts in UTC. Tests inject the
+- [ ] **B9** `z` switches how times are shown, local or UTC: the axis and
+  the header's range. An applied range keeps the same instants and
+  switching makes no call. The picker opens in the selected zone and its
+  typed times are read in it; `z` isn't a picker key (B4). `--utc` starts in UTC. Tests inject the
   zone.
 
 ### Top SQL
@@ -288,8 +294,8 @@ splits off first. Depends on: none.
 
 ### M2: Chart axes and the timezone key
 B8 and B9 (`z`); FB5, FB8 and FB11's axes. Golden tests at 80×24 and
-wider. Whichever of M2 and M3 lands second connects `z` to the picker's
-fields. Depends on: M1.
+wider. Whichever of M2 and M3 lands second makes the picker open in the
+selected zone. Depends on: M1.
 
 ### M3: Custom range picker
 B4, B7 from the picker, FB6, FB7 and FB9 inline. Depends on: M1.

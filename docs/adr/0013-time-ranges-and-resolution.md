@@ -1,7 +1,7 @@
 # 0013. Time ranges and resolution
 
 - Status: Accepted
-- Amended: 2026-12-20, before merge, after review: the period rule caps points at 2,000 per series instead of flooring them at 100 (the floor allowed up to ~6,000 for spans under 100 minutes); R1's one-period retention margin kept; input formats made exact (chosen by the author)
+- Amended: 2026-12-20, before merge, after review: the period rule caps points at 2,000 per series instead of flooring them at 100 (the floor allowed up to ~6,000 for spans under 100 minutes); R1's retention margin (one period, at least a minute) kept; input formats made exact (chosen by the author)
 - Date: 2026-12-20
 - Deciders: @arinpro
 - Spec: [cwdi R1b, console parity for R1's screens](../specs/cwdi-r1b-console-parity.md)
@@ -37,7 +37,7 @@ The forces:
 accept any 1 to 9999 minutes, hours, days or weeks; `--from`/`--to` and the
 picker take an absolute range. The period is the finest allowed one that
 gives at most 2,000 points per series. The limit is the instance's own
-retention, one period inside it as in R1.
+retention, a margin inside it as in R1 (one period, at least a minute).
 
 - Pros: the same windows as the console; any span works with one rule;
   never more than 2,000 points per series; resizing never refetches; R1's
@@ -96,9 +96,11 @@ Option A. cwdi's windows match the Database Insights console:
   offset is given.
 - The period is the finest of 1s, 1m, 5m, 1h and 1d that gives at most
   2,000 points per series, independent of the terminal's size.
-- The earliest start is one period inside the instance's
-  `PerformanceInsightsRetentionPeriod` (7 days when absent), as in R1.
-  Relative windows reaching past it start there; absolute ranges starting
+- The earliest start is a margin inside the instance's
+  `PerformanceInsightsRetentionPeriod` (7 days when absent): one period or
+  one minute, whichever is longer, as in R1. The period comes from the
+  requested span; relative windows reaching past the margin then start
+  there; absolute ranges starting
   earlier, and relative windows longer than the retention, are refused
   before any call.
 
