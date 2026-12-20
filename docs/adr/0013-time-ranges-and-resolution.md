@@ -1,7 +1,7 @@
 # 0013. Time ranges and resolution
 
 - Status: Accepted
-- Amended: 2026-12-20, before merge, after review: the period rule caps points at 2,000 per series instead of flooring them at 100 (the floor allowed up to ~6,000 for spans under 100 minutes); R1's one-period retention margin kept (chosen by the author)
+- Amended: 2026-12-20, before merge, after review: the period rule caps points at 2,000 per series instead of flooring them at 100 (the floor allowed up to ~6,000 for spans under 100 minutes); R1's one-period retention margin kept; input formats made exact (chosen by the author)
 - Date: 2026-12-20
 - Deciders: @arinpro
 - Spec: [cwdi R1b, console parity for R1's screens](../specs/cwdi-r1b-console-parity.md)
@@ -43,8 +43,8 @@ retention, one period inside it as in R1.
   never more than 2,000 points per series; resizing never refetches; R1's
   `--window` values keep working as durations.
 - Cons: the default changes from 1h to 3h. The jump from 1s to 1m leaves
-  spans of 34 to 99 minutes with 34 to 99 bars, chunkier than the chart is
-  wide. Whether AWS returns 2,000 points per series in one response isn't
+  spans from 34 minutes up to roughly the chart's width in minutes with
+  one bar per minute, fewer bars than the chart has columns. Whether AWS returns 2,000 points per series in one response isn't
   verified yet (spec open question 1).
 - Cost to change later: the cap is one constant; the presets and default
   are public after v0.1.0.
@@ -90,8 +90,10 @@ Option A. cwdi's windows match the Database Insights console:
 - `t`/`T` cycle the presets 5m, 30m, 3h and 12h; the default is 3h.
 - Custom relative ranges of 1 to 9999 minutes, hours, days or weeks come
   from `--window` or the picker (quick grid or typed).
-- Custom absolute ranges come from `--from`/`--to` or the picker's typed
-  fields (`YYYY/MM/DD hh:mm:ss` or ISO 8601), read in the selected zone.
+- Custom absolute ranges come from `--from`/`--to` (`YYYY/MM/DD hh:mm:ss`,
+  or RFC 3339 with or without the offset) or the picker's typed fields
+  (`YYYY/MM/DD` and `hh:mm:ss` only), read in the selected zone unless an
+  offset is given.
 - The period is the finest of 1s, 1m, 5m, 1h and 1d that gives at most
   2,000 points per series, independent of the terminal's size.
 - The earliest start is one period inside the instance's
@@ -111,7 +113,8 @@ the console, which R1b exists to fix.
   free only before the first tag, so R1b ships before v0.1.0.
 - One rule covers every span. Load stays one call, with at most 2,000
   points per series.
-- Spans of 34 to 99 minutes get 34 to 99 bars at 1m.
+- Spans from 34 minutes up to roughly the chart's width in minutes get one
+  bar per minute, fewer than the chart has columns.
 - Watch the cap: if AWS returns fewer than 2,000 points per series without
   `MaxResults` (spec open question 1), the cap comes down to what it
   returns, before v0.1.0.

@@ -1,6 +1,7 @@
 # 0014. Instance role from DescribeDBClusters
 
 - Status: Accepted
+- Amended: 2026-12-20, before merge, after review: a view opened by `--instance` makes one filtered call; a denial affects only cluster members' role (chosen by the author)
 - Date: 2026-12-20
 - Deciders: @arinpro
 - Spec: [cwdi R1b, console parity for R1's screens](../specs/cwdi-r1b-console-parity.md)
@@ -80,21 +81,29 @@ cwdi calls `rds:DescribeDBClusters` for the region, 100 clusters per page,
 and maps each member's `IsClusterWriter` to Writer or Reader. Instances
 outside a cluster are Instance, or Replica when
 `ReadReplicaSourceDBInstanceIdentifier` is set. The call is never made per
-view refresh. If it's denied or fails, the role shows `unknown`, the header
-names the denied action as AC22 does, and everything else works.
+view refresh. A view opened by `--instance` runs before any listing, so it
+makes one `DescribeDBClusters` call filtered to its cluster, only when the
+instance has a `DBClusterIdentifier`, once per open. If either is denied or
+fails, cluster members' role shows `unknown` (Instance and Replica come
+from the listing and are unaffected), the header names the denied action as
+AC22 does, and everything else works.
 `rds:DescribeDBClusters` joins the allow-list and the README's IAM policy
 (ADR 0009), with the security review ADR 0009 requires.
 
 Option B was rejected because the writer or reader split is the useful part
 of the role for Aurora, and adding the permission after v0.1.0 would break
 minimal policies. Option C costs one call per cluster opened, leaves roles
-stale after a failover, and can't show roles in the list.
+stale after a failover, and can't show roles in the list. The `--instance`
+call isn't Option C: it happens only on that path, where no listing has
+run, and the next listing refreshes the role as usual.
 
 ## Consequences
 - The header matches the console's roles; a failover shows after the next
   listing, not mid-view.
 - The minimal IAM policy gains one read-only action. Roles built from R1's
-  README keep working, with `role: unknown` and the action named.
+  README keep working: standalone instances and replicas show their role,
+  cluster members show `unknown` with the action named.
+- Opening by `--instance` adds at most one filtered call per open.
 - Each listing makes one more call sequence, even in a region where no
   instance is in a cluster. Watch for throttling in accounts with many
   clusters; it's paged like `DescribeDBInstances`.

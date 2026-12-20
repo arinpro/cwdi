@@ -2,8 +2,10 @@
 
 - Status: Agreed
 - Roadmap: `docs/roadmaps/cwdi.md`, release R1b
-- Amends: `docs/specs/cwdi-load-and-top-sql.md` (R1): AC7, AC10's share
-  column and the `--window` flag are superseded by this spec
+- Amends: `docs/specs/cwdi-load-and-top-sql.md` (R1): AC7's presets,
+  default and periods, AC10's share column, the `--window` flag, AC9's
+  call counts and the threat model's cost row are superseded by this
+  spec
 - ADRs: ADR 0013, ADR 0014
 
 ## 1. Problem and users
@@ -70,8 +72,8 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   `m`, `h`, `d` or `w`, which includes R1's `15m`, `1h`, `6h`, `24h` and
   `7d`. Anything else exits 2 with a message naming the accepted form.
 - [ ] **B3** `--from`/`--to` take `YYYY/MM/DD hh:mm:ss`, or RFC 3339
-  (`2026-12-18T14:00:00Z`, `2026-12-18T14:00:00+04:00`) with the offset
-  optional. Without an offset the time is read in the selected zone. Exit
+  (`2026-12-18T14:00:00Z`, `2026-12-18T14:00:00+04:00`), or the same
+  form without the offset (`2026-12-18T14:00:00`). Without an offset the time is read in the selected zone. Exit
   2 when only one is given, when combined with `--window`, when start
   isn't before end, when end is in the future, or when a local time
   doesn't exist (FB7).
@@ -82,7 +84,10 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   (start date and time, end date and time) taking only `YYYY/MM/DD` and
   `hh:mm:ss`, validated as you type. `Enter`
   applies and makes the same calls as a window change; `Esc` cancels and
-  makes no calls.
+  makes no calls. While the picker is open only its keys and `Ctrl-C`
+  act (as with R1's list filter): `q`, `?`, `r` and `t`/`T` type or do
+  nothing, and `Esc` closes the picker without cancelling the view's
+  fetch or leaving the view.
 - [ ] **B5** The period is the finest of 1s, 1m, 5m, 1h and 1d that gives
   at most 2,000 points per series: spans up to 33m20s use 1s, up to 33h20m
   1m, up to 6d22h40m 5m, up to 83d8h 1h, and longer 1d. Table test,
@@ -107,8 +112,10 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 ### Chart
 - [ ] **B8** The y-axis has at least 3 labels in AAS (0, middle, top of the
   scale) with 2 decimals. The x-axis has at least 3 time labels under tick
-  marks: `hh:mm` for spans up to a day, `MM/DD hh:mm` up to 7 days,
-  `MM/DD` beyond, with the zone (`local` or `UTC`) shown. Both fit at
+  marks: `hh:mm` for spans up to a day that stay within one date,
+  `MM/DD hh:mm` for spans up to 7 days or crossing midnight, `MM/DD`
+  beyond, and `YYYY/MM/DD` when the range crosses a year or spans more
+  than 6 months; the zone (`local` or `UTC`) is shown. Both fit at
   80×24.
 - [ ] **B9** `z` switches how times are shown, local or UTC: the axis, the
   header's range and the picker's fields. An applied range keeps the same
@@ -134,7 +141,9 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   call sequence with each listing, never per view refresh. A view opened
   by `--instance` before any listing makes one `DescribeDBClusters` call
   filtered to its cluster, only when the instance is in one, once per
-  open. Denied or failing → role `unknown` and the listing still works. The operation joins
+  open. Denied or failing → cluster members' role shows `unknown`;
+  Instance and Replica, known from the listing, are unaffected, and the
+  listing still works. The operation joins
   the allow-list and the README's IAM policy; the policy test covers it.
 - [ ] **B14** A view makes the same calls as R1 (AC9), except FB2's single
   retry per engine per session. A listing adds at most one paged
@@ -145,7 +154,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 - [ ] **B15** The README (usage, keys, flags, IAM policy),
   `COMPATIBILITY.md` and R1's spec (marked superseded where amended) match
   this spec. R1 items the milestones update: the bar's call limit (§2
-  goals), F5's message (FB5 reuses it), F13 (an absolute range ends at its
+  goals) and the threat model's cost row, F5's message (FB5 reuses it), F13 (an absolute range ends at its
   own end), the command synopsis and keys table, AC22's action list
   (`rds:DescribeDBClusters`), open question 5 (retention), and ADR 0009's
   allow-list (M5 records `rds:DescribeDBClusters` there).
@@ -199,18 +208,18 @@ R1's F1 to F15 still apply.
 
 | # | Case | Behaviour |
 |---|---|---|
-| FB1 | `DescribeDBClusters` denied or failing | Role shows `unknown` and the header names the denied action (as AC22). The listing and every view keep working. Retried only with the next listing, or the next open by `--instance` |
+| FB1 | `DescribeDBClusters` denied or failing | Cluster members' role shows `unknown` (Instance and Replica are unaffected) and the header names the denied action (as AC22). The listing and every view keep working. Retried only with the next listing, or the next open by `--instance` |
 | FB2 | Performance Insights rejects a statistic (`InvalidArgumentException` naming an `AdditionalMetrics` entry) | Top SQL is retried once without statistics, and the engine is remembered for the session so later calls skip them; the columns show `-`. At most one extra call per engine per session |
 | FB3 | A statistic missing for one row | That cell shows `-`; nothing else changes |
 | FB4 | Retention unknown or changed | 7 days when the listing has no value; a later listing picks up a change |
 | FB5 | A range with no data | The chart draws gaps and shows R1's F5 message; no error |
-| FB6 | A range past retention or in the future | Refused before any call: inline in the picker, exit 2 from flags (B3), or B6's message when the view opens |
+| FB6 | A range past retention or in the future | Refused before any call. A future end: inline in the picker, exit 2 from flags (B3). Past retention: inline in the picker, and B6's message when a view opens with a range from flags (retention is only known from the listing) |
 | FB7 | Local times around a daylight-saving change | A local time that doesn't exist is refused (inline in the picker, exit 2 from flags); one that happens twice takes the earlier occurrence and the header shows the offset. UTC has neither |
 | FB8 | All-zero or tiny load | The y-axis keeps a minimum scale (the vCPU count if known, else 1.00); labels never collapse or divide by zero |
 | FB9 | A refresh tick while the picker is open | The view behind keeps refreshing; applying a range cancels any fetch in flight (F6) |
 | FB10 | Many points (at most 2,000 per series, B5) | One call, as now; whether AWS returns all of them is verified before v0.1.0 (open question 1) |
-| FB12 | Odd numbers from AWS (retention 0, negative or huge; a statistic that's negative, NaN or infinite) | Retention is clamped to 7 to 731 days; a statistic that isn't a finite number ≥ 0 shows `-` |
 | FB11 | Narrow terminal (80 to 109 columns) | Statistics hidden (B12); axes still fit at 80×24 (B8); below 80×24, F10 applies |
+| FB12 | Odd numbers from AWS (retention 0, negative or huge; a statistic that's negative, NaN or infinite) | Retention is clamped to 7 to 731 days; a statistic that isn't a finite number ≥ 0 shows `-` |
 
 ## 6. Threat model
 
