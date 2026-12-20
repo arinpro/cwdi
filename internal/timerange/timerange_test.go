@@ -291,3 +291,21 @@ func TestResolveRefusesInvalidRanges(t *testing.T) {
 		t.Errorf("Resolve(range ending now) error = %v", err)
 	}
 }
+
+func TestEarliestIsAMarginInsideRetention(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		r    Range
+		want time.Time
+	}{
+		{"one period, for a 7d window's 1h", Relative(week), now.Add(-week + time.Hour)},
+		{"a minute, for a 1s period", Relative(30 * time.Minute), now.Add(-week + time.Minute)},
+		{"from a fixed range's own length", Fixed(now.Add(-3*day), now.Add(-day)), now.Add(-week + 5*time.Minute)},
+	}
+	for _, tc := range cases {
+		if got := Earliest(tc.r, now, week); !got.Equal(tc.want) {
+			t.Errorf("%s: Earliest() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

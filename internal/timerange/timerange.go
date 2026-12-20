@@ -196,7 +196,7 @@ func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 		return Bounds{}, err
 	}
 	period := Period(r.Length())
-	earliest := now.Add(-retention + max(period, time.Minute))
+	earliest := Earliest(r, now, retention)
 	refused := &BeforeRetentionError{Days: int(retention / day)}
 	if r.IsFixed() {
 		if r.From.Before(earliest) {
@@ -212,6 +212,14 @@ func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 		start = earliest
 	}
 	return Bounds{Start: start, End: now, Period: period}, nil
+}
+
+// Earliest is the first instant r may start at, for an instance that keeps
+// retention: a margin inside it of one period of r (from r's own length)
+// or a minute, whichever is longer (spec B6). Resolve applies it; a caller
+// reusing bounds fetched earlier checks them against it.
+func Earliest(r Range, now time.Time, retention time.Duration) time.Time {
+	return now.Add(-retention + max(Period(r.Length()), time.Minute))
 }
 
 // check refuses a range that can't be fetched, whatever its retention.
