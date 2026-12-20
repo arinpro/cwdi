@@ -1,6 +1,6 @@
 # Spec: cwdi R1b, console parity for R1's screens
 
-- Status: Draft
+- Status: Agreed
 - Roadmap: `docs/roadmaps/cwdi.md`, release R1b
 - Amends: `docs/specs/cwdi-load-and-top-sql.md` (R1): AC7, AC10's share
   column and the `--window` flag are superseded by this spec

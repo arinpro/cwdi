@@ -1,6 +1,6 @@
 # 0014. Instance role from DescribeDBClusters
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-20
 - Deciders: @arinpro
 - Spec: [cwdi R1b, console parity for R1's screens](../specs/cwdi-r1b-console-parity.md)
@@ -74,5 +74,28 @@ view opens, cached for the session.
 - Cost to change later: low.
 
 ## Decision
+<!-- Drafted with Claude; chosen by the author from presented options. -->
+Option A. With each instance listing (at startup and on `r` in the list),
+cwdi calls `rds:DescribeDBClusters` for the region, 100 clusters per page,
+and maps each member's `IsClusterWriter` to Writer or Reader. Instances
+outside a cluster are Instance, or Replica when
+`ReadReplicaSourceDBInstanceIdentifier` is set. The call is never made per
+view refresh. If it's denied or fails, the role shows `unknown`, the header
+names the denied action as AC22 does, and everything else works.
+`rds:DescribeDBClusters` joins the allow-list and the README's IAM policy
+(ADR 0009), with the security review ADR 0009 requires.
+
+Option B was rejected because the writer or reader split is the useful part
+of the role for Aurora, and adding the permission after v0.1.0 would break
+minimal policies. Option C costs one call per cluster opened, leaves roles
+stale after a failover, and can't show roles in the list.
 
 ## Consequences
+- The header matches the console's roles; a failover shows after the next
+  listing, not mid-view.
+- The minimal IAM policy gains one read-only action. Roles built from R1's
+  README keep working, with `role: unknown` and the action named.
+- Each listing makes one more call sequence, even in a region where no
+  instance is in a cluster. Watch for throttling in accounts with many
+  clusters; it's paged like `DescribeDBInstances`.
+- The cluster data is there for R4's fleet view if it needs it.
