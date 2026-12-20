@@ -1,0 +1,78 @@
+# 0014. Instance role from DescribeDBClusters
+
+- Status: Proposed
+- Date: 2026-12-20
+- Deciders: @arinpro
+- Spec: [cwdi R1b, console parity for R1's screens](../specs/cwdi-r1b-console-parity.md)
+
+## Context
+The console's instance header shows a role: Instance, Replica, Writer or
+Reader. R1b's spec (B13) adds it to cwdi's header, with the engine version.
+
+What the listing cwdi already makes (`rds:DescribeDBInstances`) gives:
+
+- **Instance:** no `DBClusterIdentifier` and no read-replica source.
+- **Replica:** `ReadReplicaSourceDBInstanceIdentifier` is set.
+- **Aurora member:** `DBClusterIdentifier` is set, but not whether the
+  instance is the cluster's writer or a reader. That's in `DBClusterMembers`
+  (`IsClusterWriter`), returned by `rds:DescribeDBClusters`.
+
+The forces:
+
+- **Read-only by construction (ADR 0009).** Every operation is named in the
+  allow-list and in the README's IAM policy, kept equal by a test; adding
+  one means editing the interface, the allow-list and the policy together,
+  with a security review.
+- **Calls and cost (AC9).** A view refresh makes only Performance
+  Insights calls. RDS describe calls are free but count against API
+  throttling, shared with other tools on the account.
+- **Permissions in the field.** Roles written from R1's README policy
+  don't have `rds:DescribeDBClusters`; cwdi must keep working for them.
+- **Roles change.** A failover swaps writer and reader; the listing is
+  where cwdi learns current state.
+
+## Options considered
+
+### Option A: One paged DescribeDBClusters with each listing
+With each instance listing (startup and `r` on the list), call
+`DescribeDBClusters` for the region, 100 clusters per page, and map each
+member's `IsClusterWriter` to Writer or Reader. Never per view refresh. If
+it's denied or fails, the role shows `unknown` and the header names the
+denied action (as AC22).
+
+- Pros: the console's roles exactly; one call sequence per listing,
+  however many clusters; a failover shows after the next listing; a missing
+  permission degrades one field, nothing else.
+- Cons: one more operation in the allow-list and one more IAM permission
+  (a security review, per ADR 0009); one more call sequence per listing,
+  even when no instance is in a cluster.
+- Cost to change later: removing the permission after v0.1.0 is fine
+  (fewer permissions isn't breaking); adding it later is a policy change
+  users must apply.
+
+### Option B: Only what the listing gives
+Show Instance, Replica, or `Aurora` (no writer or reader split), with no new
+call or permission.
+
+- Pros: no new operation, permission or call.
+- Cons: deviates from the console for Aurora, where the writer or reader
+  distinction is the useful part (load on a reader means something
+  different from load on the writer).
+- Cost to change later: adding Option A later adds a permission after
+  v0.1.0, which `COMPATIBILITY.md` treats as breaking for users with
+  minimal policies.
+
+### Option C: DescribeDBClusters per cluster, when its view opens
+Call `DescribeDBClusters` filtered to one cluster when an Aurora instance's
+view opens, cached for the session.
+
+- Pros: no call at all for users who never open an Aurora view; the call
+  is tied to the screen that shows the role.
+- Cons: one call per cluster opened instead of one per listing; the role
+  goes stale after a failover until the session restarts, or the cache
+  needs its own refresh rule; the list can never show roles.
+- Cost to change later: low.
+
+## Decision
+
+## Consequences
