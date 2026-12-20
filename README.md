@@ -185,8 +185,10 @@ signing; the UI (`internal/tui`) is built on Bubble Tea.
 
 cwdi never changes AWS state (it won't enable Performance Insights or
 create reports), stores no history and exports nothing, runs only while
-you're looking at it, and doesn't support DocumentDB. Later releases add
-slicing and drill-down, CloudWatch metrics and a fleet view; see the
+you're looking at it, and doesn't support DocumentDB. The goal is
+read-only parity with the Database Insights instance dashboard: later
+releases add slicing and drill-down, telemetry (metrics, events, OS
+processes, logs), a fleet view and Advanced-mode views; see the
 [roadmap](docs/roadmaps/cwdi.md).
 
 ## Contributing
