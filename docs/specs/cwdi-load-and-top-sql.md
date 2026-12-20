@@ -103,7 +103,7 @@ the fleet view; Windows.
 - [x] **AC6** The load chart shows average active sessions (`db.load.avg`),
   stacked by the top 10 `db.wait_event` values plus "other", for the
   selected window.
-- [x] **AC7** Window presets are 5m, 15m, 1h, 3h, 6h, 24h and 7d; the
+- [x] **AC7** *(The presets, default and periods are superseded by [R1b](cwdi-r1b-console-parity.md) B1, B2 and B5; resampling to the terminal width still holds.)* Window presets are 5m, 15m, 1h, 3h, 6h, 24h and 7d; the
   default is 1h. `t` and `T` cycle through them. Each preset maps to a
   fixed Performance Insights period: 5m and 15m use 1s, 1h and 3h use 60s,
   6h and 24h use 300s, 7d uses 3600s. The chart resamples to the terminal
@@ -118,7 +118,7 @@ the fleet view; Windows.
   `.tpc` skipped), else unknown; `db.serverless` is always unknown. Tests cover a
   customised Oracle class, Enhanced Monitoring off, and a `.tpc` class
   across two refreshes.
-- [x] **AC9** Load and top SQL for one window come from exactly 1
+- [x] **AC9** *(The call counts are amended by [R1b](cwdi-r1b-console-parity.md) B14.)* Load and top SQL for one window come from exactly 1
   `GetResourceMetrics` call and 1 `DescribeDimensionKeys` call, plus at
   most 1 call for the vCPU count. Opening a view whose instance isn't in
   the listed data (opened with `--instance`) adds 1
@@ -128,7 +128,7 @@ the fleet view; Windows.
   text once per statement per session. Test: a counting fake client.
 
 ### Instance view: top SQL
-- [x] **AC10** Top SQL lists up to 25 statements grouped by the
+- [x] **AC10** *(The share column is superseded by [R1b](cwdi-r1b-console-parity.md) B10.)* Top SQL lists up to 25 statements grouped by the
   tokenized-SQL dimension for the engine, sorted by load. Each row has its
   share of load and a bar split by wait event; the split comes from the
   same call, so no extra call.
@@ -234,7 +234,7 @@ cwdi --help
 | `--profile` | AWS shared config profile | SDK default chain |
 | `--region` | AWS region | SDK chain; exit 2 if none resolves |
 | `--instance` | Opens this DB instance's view directly, skipping the list | none; unknown ID → message on the list screen, not an exit |
-| `--window` | Starting window preset | `1h`; must be one of 5m, 15m, 1h, 3h, 6h, 24h, 7d, else exit 2 |
+| `--window` | Starting window preset (superseded by [R1b](cwdi-r1b-console-parity.md)'s `--window`, `--from`/`--to` and `--utc`) | `1h`; must be one of 5m, 15m, 1h, 3h, 6h, 24h, 7d, else exit 2 |
 | `--refresh` | Auto-refresh interval (Go duration) | off; must be ≥ 30s, else exit 2 |
 | `--version` | Prints version, commit and build date (`internal/version`) | none |
 
@@ -331,7 +331,7 @@ Flags, keys and exit codes count as public behaviour for
 | Information disclosure | Copied SQL ends up in clipboard history or a multiplexer buffer. | **Accepted risk:** copying is an explicit action by the user (`y`), and the docs say where the text goes. |
 | Tampering, Information disclosure | A hostile binary earlier on `PATH` named `pbcopy`, `wl-copy`, `xclip` or `xsel` receives copied SQL, or the tool is abused through its arguments. | **Accepted risk** for `PATH`: it's user configuration, and whoever controls it already runs code as the user. Mitigated otherwise: no shell, fixed arguments, the text only on stdin, a 2 s timeout, and the tool's output discarded (AC14). |
 | Information disclosure | A misconfigured or hostile `AWS_ENDPOINT_URL` captures signed requests. | **Accepted risk:** it's user configuration and the SDK's standard behaviour. The header shows the endpoint whenever it isn't AWS's own (AC24). |
-| Denial of service (cost and quota) | Auto-refresh or retry loops burn Performance Insights quota or cost, or throttle other tools on the account. | Refresh is opt-in with a 30s floor (AC15). There are at most 3 calls per refresh, plus one filtered listing call when opening by `--instance` (AC9), no overlapping fetches (F6), and retries are capped (F1). |
+| Denial of service (cost and quota) *(call counts amended by [R1b](cwdi-r1b-console-parity.md) B14)* | Auto-refresh or retry loops burn Performance Insights quota or cost, or throttle other tools on the account. | Refresh is opt-in with a 30s floor (AC15). There are at most 3 calls per refresh, plus one filtered listing call when opening by `--instance` (AC9), no overlapping fetches (F6), and retries are capped (F1). |
 | Denial of service (local) | A huge response exhausts memory or freezes the UI. | Results are capped: 25 SQL rows and 10 waits plus "other" (AC6, AC10). Fetches run off the UI loop (AC16), and long text is paged in the view. |
 | Spoofing | Not applicable beyond TLS and SigV4, which the SDK handles. cwdi accepts no inbound connections. | None needed. |
 | Repudiation | Not applicable: cwdi makes only read calls, which CloudTrail records under the user's identity. | None needed. |

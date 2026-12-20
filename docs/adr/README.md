@@ -24,3 +24,5 @@ were made for that service and retired when cwdi became a CLI (0007).
 | [0010](0010-vcpu-count-source.md) | Source of the vCPU count | Accepted |
 | [0011](0011-clipboard-copy.md) | Clipboard copy | Accepted |
 | [0012](0012-aws-test-strategy.md) | AWS test strategy | Accepted |
+| [0013](0013-time-ranges-and-resolution.md) | Time ranges and resolution | Accepted |
+| [0014](0014-instance-role-from-describe-db-clusters.md) | Instance role from DescribeDBClusters | Accepted |
