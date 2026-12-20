@@ -31,8 +31,18 @@ func TestStatisticsShownAt110Columns(t *testing.T) {
 	if h := line(v, "top SQL"); !strings.Contains(h, "calls/s") || !strings.Contains(h, "rows/s") || !strings.Contains(h, "ms/call") {
 		t.Errorf("heading %q lacks the statistics' labels", h)
 	}
-	if l := line(v, "SELECT * FROM orders"); !strings.Contains(l, "   12.50    40.00     0.75 ") {
+	l := line(v, "SELECT * FROM orders")
+	if !strings.Contains(l, "   12.50    40.00     0.75 ") {
 		t.Errorf("row %q lacks calls 12.50, rows 40.00 and 0.75 ms (B11)", l)
+	}
+	// Each label ends in the column its cells end in.
+	h := line(v, "top SQL")
+	for label, cell := range map[string]string{"calls/s": "12.50", "rows/s": "40.00", "ms/call": "0.75"} {
+		lc := lipgloss.Width(h[:strings.Index(h, label)+len(label)])
+		cc := lipgloss.Width(l[:strings.Index(l, cell)+len(cell)])
+		if lc != cc {
+			t.Errorf("label %q ends at column %d, its cell %q at %d", label, lc, cell, cc)
+		}
 	}
 	if l := line(v, "UPDATE stock"); !strings.Contains(l, "    3.00        -        - ") {
 		t.Errorf("row %q: want calls 3.00 and - for the missing two (FB3)", l)
@@ -69,7 +79,8 @@ func TestStatTextFormatsLargeNumbers(t *testing.T) {
 		{aws.Stat{Value: 12345, Known: true}, "12.3k"},
 		{aws.Stat{Value: 4.5e6, Known: true}, "4.5M"},
 		{aws.Stat{Value: 7.26e9, Known: true}, "7.3G"},
-		{aws.Stat{Value: 2e15, Known: true}, "2000000.0G"},
+		{aws.Stat{Value: 999.9e9, Known: true}, "999.9G"},
+		{aws.Stat{Value: 2e15, Known: true}, ">999.9G"},
 		{aws.Stat{Value: math.NaN(), Known: true}, "-"},
 	}
 	for _, tc := range tests {

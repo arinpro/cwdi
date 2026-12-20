@@ -129,6 +129,8 @@ func TestRejectedStatisticRetriesOnceThenSkipsForSession(t *testing.T) {
 	for _, msg := range []string{
 		"AdditionalMetrics contains an invalid metric",
 		"Invalid metric: db.sql_tokenized.stats.rows_per_sec.avg",
+		"Invalid additional metric: calls_per_sec.avg",
+		"invalid ADDITIONALMETRICS value",
 	} {
 		t.Run(msg, func(t *testing.T) {
 			rt := rejectStats(t, msg)

@@ -91,7 +91,9 @@ func sortedRows(top aws.TopSQL) []aws.SQLRow {
 const statsWidth = 110
 
 // statText is a statistic as a cell: "-" when unknown, two decimals below
-// 10,000 and k, M or G with one decimal above, so it fits 8 cells.
+// 10,000, k, M or G with one decimal above, and ">999.9G" past that, so it
+// always fits 8 cells. The NaN and Inf checks repeat aws's on purpose:
+// a Stat can be built by hand.
 func statText(s aws.Stat) string {
 	v := s.Value
 	if !s.Known || math.IsNaN(v) || math.IsInf(v, 0) {
@@ -104,8 +106,10 @@ func statText(s aws.Stat) string {
 		return fmt.Sprintf("%.1fk", v/1e3)
 	case v < 1e9:
 		return fmt.Sprintf("%.1fM", v/1e6)
+	case v < 999.95e9:
+		return fmt.Sprintf("%.1fG", v/1e9)
 	}
-	return fmt.Sprintf("%.1fG", v/1e9)
+	return ">999.9G"
 }
 
 // statCells are r's three statistics as right-aligned cells.

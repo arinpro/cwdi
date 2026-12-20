@@ -392,19 +392,23 @@ func statOf(m map[string]float64, name string) Stat {
 
 // statRejected reports whether err is Performance Insights refusing the
 // statistics asked for (FB2): an InvalidArgumentException whose message
-// names AdditionalMetrics or one of them. Any other invalid argument is
-// a real fault and isn't retried.
+// names AdditionalMetrics or one of them. AWS's exact wording isn't
+// documented, so the match ignores case and spacing in the field's name
+// and accepts a statistic's short name ("calls_per_sec"). Any other
+// invalid argument is a real fault and isn't retried.
 func statRejected(err error, asked []string) bool {
 	e, ok := errors.AsType[*Error](err)
 	if !ok || e.Code != "InvalidArgumentException" {
 		return false
 	}
-	msg := e.Error()
-	if strings.Contains(msg, "AdditionalMetrics") {
+	msg := strings.ToLower(e.Error())
+	if strings.Contains(strings.ReplaceAll(msg, " ", ""), "additionalmetric") {
 		return true
 	}
 	return slices.ContainsFunc(asked, func(n string) bool {
-		return strings.Contains(msg, strings.TrimSuffix(n, ".avg"))
+		short := strings.TrimSuffix(n, ".avg")
+		short = short[strings.LastIndex(short, ".")+1:]
+		return strings.Contains(msg, strings.ToLower(short))
 	})
 }
 
