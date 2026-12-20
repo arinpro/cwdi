@@ -103,7 +103,7 @@ the fleet view; Windows.
 - [x] **AC6** The load chart shows average active sessions (`db.load.avg`),
   stacked by the top 10 `db.wait_event` values plus "other", for the
   selected window.
-- [x] **AC7** Window presets are 5m, 15m, 1h, 3h, 6h, 24h and 7d; the
+- [x] **AC7** *(Superseded by [R1b](cwdi-r1b-console-parity.md) B1, B2 and B5.)* Window presets are 5m, 15m, 1h, 3h, 6h, 24h and 7d; the
   default is 1h. `t` and `T` cycle through them. Each preset maps to a
   fixed Performance Insights period: 5m and 15m use 1s, 1h and 3h use 60s,
   6h and 24h use 300s, 7d uses 3600s. The chart resamples to the terminal
@@ -128,7 +128,7 @@ the fleet view; Windows.
   text once per statement per session. Test: a counting fake client.
 
 ### Instance view: top SQL
-- [x] **AC10** Top SQL lists up to 25 statements grouped by the
+- [x] **AC10** *(The share column is superseded by [R1b](cwdi-r1b-console-parity.md) B10.)* Top SQL lists up to 25 statements grouped by the
   tokenized-SQL dimension for the engine, sorted by load. Each row has its
   share of load and a bar split by wait event; the split comes from the
   same call, so no extra call.
@@ -234,7 +234,7 @@ cwdi --help
 | `--profile` | AWS shared config profile | SDK default chain |
 | `--region` | AWS region | SDK chain; exit 2 if none resolves |
 | `--instance` | Opens this DB instance's view directly, skipping the list | none; unknown ID → message on the list screen, not an exit |
-| `--window` | Starting window preset | `1h`; must be one of 5m, 15m, 1h, 3h, 6h, 24h, 7d, else exit 2 |
+| `--window` | Starting window preset (superseded by [R1b](cwdi-r1b-console-parity.md)'s `--window`, `--from`/`--to` and `--utc`) | `1h`; must be one of 5m, 15m, 1h, 3h, 6h, 24h, 7d, else exit 2 |
 | `--refresh` | Auto-refresh interval (Go duration) | off; must be ≥ 30s, else exit 2 |
 | `--version` | Prints version, commit and build date (`internal/version`) | none |
 
