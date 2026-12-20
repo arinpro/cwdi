@@ -516,3 +516,18 @@ func TestRequestsNeverCarryStatementText(t *testing.T) {
 		}
 	}
 }
+
+// Performance Insights applies MaxResults to the data points of each series,
+// not to the number of series, and returns no NextToken when it cuts them:
+// seen on RDS for PostgreSQL in us-east-1, where a 15m window at 1s periods
+// came back with 25 points and no waits. Load must leave it unset so every
+// point of the window arrives.
+func TestLoadDoesNotCapPointsWithMaxResults(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), hour); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if m, ok := piRequest(t, rt.reqs[0])["MaxResults"]; ok {
+		t.Errorf("MaxResults = %v, want unset: it caps points per series, so a window past 25 periods loses data", m)
+	}
+}
