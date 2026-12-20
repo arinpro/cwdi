@@ -49,8 +49,10 @@ them is free only before the first tag, so R1b ships before v0.1.0.
    the detail pane.
 8. The header shows role and engine version.
 9. No more calls per refresh than R1, except FB2's single retry per engine
-   per session. The listing adds one paged `rds:DescribeDBClusters`
-   sequence, and opening by `--instance` at most one filtered call.
+   per session. A listing with any cluster member adds one paged
+   `rds:DescribeDBClusters` sequence, and opening a cluster member by
+   `--instance` at most one filtered call. An absolute range isn't
+   auto-refreshed.
 
 ### Non-goals
 - A calendar grid for absolute ranges (roadmap: decided later).
@@ -67,7 +69,9 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   default is 3h. From a custom relative window, `t` goes to the next preset
   longer than it (wrapping) and `T` to the next shorter one. From an
   absolute range, `t` and `T` both switch to the preset nearest its span
-  (the longer one on a tie), as a relative window.
+  by ratio (the smallest of longer/shorter; the longer preset on a tie),
+  as a relative window. Table test: 2h → 3h, 7h → 12h, 1d → 12h, 10m →
+  5m, 15m → 30m.
 - [ ] **B2** `--window` accepts `<n><unit>`, n from 1 to 9999 and unit
   `m`, `h`, `d` or `w`, which includes R1's `15m`, `1h`, `6h`, `24h` and
   `7d`. Anything else exits 2 with a message naming the accepted form.
@@ -101,18 +105,21 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   absent. As in R1, the earliest start is a margin inside that limit, one
   period or one minute, whichever is longer, because Performance
   Insights' clock runs ahead and it refuses a start at the limit. The
-  period comes from the requested span (B5); then a relative window
-  reaching past the margin starts there instead, as R1's window does (so
-  `--window 7d` on 7-day retention uses 1h and starts 6d23h back; a test
-  covers that case). An absolute range
+  period, and so the margin, come from the requested span (B5), never
+  from the clipped one; then a relative window reaching past the margin
+  starts there instead, as R1's window does (so `--window 7d` on 7-day
+  retention uses 1h and starts 6d23h back, though 6d23h alone would use
+  5m; a test covers that case). An absolute range
   starting before it shows `range starts before this instance's retention
   (N days)` and makes no Performance Insights call; so does a relative
   window longer than the retention itself.
 - [ ] **B7** An absolute range is fixed: the header always shows the range
-  and `fixed range`, not a window name; `r` refetches the same range, and
-  `--refresh` doesn't move it. If the range ages past retention while the
-  view is open, `r` and `--refresh` show B6's message and make no call;
-  the range isn't clamped.
+  and `fixed range`, not a window name. `r` refetches the same range;
+  `--refresh` is paused while a fixed range is shown (a past range barely
+  changes) and resumes with a relative window. If the range ages past
+  retention while the view is open, `r` shows B6's message and makes no
+  call, and so does `Enter` on a top-SQL row (the example statement's
+  call, `ExampleSQL`); the range is never clamped.
 
 ### Chart
 - [ ] **B8** The y-axis has at least 3 labels in AAS (0, middle, top of the
@@ -144,7 +151,8 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 - [ ] **B13** The instance header shows role and engine version. Role:
   Instance; Replica (from `ReadReplicaSourceDBInstanceIdentifier`); Writer
   or Reader (from `DBClusterMembers` in `rds:DescribeDBClusters`), one paged
-  call sequence with each listing, never per view refresh. A view opened
+  call sequence with each listing that has any instance with a
+  `DBClusterIdentifier` (none otherwise), never per view refresh. A view opened
   by `--instance` before any listing makes one `DescribeDBClusters` call
   filtered to its cluster, only when the instance is in one, once per
   open. Denied or failing → cluster members' role shows `unknown`;
@@ -152,9 +160,11 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   listing still works. The operation joins
   the allow-list and the README's IAM policy; the policy test covers it.
 - [ ] **B14** A view makes the same calls as R1 (AC9), except FB2's single
-  retry per engine per session. A listing adds at most one paged
-  `DescribeDBClusters` sequence; opening by `--instance` adds at most one
-  filtered `DescribeDBClusters` call, once per open.
+  retry per engine per session, and an absolute range makes no calls on
+  refresh ticks. A listing with any cluster member adds exactly one paged
+  `DescribeDBClusters` sequence, and a listing with none adds no call;
+  opening a cluster member by `--instance` adds exactly one filtered
+  `DescribeDBClusters` call, once per open.
 
 ### Docs
 - [ ] **B15** The README (usage, keys, flags, IAM policy),
@@ -180,7 +190,7 @@ cwdi --help
 | `--window` | Starting window, relative to now | `3h`; `<1–9999><m\|h\|d\|w>`, else exit 2; not with `--from`/`--to` |
 | `--from`, `--to` | A fixed absolute range (new) | none; both required; `YYYY/MM/DD hh:mm:ss` or RFC 3339 (offset optional); start before end; end not in the future; local time must exist (FB7); else exit 2. Retention is checked when the view opens (B6) |
 | `--utc` | Start in UTC instead of local time (new) | off |
-| `--refresh` | Auto-refresh | unchanged (≥ 30s); no effect on an absolute range, which the header shows |
+| `--refresh` | Auto-refresh | unchanged (≥ 30s); paused while an absolute range is shown (B7) |
 | `--profile`, `--region`, `--instance`, `--version` | | unchanged |
 
 ### Keys
@@ -289,7 +299,8 @@ B1, B2, B3, B5, B6, B7 (from flags) and the `--utc` flag's parsing and
 zone plumbing (B9's flag); FB4, FB6 and FB7 for flags, FB12's retention
 clamp. `internal/cli` parses windows and ranges (with fuzz tests);
 `internal/aws` takes a start, end and period and reads retention from the
-listing. If it grows past one reviewable PR, the `internal/cli` parsing
+listing, including `ExampleSQL`, whose start clamp uses the hard-coded
+7 days today. If it grows past one reviewable PR, the `internal/cli` parsing
 splits off first. Depends on: none.
 
 ### M2: Chart axes and the timezone key

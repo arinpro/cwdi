@@ -1,7 +1,7 @@
 # 0014. Instance role from DescribeDBClusters
 
 - Status: Accepted
-- Amended: 2026-12-20, before merge, after review: a view opened by `--instance` makes one filtered call; a denial affects only cluster members' role (chosen by the author)
+- Amended: 2026-12-20, before merge, after review: a view opened by `--instance` makes one filtered call; a denial affects only cluster members' role; no call when no listed instance is in a cluster; Option B's cost restated (chosen by the author)
 - Date: 2026-12-20
 - Deciders: @arinpro
 - Spec: [cwdi R1b, console parity for R1's screens](../specs/cwdi-r1b-console-parity.md)
@@ -35,8 +35,8 @@ The forces:
 ## Options considered
 
 ### Option A: One paged DescribeDBClusters with each listing
-With each instance listing (startup and `r` on the list), call
-`DescribeDBClusters` for the region, 100 clusters per page, and map each
+With each instance listing (startup and `r` on the list) that has any
+instance in a cluster, call `DescribeDBClusters` for the region, 100 clusters per page, and map each
 member's `IsClusterWriter` to Writer or Reader. Never per view refresh. If
 it's denied or fails, the role shows `unknown` and the header names the
 denied action (as AC22).
@@ -59,9 +59,9 @@ call or permission.
 - Cons: deviates from the console for Aurora, where the writer or reader
   distinction is the useful part (load on a reader means something
   different from load on the writer).
-- Cost to change later: adding Option A later adds a permission after
-  v0.1.0, which `COMPATIBILITY.md` treats as breaking for users with
-  minimal policies.
+- Cost to change later: adding Option A later is a new feature needing a
+  new permission, which `COMPATIBILITY.md` doesn't count as breaking;
+  users with minimal policies would see `unknown` until they add it.
 
 ### Option C: DescribeDBClusters per cluster, when its view opens
 Call `DescribeDBClusters` filtered to one cluster when an Aurora instance's
@@ -76,8 +76,9 @@ view opens, cached for the session.
 
 ## Decision
 <!-- Drafted with Claude; chosen by the author from presented options. -->
-Option A. With each instance listing (at startup and on `r` in the list),
-cwdi calls `rds:DescribeDBClusters` for the region, 100 clusters per page,
+Option A. With each instance listing (at startup and on `r` in the list)
+that has any instance with a `DBClusterIdentifier`, cwdi calls
+`rds:DescribeDBClusters` for the region, 100 clusters per page,
 and maps each member's `IsClusterWriter` to Writer or Reader. Instances
 outside a cluster are Instance, or Replica when
 `ReadReplicaSourceDBInstanceIdentifier` is set. The call is never made per
@@ -91,8 +92,8 @@ AC22 does, and everything else works.
 (ADR 0009), with the security review ADR 0009 requires.
 
 Option B was rejected because the writer or reader split is the useful part
-of the role for Aurora, and adding the permission after v0.1.0 would break
-minimal policies. Option C costs one call per cluster opened, leaves roles
+of the role for Aurora and R1b aims at the console's header; its lower
+cost (no new permission) doesn't make up for that. Option C costs one call per cluster opened, leaves roles
 stale after a failover, and can't show roles in the list. The `--instance`
 call isn't Option C: it happens only on that path, where no listing has
 run, and the next listing refreshes the role as usual.
@@ -104,7 +105,7 @@ run, and the next listing refreshes the role as usual.
   README keep working: standalone instances and replicas show their role,
   cluster members show `unknown` with the action named.
 - Opening by `--instance` adds at most one filtered call per open.
-- Each listing makes one more call sequence, even in a region where no
-  instance is in a cluster. Watch for throttling in accounts with many
+- A listing with any cluster member makes one more call sequence; a
+  listing with none makes no extra call. Watch for throttling in accounts with many
   clusters; it's paged like `DescribeDBInstances`.
 - The cluster data is there for R4's fleet view if it needs it.
