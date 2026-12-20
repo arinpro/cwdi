@@ -122,6 +122,14 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | SQL detail | `r` | Fetch again what's missing, such as text still loading |
 | SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
 
+Each top-SQL row shows its load in average active sessions (AAS) over the
+window, with a bar split by wait event. From 110 columns wide it also
+shows the statement's calls per second, rows per second and average
+latency per call in milliseconds, from Performance Insights' SQL
+statistics; the SQL detail always shows them. A statistic the engine
+doesn't report shows `-`. On MySQL, MariaDB and Aurora MySQL, rows per
+second counts rows examined.
+
 A top-SQL row is a digest: its literals are replaced by placeholders.
 `Enter` shows the heaviest statement of that digest in the window, as
 Performance Insights stored it, literals included. cwdi keeps fetched

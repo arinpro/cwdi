@@ -137,14 +137,32 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   zone.
 
 ### Top SQL
-- [ ] **B10** Each row's load is its average AAS over the window, with 2
+- [x] **B10** Each row's load is its average AAS over the window, with 2
   decimals, replacing R1's share. The bar is scaled to the top row; its
   split by wait is unchanged.
-- [ ] **B11** Calls/sec, Rows/sec and Avg latency (ms)/call come from
+- [x] **B11** Calls/sec, Rows/sec and Avg latency (ms)/call come from
   `AdditionalMetrics` on the same `DescribeDimensionKeys` call, with names
   in the per-engine table. A statistic the engine doesn't have shows `-`.
   AC9's call counts are unchanged except for FB2's retry (counting fake).
-- [ ] **B12** Below 110 columns all three statistics columns are hidden. The
+
+  Per-engine statistics (`db.sql_tokenized.stats.` + name, requested with
+  `.avg`, the API's only statistic function); all are digest-level:
+
+  | Engines | Calls/sec | Rows/sec | Latency (ms/call) |
+  |---|---|---|---|
+  | `postgres`, `aurora-postgresql` | `calls_per_sec` | `rows_per_sec` | `avg_latency_per_call` |
+  | `mysql`, `mariadb`, `aurora-mysql` | `count_star_per_sec` | `sum_rows_examined_per_sec` | `sum_timer_wait_per_call` |
+  | `oracle-*`, `custom-oracle-*` | `executions_per_sec` | `rows_processed_per_sec` | `elapsed_time_per_exec` |
+  | `sqlserver-*`, `custom-sqlserver-*` | `execution_count_per_sec` | `total_rows_per_sec` | `total_elapsed_time_per_call` |
+
+  Sources: the RDS user guide's SQL statistics pages for PostgreSQL,
+  MySQL (which covers MariaDB), Oracle and SQL Server, and the Aurora
+  user guide's pages for Aurora PostgreSQL and Aurora MySQL. MySQL has no
+  single rows statistic; cwdi shows rows examined. Assumed, not read:
+  MariaDB's own page, the custom engines (taken from their family), and
+  SQL Server's digest latency unit (its statement-level twin says ms).
+  FB2 keeps a wrong name from breaking top SQL.
+- [x] **B12** Below 110 columns all three statistics columns are hidden. The
   detail pane always shows all three for its statement.
 
 ### Header and listing
@@ -280,8 +298,9 @@ times; `--utc` and `z` work around it, and the zone is always shown.
    the cap.
 2. The exact `AdditionalMetrics` names per engine (PostgreSQL, MySQL,
    MariaDB, Aurora, Oracle, SQL Server) and whether latency is in
-   milliseconds. From the API reference, confirmed with fixtures captured
-   from real AWS where possible; engines without an equivalent show `-`.
+   milliseconds. *Settled in M4 from AWS's per-engine pages: see the
+   table under B11. The real-AWS session before v0.1.0 checks a
+   PostgreSQL instance.*
 3. Does `PerformanceInsightsRetentionPeriod` report Advanced mode's 15
    months (465 days), or does cwdi also need `DatabaseInsightsMode`?
    Checked against the API reference in M1.
