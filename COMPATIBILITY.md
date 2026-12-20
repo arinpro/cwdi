@@ -7,8 +7,8 @@ These are the public surface. Changing them incompatibly is a **breaking
 change**:
 
 - Command-line flags: names, accepted values (such as the `--window`
-  presets), defaults and validation rules (such as the 30s `--refresh`
-  minimum).
+  form and the `--from`/`--to` time formats), defaults and validation
+  rules (such as the 30s `--refresh` minimum).
 - Keys in the terminal UI and what they do.
 - Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage
   error.

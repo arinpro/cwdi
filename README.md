@@ -78,7 +78,8 @@ has no fixed vCPU count, so its chart shows `vCPU: unknown`.
 ## Usage
 
 ```
-cwdi [--profile NAME] [--region REGION] [--instance ID] [--window 1h] [--refresh DURATION]
+cwdi [--profile NAME] [--region REGION] [--instance ID]
+     [--window DURATION | --from TIME --to TIME] [--utc] [--refresh DURATION]
 cwdi --version
 cwdi --help
 ```
@@ -88,8 +89,17 @@ cwdi --help
 | `--profile` | AWS shared config profile (default: the SDK default chain) |
 | `--region` | AWS region (default: the SDK default chain) |
 | `--instance` | Open this DB instance's view directly, skipping the list |
-| `--window` | Starting time window: `5m`, `15m`, `1h` (default), `3h`, `6h`, `24h`, `7d` |
-| `--refresh` | Auto-refresh interval, at least `30s`; off by default (press `r` to refresh) |
+| `--window` | Starting window back from now: 1 to 9999 of `m`, `h`, `d` or `w`, such as `30m`, `3h` or `2w` (default `3h`) |
+| `--from`, `--to` | A fixed range instead of a window, both required: `YYYY/MM/DD hh:mm:ss` or RFC 3339 (`2026-12-18T14:00:00Z`); without an offset, read in local time (or UTC with `--utc`). The end can't be in the future |
+| `--utc` | Read and show times in UTC instead of local time |
+| `--refresh` | Auto-refresh interval, at least `30s`; off by default (press `r` to refresh), and paused while a fixed range is shown |
+
+A range can reach back only as far as the instance keeps Performance
+Insights data (7 days unless its retention is longer). A window reaching
+further starts at that limit; a fixed range starting before it is refused
+in the view, with no call made. The data's resolution follows the range's
+length: the finest of 1 second, 1 minute, 5 minutes, 1 hour or 1 day that
+gives at most 2,000 points.
 
 Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 
@@ -102,7 +112,7 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | List | `/` | Filter by substring; `Esc` clears it, `Enter` keeps it |
 | List | `Enter` | Open the instance: its load by wait and top SQL |
 | List | `Esc` | Cancel calls in flight, or clear the filter |
-| Instance | `t` / `T` | Next / previous time window |
+| Instance | `t` / `T` | Next / previous preset window: `5m`, `30m`, `3h`, `12h`; from a fixed range, the nearest preset |
 | Instance | `Tab` | Move focus between the chart and top SQL |
 | Instance | `↑`/`k`, `↓`/`j` | Move through top SQL (when it has focus) |
 | Instance | `Enter` | Open the statement's full text |
