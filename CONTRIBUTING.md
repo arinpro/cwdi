@@ -6,6 +6,10 @@ Thanks for taking the time. Small, focused changes are easiest to review.
 - For anything beyond a small fix, open an issue first so we can agree on the
   approach.
 - Significant design choices are recorded as ADRs in `docs/adr`.
+- Planned work follows the [roadmap](docs/roadmaps/cwdi.md). Each release
+  has a spec in `docs/specs` and one tracking issue, in the GitHub
+  milestone for the version it ships in, with a checklist of its steps.
+  Comment there if you want to pick up or discuss one of them.
 
 ## Development
 ```bash
