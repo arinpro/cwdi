@@ -18,11 +18,6 @@ const (
 	topSQLRows = 25
 )
 
-// retention is how far back the API accepts a StartTime by default.
-// Performance Insights refuses an earlier start, and its clock runs a
-// little ahead of ours, so a window keeps one period clear of the limit.
-const retention = 7 * 24 * time.Hour
-
 // Performance Insights metric and dimension names cwdi uses.
 const (
 	metricLoad  = "db.load.avg"
@@ -45,14 +40,16 @@ const (
 	opSQLText = "pi:GetDimensionKeyDetails"
 )
 
-// LoadQuery asks for one instance's database load over a window that
-// ends at the session's clock (spec F13).
+// LoadQuery asks for one instance's database load over a range.
 type LoadQuery struct {
 	// ResourceID is the instance's DbiResourceId.
 	ResourceID string
-	// Span is the window's length, and Period the resolution of its points
-	// (spec AC7).
-	Span, Period time.Duration
+	// Start and End bound the range, and Period is the resolution of its
+	// points: the caller resolves them, retention included, with
+	// timerange.Resolve (R1b spec B5, B6). Points after End are dropped
+	// (spec F13).
+	Start, End time.Time
+	Period     time.Duration
 	// WithVCPUs adds os.general.numVCPUs to the same call (ADR 0010); use it
 	// only when Enhanced Monitoring is on.
 	WithVCPUs bool
@@ -96,9 +93,9 @@ type TopSQLQuery struct {
 	ResourceID string
 	// Engine picks the dimension group from the engine table (AC11).
 	Engine string
-	// Span is the window's length, and Period the resolution Performance
-	// Insights averages over.
-	Span, Period time.Duration
+	// Start, End and Period are as in LoadQuery.
+	Start, End time.Time
+	Period     time.Duration
 }
 
 // TopSQL is up to 25 statements by load, each split by wait event.
@@ -149,8 +146,9 @@ type ExampleQuery struct {
 	// TokenizedID is the digest: SQLRow.ID.
 	TokenizedID string
 	// Start and End are the window of the rows the digest came from:
-	// TopSQL.Start and TopSQL.End. Rebuilding the window from the clock
-	// later would ask about a different stretch of time.
+	// TopSQL.Start and TopSQL.End, kept inside retention by the caller.
+	// Rebuilding the window from the clock later would ask about a
+	// different stretch of time.
 	Start, End time.Time
 	// Period is the resolution, as in TopSQLQuery.
 	Period time.Duration
@@ -186,20 +184,8 @@ func (s *Session) Insights() Insights { return insights{s} }
 
 type insights struct{ s *Session }
 
-// window returns the start and end of a span that ends now. The start
-// stays at least one period (a minute, if none is set) inside retention,
-// so the 7d preset isn't refused.
-func (in insights) window(span, period time.Duration) (start, end time.Time) {
-	end = in.s.now().UTC()
-	return end.Add(-min(span, retention-margin(period))), end
-}
-
-// margin is how far inside retention a window's start stays: one period,
-// or a minute if none is set.
-func margin(period time.Duration) time.Duration { return max(period, time.Minute) }
-
 func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
-	start, end := in.window(q.Span, q.Period)
+	start, end := q.Start.UTC(), q.End.UTC()
 	queries := []pitypes.MetricQuery{
 		{Metric: awssdk.String(metricLoad)},
 		{Metric: awssdk.String(metricLoad), GroupBy: &pitypes.DimensionGroup{Group: awssdk.String(groupWait), Limit: awssdk.Int32(topWaits)}},
@@ -251,7 +237,7 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 }
 
 // periodSeconds converts a period to whole seconds for the API, clamped to
-// int32 (the presets go up to 3600).
+// int32 (the periods go up to 86400).
 func periodSeconds(d time.Duration) int32 {
 	return int32(min(max(d/time.Second, 0), math.MaxInt32))
 }
@@ -299,7 +285,7 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 	if !ok {
 		return TopSQL{}, &Error{Kind: KindUnsupported, Op: opTopSQL, Code: q.Engine}
 	}
-	start, end := in.window(q.Span, q.Period)
+	start, end := q.Start.UTC(), q.End.UTC()
 	input := &pi.DescribeDimensionKeysInput{
 		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
 		StartTime: awssdk.Time(start), EndTime: awssdk.Time(end), Metric: awssdk.String(metricLoad),
@@ -337,16 +323,9 @@ func (in insights) ExampleSQL(ctx context.Context, q ExampleQuery) (string, erro
 	if q.TokenizedID == "" {
 		return "", nil
 	}
-	// The rows' start may have aged past retention while the view stayed
-	// open (a 7d window with no refresh), and Performance Insights refuses
-	// such a start, so it's kept inside as window() keeps it.
-	start := q.Start
-	if earliest := in.s.now().UTC().Add(-(retention - margin(q.Period))); start.Before(earliest) {
-		start = earliest
-	}
 	input := &pi.DescribeDimensionKeysInput{
 		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
-		StartTime: awssdk.Time(start), EndTime: awssdk.Time(q.End), Metric: awssdk.String(metricLoad),
+		StartTime: awssdk.Time(q.Start), EndTime: awssdk.Time(q.End), Metric: awssdk.String(metricLoad),
 		// Only the id: the text, with its literals, comes from SQLText, so
 		// this call carries none.
 		GroupBy:    &pitypes.DimensionGroup{Group: awssdk.String(groupSQL), Dimensions: []string{dimSQLID}, Limit: awssdk.Int32(1)},

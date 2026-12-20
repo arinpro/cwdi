@@ -14,6 +14,7 @@ import (
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
+	"github.com/arinpro/cwdi/internal/timerange"
 )
 
 // testNow is the injected clock's time: stale marks show it.
@@ -173,18 +174,19 @@ func TestNoLoadDataMessage(t *testing.T) {
 func TestWindowKeysCycleAndRefetchWithPeriod(t *testing.T) {
 	f := fakeWith(viewInst())
 	d := open(t, f)
+	// The test config starts at 1h, a custom window between presets.
 	steps := []struct {
 		key    string
 		window string
+		span   time.Duration
 		period time.Duration
 	}{
-		{"t", "3h", time.Minute},
-		{"t", "6h", 5 * time.Minute},
-		{"T", "3h", time.Minute},
-		{"T", "1h", time.Minute},
-		{"T", "15m", time.Second},
-		{"T", "5m", time.Second},
-		{"T", "7d", time.Hour}, // wraps around
+		{"t", "3h", 3 * time.Hour, time.Minute},
+		{"t", "12h", 12 * time.Hour, time.Minute},
+		{"t", "5m", 5 * time.Minute, time.Second}, // wraps around
+		{"t", "30m", 30 * time.Minute, time.Second},
+		{"T", "5m", 5 * time.Minute, time.Second},
+		{"T", "12h", 12 * time.Hour, time.Minute}, // wraps around
 	}
 	for n, s := range steps {
 		d.send(press(s.key))
@@ -192,8 +194,12 @@ func TestWindowKeysCycleAndRefetchWithPeriod(t *testing.T) {
 		if got := f.Calls("Load"); got != n+2 {
 			t.Fatalf("after %s: Calls(Load) = %d, want %d", s.key, got, n+2)
 		}
-		if q := f.LastLoadQuery(); q.Period != s.period || q.Span != f.LastTopSQLQuery().Span {
-			t.Errorf("after %s to %s: load period %v, want %v (AC7)", s.key, s.window, q.Period, s.period)
+		q, top := f.LastLoadQuery(), f.LastTopSQLQuery()
+		if q.Period != s.period || q.End.Sub(q.Start) != s.span || !q.End.Equal(testNow) {
+			t.Errorf("after %s to %s: load %v to %v at %v, want the last %v at %v (B1, B5)", s.key, s.window, q.Start, q.End, q.Period, s.span, s.period)
+		}
+		if !top.Start.Equal(q.Start) || !top.End.Equal(q.End) || top.Period != q.Period {
+			t.Errorf("after %s: top SQL %+v doesn't ask for the load's bounds", s.key, top)
 		}
 		if h := line(d.view(), "window"); !strings.Contains(h, "window "+s.window) {
 			t.Errorf("after %s: header %q, want window %s", s.key, h, s.window)
@@ -613,10 +619,10 @@ func TestOpenByInstanceFlagUsesTheWindowFlag(t *testing.T) {
 	f.Described = map[string]aws.Instance{"db-1": viewInst()}
 	d := driveConfig(t, f, func(c *Config) {
 		c.Instance = "db-1"
-		c.Window = windowNamed(t, "15m")
+		c.Range = timerange.Relative(15 * time.Minute)
 	})
 	d.settleAll()
-	if q := f.LastLoadQuery(); q.Span != 15*time.Minute || q.Period != time.Second {
+	if q := f.LastLoadQuery(); q.End.Sub(q.Start) != 15*time.Minute || q.Period != time.Second {
 		t.Errorf("load query %+v, want the 15m window at 1s", q)
 	}
 }

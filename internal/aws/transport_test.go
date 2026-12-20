@@ -110,7 +110,7 @@ var fixedNow = time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 // credentials and a fixed clock.
 func newTestSession(t *testing.T, rt http.RoundTripper) *Session {
 	t.Helper()
-	return newSession(newTestConfig(rt), "", func() time.Time { return fixedNow })
+	return newSession(newTestConfig(rt), "")
 }
 
 // newTestConfig is the config newTestSession uses, for tests that change
@@ -145,5 +145,5 @@ func newSigningCountedSession(rt http.RoundTripper) (*Session, *countingCreds) {
 	creds := &countingCreds{}
 	cfg := newTestConfig(rt)
 	cfg.Credentials = creds
-	return newSession(cfg, "", func() time.Time { return fixedNow }), creds
+	return newSession(cfg, ""), creds
 }

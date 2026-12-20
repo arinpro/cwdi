@@ -288,7 +288,7 @@ Flags, keys and exit codes count as public behaviour for
 | F10 | **Small terminal** (under 80×24) | A `terminal too small (need 80×24)` screen until it's resized. Resizing redraws without refetching. |
 | F11 | **Very long or unusual SQL** (MBs, non-UTF-8, control characters) | Invalid UTF-8 and control characters, including escape sequences, are shown escaped, never passed to the terminal. Only the text Performance Insights returned is held in memory, and its truncation is marked as in AC13. |
 | F12 | **Engine-specific dimension missing** | The panel says that the engine doesn't report this, rather than showing an empty table with no reason. |
-| F13 | **Clock skew** | The window ends at the injected clock's "now" (no `time.Now()` in logic). Future points the API returns are dropped. |
+| F13 | **Clock skew** | The window ends at the injected clock's "now" (no `time.Now()` in logic). Future points the API returns are dropped. *(R1b: an absolute range ends at its own end, and points after it are dropped; see [R1b](cwdi-r1b-console-parity.md) B7.)* |
 | F14 | **Unsupported or unimplemented operation** (`501 NotImplemented` from the emulator) | Shown like any other AWS error. Tests that hit an emulator gap use fixtures instead. Nothing special-cases the emulator in the product code. |
 | F15 | **Panic inside the TUI** | The terminal is restored before the panic message prints, so the shell is left usable. |
 
@@ -365,7 +365,8 @@ Flags, keys and exit codes count as public behaviour for
 4. Should `--instance` also accept an Aurora cluster ID and open its writer?
 5. Do Database Insights' Advanced and Standard modes change what the
    Performance Insights API returns within 7 days? If not, the mode column
-   is shown for information only.
+   is shown for information only. *(Retention itself is now read per
+   instance: [R1b](cwdi-r1b-console-parity.md) B6.)*
 6. ~~Which Performance Insights operations does the AWS Emulator actually
    implement?~~ ~~Settled in ADR 0012: all four reads, but grouped
    `GetResourceMetrics` returns 501 and OS counters return 0.~~ Reopened

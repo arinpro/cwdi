@@ -58,7 +58,7 @@ func piFixture(t *testing.T, name string) *fixtureTransport {
 	}}
 }
 
-var hour = LoadQuery{ResourceID: "db-ABCDEFGHIJKLMNOPQRSTUVWXYZ", Span: time.Hour, Period: time.Minute}
+var hour = LoadQuery{ResourceID: "db-ABCDEFGHIJKLMNOPQRSTUVWXYZ", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute}
 
 func TestLoadAsksForTotalAndTopTenWaitsInOneCall(t *testing.T) {
 	rt := piFixture(t, "pi/load.json")
@@ -82,7 +82,7 @@ func TestLoadAsksForTotalAndTopTenWaitsInOneCall(t *testing.T) {
 	}
 }
 
-func TestLoadEndsAtInjectedNowAndDropsFuturePoints(t *testing.T) {
+func TestLoadSendsGivenBoundsAndDropsLaterPoints(t *testing.T) {
 	rt := piFixture(t, "pi/load.json")
 	got, err := newTestSession(t, rt).Insights().Load(context.Background(), hour)
 	if err != nil {
@@ -90,10 +90,10 @@ func TestLoadEndsAtInjectedNowAndDropsFuturePoints(t *testing.T) {
 	}
 	req := piRequest(t, rt.reqs[0])
 	if end := cborTime(t, req["EndTime"]); !end.Equal(fixedNow) {
-		t.Errorf("EndTime = %v, want the injected now %v (F13)", end, fixedNow)
+		t.Errorf("EndTime = %v, want the query's end %v (F13)", end, fixedNow)
 	}
 	if start := cborTime(t, req["StartTime"]); !start.Equal(fixedNow.Add(-time.Hour)) {
-		t.Errorf("StartTime = %v, want now - 1h", start)
+		t.Errorf("StartTime = %v, want the query's start", start)
 	}
 	if p := cborInt(t, req["PeriodInSeconds"]); p != 60 {
 		t.Errorf("PeriodInSeconds = %d, want 60", p)
@@ -170,7 +170,7 @@ func TestTopSQLMapsEachEngineFixture(t *testing.T) {
 		t.Run(tc.engine, func(t *testing.T) {
 			rt := piFixture(t, "pi/topsql-"+tc.engine+".json")
 			got, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{
-				ResourceID: "db-X", Engine: tc.engine, Span: time.Hour, Period: time.Minute,
+				ResourceID: "db-X", Engine: tc.engine, Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute,
 			})
 			if err != nil {
 				t.Fatalf("TopSQL() error = %v", err)
@@ -191,7 +191,7 @@ func TestTopSQLMapsEachEngineFixture(t *testing.T) {
 func TestTopSQLAsksForAtMost25AndSplitsByWait(t *testing.T) {
 	rt := piFixture(t, "pi/topsql-postgres.json")
 	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{
-		ResourceID: "db-X", Engine: "postgres", Span: time.Hour, Period: time.Minute,
+		ResourceID: "db-X", Engine: "postgres", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute,
 	})
 	if err != nil {
 		t.Fatalf("TopSQL() error = %v", err)
@@ -215,7 +215,7 @@ func TestTopSQLAsksForAtMost25AndSplitsByWait(t *testing.T) {
 func TestTopSQLReportsTheWindowItsRowsCover(t *testing.T) {
 	rt := piFixture(t, "pi/topsql-postgres.json")
 	top, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{
-		ResourceID: "db-X", Engine: "postgres", Span: time.Hour, Period: time.Minute,
+		ResourceID: "db-X", Engine: "postgres", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute,
 	})
 	if err != nil {
 		t.Fatalf("TopSQL() error = %v", err)
@@ -231,7 +231,7 @@ func TestTopSQLReportsTheWindowItsRowsCover(t *testing.T) {
 
 func TestTopSQLRefusesAnUnsupportedEngine(t *testing.T) {
 	rt := &fixtureTransport{}
-	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "docdb", Span: time.Hour})
+	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "docdb", Start: fixedNow.Add(-time.Hour), End: fixedNow})
 	if e, ok := errors.AsType[*Error](err); !ok || e.Kind != KindUnsupported || rt.count("") != 0 {
 		t.Fatalf("TopSQL(docdb) = %v after %d calls, want KindUnsupported and no call", err, rt.count(""))
 	}
@@ -283,12 +283,12 @@ func TestExampleSQLAsksForTheHeaviestStatementOfTheDigest(t *testing.T) {
 	}
 }
 
-func TestExampleSQLKeepsAnOldSevenDayWindowInsideRetention(t *testing.T) {
+func TestExampleSQLSendsGivenBoundsUnclamped(t *testing.T) {
 	body := []byte(`{"Keys":[]}`)
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
-	// Rows fetched with --window 7d two hours ago, with no refresh since:
-	// their start is now past retention.
-	start, end := fixedNow.Add(-2*time.Hour-(retention-time.Hour)), fixedNow.Add(-2*time.Hour)
+	// Retention is the caller's to apply (timerange.Resolve): a start 30
+	// days back, valid on long retention, goes out as given.
+	start, end := fixedNow.Add(-30*24*time.Hour), fixedNow.Add(-29*24*time.Hour)
 	_, err := newTestSession(t, rt).Insights().ExampleSQL(context.Background(), ExampleQuery{
 		ResourceID: "db-X", TokenizedID: "T1", Start: start, End: end, Period: time.Hour,
 	})
@@ -296,8 +296,8 @@ func TestExampleSQLKeepsAnOldSevenDayWindowInsideRetention(t *testing.T) {
 		t.Fatalf("ExampleSQL() error = %v", err)
 	}
 	req := piRequest(t, rt.reqs[0])
-	if got, want := cborTime(t, req["StartTime"]), fixedNow.Add(-(retention - time.Hour)); !got.Equal(want) {
-		t.Errorf("StartTime = %v, want %v: one period inside retention, or Performance Insights refuses it", got, want)
+	if got := cborTime(t, req["StartTime"]); !got.Equal(start) {
+		t.Errorf("StartTime = %v, want the rows' start %v", got, start)
 	}
 	if got := cborTime(t, req["EndTime"]); !got.Equal(end) {
 		t.Errorf("EndTime = %v, want the rows' end %v", got, end)
@@ -375,7 +375,7 @@ func TestViewMakesOneLoadCallAndOneTopSQLCall(t *testing.T) {
 	if _, err := in.Load(context.Background(), hour); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := in.TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "postgres", Span: time.Hour, Period: time.Minute}); err != nil {
+	if _, err := in.TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "postgres", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
 	if a, b, all := rt.count("GetResourceMetrics"), rt.count("DescribeDimensionKeys"), rt.count(""); a != 1 || b != 1 || all != 2 {
@@ -387,7 +387,7 @@ func TestInsightsErrorsAreClassified(t *testing.T) {
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
 		return piError(t, http.StatusBadRequest, "NotAuthorizedException", "is not authorized to perform: pi:DescribeDimensionKeys")
 	}}
-	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "mysql", Span: time.Hour})
+	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "mysql", Start: fixedNow.Add(-time.Hour), End: fixedNow})
 	if e, ok := errors.AsType[*Error](err); !ok || e.Action != "pi:DescribeDimensionKeys" {
 		t.Fatalf("error = %v, want a denial naming pi:DescribeDimensionKeys", err)
 	}
@@ -402,42 +402,6 @@ func TestLoadAsksForStartAlignedPoints(t *testing.T) {
 	// and end-aligned stamps would put the newest point after now.
 	if a, _ := piRequest(t, rt.reqs[0])["PeriodAlignment"].(cbor.String); a != "START_TIME" {
 		t.Errorf("PeriodAlignment = %q, want START_TIME", a)
-	}
-}
-
-func TestSevenDayWindowStartsInsideRetention(t *testing.T) {
-	week := 7 * 24 * time.Hour
-	wantStart := fixedNow.Add(-week + time.Hour) // one period inside the API's 7-day limit
-	t.Run("load", func(t *testing.T) {
-		rt := piFixture(t, "pi/load.json")
-		q := hour
-		q.Span, q.Period = week, time.Hour
-		if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); err != nil {
-			t.Fatalf("Load() error = %v", err)
-		}
-		if start := cborTime(t, piRequest(t, rt.reqs[0])["StartTime"]); !start.Equal(wantStart) {
-			t.Errorf("StartTime = %v, want %v", start, wantStart)
-		}
-	})
-	t.Run("top SQL", func(t *testing.T) {
-		rt := piFixture(t, "pi/topsql-postgres.json")
-		q := TopSQLQuery{ResourceID: "db-X", Engine: "postgres", Span: week, Period: time.Hour}
-		if _, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), q); err != nil {
-			t.Fatalf("TopSQL() error = %v", err)
-		}
-		if start := cborTime(t, piRequest(t, rt.reqs[0])["StartTime"]); !start.Equal(wantStart) {
-			t.Errorf("StartTime = %v, want %v", start, wantStart)
-		}
-	})
-}
-
-func TestShortWindowIsNotClamped(t *testing.T) {
-	rt := piFixture(t, "pi/load.json")
-	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), hour); err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-	if start := cborTime(t, piRequest(t, rt.reqs[0])["StartTime"]); !start.Equal(fixedNow.Add(-time.Hour)) {
-		t.Errorf("StartTime = %v, want now - 1h", start)
 	}
 }
 
@@ -477,7 +441,7 @@ func TestRequestsNeverCarryStatementText(t *testing.T) {
 	}}
 	in := newTestSession(t, rt).Insights()
 	ctx := context.Background()
-	top, err := in.TopSQL(ctx, TopSQLQuery{ResourceID: "db-X", Engine: "postgres", Span: time.Hour, Period: time.Minute})
+	top, err := in.TopSQL(ctx, TopSQLQuery{ResourceID: "db-X", Engine: "postgres", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute})
 	if err != nil || len(top.Rows) != 1 {
 		t.Fatalf("TopSQL() = %+v, %v; want one row", top, err)
 	}

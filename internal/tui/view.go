@@ -132,6 +132,8 @@ func (m *Model) renderInstance(lines int) string {
 	case !i.PIEnabled:
 		// It explains, and offers no fix: cwdi changes nothing (AC21).
 		out = append(out, piOffText)
+	case v.rangeErr != nil:
+		out = append(out, errStyle.Render(truncate(v.rangeErr.Error(), m.width)))
 	default:
 		avail := lines - 1
 		loadLines := max(5, avail*2/5)

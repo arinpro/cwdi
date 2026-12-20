@@ -65,17 +65,17 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 ## 3. Behaviour and acceptance criteria
 
 ### Windows
-- [ ] **B1** `t`/`T` cycle the presets 5m → 30m → 3h → 12h and wrap; the
+- [x] **B1** `t`/`T` cycle the presets 5m → 30m → 3h → 12h and wrap; the
   default is 3h. From a custom relative window, `t` goes to the next preset
   longer than it (wrapping) and `T` to the next shorter one. From an
   absolute range, `t` and `T` both switch to the preset nearest its span
   by ratio (the smallest of longer/shorter; the longer preset on a tie),
   as a relative window. Table test: 2h → 3h, 7h → 12h, 1d → 12h, 10m →
   5m, 15m → 30m.
-- [ ] **B2** `--window` accepts `<n><unit>`, n from 1 to 9999 and unit
+- [x] **B2** `--window` accepts `<n><unit>`, n from 1 to 9999 and unit
   `m`, `h`, `d` or `w`, which includes R1's `15m`, `1h`, `6h`, `24h` and
   `7d`. Anything else exits 2 with a message naming the accepted form.
-- [ ] **B3** `--from`/`--to` take `YYYY/MM/DD hh:mm:ss`, or RFC 3339
+- [x] **B3** `--from`/`--to` take `YYYY/MM/DD hh:mm:ss`, or RFC 3339
   (`2026-12-18T14:00:00Z`, `2026-12-18T14:00:00+04:00`), or the same
   form without the offset (`2026-12-18T14:00:00`). Without an offset the time is read in the selected zone. Exit
   2 when only one is given, when combined with `--window`, when start
@@ -92,7 +92,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   act (as with R1's list filter): `q`, `?`, `r` and `t`/`T` type or do
   nothing, and `Esc` closes the picker without cancelling the view's
   fetch or leaving the view.
-- [ ] **B5** The period is the finest of 1s, 1m, 5m, 1h and 1d that gives
+- [x] **B5** The period is the finest of 1s, 1m, 5m, 1h and 1d that gives
   at most 2,000 points per series: spans up to 33m20s use 1s, up to 33h20m
   1m, up to 6d22h40m 5m, up to 83d8h 1h, and longer 1d. Table test,
   boundaries included: 5m → 1s (300); 30m → 1s (1,800); 33m20s → 1s
@@ -100,7 +100,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   (1,440); 33h20m → 1m (2,000); 2d → 5m (576); 7d → 1h (168); 4w → 1h
   (672); 83d → 1h (1,992); 84d → 1d (84); 15 months → 1d. Resizing never
   changes it; the chart still resamples to the terminal width (R1 AC7).
-- [ ] **B6** The retention limit is the instance's
+- [x] **B6** The retention limit is the instance's
   `PerformanceInsightsRetentionPeriod` from the listing, 7 days when
   absent. As in R1, the earliest start is a margin inside that limit, one
   period or one minute, whichever is longer, because Performance
@@ -113,7 +113,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   starting before it shows `range starts before this instance's retention
   (N days)` and makes no Performance Insights call; so does a relative
   window longer than the retention itself.
-- [ ] **B7** An absolute range is fixed: the header always shows the range
+- [x] **B7** An absolute range is fixed: the header always shows the range
   and `fixed range`, not a window name. `r` refetches the same range;
   `--refresh` is paused while a fixed range is shown (a past range barely
   changes) and resumes with a relative window. If the range ages past

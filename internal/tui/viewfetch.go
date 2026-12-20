@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/arinpro/cwdi/internal/aws"
-	"github.com/arinpro/cwdi/internal/cli"
+	"github.com/arinpro/cwdi/internal/timerange"
 )
 
 // noFetch is a panel's fetch id when nothing is in flight for it.
@@ -58,6 +58,9 @@ type viewState struct {
 	// under the marker, in the order the panel draws them.
 	focus  focusPanel
 	cursor int
+	// rangeErr is why the range can't be fetched (R1b B6): the view says
+	// so instead of making calls.
+	rangeErr error
 }
 
 // focusPanel is the part of the instance view keys act on.
@@ -132,14 +135,19 @@ func (m *Model) refreshView() tea.Cmd {
 		return nil
 	}
 	m.cancelPanels()
+	b, err := timerange.Resolve(m.rng, m.cfg.Now(), m.retention())
+	v.rangeErr = err
+	if err != nil {
+		return nil // refused before any call (B6, B7)
+	}
 	n, askLoad := v.inst.KnownVCPUs()
 	if n > 0 {
 		v.vcpus = n
 	}
 	v.askedLoad = askLoad && v.vcpus == 0
-	insights, w := m.cfg.Insights, m.window
-	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Span: w.Span, Period: w.Period, WithVCPUs: v.askedLoad}
-	sq := aws.TopSQLQuery{ResourceID: v.inst.ResourceID, Engine: v.inst.Engine, Span: w.Span, Period: w.Period}
+	insights := m.cfg.Insights
+	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, WithVCPUs: v.askedLoad}
+	sq := aws.TopSQLQuery{ResourceID: v.inst.ResourceID, Engine: v.inst.Engine, Start: b.Start, End: b.End, Period: b.Period}
 	var loadCmd, sqlCmd tea.Cmd
 	v.load.id, loadCmd = m.fetch(func(ctx context.Context) tea.Msg {
 		l, err := insights.Load(ctx, lq)
@@ -236,9 +244,10 @@ func lastVCPUs(points []aws.Point) int {
 }
 
 // tick schedules the view's next auto-refresh, only with --refresh, so an
-// idle view without it makes no calls (AC15).
+// idle view without it makes no calls (AC15). A fixed range pauses it: a
+// past range barely changes, so ticks would only spend calls (R1b B7).
 func (m *Model) tick() tea.Cmd {
-	if m.cfg.Refresh <= 0 {
+	if m.cfg.Refresh <= 0 || m.rng.IsFixed() {
 		return nil
 	}
 	gen := m.view.gen
@@ -283,22 +292,20 @@ func (m *Model) cancelView() {
 	m.view.gen++
 }
 
-// shiftWindow moves to the preset by steps from the current one, wrapping
-// around, and refetches the view for it (AC7).
+// shiftWindow moves to the next preset (by > 0, t) or the previous one (T)
+// and refetches the view for it (R1b B1). Leaving a fixed range resumes
+// auto-refresh, which it paused.
 func (m *Model) shiftWindow(by int) tea.Cmd {
-	ws := cli.Windows()
-	at := 0
-	for i, w := range ws {
-		if w.Name == m.window.Name {
-			at = i
-		}
-	}
-	m.window = ws[(at+by+len(ws))%len(ws)]
+	wasFixed := m.rng.IsFixed()
+	m.rng = timerange.Step(m.rng, by)
 	// The old window's data would be wrong under the new header, even
 	// marked stale, so the panels start empty.
 	m.cancelPanels()
 	m.view.load = panel[aws.Load]{id: noFetch}
 	m.view.sql = panel[aws.TopSQL]{id: noFetch}
 	m.view.cursor = 0
+	if wasFixed {
+		return tea.Batch(m.refreshView(), m.tick())
+	}
 	return m.refreshView()
 }

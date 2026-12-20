@@ -12,7 +12,7 @@ import (
 // Open's result depends on the machine's AWS configuration, so this
 // example is compiled but not run.
 func ExampleOpen() {
-	s, err := aws.Open(context.Background(), aws.Settings{Region: "eu-west-1", Now: time.Now})
+	s, err := aws.Open(context.Background(), aws.Settings{Region: "eu-west-1"})
 	if errors.Is(err, aws.ErrNoRegion) {
 		fmt.Println("set --region or AWS_REGION")
 		return
@@ -53,7 +53,7 @@ func ExampleError() {
 
 // ForClass needs AWS credentials, so this example is compiled but not run.
 func ExampleVCPUs() {
-	s, err := aws.Open(context.Background(), aws.Settings{Region: "eu-west-1", Now: time.Now})
+	s, err := aws.Open(context.Background(), aws.Settings{Region: "eu-west-1"})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -71,13 +71,13 @@ func ExampleVCPUs() {
 // run. A top-SQL row is a digest; its full text is that of the heaviest
 // statement of the digest in the window.
 func ExampleInsights_ExampleSQL() {
-	s, err := aws.Open(context.Background(), aws.Settings{Region: "eu-west-1", Now: time.Now})
+	s, err := aws.Open(context.Background(), aws.Settings{Region: "eu-west-1"})
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
 	ctx, in := context.Background(), aws.Instance{ResourceID: "db-ABC", Engine: "postgres"}
-	top, err := s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Span: time.Hour, Period: time.Minute})
+	top, err := s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
 	if err != nil || len(top.Rows) == 0 {
 		return
 	}

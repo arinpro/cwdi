@@ -17,25 +17,14 @@ import (
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
-	"github.com/arinpro/cwdi/internal/cli"
+	"github.com/arinpro/cwdi/internal/timerange"
 )
 
 func testConfig(f *awstest.Fake) Config {
-	w, _ := cli.ParseWindow("1h") // a preset, so it can't fail
 	return Config{
 		Instances: f, Insights: f, VCPUs: f, Now: func() time.Time { return testNow },
-		Region: "eu-west-1", Profile: "dev", Window: w,
+		Region: "eu-west-1", Profile: "dev", Range: timerange.Relative(time.Hour), Location: time.UTC,
 	}
-}
-
-// windowNamed returns the preset name.
-func windowNamed(t *testing.T, name string) cli.Window {
-	t.Helper()
-	w, err := cli.ParseWindow(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return w
 }
 
 // press builds the message Bubble Tea sends for a key press: "q", "?",

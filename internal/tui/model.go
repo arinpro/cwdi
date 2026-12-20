@@ -13,7 +13,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/arinpro/cwdi/internal/aws"
-	"github.com/arinpro/cwdi/internal/cli"
+	"github.com/arinpro/cwdi/internal/timerange"
 	"github.com/arinpro/cwdi/internal/tui/clipboard"
 	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
@@ -60,8 +60,11 @@ type Config struct {
 	Region, Profile string
 	// Endpoint is the AWS endpoint override, or "" for AWS's own (AC24).
 	Endpoint string
-	// Window is the starting time window (--window).
-	Window cli.Window
+	// Range is the starting time range (--window, or --from and --to).
+	Range timerange.Range
+	// Location is the zone times are shown in: time.UTC with --utc, else
+	// time.Local. Nil means time.Local.
+	Location *time.Location
 	// Instance opens this instance's view at start instead of the list
 	// (--instance); "" shows the list.
 	Instance string
@@ -92,7 +95,7 @@ type Model struct {
 	listed bool // a listing has been started this session
 	// notice is said above the list, such as why --instance didn't open.
 	notice string
-	window cli.Window // the view's time window, cycled with t and T
+	rng    timerange.Range // the view's time range; t and T step it
 	view   viewState
 	detail detailState
 	// examples and texts keep what the SQL detail fetched, in memory only
@@ -117,7 +120,7 @@ func New(c Config) *Model {
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		fetches: map[int]context.CancelFunc{},
 		list:    listState{id: noListing},
-		window:  c.Window,
+		rng:     c.Range,
 		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, sql: panel[aws.TopSQL]{id: noFetch}, vcpuID: noFetch},
 		detail:  detailState{id: noFetch, copyID: noFetch},
 
@@ -318,14 +321,20 @@ func (m *Model) render() string {
 	return head + "\n\n" + body + "\n\n" + foot
 }
 
-// header names where cwdi is looking: region, profile, window, and the
-// endpoint when it isn't AWS's own (AC24), plus a spinner while calls are
-// in flight (AC16). The values come from configuration, which can hold
-// anything, so they are sanitised like AWS strings.
+// header names where cwdi is looking: region, profile, the time range, and
+// the endpoint when it isn't AWS's own (AC24), plus a spinner while calls
+// are in flight (AC16). The values come from configuration, which can hold
+// anything, so they are sanitised like AWS strings. A fixed range says so,
+// and its bounds take a line of their own so they fit at 80 columns (R1b
+// B7).
 func (m *Model) header() string {
 	profile := sanitize.String(m.profileName())
+	what := "window " + m.rng.Name()
+	if m.rng.IsFixed() {
+		what = "fixed range"
+	}
 	line := func() string {
-		l := fmt.Sprintf("cwdi · %s · profile %s · window %s", sanitize.String(m.cfg.Region), profile, m.window.Name)
+		l := fmt.Sprintf("cwdi · %s · profile %s · %s", sanitize.String(m.cfg.Region), profile, what)
 		if len(m.fetches) > 0 {
 			l += " " + m.spinner.View()
 		}
@@ -336,10 +345,39 @@ func (m *Model) header() string {
 		profile = truncate(profile, max(1, lipgloss.Width(profile)-over))
 	}
 	out := headerStyle.Render(truncate(line(), m.width))
+	if m.rng.IsFixed() {
+		out += "\n" + dimStyle.Render(truncate(m.rangeText(), m.width))
+	}
 	if m.cfg.Endpoint != "" {
 		out += "\n" + dimStyle.Render(truncate("endpoint: "+sanitize.String(m.cfg.Endpoint), m.width))
 	}
 	return out
+}
+
+// rangeText is a fixed range as the header shows it, in the selected zone:
+// "range 2026/12/18 14:00:00 +04:00 – 2026/12/18 15:00:00 +04:00 local".
+// Local times carry their offset, so a time a daylight-saving change
+// repeats says which of its two instants it is (FB7).
+func (m *Model) rangeText() string {
+	loc, zone, layout := m.location(), "local", "2006/01/02 15:04:05 -07:00"
+	if loc == time.UTC {
+		zone, layout = "UTC", "2006/01/02 15:04:05"
+	}
+	return fmt.Sprintf("range %s – %s %s", m.rng.From.In(loc).Format(layout), m.rng.To.In(loc).Format(layout), zone)
+}
+
+// location is the zone times are shown in.
+func (m *Model) location() *time.Location {
+	if m.cfg.Location == nil {
+		return time.Local
+	}
+	return m.cfg.Location
+}
+
+// retention is the view's instance's retention limit: 7 days when the
+// listing gave none (FB4).
+func (m *Model) retention() time.Duration {
+	return timerange.ClampRetention(m.view.inst.Retention)
 }
 
 // Run draws the UI on the alternate screen until the user quits. Bubble

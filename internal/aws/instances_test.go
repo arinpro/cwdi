@@ -10,6 +10,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	awssdk "github.com/aws/aws-sdk-go-v2/aws"
+	rdstypes "github.com/aws/aws-sdk-go-v2/service/rds/types"
 )
 
 // fleet answers DescribeDBInstances from a generated list of instances,
@@ -142,7 +146,7 @@ func TestDescribeFiltersByIdentifierInOneCall(t *testing.T) {
 	want := Instance{
 		ID: "orders-writer", ResourceID: "db-ABCDEFGHIJKLMNOPQRSTUVWXYZ", Engine: "aurora-postgresql",
 		Class: "db.r6g.2xlarge", Status: "available", Cluster: "orders", InsightsMode: "advanced",
-		PIEnabled: true, MonitoringInterval: 60, ProcessorVCPUs: 8,
+		PIEnabled: true, MonitoringInterval: 60, ProcessorVCPUs: 8, Retention: 7 * 24 * time.Hour,
 	}
 	if got != want {
 		t.Errorf("Describe() = %+v\nwant %+v", got, want)
@@ -205,5 +209,30 @@ func TestDescribeUnsupportedEngineIsUnsupported(t *testing.T) {
 	}
 	if !strings.Contains(e.Error(), "docdb") {
 		t.Errorf("Error() = %q, want it to name the engine", e.Error())
+	}
+}
+
+func TestRetentionFromListingClamped(t *testing.T) {
+	const day = 24 * time.Hour
+	cases := []struct {
+		name string
+		days *int32
+		want time.Duration
+	}{
+		{"absent", nil, 7 * day},
+		{"zero", awssdk.Int32(0), 7 * day},
+		{"negative", awssdk.Int32(-3), 7 * day},
+		{"seven", awssdk.Int32(7), 7 * day},
+		{"a month", awssdk.Int32(31), 31 * day},
+		{"the maximum", awssdk.Int32(731), 731 * day},
+		{"too many", awssdk.Int32(9999), 731 * day},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := toInstance(rdstypes.DBInstance{Engine: awssdk.String("postgres"), PerformanceInsightsRetentionPeriod: tc.days})
+			if got.Retention != tc.want {
+				t.Errorf("Retention = %v, want %v", got.Retention, tc.want)
+			}
+		})
 	}
 }

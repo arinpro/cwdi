@@ -1,72 +1,23 @@
 // Package cli parses and validates cwdi's command line.
 //
-// It holds the flag surface described in the spec
-// (docs/specs/cwdi-load-and-top-sql.md, section 4) and the window presets of
-// AC7, so the rest of the program receives values that are already valid.
+// It holds the flag surface described in the specs
+// (docs/specs/cwdi-load-and-top-sql.md and cwdi-r1b-console-parity.md,
+// section 4), so the rest of the program receives values that are already
+// valid. The time-range rules themselves live in internal/timerange.
 package cli
 
 import (
 	"flag"
 	"fmt"
 	"io"
-	"slices"
-	"strings"
 	"time"
+
+	"github.com/arinpro/cwdi/internal/timerange"
 )
 
 // MinRefresh is the shortest auto-refresh interval allowed (spec AC15): any
 // shorter would make Performance Insights calls, and their cost, too frequent.
 const MinRefresh = 30 * time.Second
-
-// defaultWindow is the window preset used when --window isn't given.
-const defaultWindow = "1h"
-
-// Window is a time-window preset: how far back the view looks, and the
-// Performance Insights period its data points are fetched at.
-type Window struct {
-	// Name is the preset as typed on the command line, such as "1h".
-	Name string
-	// Span is how far back from now the window reaches.
-	Span time.Duration
-	// Period is the Performance Insights period (PeriodInSeconds) used for
-	// this window.
-	Period time.Duration
-}
-
-// windows is the AC7 table, in the order t and T cycle through it.
-var windows = [...]Window{
-	{"5m", 5 * time.Minute, time.Second},
-	{"15m", 15 * time.Minute, time.Second},
-	{"1h", time.Hour, time.Minute},
-	{"3h", 3 * time.Hour, time.Minute},
-	{"6h", 6 * time.Hour, 5 * time.Minute},
-	{"24h", 24 * time.Hour, 5 * time.Minute},
-	{"7d", 7 * 24 * time.Hour, time.Hour},
-}
-
-// Windows returns the window presets, shortest first.
-func Windows() []Window {
-	return slices.Clone(windows[:]) // slicing the array alone would let callers change the table
-}
-
-// ParseWindow returns the preset named s, which must match a preset name
-// exactly (for example "15m" or "7d").
-func ParseWindow(s string) (Window, error) {
-	for _, w := range windows {
-		if w.Name == s {
-			return w, nil
-		}
-	}
-	return Window{}, &UsageError{Msg: fmt.Sprintf("--window %q: must be one of %s", s, windowNames())}
-}
-
-func windowNames() string {
-	names := make([]string, len(windows))
-	for i, w := range windows {
-		names[i] = w.Name
-	}
-	return strings.Join(names, ", ")
-}
 
 // Options is a validated command line.
 type Options struct {
@@ -76,8 +27,11 @@ type Options struct {
 	Region string
 	// Instance opens this DB instance's view directly; empty shows the list.
 	Instance string
-	// Window is the starting time window.
-	Window Window
+	// Range is the starting time range: a relative window (--window), or a
+	// fixed range (--from and --to).
+	Range timerange.Range
+	// UTC shows and reads times in UTC instead of the local zone (--utc).
+	UTC bool
 	// Refresh is the auto-refresh interval; zero means off.
 	Refresh time.Duration
 	// Version asks for build information instead of the UI.
@@ -95,13 +49,23 @@ type UsageError struct {
 // Error returns the message.
 func (e *UsageError) Error() string { return e.Msg }
 
+// Env is what Parse needs from outside: the clock, to refuse a --to in the
+// future, and the local zone, to read times written without an offset.
+type Env struct {
+	// Now is the current time.
+	Now func() time.Time
+	// Local is the zone times are read in without --utc.
+	Local *time.Location
+}
+
 // Parse parses args (without the program name) into Options. Every invalid
 // input returns a *UsageError. Parse writes nothing: reporting is the
 // caller's job.
-func Parse(args []string) (Options, error) {
+func Parse(args []string, env Env) (Options, error) {
 	var (
 		o              Options
 		window         string
+		from, to       string
 		refresh        string
 		help, helpLong bool
 	)
@@ -110,7 +74,10 @@ func Parse(args []string) (Options, error) {
 	fs.StringVar(&o.Profile, "profile", "", "")
 	fs.StringVar(&o.Region, "region", "", "")
 	fs.StringVar(&o.Instance, "instance", "", "")
-	fs.StringVar(&window, "window", defaultWindow, "")
+	fs.StringVar(&window, "window", "", "")
+	fs.StringVar(&from, "from", "", "")
+	fs.StringVar(&to, "to", "", "")
+	fs.BoolVar(&o.UTC, "utc", false, "")
 	// A string, not fs.Duration, so the error can name the rule.
 	fs.StringVar(&refresh, "refresh", "", "")
 	fs.BoolVar(&o.Version, "version", false, "")
@@ -125,11 +92,15 @@ func Parse(args []string) (Options, error) {
 	}
 	o.Help = help || helpLong
 
-	w, err := ParseWindow(window)
+	// Which flags were given, not just their values: an empty --window is
+	// an error, not the default.
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	r, err := parseRange(rangeFlags{window, from, to, set}, o.UTC, env)
 	if err != nil {
 		return Options{}, err
 	}
-	o.Window = w
+	o.Range = r
 
 	if refresh != "" {
 		d, err := time.ParseDuration(refresh)
@@ -144,13 +115,62 @@ func Parse(args []string) (Options, error) {
 	return o, nil
 }
 
+// rangeFlags are the range flags' values, and which flags were given.
+type rangeFlags struct {
+	window, from, to string
+	set              map[string]bool
+}
+
+// parseRange turns --window, --from and --to into the starting range
+// (spec B2, B3). Retention isn't checked here: only the listing knows it,
+// so the view checks it when it opens (B6).
+func parseRange(f rangeFlags, utc bool, env Env) (timerange.Range, error) {
+	window, from, to := f.window, f.from, f.to
+	if !f.set["from"] && !f.set["to"] {
+		if !f.set["window"] {
+			return timerange.Relative(timerange.Default), nil
+		}
+		span, err := timerange.ParseWindow(window)
+		if err != nil {
+			return timerange.Range{}, &UsageError{Msg: "--window " + err.Error()}
+		}
+		return timerange.Relative(span), nil
+	}
+	switch {
+	case !f.set["from"] || !f.set["to"]:
+		return timerange.Range{}, &UsageError{Msg: "--from and --to go together: give both"}
+	case f.set["window"]:
+		return timerange.Range{}, &UsageError{Msg: "--window can't be used with --from and --to"}
+	}
+	loc := env.Local
+	if utc {
+		loc = time.UTC
+	}
+	start, err := timerange.ParseTime(from, loc)
+	if err != nil {
+		return timerange.Range{}, &UsageError{Msg: "--from " + err.Error()}
+	}
+	end, err := timerange.ParseTime(to, loc)
+	if err != nil {
+		return timerange.Range{}, &UsageError{Msg: "--to " + err.Error()}
+	}
+	switch {
+	case !start.Before(end):
+		return timerange.Range{}, &UsageError{Msg: "--from must be before --to"}
+	case end.After(env.Now()):
+		return timerange.Range{}, &UsageError{Msg: "--to is in the future"}
+	}
+	return timerange.Fixed(start, end), nil
+}
+
 // Usage writes the --help text to w.
 func Usage(w io.Writer) {
 	// Errors writing help text have nowhere useful to go.
 	_, _ = fmt.Fprintf(w, `cwdi: a read-only terminal UI for AWS CloudWatch Database Insights.
 
 Usage:
-  cwdi [--profile NAME] [--region REGION] [--instance ID] [--window 1h] [--refresh DURATION]
+  cwdi [--profile NAME] [--region REGION] [--instance ID]
+       [--window DURATION | --from TIME --to TIME] [--utc] [--refresh DURATION]
   cwdi --version
   cwdi --help
 
@@ -158,11 +178,16 @@ Flags:
   --profile NAME      AWS shared config profile (default: the SDK default chain)
   --region REGION     AWS region (default: the SDK default chain)
   --instance ID       open this DB instance's view directly, skipping the list
-  --window PRESET     starting time window: %s (default %s)
+  --window DURATION   starting window back from now: 1 to 9999 of m, h, d or w,
+                      such as 30m, 3h or 2w (default 3h)
+  --from TIME         start of a fixed range, with --to: YYYY/MM/DD hh:mm:ss or
+                      RFC 3339 (2026-12-18T14:00:00Z); without an offset, local time
+  --to TIME           end of a fixed range, not in the future
+  --utc               read and show times in UTC instead of local time
   --refresh DURATION  auto-refresh interval, at least %s (default: off; press r to refresh)
   --version           print version information and exit
   --help, -h          print this help and exit
 
 cwdi only reads from AWS; it never changes anything.
-`, windowNames(), defaultWindow, MinRefresh)
+`, MinRefresh)
 }

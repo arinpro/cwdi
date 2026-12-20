@@ -3,10 +3,13 @@ package aws
 import (
 	"context"
 	"strconv"
+	"time"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 	rdstypes "github.com/aws/aws-sdk-go-v2/service/rds/types"
+
+	"github.com/arinpro/cwdi/internal/timerange"
 )
 
 // pageSize is how many instances each DescribeDBInstances call asks for
@@ -37,6 +40,10 @@ type Instance struct {
 	// ProcessorVCPUs is coreCount × threadsPerCore from ProcessorFeatures,
 	// or 0 when they aren't set (ADR 0010).
 	ProcessorVCPUs int
+	// Retention is how far back Performance Insights keeps this instance's
+	// data: PerformanceInsightsRetentionPeriod, 7 days when absent and
+	// kept within 7 to 731 days (R1b spec B6, FB4, FB12).
+	Retention time.Duration
 }
 
 // Instances lists and describes DB instances. Every method is a read.
@@ -120,6 +127,7 @@ func toInstance(d rdstypes.DBInstance) Instance {
 		PIEnabled:          awssdk.ToBool(d.PerformanceInsightsEnabled),
 		MonitoringInterval: awssdk.ToInt32(d.MonitoringInterval),
 		ProcessorVCPUs:     processorVCPUs(d.ProcessorFeatures),
+		Retention:          timerange.ClampRetention(time.Duration(awssdk.ToInt32(d.PerformanceInsightsRetentionPeriod)) * 24 * time.Hour),
 	}
 }
 

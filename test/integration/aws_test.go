@@ -38,7 +38,7 @@ const testPassword = "cwdi-test-password-1"
 
 func openSession(t *testing.T, profile string) *aws.Session {
 	t.Helper()
-	s, err := aws.Open(context.Background(), aws.Settings{Profile: profile, Now: time.Now})
+	s, err := aws.Open(context.Background(), aws.Settings{Profile: profile})
 	if err != nil {
 		t.Fatalf("aws.Open() error = %v", err)
 	}
@@ -102,12 +102,12 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Describe() error = %v", err)
 	}
-	if _, err := s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Span: time.Hour, Period: time.Minute}); err != nil {
+	if _, err := s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute}); err != nil {
 		t.Fatalf("TopSQL() error = %v", err)
 	}
 	// The emulator answers these two with errors (grouped load is 501, the
 	// id is unknown); what matters here is what reached it and how.
-	_, _ = s.Insights().Load(ctx, aws.LoadQuery{ResourceID: in.ResourceID, Span: time.Hour, Period: time.Minute})
+	_, _ = s.Insights().Load(ctx, aws.LoadQuery{ResourceID: in.ResourceID, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
 	_, _ = s.Insights().ExampleSQL(ctx, aws.ExampleQuery{ResourceID: in.ResourceID, TokenizedID: "UNKNOWN", Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
 	_, _ = s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, SQLID: "UNKNOWN"})
 	_, _ = s.VCPUs().ForClass(ctx, in.Class)
@@ -205,7 +205,7 @@ func TestEmulatorTopSQLAndTextFromGeneratedActivity(t *testing.T) {
 	}
 	var top aws.TopSQL
 	err = emulator.WaitFor(ctx, 2*time.Minute, func(ctx context.Context) error {
-		top, err = s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Span: time.Hour, Period: time.Minute})
+		top, err = s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
 		if err != nil {
 			return err
 		}

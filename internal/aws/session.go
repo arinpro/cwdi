@@ -42,9 +42,6 @@ type Settings struct {
 	// Region overrides the region from the environment and profile
 	// (--region).
 	Region string
-	// Now is the clock that ends every query window (spec F13). Nil means
-	// time.Now.
-	Now func() time.Time
 }
 
 // Session holds a loaded AWS configuration and the clients built from it.
@@ -52,7 +49,6 @@ type Settings struct {
 type Session struct {
 	cfg     awssdk.Config
 	profile string
-	now     func() time.Time
 	timeout time.Duration
 	rds     *rds.Client
 	pi      *pi.Client
@@ -78,11 +74,7 @@ func Open(ctx context.Context, s Settings) (*Session, error) {
 	if cfg.Region == "" {
 		return nil, ErrNoRegion
 	}
-	now := s.Now
-	if now == nil {
-		now = time.Now
-	}
-	return newSession(cfg, resolvedProfile(s.Profile, cfg), now), nil
+	return newSession(cfg, resolvedProfile(s.Profile, cfg)), nil
 }
 
 // resolvedProfile names the shared-config profile the SDK loaded: flag,
@@ -104,11 +96,10 @@ func resolvedProfile(flag string, cfg awssdk.Config) string {
 // newSession builds the allow-listed clients for cfg. The allow-list goes
 // on each service client, never on cfg itself, so the credential
 // providers' own STS and SSO clients are untouched (ADR 0009).
-func newSession(cfg awssdk.Config, profile string, now func() time.Time) *Session {
+func newSession(cfg awssdk.Config, profile string) *Session {
 	return &Session{
 		cfg:     cfg,
 		profile: profile,
-		now:     now,
 		timeout: callTimeout,
 		rds: rds.NewFromConfig(cfg, func(o *rds.Options) {
 			o.RetryMaxAttempts = maxAttempts
