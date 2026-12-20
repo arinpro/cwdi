@@ -38,16 +38,17 @@ them is free only before the first tag, so R1b ships before v0.1.0.
    from a quick grid or typed, in the app and with `--window`.
 4. Custom absolute ranges: typed start and end, in the app and with
    `--from`/`--to`, read in the selected zone.
-5. Resolution follows the span: the coarsest Performance Insights period
-   that still gives at least 100 points.
+5. Resolution follows the span: the finest Performance Insights period
+   that gives at most 2,000 points per series.
 6. Ranges past the instance's actual retention (7 days to 24 months) are
-   refused with the limit stated.
+   refused with the limit stated, keeping R1's one-period margin.
 7. Top SQL in AAS, with Calls/sec, Rows/sec and average latency per call
-   where the engine has them; hidden below about 110 columns, always in
+   where the engine has them; hidden below 110 columns, always in
    the detail pane.
 8. The header shows role and engine version.
-9. No more calls per refresh than R1; the listing adds one paged
-   `rds:DescribeDBClusters` sequence.
+9. No more calls per refresh than R1, except FB2's single retry per engine
+   per session. The listing adds one paged `rds:DescribeDBClusters`
+   sequence, and opening by `--instance` at most one filtered call.
 
 ### Non-goals
 - A calendar grid for absolute ranges (roadmap: decided later).
@@ -61,34 +62,47 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 
 ### Windows
 - [ ] **B1** `t`/`T` cycle the presets 5m → 30m → 3h → 12h and wrap; the
-  default is 3h. From a custom window, `t` goes to the next preset longer
-  than it (wrapping) and `T` to the next shorter one.
+  default is 3h. From a custom relative window, `t` goes to the next preset
+  longer than it (wrapping) and `T` to the next shorter one. From an
+  absolute range, `t` and `T` both switch to the preset nearest its span
+  (the longer one on a tie), as a relative window.
 - [ ] **B2** `--window` accepts `<n><unit>`, n from 1 to 9999 and unit
   `m`, `h`, `d` or `w`, which includes R1's `15m`, `1h`, `6h`, `24h` and
   `7d`. Anything else exits 2 with a message naming the accepted form.
-- [ ] **B3** `--from`/`--to` take `YYYY/MM/DD hh:mm:ss` or ISO 8601
-  (`2026-12-18T14:00:00`, optional `Z` or offset). Without an offset the
-  time is read in the selected zone. Exit 2 when only one is given, when
-  combined with `--window`, when start isn't before end, or when end is in
-  the future.
+- [ ] **B3** `--from`/`--to` take `YYYY/MM/DD hh:mm:ss`, or RFC 3339
+  (`2026-12-18T14:00:00Z`, `2026-12-18T14:00:00+04:00`) with the offset
+  optional. Without an offset the time is read in the selected zone. Exit
+  2 when only one is given, when combined with `--window`, when start
+  isn't before end, when end is in the future, or when a local time
+  doesn't exist (FB7).
 - [ ] **B4** `c` in the instance view opens a picker. `Tab` switches
   Relative and Absolute. Relative: the console's grid (minutes 5, 10, 15,
   30, 45; hours 1, 2, 3, 6, 8, 12; days 1 to 6; weeks 1 to 4) with arrows
   and `Enter`, plus a typed duration and unit. Absolute: four typed fields
-  (start date and time, end date and time), validated as you type. `Enter`
+  (start date and time, end date and time) taking only `YYYY/MM/DD` and
+  `hh:mm:ss`, validated as you type. `Enter`
   applies and makes the same calls as a window change; `Esc` cancels and
   makes no calls.
-- [ ] **B5** The period is the coarsest of 1s, 1m, 5m, 1h and 1d that
-  gives at least 100 points. Table test: 5m and 30m → 1s; 3h → 1m; 12h,
-  1d and 2d → 5m; 7d and 4w → 1h; 15 months → 1d. Resizing never changes
-  it.
+- [ ] **B5** The period is the finest of 1s, 1m, 5m, 1h and 1d that gives
+  at most 2,000 points per series: spans up to 33m20s use 1s, up to 33h20m
+  1m, up to 6d22h40m 5m, up to 83d8h 1h, and longer 1d. Table test,
+  boundaries included: 5m → 1s (300); 30m → 1s (1,800); 33m20s → 1s
+  (2,000); 34m → 1m (34); 1h → 1m (60); 3h → 1m; 12h → 1m (720); 1d → 1m
+  (1,440); 33h20m → 1m (2,000); 2d → 5m (576); 7d → 1h (168); 4w → 1h
+  (672); 83d → 1h (1,992); 84d → 1d (84); 15 months → 1d. Resizing never
+  changes it; the chart still resamples to the terminal width (R1 AC7).
 - [ ] **B6** The retention limit is the instance's
   `PerformanceInsightsRetentionPeriod` from the listing, 7 days when
-  absent. A range starting before it shows `range starts before this
-  instance's retention (N days)` and makes no Performance Insights call.
-- [ ] **B7** An absolute range is fixed: the header shows the range, not a
-  window name; `r` refetches the same range; `--refresh` doesn't move it,
-  and the header says `fixed range`.
+  absent. As in R1, the earliest start is one period inside that limit,
+  because Performance Insights' clock runs ahead and it refuses a start at
+  the limit. A relative window reaching past it starts there instead (so
+  `--window 7d` works on 7-day retention, as in R1). An absolute range
+  starting before it shows `range starts before this instance's retention
+  (N days)` and makes no Performance Insights call; so does a relative
+  window longer than the retention itself.
+- [ ] **B7** An absolute range is fixed: the header always shows the range
+  and `fixed range`, not a window name; `r` refetches the same range, and
+  `--refresh` doesn't move it.
 
 ### Chart
 - [ ] **B8** The y-axis has at least 3 labels in AAS (0, middle, top of the
@@ -96,8 +110,11 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   marks: `hh:mm` for spans up to a day, `MM/DD hh:mm` up to 7 days,
   `MM/DD` beyond, with the zone (`local` or `UTC`) shown. Both fit at
   80×24.
-- [ ] **B9** `z` switches local and UTC for the axis, the header's range and
-  the absolute fields; `--utc` starts in UTC. Tests inject the zone.
+- [ ] **B9** `z` switches how times are shown, local or UTC: the axis, the
+  header's range and the picker's fields. An applied range keeps the same
+  instants and switching makes no call. Typed times are read in the zone
+  selected when they're entered. `--utc` starts in UTC. Tests inject the
+  zone.
 
 ### Top SQL
 - [ ] **B10** Each row's load is its average AAS over the window, with 2
@@ -106,25 +123,32 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 - [ ] **B11** Calls/sec, Rows/sec and Avg latency (ms)/call come from
   `AdditionalMetrics` on the same `DescribeDimensionKeys` call, with names
   in the per-engine table. A statistic the engine doesn't have shows `-`.
-  AC9's call counts are unchanged (counting fake).
-- [ ] **B12** Below 110 columns the statistics columns are hidden, Rows/sec
-  first, then Calls/sec, then latency. The detail pane always shows all
-  three for its statement.
+  AC9's call counts are unchanged except for FB2's retry (counting fake).
+- [ ] **B12** Below 110 columns all three statistics columns are hidden. The
+  detail pane always shows all three for its statement.
 
 ### Header and listing
 - [ ] **B13** The instance header shows role and engine version. Role:
   Instance; Replica (from `ReadReplicaSourceDBInstanceIdentifier`); Writer
   or Reader (from `DBClusterMembers` in `rds:DescribeDBClusters`), one paged
-  call sequence with each listing, never per view refresh. Denied or
-  failing → role `unknown` and the listing still works. The operation joins
+  call sequence with each listing, never per view refresh. A view opened
+  by `--instance` before any listing makes one `DescribeDBClusters` call
+  filtered to its cluster, only when the instance is in one, once per
+  open. Denied or failing → role `unknown` and the listing still works. The operation joins
   the allow-list and the README's IAM policy; the policy test covers it.
-- [ ] **B14** A view makes the same calls as R1 (AC9); a listing adds at
-  most one paged `DescribeDBClusters` sequence.
+- [ ] **B14** A view makes the same calls as R1 (AC9), except FB2's single
+  retry per engine per session. A listing adds at most one paged
+  `DescribeDBClusters` sequence; opening by `--instance` adds at most one
+  filtered `DescribeDBClusters` call, once per open.
 
 ### Docs
 - [ ] **B15** The README (usage, keys, flags, IAM policy),
   `COMPATIBILITY.md` and R1's spec (marked superseded where amended) match
-  this spec.
+  this spec. R1 items the milestones update: the bar's call limit (§2
+  goals), F5's message (FB5 reuses it), F13 (an absolute range ends at its
+  own end), the command synopsis and keys table, AC22's action list
+  (`rds:DescribeDBClusters`), open question 5 (retention), and ADR 0009's
+  allow-list (M5 records `rds:DescribeDBClusters` there).
 
 ## 4. Interfaces
 
@@ -139,7 +163,7 @@ cwdi --help
 | Flag | Meaning | Default and validation |
 |---|---|---|
 | `--window` | Starting window, relative to now | `3h`; `<1–9999><m\|h\|d\|w>`, else exit 2; not with `--from`/`--to` |
-| `--from`, `--to` | A fixed absolute range (new) | none; both required; `YYYY/MM/DD hh:mm:ss` or ISO 8601; start before end; end not in the future; else exit 2. Retention is checked when the view opens (B6) |
+| `--from`, `--to` | A fixed absolute range (new) | none; both required; `YYYY/MM/DD hh:mm:ss` or RFC 3339 (offset optional); start before end; end not in the future; local time must exist (FB7); else exit 2. Retention is checked when the view opens (B6) |
 | `--utc` | Start in UTC instead of local time (new) | off |
 | `--refresh` | Auto-refresh | unchanged (≥ 30s); no effect on an absolute range, which the header shows |
 | `--profile`, `--region`, `--instance`, `--version` | | unchanged |
@@ -147,12 +171,12 @@ cwdi --help
 ### Keys
 | Where | Key | Action |
 |---|---|---|
-| Instance | `t` / `T` | Next or previous preset (5m, 30m, 3h, 12h); from a custom window, the nearest preset in that direction |
+| Instance | `t` / `T` | Next or previous preset (5m, 30m, 3h, 12h); from a custom relative window, the nearest preset in that direction; from an absolute range, the preset nearest its span |
 | Instance | `c` | Open the custom range picker (new) |
-| Instance | `z` | Switch local time and UTC (new) |
+| Instance | `z` | Show times in local time or UTC (new); no call |
 | Picker | `Tab` | Switch Relative and Absolute |
 | Picker | `↑↓←→` | Move in the relative grid or between fields |
-| Picker | typing | Duration, date or time (digits, `/`, `:`, unit letters only) |
+| Picker | typing | Duration (digits and a unit letter), date (`YYYY/MM/DD`) or time (`hh:mm:ss`) |
 | Picker | `Enter` | Apply; refused with an inline message while a field is invalid |
 | Picker | `Esc` | Close without changes and without calls |
 
@@ -175,16 +199,17 @@ R1's F1 to F15 still apply.
 
 | # | Case | Behaviour |
 |---|---|---|
-| FB1 | `DescribeDBClusters` denied or failing | Role shows `unknown` and the header names the denied action (as AC22). The listing and every view keep working. Retried only with the next listing |
+| FB1 | `DescribeDBClusters` denied or failing | Role shows `unknown` and the header names the denied action (as AC22). The listing and every view keep working. Retried only with the next listing, or the next open by `--instance` |
 | FB2 | Performance Insights rejects a statistic (`InvalidArgumentException` naming an `AdditionalMetrics` entry) | Top SQL is retried once without statistics, and the engine is remembered for the session so later calls skip them; the columns show `-`. At most one extra call per engine per session |
 | FB3 | A statistic missing for one row | That cell shows `-`; nothing else changes |
 | FB4 | Retention unknown or changed | 7 days when the listing has no value; a later listing picks up a change |
-| FB5 | A range with no data | The chart draws gaps (F5) and says `no data in this range`; no error |
+| FB5 | A range with no data | The chart draws gaps and shows R1's F5 message; no error |
 | FB6 | A range past retention or in the future | Refused before any call: inline in the picker, exit 2 from flags (B3), or B6's message when the view opens |
-| FB7 | Local times around a daylight-saving change | A local time that doesn't exist is refused inline; one that happens twice takes the earlier occurrence and the header shows the offset. UTC has neither |
+| FB7 | Local times around a daylight-saving change | A local time that doesn't exist is refused (inline in the picker, exit 2 from flags); one that happens twice takes the earlier occurrence and the header shows the offset. UTC has neither |
 | FB8 | All-zero or tiny load | The y-axis keeps a minimum scale (the vCPU count if known, else 1.00); labels never collapse or divide by zero |
 | FB9 | A refresh tick while the picker is open | The view behind keeps refreshing; applying a range cancels any fetch in flight (F6) |
-| FB10 | Many points (up to about 1,800 per series at 1s) | One call, as now; whether AWS returns all of them is verified before v0.1.0 (open question 1) |
+| FB10 | Many points (at most 2,000 per series, B5) | One call, as now; whether AWS returns all of them is verified before v0.1.0 (open question 1) |
+| FB12 | Odd numbers from AWS (retention 0, negative or huge; a statistic that's negative, NaN or infinite) | Retention is clamped to 7 to 731 days; a statistic that isn't a finite number ≥ 0 shows `-` |
 | FB11 | Narrow terminal (80 to 109 columns) | Statistics hidden (B12); axes still fit at 80×24 (B8); below 80×24, F10 applies |
 
 ## 6. Threat model
@@ -204,7 +229,8 @@ unchanged.
 |---|---|
 | Terminal tampering (information disclosure, elevation): role, engine version or cluster names carrying escape sequences | They pass through R1's sanitiser (AC23); a test feeds escape sequences through each new field |
 | Denial of service from input: `9999w`, year 0001, overflowing durations, very long pasted text | Parsers reject out-of-range values before any arithmetic, and fields cap their length. Fuzz tests cover the `--window`, `--from`/`--to` and picker parsers. Retention bounds every range before a call (B6) |
-| Denial of service on cost or quota: custom ranges fetching too much, or stuck retries | One call per fetch (B14); resolution caps points at about 1,800 per series (B5); the statistics retry is at most once per engine per session (FB2); `DescribeDBClusters` once per listing, never per refresh (B13) |
+| Denial of service on cost or quota: custom ranges fetching too much, or stuck retries | One call per fetch (B14); resolution caps points at 2,000 per series (B5); the statistics retry is at most once per engine per session (FB2); `DescribeDBClusters` once per listing or `--instance` open, never per refresh (B13) |
+| Tampering with numbers: an endpoint override returning absurd retention or statistics | Clamped or shown as `-` (FB12) |
 | Elevation: the new operation widens what cwdi can do | `DescribeDBClusters` is read-only and joins the allow-list (ADR 0009) by name; the mutation-refusal test still covers everything else; the README policy test keeps the policy equal to the allow-list |
 | Information disclosure: statistics or role reaching logs or disk | Nothing new is written anywhere (AC20) |
 
@@ -215,17 +241,18 @@ times; `--utc` and `z` work around it, and the zone is always shown.
 
 ### Decisions that need an ADR
 - **ADR 0013, time ranges and resolution:** the preset set and default,
-  relative and absolute ranges, the ≥100-points period rule and the
-  retention limit. Options include following the terminal width and a
+  relative and absolute ranges, the period rule (finest with at most 2,000
+  points) and the retention limit. Options include following the terminal width and a
   fixed span-to-period table.
 - **ADR 0014, instance role through `rds:DescribeDBClusters`:** adding an
   operation to ADR 0009's allow-list and a permission to the IAM policy,
   against showing only what the listing already gives.
 
 ### Open questions (settled during the milestones)
-1. Does AWS return all ~1,800 points per series at 1s for a 30m window with
-   no `MaxResults`? Verified in the real-AWS session before v0.1.0; if it
-   caps them, the 100-point floor moves or 30m uses 1m.
+1. Does AWS return all 2,000 points per series in one response with no
+   `MaxResults`? Verified in the real-AWS session before v0.1.0 with a
+   33m20s range at 1s; if it caps them lower, B5's 2,000 comes down to
+   the cap.
 2. The exact `AdditionalMetrics` names per engine (PostgreSQL, MySQL,
    MariaDB, Aurora, Oracle, SQL Server) and whether latency is in
    milliseconds. From the API reference, confirmed with fixtures captured
@@ -243,24 +270,28 @@ Each is one PR through `/pr`. M1, M4 and M5 can start as soon as this spec
 and its ADRs are merged; M2 and M3 need M1.
 
 ### M1: Time ranges and resolution
-B1, B2, B3, B5, B6, B7 and the `--utc` flag's parsing and zone plumbing
-(B9's flag). `internal/cli` parses windows and ranges (with fuzz tests);
+B1, B2, B3, B5, B6, B7 (from flags) and the `--utc` flag's parsing and
+zone plumbing (B9's flag); FB4, FB6 and FB7 for flags, FB12's retention
+clamp. `internal/cli` parses windows and ranges (with fuzz tests);
 `internal/aws` takes a start, end and period and reads retention from the
-listing. Depends on: none.
+listing. If it grows past one reviewable PR, the `internal/cli` parsing
+splits off first. Depends on: none.
 
 ### M2: Chart axes and the timezone key
-B8 and B9 (`z`). Golden tests at 80×24 and wider. Depends on: M1.
+B8 and B9 (`z`); FB5, FB8 and FB11's axes. Golden tests at 80×24 and
+wider. Whichever of M2 and M3 lands second connects `z` to the picker's
+fields. Depends on: M1.
 
 ### M3: Custom range picker
-B4, with B7's header and FB6, FB7 inline. Depends on: M1.
+B4, B7 from the picker, FB6, FB7 and FB9 inline. Depends on: M1.
 
 ### M4: Top SQL in AAS with statistics
-B10, B11, B12, FB2, FB3; open question 2 settled with fixtures. Depends on:
-none.
+B10, B11, B12, FB2, FB3, FB11's statistics and FB12's statistics; open
+question 2 settled with fixtures. Depends on: none.
 
 ### M5: Role and engine version
-B13, B14, FB1; `rds:DescribeDBClusters` in the allow-list and the README
-policy. Depends on: none.
+B13, B14, FB1; `rds:DescribeDBClusters` in the allow-list (recorded in
+ADR 0009), the README policy and AC22's action list. Depends on: none.
 
 B15 is ticked in each milestone for the parts it changes, and checked as a
 whole before v0.1.0.

@@ -103,7 +103,7 @@ the fleet view; Windows.
 - [x] **AC6** The load chart shows average active sessions (`db.load.avg`),
   stacked by the top 10 `db.wait_event` values plus "other", for the
   selected window.
-- [x] **AC7** *(Superseded by [R1b](cwdi-r1b-console-parity.md) B1, B2 and B5.)* Window presets are 5m, 15m, 1h, 3h, 6h, 24h and 7d; the
+- [x] **AC7** *(The presets, default and periods are superseded by [R1b](cwdi-r1b-console-parity.md) B1, B2 and B5; resampling to the terminal width still holds.)* Window presets are 5m, 15m, 1h, 3h, 6h, 24h and 7d; the
   default is 1h. `t` and `T` cycle through them. Each preset maps to a
   fixed Performance Insights period: 5m and 15m use 1s, 1h and 3h use 60s,
   6h and 24h use 300s, 7d uses 3600s. The chart resamples to the terminal

@@ -1,6 +1,7 @@
 # 0013. Time ranges and resolution
 
 - Status: Accepted
+- Amended: 2026-12-20, before merge, after review: the period rule caps points at 2,000 per series instead of flooring them at 100 (the floor allowed up to ~6,000 for spans under 100 minutes); R1's one-period retention margin kept (chosen by the author)
 - Date: 2026-12-20
 - Deciders: @arinpro
 - Spec: [cwdi R1b, console parity for R1's screens](../specs/cwdi-r1b-console-parity.md)
@@ -31,19 +32,27 @@ The forces:
 
 ## Options considered
 
-### Option A: Console presets, custom ranges, period from a fixed point floor
+### Option A: Console presets, custom ranges, period from a fixed point cap
 `t`/`T` cycle 5m, 30m, 3h, 12h; default 3h. `--window` and the picker
 accept any 1 to 9999 minutes, hours, days or weeks; `--from`/`--to` and the
-picker take an absolute range. The period is the coarsest allowed one that
-still gives at least 100 points. The limit is the instance's own retention.
+picker take an absolute range. The period is the finest allowed one that
+gives at most 2,000 points per series. The limit is the instance's own
+retention, one period inside it as in R1.
 
-- Pros: the same windows as the console; any span works with one rule; at
-  most ~1,800 points per series (30m at 1s); resizing never refetches;
-  R1's `--window` values keep working as durations.
-- Cons: the default changes from 1h to 3h; 30m at 1s is the largest point
-  count, and AWS's cap for it isn't verified yet (spec open question 1).
-- Cost to change later: the floor is one constant; the presets and default
+- Pros: the same windows as the console; any span works with one rule;
+  never more than 2,000 points per series; resizing never refetches; R1's
+  `--window` values keep working as durations.
+- Cons: the default changes from 1h to 3h. The jump from 1s to 1m leaves
+  spans of 34 to 99 minutes with 34 to 99 bars, chunkier than the chart is
+  wide. Whether AWS returns 2,000 points per series in one response isn't
+  verified yet (spec open question 1).
+- Cost to change later: the cap is one constant; the presets and default
   are public after v0.1.0.
+
+A first draft floored the points instead (the coarsest period giving at
+least 100). Because 1s and 1m are 60 times apart, every span under 100
+minutes then fell to 1s: 1h fetched 3,600 points per series and 99m about
+5,940. The cap bounds every response instead.
 
 ### Option B: Period follows the terminal width
 As A, but the period is the coarsest one giving at least one point per
@@ -83,11 +92,13 @@ Option A. cwdi's windows match the Database Insights console:
   from `--window` or the picker (quick grid or typed).
 - Custom absolute ranges come from `--from`/`--to` or the picker's typed
   fields (`YYYY/MM/DD hh:mm:ss` or ISO 8601), read in the selected zone.
-- The period is the coarsest of 1s, 1m, 5m, 1h and 1d that gives at least
-  100 points, independent of the terminal's size.
-- The earliest start is the instance's `PerformanceInsightsRetentionPeriod`
-  (7 days when absent); ranges starting earlier are refused before any
-  call.
+- The period is the finest of 1s, 1m, 5m, 1h and 1d that gives at most
+  2,000 points per series, independent of the terminal's size.
+- The earliest start is one period inside the instance's
+  `PerformanceInsightsRetentionPeriod` (7 days when absent), as in R1.
+  Relative windows reaching past it start there; absolute ranges starting
+  earlier, and relative windows longer than the retention, are refused
+  before any call.
 
 Option B was rejected because resizing would refetch and change the
 numbers shown. Option C needs rounding rules for custom spans, a rule
@@ -98,11 +109,12 @@ the console, which R1b exists to fix.
 - R1's `--window` values still work as durations, but the default moves
   from 1h to 3h and `t`/`T` cycle four presets instead of seven. That's
   free only before the first tag, so R1b ships before v0.1.0.
-- One rule covers every span. Load stays one call, with at most about
-  1,800 points per series (30m at 1s).
-- Watch the 30m window: if AWS caps points per series below 1,800 without
-  `MaxResults` (spec open question 1), the floor or 30m's period changes
-  before v0.1.0.
+- One rule covers every span. Load stays one call, with at most 2,000
+  points per series.
+- Spans of 34 to 99 minutes get 34 to 99 bars at 1m.
+- Watch the cap: if AWS returns fewer than 2,000 points per series without
+  `MaxResults` (spec open question 1), the cap comes down to what it
+  returns, before v0.1.0.
 - The retention limit is the instance's own, so Advanced instances can look
   back further, if the API reports their retention there (open question 3).
 - The calendar grid for absolute ranges is deferred; typing is the only
