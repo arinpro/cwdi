@@ -39,7 +39,8 @@ const (
 
 // Range is a view's time range: a relative window ending now, or a fixed
 // one. The zero Range is a relative window of no length; build one with
-// Relative or Fixed.
+// Relative or Fixed (a literal with only From and To set is relative, not
+// fixed).
 type Range struct {
 	// Span is how far back a relative window reaches; unused when fixed.
 	Span time.Duration
@@ -138,8 +139,10 @@ func nearest(length time.Duration) time.Duration {
 	return best
 }
 
-// ratio is how many times longer the longer of a and b is; at least 1.
-// A b of zero gives +Inf for every preset, so nearest takes the longest.
+// ratio is how many times longer the longer of a and b is: at least 1 for
+// a positive b. A b of zero or less gives +Inf or a negative ratio for
+// every preset, so nearest takes the longest (Resolve refuses such a
+// range anyway).
 func ratio(a, b time.Duration) float64 {
 	return float64(max(a, b)) / float64(min(a, b))
 }

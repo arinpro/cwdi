@@ -106,6 +106,11 @@ func TestParseTimeRefusesYearsOutsideRange(t *testing.T) {
 			t.Errorf("ParseTime(%q) error = %v, want one naming the allowed years", s, err)
 		}
 	}
+	// Refused by its wall-clock year before zone arithmetic, though in UTC
+	// it's 1970-01-01 04:00.
+	if _, err := ParseTime("1969/12/31 23:00:00", time.FixedZone("minus5", -5*3600)); err == nil {
+		t.Error("ParseTime(1969 wall time west of UTC) accepted it")
+	}
 	for _, s := range []string{"1970/01/01 00:00:00", "9998/12/31 23:59:59"} {
 		if _, err := ParseTime(s, time.UTC); err != nil {
 			t.Errorf("ParseTime(%q) error = %v", s, err)

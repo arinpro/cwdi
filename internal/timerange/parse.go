@@ -28,7 +28,7 @@ func ParseWindow(s string) (time.Duration, error) {
 		return 0, bad
 	}
 	digits, unit := s[:len(s)-1], s[len(s)-1]
-	if len(digits) > 4 || digits[0] == '0' { // exactly <1-9999>, no padding
+	if digits[0] == '0' { // no padding: the count is written as <1-9999>
 		return 0, bad
 	}
 	for _, c := range []byte(digits) {

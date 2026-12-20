@@ -113,6 +113,7 @@ func TestStepFromFixedRangeTakesNearestPresetByRatio(t *testing.T) {
 		{10 * time.Minute, 5 * time.Minute},
 		{15 * time.Minute, 30 * time.Minute},
 		{6 * time.Hour, 12 * time.Hour}, // a tie (both 2×): the longer
+		{0, 12 * time.Hour},             // no length: the longest
 	}
 	for _, tc := range cases {
 		for _, by := range []int{1, -1} {
