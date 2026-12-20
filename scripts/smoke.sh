@@ -35,6 +35,7 @@ expect 2 err '--window can'"'"'t be used with --from and --to' -- --window 1h --
 expect 2 err '--refresh 5s: must be at least 30s' -- --refresh 5s
 expect 2 err 'flag provided but not defined' -- --nope
 expect 2 err 'no AWS region: set --region or AWS_REGION' -- --window 15m
+expect 2 err 'no AWS region: set --region or AWS_REGION' -- --utc --from 2026-12-18T14:00:00 --to 2026-12-18T15:00:00
 expect 2 err 'nosuch' -- --profile nosuch --region us-east-1
 # Smoke runs without a terminal, so valid flags stop at the terminal check.
 expect 2 err 'cwdi needs an interactive terminal' -- --region us-east-1

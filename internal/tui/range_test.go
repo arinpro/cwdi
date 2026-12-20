@@ -4,9 +4,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+	_ "time/tzdata" // zone data for the daylight-saving case, in the test binary only
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/timerange"
 )
 
@@ -28,7 +30,7 @@ func TestFixedRangeHeaderSaysFixed(t *testing.T) {
 		c.Location = time.FixedZone("plus4", 4*3600)
 	})
 	v := d.view()
-	for _, want := range []string{"fixed range", "range 2026/12/19 14:00:00 – 2026/12/19 15:00:00 local"} {
+	for _, want := range []string{"fixed range", "range 2026/12/19 14:00:00 +04:00 – 2026/12/19 15:00:00 +04:00 local"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q:\n%s", want, v)
 		}
@@ -204,5 +206,67 @@ func TestEnterOnAgedRelativeWindowClampsTheStart(t *testing.T) {
 	}
 	if q.Period != time.Hour {
 		t.Errorf("ExampleSQL period %v, want the window's 1h", q.Period)
+	}
+}
+
+func TestFixedRangeHeaderShowsTheOffsetOfARepeatedTime(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 01:30 happened twice on 2026-11-01; ParseTime takes the first, at
+	// -04:00 (FB7). 01:45 at -05:00 is the second hour's.
+	from, err := timerange.ParseTime("2026/11/01 01:30:00", ny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := time.Date(2026, 11, 1, 6, 45, 0, 0, time.UTC)
+	f := fakeWith(viewInst())
+	d := openConfig(t, f, func(c *Config) {
+		c.Now = func() time.Time { return to.Add(time.Hour) }
+		c.Range = timerange.Fixed(from, to)
+		c.Location = ny
+	})
+	if want := "range 2026/11/01 01:30:00 -04:00 – 2026/11/01 01:45:00 -05:00 local"; !strings.Contains(d.view(), want) {
+		t.Errorf("view lacks %q:\n%s", want, d.view())
+	}
+}
+
+func TestDetailUsesTheInstancesRetention(t *testing.T) {
+	month := viewInst()
+	month.Retention = 31 * day
+	f := fakeDetail()
+	f.Pages = [][]aws.Instance{{month}}
+	f.TopSQLResult.Start, f.TopSQLResult.End = testNow.Add(-30*day), testNow
+	c := &clock{now: testNow}
+	d := openConfig(t, f, func(cfg *Config) {
+		cfg.Now = c.Now
+		cfg.Range = timerange.Relative(30 * day)
+	})
+	c.now = testNow.Add(2 * day) // the rows' start has aged past 31 days
+	d.send(press("enter"))
+	d.settleAll()
+	if want, q := c.now.Add(-31*day+time.Hour), f.LastExampleQuery(); !q.Start.Equal(want) {
+		t.Errorf("ExampleSQL start %v, want %v: one period inside the instance's 31 days", q.Start, want)
+	}
+}
+
+func TestDetailRetryClampsAgainAtTheTimeOfTheCall(t *testing.T) {
+	f := fakeDetail()
+	f.TopSQLResult.Start, f.TopSQLResult.End = testNow.Add(-7*day+time.Hour), testNow
+	c := &clock{now: testNow}
+	d := openConfig(t, f, func(cfg *Config) {
+		cfg.Now = c.Now
+		cfg.Range = timerange.Relative(7 * day)
+	})
+	f.Errs = map[string]error{"ExampleSQL": &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"}}
+	d.send(press("enter"))
+	d.settleAll()
+	f.Errs = nil
+	c.now = testNow.Add(10 * time.Minute)
+	d.send(press("r"))
+	d.settleAll()
+	if want, q := c.now.Add(-7*day+time.Hour), f.LastExampleQuery(); f.Calls("ExampleSQL") != 2 || !q.Start.Equal(want) {
+		t.Errorf("%d ExampleSQL calls, last start %v; want 2, the retry from %v", f.Calls("ExampleSQL"), q.Start, want)
 	}
 }

@@ -355,13 +355,14 @@ func (m *Model) header() string {
 }
 
 // rangeText is a fixed range as the header shows it, in the selected zone:
-// "range 2026/12/18 14:00:00 – 2026/12/18 15:00:00 local".
+// "range 2026/12/18 14:00:00 +04:00 – 2026/12/18 15:00:00 +04:00 local".
+// Local times carry their offset, so a time a daylight-saving change
+// repeats says which of its two instants it is (FB7).
 func (m *Model) rangeText() string {
-	loc, zone := m.location(), "local"
+	loc, zone, layout := m.location(), "local", "2006/01/02 15:04:05 -07:00"
 	if loc == time.UTC {
-		zone = "UTC"
+		zone, layout = "UTC", "2006/01/02 15:04:05"
 	}
-	const layout = "2006/01/02 15:04:05"
 	return fmt.Sprintf("range %s – %s %s", m.rng.From.In(loc).Format(layout), m.rng.To.In(loc).Format(layout), zone)
 }
 

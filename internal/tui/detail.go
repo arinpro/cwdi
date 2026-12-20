@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -43,9 +42,8 @@ type detailState struct {
 	share float64
 	key   exampleKey
 	query aws.ExampleQuery
-	// rangeErr refuses the detail's calls: its rows' fixed range has aged
-	// past retention (R1b B7).
-	rangeErr error
+	// rng is the range the rows came from.
+	rng timerange.Range
 	// sqlID is the example's db.sql id, "" until known; noExample says
 	// the window had none.
 	sqlID     string
@@ -90,26 +88,12 @@ type (
 // otherwise with at most an ExampleSQL and a SQLText call (AC9, AC12).
 func (m *Model) openDetail(row aws.SQLRow, share float64) tea.Cmd {
 	top := m.view.sql.data
-	start := top.Start
-	var rangeErr error
-	// The rows' start may have aged past retention while the view stayed
-	// open with no refresh, and Performance Insights refuses such a start.
-	// A relative window's start moves up to the limit, as it would on a
-	// refresh; a fixed range is never clamped, so it's refused (R1b B7).
-	retention := m.retention()
-	if earliest := timerange.Earliest(m.rng, m.cfg.Now(), retention); start.Before(earliest) {
-		if m.rng.IsFixed() {
-			rangeErr = &timerange.BeforeRetentionError{Days: int(retention / (24 * time.Hour))}
-		} else {
-			start = earliest
-		}
-	}
 	m.detail = detailState{
-		row: row, share: share, id: noFetch, copyID: noFetch, rangeErr: rangeErr,
+		row: row, share: share, id: noFetch, copyID: noFetch, rng: m.rng,
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,
-			Start: start, End: top.End, Period: timerange.Period(m.rng.Length()),
+			Start: top.Start, End: top.End, Period: timerange.Period(m.rng.Length()),
 		},
 	}
 	m.setScreen(screenSQL)
@@ -124,10 +108,6 @@ func (m *Model) loadDetail() tea.Cmd {
 	d := &m.detail
 	m.finish(d.id)
 	d.id, d.err, d.noExample = noFetch, nil, false
-	if d.rangeErr != nil {
-		d.err = d.rangeErr // time only moves on, so the range stays aged
-		return nil
-	}
 	if d.sqlID == "" {
 		d.sqlID = m.examples[d.key]
 	}
@@ -135,7 +115,11 @@ func (m *Model) loadDetail() tea.Cmd {
 	var cmd tea.Cmd
 	switch {
 	case d.sqlID == "":
-		q := d.query
+		q, err := m.exampleQuery()
+		if err != nil {
+			d.err = err
+			return nil
+		}
 		d.id, cmd = m.fetch(func(ctx context.Context) tea.Msg {
 			id, err := insights.ExampleSQL(ctx, q)
 			return exampleResult{sqlID: id, err: err}
@@ -150,6 +134,26 @@ func (m *Model) loadDetail() tea.Cmd {
 		})
 	}
 	return cmd
+}
+
+// exampleQuery is the detail's ExampleSQL query as of now. The rows' start
+// may have aged past retention while the view stayed open, and keeps
+// ageing between retries, so it's checked at each call: a relative
+// window's start moves up to the limit, as a refresh would move it; a
+// fixed range is never clamped, so it's refused with B6's message and no
+// call (R1b B7).
+func (m *Model) exampleQuery() (aws.ExampleQuery, error) {
+	d := &m.detail
+	q := d.query
+	now, retention := m.cfg.Now(), m.retention()
+	if d.rng.IsFixed() {
+		_, err := timerange.Resolve(d.rng, now, retention)
+		return q, err
+	}
+	if earliest := timerange.Earliest(d.rng, now, retention); q.Start.Before(earliest) {
+		q.Start = earliest
+	}
+	return q, nil
 }
 
 func (m *Model) has(sqlID string) bool {

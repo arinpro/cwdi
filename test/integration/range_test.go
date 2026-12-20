@@ -39,7 +39,9 @@ func inTerminal(t *testing.T, args ...string) *screen {
 // TestBinaryOpensRelativeAndFixedRangesAgainstTheEmulator runs the
 // race-built binary with R1b's range flags (B2, B3, B7): a custom window
 // and a fixed range each open the view, name the range in the header and
-// get answers to both panels.
+// get answers to both panels. A new instance may have no SQL load yet, so
+// it checks the calls were answered, not what they held; the bounds
+// themselves are checked against a fake in internal/tui.
 func TestBinaryOpensRelativeAndFixedRangesAgainstTheEmulator(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
