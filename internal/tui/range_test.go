@@ -54,10 +54,13 @@ func TestFixedRangeHeaderInUTC(t *testing.T) {
 
 func TestFixedRangeFitsAt80x24(t *testing.T) {
 	f := fakeWith(viewInst())
-	d := openConfig(t, f, func(c *Config) { c.Range = timerange.Fixed(testNow.Add(-2*time.Hour), testNow.Add(-time.Hour)) })
+	d := openConfig(t, f, func(c *Config) {
+		c.Range = timerange.Fixed(testNow.Add(-2*time.Hour), testNow.Add(-time.Hour))
+		c.Location = time.FixedZone("minus9", -9*3600) // local: the widest form, with offsets
+	})
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	v := d.view()
-	for _, want := range []string{"fixed range", "2026/12/19 11:00:00 UTC"} {
+	for _, want := range []string{"fixed range", "2026/12/19 02:00:00 -09:00 local"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("80×24 view lacks %q:\n%s", want, v)
 		}
