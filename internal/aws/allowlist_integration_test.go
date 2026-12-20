@@ -34,7 +34,7 @@ func TestAllowListRefusesMutationsAgainstTheEmulator(t *testing.T) {
 	}
 	rec := e.Recorder(t)
 	e.UseFor(t, rec.URL, "")
-	s, err := Open(ctx, Settings{Now: time.Now})
+	s, err := Open(ctx, Settings{})
 	if err != nil {
 		t.Fatalf("Open() error = %v", err)
 	}

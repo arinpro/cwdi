@@ -225,7 +225,7 @@ func TestRetriesStayCappedWhenTheUserAsksForMore(t *testing.T) {
 	}}
 	cfg := newTestConfig(rt)
 	cfg.RetryMaxAttempts = 10
-	s := newSession(cfg, "", func() time.Time { return fixedNow })
+	s := newSession(cfg, "")
 	if err := loadCall(context.Background(), s); err == nil {
 		t.Fatal("loadCall() succeeded, want a throttling error")
 	}

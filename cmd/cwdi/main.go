@@ -49,6 +49,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	})
 }
 
+// location is the zone times are shown and read in: UTC with --utc, else
+// the local zone.
+func location(utc bool) *time.Location {
+	if utc {
+		return time.UTC
+	}
+	return time.Local
+}
+
 // isTerminal reports whether w is a terminal. The standard library can't
 // tell: os.ModeCharDevice is true for /dev/null as well.
 func isTerminal(w io.Writer) bool {
@@ -57,7 +66,8 @@ func isTerminal(w io.Writer) bool {
 }
 
 func runWith(args []string, stdout, stderr io.Writer, d deps) int {
-	opts, err := cli.Parse(args)
+	// main is where the real clock and zone are injected.
+	opts, err := cli.Parse(args, cli.Env{Now: time.Now, Local: time.Local})
 	if err != nil {
 		if ue, ok := errors.AsType[*cli.UsageError](err); ok {
 			fmt.Fprintf(stderr, "cwdi: %s\nRun 'cwdi --help' for usage.\n", ue.Msg)
@@ -80,7 +90,7 @@ func runWith(args []string, stdout, stderr io.Writer, d deps) int {
 	// Loading the AWS config reads only the environment and files. A
 	// missing region (AC1) or a broken profile is a config error: exit 2.
 	ctx := context.Background()
-	session, err := aws.Open(ctx, aws.Settings{Profile: opts.Profile, Region: opts.Region, Now: time.Now})
+	session, err := aws.Open(ctx, aws.Settings{Profile: opts.Profile, Region: opts.Region})
 	if err != nil {
 		fmt.Fprintf(stderr, "cwdi: %v\n", err)
 		return exitUsage
@@ -103,7 +113,8 @@ func runWith(args []string, stdout, stderr io.Writer, d deps) int {
 		Region:    session.Region(),
 		Profile:   session.Profile(),
 		Endpoint:  session.Endpoint(),
-		Window:    opts.Window,
+		Range:     opts.Range,
+		Location:  location(opts.UTC),
 		Instance:  opts.Instance,
 		Refresh:   opts.Refresh,
 		Copier:    clipboard.New(os.Getenv), // only the clipboard package runs programs (ADR 0011)

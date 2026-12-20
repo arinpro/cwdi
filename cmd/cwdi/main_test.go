@@ -72,7 +72,12 @@ func TestRunBadFlagExits2WithMessageOnStderr(t *testing.T) {
 		args []string
 		want string // in stderr
 	}{
-		{"unknown window", []string{"--window", "2h"}, `cwdi: --window "2h": must be one of`},
+		{"malformed window", []string{"--window", "2x"}, `cwdi: --window "2x" isn't <1-9999><m|h|d|w>`},
+		{"only --from", []string{"--from", "2026/12/18 14:00:00"}, "cwdi: --from and --to go together"},
+		{"--window with a range", []string{"--window", "1h", "--from", "2026/12/18 14:00:00", "--to", "2026/12/18 15:00:00"}, "cwdi: --window can't be used with --from and --to"},
+		{"start not before end", []string{"--from", "2026/12/18 15:00:00", "--to", "2026/12/18 14:00:00"}, "cwdi: --from must be before --to"},
+		{"end in the future", []string{"--from", "2026/12/18 14:00:00", "--to", "9998/12/18 15:00:00"}, "cwdi: --to is in the future"},
+		{"malformed time", []string{"--from", "yesterday", "--to", "2026/12/18 15:00:00"}, `cwdi: --from "yesterday" isn't`},
 		{"refresh too short", []string{"--refresh", "5s"}, "cwdi: --refresh 5s: must be at least 30s"},
 		{"unknown flag", []string{"--nope"}, "cwdi: flag provided but not defined: -nope"},
 		{"positional argument", []string{"db-1"}, `cwdi: unexpected argument "db-1"`},
@@ -144,8 +149,11 @@ func TestRunStartsUIOnTerminalAndExits0(t *testing.T) {
 		t.Fatal("the UI wasn't started")
 	}
 	c := ui.cfg
-	if c.Region != "eu-west-1" || c.Profile != "" || c.Endpoint != "https://127.0.0.1:9297" || c.Window.Name != "15m" || c.Instances == nil {
+	if c.Region != "eu-west-1" || c.Profile != "" || c.Endpoint != "https://127.0.0.1:9297" || c.Range.Name() != "15m" || c.Instances == nil {
 		t.Errorf("UI config = %+v, want region eu-west-1, no profile, the endpoint override, window 15m and instances", c)
+	}
+	if c.Location != time.Local {
+		t.Errorf("UI zone = %v, want local without --utc", c.Location)
 	}
 }
 
@@ -157,14 +165,31 @@ func TestRunPassesInstanceWindowRefreshToUI(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 	c := ui.cfg
-	if c.Instance != "db-1" || c.Window.Name != "6h" || c.Refresh != 45*time.Second {
-		t.Errorf("UI config: instance %q, window %q, refresh %v; want db-1, 6h, 45s", c.Instance, c.Window.Name, c.Refresh)
+	if c.Instance != "db-1" || c.Range.Name() != "6h" || c.Refresh != 45*time.Second {
+		t.Errorf("UI config: instance %q, window %q, refresh %v; want db-1, 6h, 45s", c.Instance, c.Range.Name(), c.Refresh)
 	}
 	if c.Insights == nil || c.VCPUs == nil || c.Now == nil {
 		t.Errorf("UI config lacks the view's readers or clock: %+v", c)
 	}
 	if cp := c.Copier; cp.Env == nil || cp.LookPath == nil || cp.Run == nil {
 		t.Errorf("UI config lacks a working copier for y: %+v", cp)
+	}
+}
+
+func TestRunPassesFixedRangeAndUTCToUI(t *testing.T) {
+	isolateAWS(t)
+	ui := &fakeUI{}
+	code, _, stderr := runOnTerminal(ui, "--region", "eu-west-1", "--utc", "--from", "2026/12/18 14:00:00", "--to", "2026-12-18T15:00:00")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	c := ui.cfg
+	from := time.Date(2026, 12, 18, 14, 0, 0, 0, time.UTC)
+	if !c.Range.IsFixed() || !c.Range.From.Equal(from) || c.Range.Length() != time.Hour {
+		t.Errorf("UI range = %+v, want 14:00 to 15:00 UTC, fixed", c.Range)
+	}
+	if c.Location != time.UTC {
+		t.Errorf("UI zone = %v, want UTC with --utc", c.Location)
 	}
 }
 

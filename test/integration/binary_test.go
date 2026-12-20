@@ -91,7 +91,8 @@ func TestBadFlagExits2WithMessageOnStderr(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--window", "2h"}, `--window "2h": must be one of`},
+		{[]string{"--window", "2x"}, `--window "2x" isn't <1-9999><m|h|d|w>`},
+		{[]string{"--from", "2026/12/18 14:00:00", "--to", "9998/01/01 00:00:00"}, "--to is in the future"},
 		{[]string{"--refresh", "5s"}, "--refresh 5s: must be at least 30s"},
 		{[]string{"--nope"}, "flag provided but not defined"},
 	} {

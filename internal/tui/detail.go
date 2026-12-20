@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/timerange"
 	"github.com/arinpro/cwdi/internal/tui/clipboard"
 	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
@@ -41,6 +43,9 @@ type detailState struct {
 	share float64
 	key   exampleKey
 	query aws.ExampleQuery
+	// rangeErr refuses the detail's calls: its rows' fixed range has aged
+	// past retention (R1b B7).
+	rangeErr error
 	// sqlID is the example's db.sql id, "" until known; noExample says
 	// the window had none.
 	sqlID     string
@@ -85,12 +90,26 @@ type (
 // otherwise with at most an ExampleSQL and a SQLText call (AC9, AC12).
 func (m *Model) openDetail(row aws.SQLRow, share float64) tea.Cmd {
 	top := m.view.sql.data
+	start := top.Start
+	var rangeErr error
+	// The rows' start may have aged past retention while the view stayed
+	// open with no refresh, and Performance Insights refuses such a start.
+	// A relative window's start moves up to the limit, as it would on a
+	// refresh; a fixed range is never clamped, so it's refused (R1b B7).
+	retention := m.retention()
+	if earliest := timerange.Earliest(m.rng, m.cfg.Now(), retention); start.Before(earliest) {
+		if m.rng.IsFixed() {
+			rangeErr = &timerange.BeforeRetentionError{Days: int(retention / (24 * time.Hour))}
+		} else {
+			start = earliest
+		}
+	}
 	m.detail = detailState{
-		row: row, share: share, id: noFetch, copyID: noFetch,
+		row: row, share: share, id: noFetch, copyID: noFetch, rangeErr: rangeErr,
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,
-			Start: top.Start, End: top.End, Period: m.window.Period,
+			Start: start, End: top.End, Period: timerange.Period(m.rng.Length()),
 		},
 	}
 	m.setScreen(screenSQL)
@@ -105,6 +124,10 @@ func (m *Model) loadDetail() tea.Cmd {
 	d := &m.detail
 	m.finish(d.id)
 	d.id, d.err, d.noExample = noFetch, nil, false
+	if d.rangeErr != nil {
+		d.err = d.rangeErr // time only moves on, so the range stays aged
+		return nil
+	}
 	if d.sqlID == "" {
 		d.sqlID = m.examples[d.key]
 	}
