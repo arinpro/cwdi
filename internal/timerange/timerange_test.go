@@ -258,3 +258,35 @@ func TestNameOfSpanThatIsNotWholeMinutes(t *testing.T) {
 		t.Errorf("Name() = %q, want %q", got, "1m30s")
 	}
 }
+
+func TestResolveRefusesInvalidRanges(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		r    Range
+		want string
+	}{
+		{"a reversed fixed range", Fixed(now.Add(-time.Hour), now.Add(-2*time.Hour)), "the range must end after it starts"},
+		{"an empty fixed range", Fixed(now.Add(-time.Hour), now.Add(-time.Hour)), "the range must end after it starts"},
+		{"a fixed range ending in the future", Fixed(now.Add(-time.Hour), now.Add(time.Minute)), "the range ends in the future"},
+		{"a relative window of no length", Relative(0), "the window must be longer than zero"},
+		{"the zero Range", Range{}, "the window must be longer than zero"},
+		{"a negative relative window", Relative(-time.Hour), "the window must be longer than zero"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Resolve(tc.r, now, week)
+			var ie *InvalidRangeError
+			if !errors.As(err, &ie) {
+				t.Fatalf("Resolve() error = %v, want *InvalidRangeError", err)
+			}
+			if err.Error() != tc.want {
+				t.Errorf("error = %q, want %q", err, tc.want)
+			}
+		})
+	}
+	// A fixed range ending exactly now is allowed.
+	if _, err := Resolve(Fixed(now.Add(-time.Hour), now), now, week); err != nil {
+		t.Errorf("Resolve(range ending now) error = %v", err)
+	}
+}

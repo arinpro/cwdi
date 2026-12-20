@@ -164,6 +164,18 @@ func (e *BeforeRetentionError) Error() string {
 	return fmt.Sprintf("range starts before this instance's retention (%d days)", e.Days)
 }
 
+// InvalidRangeError reports a range no call can ask for: a fixed range
+// that doesn't end after it starts or ends in the future, or a window of
+// no length. Callers validate before Resolve; this is its own check, so
+// a bad range never reaches Performance Insights (FB6).
+type InvalidRangeError struct {
+	// Reason says what is wrong.
+	Reason string
+}
+
+// Error returns the reason.
+func (e *InvalidRangeError) Error() string { return e.Reason }
+
 // Resolve turns r into the bounds to fetch at now, for an instance that
 // keeps retention (spec B5, B6).
 //
@@ -174,8 +186,12 @@ func (e *BeforeRetentionError) Error() string {
 // A relative window reaching past the margin starts there instead; one
 // longer than the retention itself, or a fixed range starting before the
 // margin, is refused with a *BeforeRetentionError. A fixed range is never
-// clipped (B7).
+// clipped (B7). A range no call can ask for is refused with an
+// *InvalidRangeError.
 func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
+	if err := check(r, now); err != nil {
+		return Bounds{}, err
+	}
 	period := Period(r.Length())
 	earliest := now.Add(-retention + max(period, time.Minute))
 	refused := &BeforeRetentionError{Days: int(retention / day)}
@@ -193,6 +209,19 @@ func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 		start = earliest
 	}
 	return Bounds{Start: start, End: now, Period: period}, nil
+}
+
+// check refuses a range that can't be fetched, whatever its retention.
+func check(r Range, now time.Time) error {
+	switch {
+	case !r.IsFixed() && r.Span <= 0:
+		return &InvalidRangeError{Reason: "the window must be longer than zero"}
+	case r.IsFixed() && !r.To.After(r.From):
+		return &InvalidRangeError{Reason: "the range must end after it starts"}
+	case r.IsFixed() && r.To.After(now):
+		return &InvalidRangeError{Reason: "the range ends in the future"}
+	}
+	return nil
 }
 
 // ClampRetention turns PerformanceInsightsRetentionPeriod into the limit
