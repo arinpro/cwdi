@@ -227,9 +227,9 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 		return Load{}, err
 	}
 	if out.NextToken != nil {
-		// A chart missing some series would look right and be wrong.
+		// A chart missing some series or points would look right and be wrong.
 		return Load{}, &Error{Kind: KindOther, Op: opLoad, Code: "IncompleteResponse",
-			err: errors.New("series continue on another page")}
+			err: errors.New("response continues on another page")}
 	}
 	var l Load
 	for _, m := range out.MetricList {
