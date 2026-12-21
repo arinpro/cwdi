@@ -142,3 +142,30 @@ func TestClickIgnoresMarkersInStatementText(t *testing.T) {
 		t.Errorf("a click on the header moved the cursor to %d", d.m.view.cursor)
 	}
 }
+
+func TestClickSelectsAListRowWhoseIDIsCut(t *testing.T) {
+	long := func(id string) aws.Instance {
+		i := inst(id, "aurora-postgresql")
+		i.Status, i.Cluster = "inaccessible-encryption-credentials-recoverable", "a-very-long-cluster-identifier-for-this-test"
+		return i
+	}
+	l := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{
+		long("prod-aurora-postgres-cluster-reporting-replica-instance-1"), long("prod-aurora-postgres-cluster-reporting-replica-instance-2"),
+	}}})
+	l.settleAll()
+	l.resize(80, 24)
+	y := lineOf(l.view(), "…")
+	if strings.Contains(plain(l.view()), "prod-aurora-postgres-cluster-reporting-replica-instance-2") || y < 0 {
+		t.Fatalf("want the identifiers cut at 80 columns:\n%s", plain(l.view()))
+	}
+	second := -1
+	for i, s := range strings.Split(plain(l.view()), "\n") {
+		if strings.Contains(s, "prod-auror") && !strings.Contains(s, "›") {
+			second = i
+		}
+	}
+	l.send(click(second))
+	if l.m.list.cursor != 1 {
+		t.Errorf("a click on the second, cut row: cursor %d, want 1", l.m.list.cursor)
+	}
+}

@@ -61,8 +61,11 @@ func (m *Model) click(y int) tea.Cmd {
 	switch {
 	case m.screen == screenList:
 		cursor = &m.list.cursor
+		// fit can cut an identifier, but never below minColumn, so the
+		// cells before its ellipsis always show.
 		for _, r := range m.list.visible() {
-			labels = append(labels, sanitize.String(r.ID))
+			id := []rune(sanitize.String(r.ID))
+			labels = append(labels, string(id[:min(len(id), minColumn[colID]-1)]))
 		}
 	case m.screen == screenInstance && m.view.inst.PIEnabled:
 		cursor = &m.view.cursor
