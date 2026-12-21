@@ -24,12 +24,17 @@ type Instance struct {
 	ResourceID string
 	// Engine is the RDS engine name; see EngineFor.
 	Engine string
+	// EngineVersion is the engine's version, such as "16.4" (R1b B13).
+	EngineVersion string
 	// Class is the instance class, such as "db.r6g.large".
 	Class string
 	// Status is the RDS status, such as "available".
 	Status string
-	// Cluster is the Aurora cluster, or "".
+	// Cluster is the instance's DB cluster, or "". Its role in the
+	// cluster comes from Instances.ClusterRoles (R1b B13, ADR 0014).
 	Cluster string
+	// ReplicaOf is the instance a read replica copies, or "".
+	ReplicaOf string
 	// InsightsMode is the Database Insights mode: "standard" or "advanced".
 	InsightsMode string
 	// PIEnabled says whether Performance Insights is on (spec AC21).
@@ -54,6 +59,11 @@ type Instances interface {
 	List(ctx context.Context, page func([]Instance) error) (skipped int, err error)
 	// Describe fetches one instance by identifier in a single call (AC9).
 	Describe(ctx context.Context, id string) (Instance, error)
+	// ClusterRoles reads cluster members' roles, by instance identifier:
+	// true for the writer, false for a reader. With cluster "" it pages
+	// through every cluster in the region, 100 at a time; otherwise it
+	// makes one call filtered to that cluster (R1b B13, B14, ADR 0014).
+	ClusterRoles(ctx context.Context, cluster string) (map[string]bool, error)
 }
 
 // Instances returns the session's instance reader.
@@ -115,11 +125,41 @@ func (in instances) Describe(ctx context.Context, id string) (Instance, error) {
 	return found, nil
 }
 
+func (in instances) ClusterRoles(ctx context.Context, cluster string) (map[string]bool, error) {
+	roles := map[string]bool{}
+	input := &rds.DescribeDBClustersInput{MaxRecords: awssdk.Int32(pageSize)}
+	if cluster != "" {
+		input.DBClusterIdentifier = awssdk.String(cluster)
+	}
+	for {
+		var out *rds.DescribeDBClustersOutput
+		err := in.s.do(ctx, opClusters, func(ctx context.Context) error {
+			var err error
+			out, err = in.s.rds.DescribeDBClusters(ctx, input)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range out.DBClusters {
+			for _, m := range c.DBClusterMembers {
+				roles[awssdk.ToString(m.DBInstanceIdentifier)] = awssdk.ToBool(m.IsClusterWriter)
+			}
+		}
+		if cluster != "" || out.Marker == nil || *out.Marker == "" {
+			return roles, nil
+		}
+		input.Marker = out.Marker
+	}
+}
+
 func toInstance(d rdstypes.DBInstance) Instance {
 	return Instance{
 		ID:                 awssdk.ToString(d.DBInstanceIdentifier),
 		ResourceID:         awssdk.ToString(d.DbiResourceId),
 		Engine:             awssdk.ToString(d.Engine),
+		EngineVersion:      awssdk.ToString(d.EngineVersion),
+		ReplicaOf:          awssdk.ToString(d.ReadReplicaSourceDBInstanceIdentifier),
 		Class:              awssdk.ToString(d.DBInstanceClass),
 		Status:             awssdk.ToString(d.DBInstanceStatus),
 		Cluster:            awssdk.ToString(d.DBClusterIdentifier),

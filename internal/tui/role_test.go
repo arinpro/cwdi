@@ -1,0 +1,173 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/aws/awstest"
+)
+
+// member is viewInst in cluster c.
+func member(id, c string) aws.Instance {
+	i := viewInst()
+	i.ID, i.Cluster, i.EngineVersion = id, c, "16.3"
+	return i
+}
+
+// clusterFake lists the given instances, with c1's roles known.
+func clusterFake(insts ...aws.Instance) *awstest.Fake {
+	f := fakeWith(viewInst())
+	f.Pages = [][]aws.Instance{insts}
+	f.Clusters = map[string]map[string]bool{
+		"":   {"db-w": true, "db-r": false},
+		"c1": {"db-w": true, "db-r": false},
+	}
+	return f
+}
+
+func TestHeaderShowsEngineVersionAndRole(t *testing.T) {
+	replica := viewInst()
+	replica.EngineVersion, replica.ReplicaOf = "16.3", "db-primary"
+	plain := viewInst()
+	plain.EngineVersion = "16.3"
+	tests := []struct {
+		name string
+		i    aws.Instance
+		want string
+	}{
+		{"instance", plain, "Instance"},
+		{"replica", replica, "Replica"},
+		{"writer", member("db-w", "c1"), "Writer"},
+		{"reader", member("db-r", "c1"), "Reader"},
+		{"member the call doesn't name", member("db-x", "c1"), "role unknown"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d := open(t, clusterFake(tc.i))
+			h := line(d.view(), tc.i.ID+" ·")
+			if !strings.Contains(h, "postgres 16.3") || !strings.Contains(h, "· "+tc.want) {
+				t.Errorf("header %q, want the engine version and role %q (B13)", h, tc.want)
+			}
+		})
+	}
+}
+
+func TestListingWithoutClusterMembersMakesNoClusterCall(t *testing.T) {
+	f := clusterFake(viewInst())
+	open(t, f)
+	if c := f.ClusterCalls(); len(c) != 0 {
+		t.Errorf("ClusterRoles calls %q, want none: no listed instance is in a cluster (B14)", c)
+	}
+}
+
+func TestListingWithClusterMembersMakesOneClusterCall(t *testing.T) {
+	f := clusterFake(member("db-r", "c1"), member("db-w", "c1"), viewInst())
+	open(t, f)
+	if c := f.ClusterCalls(); !slices.Equal(c, []string{""}) {
+		t.Errorf("ClusterRoles calls %q, want one for the whole region (B14)", c)
+	}
+}
+
+func TestRefreshNeverCallsClusterRoles(t *testing.T) {
+	f := clusterFake(member("db-w", "c1"))
+	d := open(t, f)
+	for range 3 {
+		d.send(press("r"))
+		d.settleAll()
+	}
+	d.send(press("t"))
+	d.settleAll()
+	if c := f.ClusterCalls(); len(c) != 1 {
+		t.Errorf("ClusterRoles calls %q, want the listing's one only: never per refresh (B14)", c)
+	}
+}
+
+func TestRelistingFetchesRolesAgain(t *testing.T) {
+	f := clusterFake(member("db-w", "c1"))
+	d := open(t, f)
+	d.send(press("esc"))
+	d.settleAll()
+	d.send(press("r"))
+	d.settleAll()
+	if c := f.ClusterCalls(); !slices.Equal(c, []string{"", ""}) {
+		t.Errorf("ClusterRoles calls %q, want one per listing", c)
+	}
+}
+
+func TestInstanceFlagOnClusterMemberMakesOneFilteredCall(t *testing.T) {
+	f := clusterFake()
+	f.Pages = nil
+	f.Described = map[string]aws.Instance{"db-w": member("db-w", "c1")}
+	d := driveConfig(t, f, func(c *Config) { c.Instance = "db-w" })
+	d.settleAll()
+	d.send(press("r"))
+	d.settleAll()
+	if c := f.ClusterCalls(); !slices.Equal(c, []string{"c1"}) {
+		t.Errorf("ClusterRoles calls %q, want one filtered to c1 (B14)", c)
+	}
+	if h := line(d.view(), "db-w ·"); !strings.Contains(h, "Writer") {
+		t.Errorf("header %q, want Writer", h)
+	}
+}
+
+func TestInstanceFlagOutsideClusterMakesNoClusterCall(t *testing.T) {
+	f := clusterFake()
+	f.Pages = nil
+	f.Described = map[string]aws.Instance{"db-1": viewInst()}
+	d := driveConfig(t, f, func(c *Config) { c.Instance = "db-1" })
+	d.settleAll()
+	if c := f.ClusterCalls(); len(c) != 0 {
+		t.Errorf("ClusterRoles calls %q, want none", c)
+	}
+}
+
+func TestClusterRolesDeniedShowsUnknownWithAction(t *testing.T) {
+	replica := viewInst()
+	replica.ID, replica.ReplicaOf = "db-rep", "db-1"
+	f := clusterFake(member("db-w", "c1"), replica)
+	f.Errs = map[string]error{"ClusterRoles": &aws.Error{Kind: aws.KindDenied, Op: "rds:DescribeDBClusters", Action: "rds:DescribeDBClusters"}}
+	d := open(t, f) // opens db-rep, first by identifier
+	if h := line(d.view(), "db-rep ·"); !strings.Contains(h, "Replica") || strings.Contains(h, "unknown") {
+		t.Errorf("header %q, want Replica unaffected by the denial (FB1)", h)
+	}
+	if !strings.Contains(d.view(), "SELECT * FROM orders") {
+		t.Errorf("the view didn't load after the denial (FB1):\n%s", d.view())
+	}
+	d.send(press("esc"))
+	d.send(press("down"))
+	d.send(press("enter"))
+	d.settleAll()
+	v := d.view()
+	if h := line(v, "db-w ·"); !strings.Contains(h, "· role unknown") {
+		t.Errorf("header %q, want role unknown (FB1)", h)
+	}
+	if !strings.Contains(v, "role unknown: missing permission rds:DescribeDBClusters") {
+		t.Errorf("view doesn't name the denied action (FB1, AC22):\n%s", v)
+	}
+}
+
+func TestRoleHeaderFitsAt80Columns(t *testing.T) {
+	i := member("orders-reader-instance-number-two", "c1")
+	i.EngineVersion = "16.4.R2-preview-build-2026"
+	f := clusterFake(i)
+	f.Errs = map[string]error{"ClusterRoles": &aws.Error{Kind: aws.KindDenied, Op: "rds:DescribeDBClusters", Action: "rds:DescribeDBClusters"}}
+	d := open(t, f)
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	v := d.view()
+	if n := strings.Count(v, "\n") + 1; n > 24 {
+		t.Errorf("view is %d lines, over 24: the role note took room the panels kept", n)
+	}
+	if !strings.Contains(v, "role unknown: missing permission") || !strings.Contains(v, "SELECT * FROM orders") {
+		t.Errorf("at 80×24 the note or top SQL is missing:\n%s", v)
+	}
+	for _, l := range strings.Split(v, "\n") {
+		if w := lipgloss.Width(l); w > 80 {
+			t.Errorf("line is %d wide, over 80: %q", w, l)
+		}
+	}
+}

@@ -91,6 +91,12 @@ func (m *Model) updateList(msg tea.Msg) tea.Cmd {
 		m.finish(msg.id)
 		m.list.loading, m.list.done = false, true
 		m.list.skipped, m.list.err = msg.skipped, msg.err
+		// One paged DescribeDBClusters per listing, only when a listed
+		// instance is in a cluster (R1b B13, B14, ADR 0014).
+		if slices.ContainsFunc(m.list.rows, func(i aws.Instance) bool { return i.Cluster != "" }) {
+			return m.fetchRoles("")
+		}
+		m.cancelRoles()
 	}
 	return nil
 }

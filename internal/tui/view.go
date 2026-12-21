@@ -156,8 +156,12 @@ func (m *Model) keepCursorOn(id string) {
 func (m *Model) renderInstance(lines int) string {
 	v := &m.view
 	i := v.inst
+	engine := strings.TrimSpace(sanitize.String(i.Engine) + " " + sanitize.String(i.EngineVersion))
 	out := []string{headerStyle.Render(truncate(joinNonEmpty(" · ", sanitize.String(i.ID),
-		sanitize.String(i.Engine), sanitize.String(i.Class), sanitize.String(i.Status)), m.width))}
+		engine, sanitize.String(i.Class), sanitize.String(i.Status), m.roleText(i)), m.width))}
+	if note := m.roleNote(i); note != "" {
+		out = append(out, dimStyle.Render(truncate(note, m.width)))
+	}
 	switch {
 	case v.describeID != noFetch:
 		out = append(out, dimStyle.Render("looking up "+truncate(sanitize.String(i.ID), m.width-14)+" …"))
@@ -167,7 +171,7 @@ func (m *Model) renderInstance(lines int) string {
 	case v.rangeErr != nil:
 		out = append(out, errStyle.Render(truncate(v.rangeErr.Error(), m.width)))
 	default:
-		avail := lines - 1
+		avail := lines - len(out) // the header, and the role note if any
 		loadLines := max(5, avail*2/5)
 		colours := waitColours(v)
 		out = append(out, m.loadPanel(loadLines, colours)...)
