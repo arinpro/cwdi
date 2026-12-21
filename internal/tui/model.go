@@ -168,6 +168,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.BackgroundColorMsg:
 		m.st = newStyles(newTheme(msg.IsDark()))
+		m.detail.repaint()
 		m.help.Styles = m.st.help()
 		return m, nil
 	case tea.KeyPressMsg:
@@ -520,7 +521,9 @@ func (m *Model) crumb() string {
 	prefix := m.st.dim.Render("instances") + sep
 	path := m.st.accent.Render(sanitize.String(i.ID))
 	if m.screen == screenSQL {
-		path += sep + m.st.accent.Render(fmt.Sprintf("SQL %d of %d", m.view.cursor+1, len(m.view.sql.data.Rows)))
+		// The detail's own place: a refresh landing after it opened
+		// doesn't move it.
+		path += sep + m.st.accent.Render(fmt.Sprintf("SQL %d of %d", m.detail.k, m.detail.n))
 	}
 	dot := m.st.dim.Render(" · ")
 	engine := strings.TrimSpace(sanitize.String(i.Engine) + " " + sanitize.String(i.EngineVersion))

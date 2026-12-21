@@ -369,31 +369,73 @@ func cmpDesc(a, b float64) int {
 	return 0
 }
 
-// bar draws r's load as barWidth cells scaled to top, split by wait in
-// the legend's colours; load beyond the listed waits is grey.
+// bar draws r's load as barWidth cells scaled to top, in eighths of a
+// cell, split by wait in the legend's colours; load beyond the listed
+// waits is grey. A cell takes the colour of the wait at the middle of its
+// filled part. Any load at all shows as at least one eighth, and none as
+// a dim dot.
 func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[string]lipgloss.Style) string {
-	if top <= 0 {
-		return strings.Repeat(" ", barWidth)
+	if r.Total <= 0 || top <= 0 {
+		return s.dim.Render("·") + strings.Repeat(" ", barWidth-1)
 	}
-	var b strings.Builder
-	used, cum := 0, 0.0
+	const eighths = 8
+	units := func(v float64) int { return min(barWidth*eighths, int(math.Round(v/top*barWidth*eighths))) }
+	total := max(1, units(r.Total))
+	// Each wait's span ends where its eighths end; other's ends at total.
+	type span struct {
+		end   int
+		style lipgloss.Style
+	}
+	var spans []span
+	cum, heaviest, most := 0.0, -1, 0.0
 	for k, w := range r.ByWait {
 		if k >= len(waits) || w <= 0 {
 			continue
 		}
 		cum += w
-		end := min(barWidth, int(math.Round(cum/top*barWidth)))
-		if end > used {
-			b.WriteString(s.styleFor(colours, waits[k]).Render(strings.Repeat("█", end-used)))
-			used = end
+		if w > most {
+			heaviest, most = len(spans), w
 		}
+		spans = append(spans, span{units(cum), s.styleFor(colours, waits[k])})
 	}
-	if end := min(barWidth, int(math.Round(r.Total/top*barWidth))); end > used {
-		b.WriteString(s.other.Render(strings.Repeat("█", end-used)))
-		used = end
+	// Under half an eighth, every span rounds to none: the one eighth
+	// drawn goes to the heaviest wait rather than to other's grey.
+	if heaviest >= 0 && units(r.Total) == 0 {
+		spans[heaviest].end = 1
 	}
-	return b.String() + strings.Repeat(" ", barWidth-used)
+	spans = append(spans, span{total, s.other})
+	// Cells of one span are drawn as one run.
+	var b, run strings.Builder
+	cur := -1
+	flush := func() {
+		if cur >= 0 {
+			b.WriteString(spans[cur].style.Render(run.String()))
+		}
+		run.Reset()
+	}
+	cells := (total + eighths - 1) / eighths
+	for c := range cells {
+		filled := min(eighths, total-c*eighths)
+		mid := c*eighths + filled/2 // the middle of the cell's filled part
+		k := len(spans) - 1
+		for i, sp := range spans {
+			if mid < sp.end {
+				k = i
+				break
+			}
+		}
+		if k != cur {
+			flush()
+			cur = k
+		}
+		run.WriteString(partial[filled])
+	}
+	flush()
+	return b.String() + strings.Repeat(" ", barWidth-cells)
 }
+
+// partial is a cell filled n eighths from the left.
+var partial = [...]string{"", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"}
 
 // noTopSQL reports whether a top-SQL failure means the engine doesn't
 // report the dimension (F12), rather than that the instance is gone (F7):
@@ -476,11 +518,18 @@ func anyPoint(points []aws.Point) bool {
 // order, then any other wait top SQL names, so a wait has one colour in
 // both panels. Wait names are sanitised, as the labels are.
 func (s styles) waitColours(v *viewState) map[string]lipgloss.Style {
-	c := map[string]lipgloss.Style{"other": s.other}
+	return s.coloursFor(waitOrder(v))
+}
+
+// waitOrder is the order waits take colours in: the chart's waits in
+// stack order, then any other wait top SQL names, sanitised, once each.
+func waitOrder(v *viewState) []string {
+	var order []string
+	seen := map[string]bool{"other": true}
 	add := func(name string) {
-		name = sanitize.String(name)
-		if _, ok := c[name]; !ok {
-			c[name] = s.waits[(len(c)-1)%len(s.waits)]
+		if name = sanitize.String(name); !seen[name] {
+			seen[name] = true
+			order = append(order, name)
 		}
 	}
 	for _, w := range v.load.data.ByWait {
@@ -488,6 +537,16 @@ func (s styles) waitColours(v *viewState) map[string]lipgloss.Style {
 	}
 	for _, w := range v.sql.data.Waits {
 		add(w)
+	}
+	return order
+}
+
+// coloursFor gives the waits in order the theme's wait colours in turn,
+// and "other" its grey.
+func (s styles) coloursFor(order []string) map[string]lipgloss.Style {
+	c := map[string]lipgloss.Style{"other": s.other}
+	for k, name := range order {
+		c[name] = s.waits[k%len(s.waits)]
 	}
 	return c
 }
@@ -524,18 +583,60 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style) 
 	return b.String()
 }
 
-// legend names the bands in their colours, as many as fit in width.
+// legend names the bands in their colours in width. When the full names
+// don't fit, each wait goes by its event name (IO:WalSync is WalSync),
+// unless two would share one; when even those don't fit, the lightest
+// waits go, "other" stays, and +N counts what went. labels are the
+// waits, heaviest first, then "other"; colours are keyed by full name.
 func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int) string {
-	var b strings.Builder
-	used := 0
-	for _, l := range labels {
-		item := "■ " + l
-		w := lipgloss.Width(item) + 2
-		if width > 0 && used+w > width {
-			break
+	draw := func(names []string, keep []int, dropped int) string {
+		items := make([]string, 0, len(keep)+1)
+		for _, k := range keep {
+			items = append(items, colours[labels[k]].Render("■")+" "+names[k])
 		}
-		b.WriteString(colours[l].Render("■") + " " + l + "  ")
-		used += w
+		if dropped > 0 {
+			items = append(items, s.dim.Render(fmt.Sprintf("+%d", dropped)))
+		}
+		return strings.Join(items, "  ")
 	}
-	return strings.TrimRight(b.String(), " ")
+	fits := func(l string) bool { return width <= 0 || lipgloss.Width(l) <= width }
+	all := make([]int, len(labels))
+	for k := range all {
+		all[k] = k
+	}
+	if l := draw(labels, all, 0); fits(l) {
+		return l
+	}
+	names := eventNames(labels)
+	if l := draw(names, all, 0); fits(l) {
+		return l
+	}
+	// The waits are all but a last "other", which stays.
+	waits, other := all, []int(nil)
+	if n := len(labels); n > 0 && labels[n-1] == "other" {
+		waits, other = all[:n-1], all[n-1:]
+	}
+	for keep := len(waits) - 1; keep >= 0; keep-- {
+		if l := draw(names, append(slices.Clone(waits[:keep]), other...), len(waits)-keep); fits(l) {
+			return l
+		}
+	}
+	return truncate(draw(names, other, len(waits)), width)
+}
+
+// eventNames is each label's part after its last ":", the label itself
+// when it has none or when two labels would share one.
+func eventNames(labels []string) []string {
+	short := make([]string, len(labels))
+	count := map[string]int{}
+	for k, l := range labels {
+		short[k] = l[strings.LastIndex(l, ":")+1:]
+		count[short[k]]++
+	}
+	for k := range short {
+		if count[short[k]] > 1 || short[k] == "" {
+			short[k] = labels[k]
+		}
+	}
+	return short
 }

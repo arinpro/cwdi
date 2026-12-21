@@ -227,7 +227,7 @@ func TestPickerAndDetailAreBoxed(t *testing.T) {
 	d.send(press("esc"))
 	d.send(press("enter"))
 	d.settleAll()
-	if l := rawLine(d.view(), "SQL ·"); !strings.HasPrefix(plain(l), "╭─ SQL ·") || !strings.HasPrefix(l, opening(ts.edgeOn)) {
+	if l := rawLine(d.view(), "SQL detail"); !strings.HasPrefix(plain(l), "╭─ SQL detail") || !strings.HasPrefix(l, opening(ts.edgeOn)) {
 		t.Errorf("detail title %q, want a box with the accent", l)
 	}
 }

@@ -149,22 +149,32 @@ ones, with the year when the range crosses one or spans more than 6
 months.
 
 Each top-SQL row shows its load in average active sessions (AAS) over the
-window, with a bar split by wait event. From 110 columns wide it also
+window, with a bar split by wait event in eighths of a cell, so even a
+light statement shows; a dot means none. From 110 columns wide it also
 shows the statement's calls per second, rows per second and average
 latency per call in milliseconds, from Performance Insights' SQL
 statistics; the SQL detail always shows them. A statistic the engine
 doesn't report shows `-`. On MySQL, MariaDB and Aurora MySQL, rows per
 second counts rows examined.
 
-The instance view's header shows the instance's engine version and its
-role: `Instance`, `Replica` for a read replica, or `Writer` or `Reader`
-for a member of an Aurora or Multi-AZ DB cluster. The role comes right
-after the identifier, so a narrow terminal cuts the class and status
-first. A member's role reads `role …` until the listing has read it.
+The line under the header shows where you are (`instances / db-1 / SQL
+2 of 7`), then the instance's role, engine version, class and status.
+The role is `Instance`, `Replica` for a read replica, or `Writer` or
+`Reader` for a member of an Aurora or Multi-AZ DB cluster. A narrow
+terminal drops the class first, then `instances /`, so the role stays
+after any identifier. A member's role reads `role …` until the listing
+has read it.
+
+When the chart's legend is too long for the terminal, waits go by their
+event name (`IO:DataFileRead` is `DataFileRead`), then the lightest go,
+counted as `+N`; `other` always stays.
 
 A top-SQL row is a digest: its literals are replaced by placeholders.
 `Enter` shows the heaviest statement of that digest in the window, as
-Performance Insights stored it, literals included. cwdi keeps fetched
+Performance Insights stored it, literals included, with SQL keywords,
+functions, strings, numbers and comments in colour. Above it, the detail
+shows the digest, the load split by wait with each wait's share, and the
+statistics. cwdi keeps fetched
 text in memory for the session only, and never writes it to disk or to
 its error output.
 

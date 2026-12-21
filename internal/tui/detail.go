@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -39,9 +41,17 @@ type exampleKey struct {
 // detailState is the SQL detail: one top-SQL row, the statement that
 // stands for it and that statement's text (AC12, AC13).
 type detailState struct {
-	row   aws.SQLRow
-	key   exampleKey
-	query aws.ExampleQuery
+	row aws.SQLRow
+	// waits name row's ByWait, top is the heaviest row's load, palette
+	// the order waits take colours in, and k of n the row's place, all as
+	// the view had them when the detail opened: its bar and colours match
+	// Top SQL's, and a refresh landing later doesn't move them.
+	waits   []string
+	top     float64
+	palette []string
+	k, n    int
+	key     exampleKey
+	query   aws.ExampleQuery
 	// rng is the range the rows came from.
 	rng timerange.Range
 	// sqlID is the example's db.sql id, "" until known; noExample says
@@ -56,8 +66,9 @@ type detailState struct {
 	// id is the call in flight, copyID the copy; noFetch when none.
 	id, copyID int
 	// lines is the text sanitised and wrapped to width, so a frame draws
-	// only the lines in view, however long the statement (F11).
-	lines []string
+	// only the lines in view, however long the statement (F11). Each
+	// piece is painted as it's drawn, so a theme change shows at once.
+	lines []sqlPiece
 	width int
 	// scroll is the first line shown, and room how many the last frame
 	// had space for, which the scroll keys page by.
@@ -90,11 +101,15 @@ func (m *Model) openDetail(row aws.SQLRow) tea.Cmd {
 	top := m.view.sql.data
 	m.detail = detailState{
 		row: row, id: noFetch, copyID: noFetch, rng: m.rng,
+		waits: slices.Clone(top.Waits), palette: waitOrder(&m.view), k: m.view.cursor + 1, n: len(top.Rows),
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,
 			Start: top.Start, End: top.End, Period: timerange.Period(m.rng.Length()),
 		},
+	}
+	if rows := sortedRows(top); len(rows) > 0 {
+		m.detail.top = rows[0].Total // Top SQL's scale: PI's order isn't by load
 	}
 	m.setScreen(screenSQL)
 	return m.loadDetail()
@@ -243,9 +258,62 @@ func (d *detailState) wrap(width int) {
 		w = minWidth // before the first size message
 	}
 	d.lines = d.lines[:0]
+	var lx sqlLexer // carries strings and comments from line to line
 	for _, l := range strings.Split(d.text.Text, "\n") {
-		l = strings.ReplaceAll(strings.TrimSuffix(l, "\r"), "\t", strings.Repeat(" ", tabWidth))
-		d.lines = append(d.lines, strings.Split(ansi.Wrap(sanitize.String(l), w, ""), "\n")...)
+		l = sanitize.String(strings.ReplaceAll(strings.TrimSuffix(l, "\r"), "\t", strings.Repeat(" ", tabWidth)))
+		toks := lx.scan(l)
+		// Each wrapped piece is usually a stretch of l, found near where
+		// the last one ended: wrapping may drop the space it breaks at.
+		// It may also drop a combining mark, and then the piece isn't
+		// one: the rest of the line is drawn plain. The search looks a
+		// little past the piece's length only, so a long line costs its
+		// length, not its square.
+		at := 0
+		for _, p := range strings.Split(ansi.Wrap(l, w, ""), "\n") {
+			// Wrapping drops the whole run of spaces it breaks at, which
+			// may be wider than the window searched.
+			for at < len(l) && l[at] == ' ' && !strings.HasPrefix(p, " ") {
+				at++
+			}
+			start := at
+			if k := strings.Index(l[at:min(len(l), at+len(p)+w)], p); toks != nil && k >= 0 {
+				start = at + k
+			} else {
+				toks = nil
+			}
+			d.lines = append(d.lines, sqlPiece{text: p, line: l, toks: toks, start: start})
+			at = min(len(l), start+len(p))
+		}
+	}
+}
+
+// sqlPiece is a wrapped line of the statement: text, at start in its
+// whole line, whose tokens colour it. painted keeps it drawn once
+// painted is set: lipgloss allocates for every token it styles, and a
+// frame should cost what changed (F11).
+type sqlPiece struct {
+	text, line string
+	toks       []sqlToken
+	start      int
+	painted    string
+	done       bool
+}
+
+// draw is p in s's colours, painted on first use.
+func (s styles) draw(p *sqlPiece) string {
+	if !p.done {
+		p.painted, p.done = p.text, true
+		if p.toks != nil {
+			p.painted = s.paint(p.line, p.toks, p.start, p.start+len(p.text))
+		}
+	}
+	return p.painted
+}
+
+// repaint forgets how the pieces were painted, for a new theme.
+func (d *detailState) repaint() {
+	for k := range d.lines {
+		d.lines[k].done = false
 	}
 }
 
@@ -310,14 +378,17 @@ func (m *Model) copyText() tea.Cmd {
 func (m *Model) renderDetail(lines int) string {
 	d := &m.detail
 	w := m.inner()
-	title := lipgloss.NewStyle().Bold(true).Render(fmt.Sprintf("SQL · %.2f AAS", d.row.Total)) +
-		m.st.dim.Render(" · heaviest example in the window, literals included")
-	right := ""
+	title := lipgloss.NewStyle().Bold(true).Render("SQL detail")
+	right := fmt.Sprintf("%.2f AAS · %d of %d", d.row.Total, d.k, d.n)
+	field := func(label, value string) string {
+		return truncate(m.st.dim.Render(fmt.Sprintf("%-*s", labelWidth, label))+value, w)
+	}
 	out := []string{
-		m.st.dim.Render(truncate("digest: "+oneLine(sanitize.String(d.row.Text)), w)),
+		field("digest", m.st.highlight([]string{oneLine(sanitize.String(d.row.Text))})[0]),
+		field("load", m.loadByWait()),
 		// At any width (R1b B12): the panel hides these below 110 columns.
-		m.st.dim.Render(truncate(fmt.Sprintf("calls/s %s · rows/s %s · ms/call %s",
-			statText(d.row.Calls), statText(d.row.Rows), statText(d.row.LatencyMS)), w)),
+		field("rates", m.st.dim.Render(fmt.Sprintf("calls/s %s · rows/s %s · ms/call %s",
+			statText(d.row.Calls), statText(d.row.Rows), statText(d.row.LatencyMS)))),
 	}
 	switch {
 	case d.err != nil:
@@ -340,15 +411,54 @@ func (m *Model) renderDetail(lines int) string {
 	}
 	inside := lines - 2 // the box's borders
 	if d.have {
-		out = append(out, "")
+		divider := "── example · heaviest in the window, literals included "
+		out = append(out, m.st.dim.Render(divider+strings.Repeat("─", max(0, w-lipgloss.Width(divider)))))
 		room := inside - len(out) - len(tail)
 		if lines <= 0 {
 			room = len(d.lines) // no size yet: nothing to fit
 		}
 		d.room = max(1, room)
 		d.scroll = max(0, min(d.scroll, len(d.lines)-d.room))
-		out = append(out, d.lines[d.scroll:min(len(d.lines), d.scroll+d.room)]...)
+		for k := d.scroll; k < min(len(d.lines), d.scroll+d.room); k++ {
+			out = append(out, m.st.draw(&d.lines[k]))
+		}
 	}
 	out = append(out, tail...)
 	return strings.Join(m.st.box(m.width, max(0, lines), title, right, out, true), "\n")
+}
+
+// labelWidth is the detail's label column, "digest" and a gap.
+const labelWidth = 8
+
+// loadByWait is the detail's load row: the row's bar as Top SQL draws it,
+// then each wait's share of the load in its colour, heaviest first, and
+// what the listed waits don't cover as other.
+func (m *Model) loadByWait() string {
+	d := &m.detail
+	colours := m.st.coloursFor(d.palette) // in the theme now in use
+	parts := []string{m.st.bar(d.row, d.waits, d.top, colours)}
+	if d.row.Total <= 0 {
+		return parts[0]
+	}
+	type share struct {
+		name string // as AWS gave it: styleFor sanitises it
+		v    float64
+	}
+	var shares []share
+	rest := d.row.Total
+	for k, v := range d.row.ByWait {
+		if k < len(d.waits) && v > 0 {
+			shares = append(shares, share{d.waits[k], v})
+			rest -= v
+		}
+	}
+	slices.SortStableFunc(shares, func(a, b share) int { return cmp.Compare(b.v, a.v) })
+	if rest > d.row.Total/200 { // half a percent: rounding, not load
+		shares = append(shares, share{"other", rest})
+	}
+	for _, sh := range shares {
+		parts = append(parts, m.st.styleFor(colours, sh.name).Render("■")+" "+sanitize.String(sh.name)+
+			fmt.Sprintf(" %.0f%%", 100*sh.v/d.row.Total))
+	}
+	return strings.Join(parts, "  ")
 }

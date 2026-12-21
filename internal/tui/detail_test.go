@@ -149,8 +149,8 @@ func TestEnterOnSQLOpensDetailWithTwoCalls(t *testing.T) {
 	if q := f.LastSQLTextQuery(); q.SQLID != "q1" {
 		t.Errorf("SQLText(%+v), want the example q1", q)
 	}
-	v := d.view()
-	for _, want := range []string{fullText, "heaviest example"} {
+	v := plain(d.view()) // the statement is highlighted
+	for _, want := range []string{fullText, "heaviest in the window"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("detail lacks %q:\n%s", want, v)
 		}
@@ -166,7 +166,7 @@ func TestDetailFetchedOncePerStatementPerSession(t *testing.T) {
 	}
 	d.send(press("enter"))
 	d.settleAll()
-	if e, s := f.Calls("ExampleSQL"), f.Calls("SQLText"); e != 1 || s != 1 || !strings.Contains(d.view(), fullText) {
+	if e, s := f.Calls("ExampleSQL"), f.Calls("SQLText"); e != 1 || s != 1 || !strings.Contains(plain(d.view()), fullText) {
 		t.Fatalf("reopening made %d ExampleSQL and %d SQLText calls in all, want 1 each: kept in memory (AC12)", e, s)
 	}
 	// A refresh covers a new window: the digest's example is looked up
@@ -198,7 +198,7 @@ func TestProcessingIsNotKeptAndRRefetches(t *testing.T) {
 	f.SQLTexts["q1"] = aws.SQLText{Text: fullText, Status: "AVAILABLE"}
 	d.send(press("r"))
 	d.settleAll()
-	if s := f.Calls("SQLText"); s != 2 || !strings.Contains(d.view(), fullText) {
+	if s := f.Calls("SQLText"); s != 2 || !strings.Contains(plain(d.view()), fullText) {
 		t.Fatalf("r made %d SQLText calls in all, want 2, and the text shown:\n%s", s, d.view())
 	}
 	if e := f.Calls("ExampleSQL"); e != 1 {
@@ -477,7 +477,7 @@ func TestDetailTextSanitised(t *testing.T) {
 			t.Errorf("detail shows %s for plain layout:\n%s", noise, v)
 		}
 	}
-	if !strings.Contains(v, "    AND c = 1") {
+	if !strings.Contains(plain(v), "    AND c = 1") {
 		t.Errorf("a tab isn't drawn as spaces:\n%s", v)
 	}
 	if !hasLine(v, "-- "+`\x1b]52;c;ZXZpbA==\x07`) || line(v, "FROM t") == "" || line(v, "AND c = 1") == "" {
