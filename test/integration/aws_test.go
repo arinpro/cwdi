@@ -293,3 +293,38 @@ func TestEmulatorAssumeRoleProfileSignsWithTheRoleSession(t *testing.T) {
 		t.Errorf("calls %+v: want AssumeRole signed with the source key, then the listing", rec.Calls())
 	}
 }
+
+// TestEmulatorTopSQLWithStatisticsAnswersTwice asks for top SQL with
+// R1b's statistics twice. Whether the emulator takes AdditionalMetrics or
+// refuses them, both calls answer, and a refusal costs one retry for the
+// whole session (FB2): at most three DescribeDimensionKeys, one refused.
+func TestEmulatorTopSQLWithStatisticsAnswersTwice(t *testing.T) {
+	ctx := context.Background()
+	e := emulator.Start(t)
+	r := rds.NewFromConfig(e.SetupConfig(t))
+	createInstance(t, ctx, r, "stats-1")
+	waitAvailable(t, ctx, r, "stats-1")
+	rec := e.Recorder(t)
+	e.UseFor(t, rec.URL, "")
+	s := openSession(t, "")
+	in, err := s.Instances().Describe(ctx, "stats-1")
+	if err != nil {
+		t.Fatalf("Describe() error = %v", err)
+	}
+	for range 2 {
+		if _, err := s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute}); err != nil {
+			t.Fatalf("TopSQL() error = %v", err)
+		}
+	}
+	var statuses []int
+	for _, c := range rec.Calls() {
+		if c.Op == "DescribeDimensionKeys" {
+			statuses = append(statuses, c.Status)
+		}
+	}
+	refused := len(statuses) - 2
+	if refused < 0 || refused > 1 || slices.Index(statuses, 200) < refused {
+		t.Errorf("DescribeDimensionKeys statuses %v; want two answers, after at most one refusal", statuses)
+	}
+	t.Logf("DescribeDimensionKeys statuses: %v", statuses)
+}

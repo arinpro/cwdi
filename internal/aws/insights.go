@@ -9,6 +9,7 @@ import (
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/pi"
 	pitypes "github.com/aws/aws-sdk-go-v2/service/pi/types"
+	"github.com/aws/smithy-go"
 )
 
 // Limits from the spec: 10 waits plus "other" in the chart (AC6), and up
@@ -124,6 +125,17 @@ type SQLRow struct {
 	Total float64
 	// ByWait splits Total by wait event, in TopSQL.Waits order.
 	ByWait []float64
+	// Calls, Rows and LatencyMS are the statement's calls per second,
+	// rows per second and average latency per call in milliseconds, over
+	// the window (R1b B11).
+	Calls, Rows, LatencyMS Stat
+}
+
+// Stat is one statistic of a statement. Known is false when AWS gave
+// none, or a value that isn't a finite number ≥ 0 (R1b FB3, FB12).
+type Stat struct {
+	Value float64
+	Known bool
 }
 
 // SQLText is a statement's full text as Performance Insights stores it.
@@ -285,13 +297,58 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 	if !ok {
 		return TopSQL{}, &Error{Kind: KindUnsupported, Op: opTopSQL, Code: q.Engine}
 	}
+	names := statNames(engine.Stats)
+	if in.s.noStats.has(q.ResourceID) {
+		names = nil
+	}
+	out, err := in.describeTopSQL(ctx, q, engine, names)
+	if names != nil && invalidArgument(err) {
+		// FB2: AWS doesn't document how it words a refused statistic, so
+		// the first invalid argument on a request with statistics marks
+		// the instance as having none, for the session, and this call
+		// retries once without them. That bounds the cost at one extra
+		// call per instance, and top SQL never stays broken; if the fault
+		// was really elsewhere, the retry reports it and the instance
+		// shows "-" for its statistics. Two first fetches of one instance
+		// at once could each retry; the TUI keeps one in flight per view.
+		in.s.noStats.add(q.ResourceID)
+		names = nil
+		out, err = in.describeTopSQL(ctx, q, engine, nil)
+	}
+	if err != nil {
+		return TopSQL{}, err
+	}
+	top := TopSQL{Start: q.Start.UTC(), End: q.End.UTC()}
+	for _, pk := range out.PartitionKeys {
+		top.Waits = append(top.Waits, pk.Dimensions[dimWaitName])
+	}
+	idKey, textKey := engine.TopSQLGroup+".id", engine.TopSQLGroup+".statement"
+	for _, k := range out.Keys {
+		row := SQLRow{
+			ID: k.Dimensions[idKey], Text: k.Dimensions[textKey],
+			Total: awssdk.ToFloat64(k.Total), ByWait: k.Partitions,
+		}
+		if names != nil {
+			row.Calls = statOf(k.AdditionalMetrics, avg(engine.Stats.Calls))
+			row.Rows = statOf(k.AdditionalMetrics, avg(engine.Stats.Rows))
+			row.LatencyMS = statOf(k.AdditionalMetrics, avg(engine.Stats.Latency))
+		}
+		top.Rows = append(top.Rows, row)
+	}
+	return top, nil
+}
+
+// describeTopSQL makes TopSQL's one DescribeDimensionKeys call, asking
+// for the statistics in stats.
+func (in insights) describeTopSQL(ctx context.Context, q TopSQLQuery, engine Engine, stats []string) (*pi.DescribeDimensionKeysOutput, error) {
 	start, end := q.Start.UTC(), q.End.UTC()
 	input := &pi.DescribeDimensionKeysInput{
 		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
 		StartTime: awssdk.Time(start), EndTime: awssdk.Time(end), Metric: awssdk.String(metricLoad),
-		GroupBy:     &pitypes.DimensionGroup{Group: awssdk.String(engine.TopSQLGroup), Limit: awssdk.Int32(topSQLRows)},
-		PartitionBy: &pitypes.DimensionGroup{Group: awssdk.String(groupWait), Limit: awssdk.Int32(topWaits)},
-		MaxResults:  awssdk.Int32(topSQLRows),
+		GroupBy:           &pitypes.DimensionGroup{Group: awssdk.String(engine.TopSQLGroup), Limit: awssdk.Int32(topSQLRows)},
+		PartitionBy:       &pitypes.DimensionGroup{Group: awssdk.String(groupWait), Limit: awssdk.Int32(topWaits)},
+		MaxResults:        awssdk.Int32(topSQLRows),
+		AdditionalMetrics: stats,
 	}
 	if q.Period > 0 {
 		input.PeriodInSeconds = awssdk.Int32(periodSeconds(q.Period))
@@ -302,21 +359,47 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 		out, err = in.s.pi.DescribeDimensionKeys(ctx, input)
 		return err
 	})
-	if err != nil {
-		return TopSQL{}, err
+	return out, err
+}
+
+// avg is a statistic's AdditionalMetrics name: ".avg" is the only
+// statistic function Performance Insights supports. An absent statistic
+// stays "".
+func avg(name string) string {
+	if name == "" {
+		return ""
 	}
-	top := TopSQL{Start: start, End: end}
-	for _, pk := range out.PartitionKeys {
-		top.Waits = append(top.Waits, pk.Dimensions[dimWaitName])
+	return name + ".avg"
+}
+
+// statNames is what TopSQL asks for: the engine's statistics, nil when
+// it has none.
+func statNames(s StatNames) []string {
+	var out []string
+	for _, n := range []string{s.Calls, s.Rows, s.Latency} {
+		if n != "" {
+			out = append(out, avg(n))
+		}
 	}
-	idKey, textKey := engine.TopSQLGroup+".id", engine.TopSQLGroup+".statement"
-	for _, k := range out.Keys {
-		top.Rows = append(top.Rows, SQLRow{
-			ID: k.Dimensions[idKey], Text: k.Dimensions[textKey],
-			Total: awssdk.ToFloat64(k.Total), ByWait: k.Partitions,
-		})
+	return out
+}
+
+// statOf reads one statistic. The numbers come from AWS or an endpoint
+// override, so a value that isn't a finite number ≥ 0 counts as unknown
+// (FB12).
+func statOf(m map[string]float64, name string) Stat {
+	v, ok := m[name]
+	if name == "" || !ok || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return Stat{}
 	}
-	return top, nil
+	return Stat{Value: v, Known: true}
+}
+
+// invalidArgument reports whether err is Performance Insights refusing a
+// request's arguments, as it refuses a statistic it doesn't know (FB2).
+func invalidArgument(err error) bool {
+	apiErr, ok := errors.AsType[smithy.APIError](err)
+	return ok && apiErr.ErrorCode() == "InvalidArgumentException"
 }
 
 func (in insights) ExampleSQL(ctx context.Context, q ExampleQuery) (string, error) {

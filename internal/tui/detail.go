@@ -39,7 +39,6 @@ type exampleKey struct {
 // stands for it and that statement's text (AC12, AC13).
 type detailState struct {
 	row   aws.SQLRow
-	share float64
 	key   exampleKey
 	query aws.ExampleQuery
 	// rng is the range the rows came from.
@@ -86,10 +85,10 @@ type (
 
 // openDetail shows row's statement: from memory when this session has it,
 // otherwise with at most an ExampleSQL and a SQLText call (AC9, AC12).
-func (m *Model) openDetail(row aws.SQLRow, share float64) tea.Cmd {
+func (m *Model) openDetail(row aws.SQLRow) tea.Cmd {
 	top := m.view.sql.data
 	m.detail = detailState{
-		row: row, share: share, id: noFetch, copyID: noFetch, rng: m.rng,
+		row: row, id: noFetch, copyID: noFetch, rng: m.rng,
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,
@@ -310,8 +309,11 @@ func (m *Model) copyText() tea.Cmd {
 func (m *Model) renderDetail(lines int) string {
 	d := &m.detail
 	out := []string{
-		headerStyle.Render(truncate(fmt.Sprintf("SQL · %.1f%% of top-SQL load · heaviest example in the window, literals included", d.share), m.width)),
+		headerStyle.Render(truncate(fmt.Sprintf("SQL · %.2f AAS · heaviest example in the window, literals included", d.row.Total), m.width)),
 		dimStyle.Render(truncate("digest: "+oneLine(sanitize.String(d.row.Text)), m.width)),
+		// At any width (R1b B12): the panel hides these below 110 columns.
+		dimStyle.Render(truncate(fmt.Sprintf("calls/s %s · rows/s %s · ms/call %s",
+			statText(d.row.Calls), statText(d.row.Rows), statText(d.row.LatencyMS)), m.width)),
 	}
 	switch {
 	case d.err != nil:

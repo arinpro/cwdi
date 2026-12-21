@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
@@ -54,6 +55,30 @@ type Session struct {
 	pi      *pi.Client
 	ec2     *ec2.Client
 	vcpus   classCache
+	// noStats holds the instances, by resource id, whose statistics
+	// Performance Insights refused this session (R1b FB2).
+	noStats instanceSet
+}
+
+// instanceSet is a set of resource ids, safe for concurrent use.
+type instanceSet struct {
+	mu  sync.Mutex
+	ids map[string]bool
+}
+
+func (s *instanceSet) has(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ids[id]
+}
+
+func (s *instanceSet) add(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ids == nil {
+		s.ids = map[string]bool{}
+	}
+	s.ids[id] = true
 }
 
 // Open loads the AWS configuration for s. It reads only the environment

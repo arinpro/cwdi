@@ -318,12 +318,15 @@ func TestVCPUDenialShowsOnTheChartOnly(t *testing.T) {
 	}
 }
 
-func TestTopSQLRowsShareAndWaitSplit(t *testing.T) {
+func TestTopSQLRowsShowAASAndWaitSplit(t *testing.T) {
 	d := open(t, fakeWith(viewInst()))
 	v := d.view()
 	first, second := line(v, "SELECT * FROM orders"), line(v, "UPDATE stock")
-	if !strings.Contains(first, "75.0%") || !strings.Contains(second, "25.0%") {
-		t.Errorf("rows %q and %q, want shares 75.0%% and 25.0%% (AC10)", first, second)
+	if !strings.Contains(first, "  3.00 ") || !strings.Contains(second, "  1.00 ") || strings.Contains(v, "%") {
+		t.Errorf("rows %q and %q, want loads 3.00 and 1.00 AAS and no share (R1b B10)", first, second)
+	}
+	if !strings.Contains(v, "top SQL · load (AAS)") {
+		t.Errorf("view lacks the AAS heading:\n%s", v)
 	}
 	if strings.Index(v, "SELECT * FROM orders") > strings.Index(v, "UPDATE stock") {
 		t.Errorf("rows aren't sorted by load:\n%s", v)
