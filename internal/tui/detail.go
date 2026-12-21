@@ -7,6 +7,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/arinpro/cwdi/internal/aws"
@@ -124,7 +125,7 @@ func (m *Model) loadDetail() tea.Cmd {
 			return exampleResult{sqlID: id, err: err}
 		})
 	case m.has(d.sqlID):
-		d.show(m.texts[d.sqlID], m.width)
+		d.show(m.texts[d.sqlID], m.inner())
 	default:
 		q := aws.SQLTextQuery{ResourceID: d.query.ResourceID, SQLID: d.sqlID}
 		d.id, cmd = m.fetch(func(ctx context.Context) tea.Msg {
@@ -192,7 +193,7 @@ func (m *Model) detailResult(id int, result tea.Msg) tea.Cmd {
 		d.text = r.text
 		if keep(r.text) {
 			m.texts[d.sqlID] = r.text
-			d.show(r.text, m.width)
+			d.show(r.text, m.inner())
 			m.syncKeys()
 		}
 	case copyResult:
@@ -303,25 +304,28 @@ func (m *Model) copyText() tea.Cmd {
 	return cmd
 }
 
-// renderDetail draws the SQL detail in lines lines: a heading, the
-// digest, a status, the text in view, its truncation mark and the copy
-// notice.
+// renderDetail draws the SQL detail's box in lines lines: the digest,
+// its statistics, a status, the text in view, its truncation mark and
+// the copy notice.
 func (m *Model) renderDetail(lines int) string {
 	d := &m.detail
+	w := m.inner()
+	title := lipgloss.NewStyle().Bold(true).Render(fmt.Sprintf("SQL · %.2f AAS", d.row.Total)) +
+		m.st.dim.Render(" · heaviest example in the window, literals included")
+	right := ""
 	out := []string{
-		rule(fmt.Sprintf("SQL · %.2f AAS · heaviest example in the window, literals included", d.row.Total), m.width, true),
-		dimStyle.Render(truncate("digest: "+oneLine(sanitize.String(d.row.Text)), m.width)),
+		m.st.dim.Render(truncate("digest: "+oneLine(sanitize.String(d.row.Text)), w)),
 		// At any width (R1b B12): the panel hides these below 110 columns.
-		dimStyle.Render(truncate(fmt.Sprintf("calls/s %s · rows/s %s · ms/call %s",
-			statText(d.row.Calls), statText(d.row.Rows), statText(d.row.LatencyMS)), m.width)),
+		m.st.dim.Render(truncate(fmt.Sprintf("calls/s %s · rows/s %s · ms/call %s",
+			statText(d.row.Calls), statText(d.row.Rows), statText(d.row.LatencyMS)), w)),
 	}
 	switch {
 	case d.err != nil:
-		out = append(out, errStyle.Render(truncate(errorText(d.err), m.width)))
+		out = append(out, m.st.err.Render(truncate(errorText(d.err), w)))
 	case d.noExample:
 		out = append(out, noExampleText)
 	case d.id != noFetch && !d.have:
-		out = append(out, dimStyle.Render("fetching the statement …"))
+		out = append(out, m.st.dim.Render("fetching the statement …"))
 	case !d.have && d.text.Status == "PROCESSING":
 		out = append(out, processingText)
 	case !d.have && d.text.Status != "":
@@ -329,14 +333,15 @@ func (m *Model) renderDetail(lines int) string {
 	}
 	var tail []string
 	if d.have && d.text.Truncated {
-		tail = append(tail, dimStyle.Render(fmt.Sprintf(truncatedFormat, len(d.text.Text))))
+		tail = append(tail, m.st.dim.Render(fmt.Sprintf(truncatedFormat, len(d.text.Text))))
 	}
 	if d.notice != "" {
-		tail = append(tail, truncate(sanitize.String(d.notice), m.width))
+		tail = append(tail, truncate(sanitize.String(d.notice), w))
 	}
+	inside := lines - 2 // the box's borders
 	if d.have {
 		out = append(out, "")
-		room := lines - len(out) - len(tail)
+		room := inside - len(out) - len(tail)
 		if lines <= 0 {
 			room = len(d.lines) // no size yet: nothing to fit
 		}
@@ -345,8 +350,5 @@ func (m *Model) renderDetail(lines int) string {
 		out = append(out, d.lines[d.scroll:min(len(d.lines), d.scroll+d.room)]...)
 	}
 	out = append(out, tail...)
-	if lines > 0 && len(out) > lines {
-		out = out[:lines]
-	}
-	return strings.Join(out, "\n")
+	return strings.Join(m.st.box(m.width, max(0, lines), title, right, out, true), "\n")
 }

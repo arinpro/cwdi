@@ -94,7 +94,7 @@ func TestBinaryOpensAnInstanceAgainstTheEmulator(t *testing.T) {
 	if _, err := term.Write([]byte("\r")); err != nil {
 		t.Fatal(err)
 	}
-	waitForText(t, s, "top SQL")
+	waitForText(t, s, "Top SQL")
 	// The load panel answers with a chart, or with the emulator's 501 for
 	// grouped metrics, shown like any AWS error (F14, ADR 0012).
 	waitForText(t, s, "vCPU", "pi:GetResourceMetrics")

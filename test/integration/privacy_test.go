@@ -105,7 +105,7 @@ func TestStatementTextStaysOnScreenAndClipboard(t *testing.T) {
 
 	waitForText(t, s, "privacy-1")
 	press("\r")
-	waitForText(t, s, "top SQL")
+	waitForText(t, s, "Top SQL")
 	// Performance Insights takes a while to show new activity: refresh
 	// until the sentinel statements' digest is listed, not only the
 	// setup's.

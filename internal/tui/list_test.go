@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,10 @@ type driver struct {
 	msgs chan tea.Msg
 	quit bool
 }
+
+// terminalQuery is the message tea.RequestBackgroundColor returns: Bubble
+// Tea's program asks the terminal and never hands it to the model.
+var terminalQuery = reflect.TypeOf(tea.RequestBackgroundColor())
 
 func drive(t *testing.T, f *awstest.Fake) *driver {
 	t.Helper()
@@ -47,6 +52,10 @@ func (d *driver) run(cmd tea.Cmd) {
 		case spinner.TickMsg:
 			// The spinner's own animation isn't under test here.
 		default:
+			if reflect.TypeOf(msg) == terminalQuery {
+				// The program answers it, not the model.
+				return
+			}
 			d.msgs <- msg
 		}
 	}()
@@ -121,10 +130,25 @@ func rowsInOrder(t *testing.T, view string, ids ...string) []int {
 func line(view, s string) string {
 	for l := range strings.SplitSeq(plain(view), "\n") { // text split by colour still matches
 		if strings.Contains(l, s) {
-			return l
+			return unframe(l)
 		}
 	}
 	return ""
+}
+
+// unframe is a panel's line without its box's side borders and the
+// space of padding inside them: the row as the panel drew it. The list's
+// box has no padding, so its rows keep their marker column.
+func unframe(l string) string {
+	inner, ok := strings.CutPrefix(l, "│")
+	if !ok {
+		return l
+	}
+	inner = strings.TrimSuffix(inner, "│")
+	if strings.HasPrefix(inner, " ") && strings.HasSuffix(inner, " ") {
+		inner = inner[1 : len(inner)-1]
+	}
+	return inner
 }
 
 func TestListSortedByIdentifierWithAllColumns(t *testing.T) {
@@ -392,7 +416,7 @@ func TestEnterOpensInstanceViewAndEscReturns(t *testing.T) {
 	d.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	v := d.view()
-	if !strings.Contains(v, "bravo") || strings.Contains(v, "beta") || !strings.Contains(v, "top SQL") {
+	if !strings.Contains(v, "bravo") || strings.Contains(v, "beta") || !strings.Contains(v, "Top SQL") {
 		t.Errorf("instance view =\n%s\nwant bravo's view (AC5)", v)
 	}
 	d.send(press("esc"))
@@ -661,7 +685,7 @@ func TestStatusLineFitsAndKeepsWhatToDo(t *testing.T) {
 		d.run(d.m.Init())
 		d.settle()
 		fits(t, d.view(), "no RDS/Aurora instances in eu-west-1")
-		if head := strings.SplitN(d.view(), "\n", 2)[0]; !strings.Contains(head, "window 1h") {
+		if head := strings.SplitN(d.view(), "\n", 2)[0]; !strings.Contains(plain(head), "last 1h") {
 			t.Errorf("a long profile pushed the window out of the header:\n%s", head)
 		}
 	})

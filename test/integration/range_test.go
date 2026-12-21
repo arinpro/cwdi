@@ -53,14 +53,14 @@ func TestBinaryOpensRelativeAndFixedRangesAgainstTheEmulator(t *testing.T) {
 
 	answered := func(s *screen) {
 		t.Helper()
-		waitForText(t, s, "top SQL")
+		waitForText(t, s, "Top SQL")
 		waitForText(t, s, "vCPU", "pi:GetResourceMetrics")
 		waitForText(t, s, "no SQL load in this window", "% █")
 	}
 
 	t.Run("custom window", func(t *testing.T) {
 		s := inTerminal(t, "--instance", "cwdi-range", "--window", "30m")
-		waitForText(t, s, "window 30m")
+		waitForText(t, s, "last 30m")
 		answered(s)
 	})
 	t.Run("fixed range", func(t *testing.T) {

@@ -203,8 +203,8 @@ func TestWindowKeysCycleAndRefetchWithPeriod(t *testing.T) {
 		if !top.Start.Equal(q.Start) || !top.End.Equal(q.End) || top.Period != q.Period {
 			t.Errorf("after %s: top SQL %+v doesn't ask for the load's bounds", s.key, top)
 		}
-		if h := line(d.view(), "window"); !strings.Contains(h, "window "+s.window) {
-			t.Errorf("after %s: header %q, want window %s", s.key, h, s.window)
+		if h := line(d.view(), "cwdi"); !strings.Contains(h, "last "+s.window) {
+			t.Errorf("after %s: header %q, want last %s", s.key, h, s.window)
 		}
 	}
 }
@@ -214,7 +214,7 @@ func TestWindowKeysOnlyActInTheView(t *testing.T) {
 	d := drive(t, f)
 	d.settle()
 	d.send(press("t"))
-	if h := line(d.view(), "window"); !strings.Contains(h, "window 1h") {
+	if h := line(d.view(), "cwdi"); !strings.Contains(h, "last 1h") {
 		t.Errorf("t on the list changed the window: %q", h)
 	}
 }
@@ -272,12 +272,12 @@ func TestVCPULineFromEachSource(t *testing.T) {
 func TestVCPULineDrawnOnlyWhenKnown(t *testing.T) {
 	i := viewInst()
 	i.ProcessorVCPUs = 0
-	// The x-axis's tick line and the panels' rules are drawn with ─ too;
+	// The x-axis's tick line and the boxes' borders are drawn with ─ too;
 	// only chart rows count.
 	chartRows := func(v string) string {
 		var keep []string
 		for l := range strings.SplitSeq(v, "\n") {
-			if p := plain(l); !strings.Contains(p, "┬") && !strings.HasPrefix(p, "─ ") && !strings.HasPrefix(p, "━ ") {
+			if p := plain(l); !strings.Contains(p, "┬") && !strings.HasPrefix(p, "╭") && !strings.HasPrefix(p, "╰") {
 				keep = append(keep, l)
 			}
 		}
@@ -338,7 +338,7 @@ func TestTopSQLRowsShowAASAndWaitSplit(t *testing.T) {
 	if !strings.Contains(first, "  3.00 ") || !strings.Contains(second, "  1.00 ") || strings.Contains(v, "%") {
 		t.Errorf("rows %q and %q, want loads 3.00 and 1.00 AAS and no share (R1b B10)", first, second)
 	}
-	if !strings.Contains(v, "top SQL · load (AAS)") {
+	if h := line(v, "Top SQL"); !strings.Contains(h, "load in AAS") {
 		t.Errorf("view lacks the AAS heading:\n%s", v)
 	}
 	if strings.Index(v, "SELECT * FROM orders") > strings.Index(v, "UPDATE stock") {
@@ -702,9 +702,8 @@ func TestTopSQLBarSplitsByWait(t *testing.T) {
 		return lipgloss.NewStyle().Transform(func(in string) string { return strings.Repeat(s, len([]rune(in))) })
 	}
 	colours := map[string]lipgloss.Style{"CPU": tag("C"), "IO": tag("I")}
-	grey := otherStyle
-	otherStyle = tag("o")
-	t.Cleanup(func() { otherStyle = grey })
+	s := newStyles(newTheme(true))
+	s.other = tag("o")
 	waits := []string{"CPU", "IO"}
 	cases := []struct {
 		name string
@@ -717,7 +716,7 @@ func TestTopSQLBarSplitsByWait(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := bar(tc.row, waits, 3, colours); got != tc.want {
+			if got := s.bar(tc.row, waits, 3, colours); got != tc.want {
 				t.Errorf("bar() = %q, want %q (AC10)", got, tc.want)
 			}
 		})
