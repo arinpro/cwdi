@@ -11,6 +11,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/arinpro/cwdi/internal/aws/awstest"
 )
@@ -72,5 +74,17 @@ func TestStartAsksTheTerminalForItsBackground(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), query) {
 		t.Errorf("output doesn't ask for the background colour:\n%q", out.String())
+	}
+}
+
+func TestMutedTextStaysGreyIn16Colours(t *testing.T) {
+	// Labels and the key bar's actions sit on a dark bar; a terminal with
+	// 16 colours must not get them as dark blue (ANSI 4), which barely
+	// shows on black.
+	for name, dark := range map[string]bool{"dark": true, "light": false} {
+		got := colorprofile.ANSI.Convert(newTheme(dark).muted)
+		if got != ansi.White && got != ansi.BrightBlack {
+			t.Errorf("%s theme's muted colour is %v in 16 colours, want white or bright black", name, got)
+		}
 	}
 }

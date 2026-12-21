@@ -35,7 +35,7 @@ func newTheme(dark bool) theme {
 	c := lipgloss.Color
 	if dark {
 		return theme{
-			muted: c("#8d96a0"), dim: c("#4c5561"),
+			muted: c("#8e949b"), dim: c("#4c5561"),
 			accent: c("#79aef8"), onAccent: c("#0d1117"),
 			surface: c("#171c24"), selection: c("#1d2a3f"),
 			ok: c("#5fc27e"), warn: c("#d9a53f"), err: c("#f2777a"), info: c("#6fc3df"),
