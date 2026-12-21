@@ -118,3 +118,15 @@ func TestClusterRolesKeepsEarlierPagesWhenALaterOneFails(t *testing.T) {
 		t.Errorf("%d roles with the error, want the first page's 200", len(got))
 	}
 }
+
+func TestToInstanceReadsAClusterReplicaSource(t *testing.T) {
+	// A DB instance read replica of a Multi-AZ DB cluster names its source
+	// cluster, not an instance, and isn't itself a cluster member.
+	got := toInstance(rdstypes.DBInstance{
+		Engine:                               awssdk.String("mysql"),
+		ReadReplicaSourceDBClusterIdentifier: awssdk.String("orders-cluster"),
+	})
+	if got.ReplicaOf != "orders-cluster" || got.Cluster != "" {
+		t.Errorf("toInstance() = %+v, want a replica of orders-cluster outside any cluster", got)
+	}
+}

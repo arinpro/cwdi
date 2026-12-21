@@ -33,7 +33,8 @@ type Instance struct {
 	// Cluster is the instance's DB cluster, or "". Its role in the
 	// cluster comes from Instances.ClusterRoles (R1b B13, ADR 0014).
 	Cluster string
-	// ReplicaOf is the instance a read replica copies, or "".
+	// ReplicaOf is the instance, or Multi-AZ DB cluster, a read replica
+	// copies, or "".
 	ReplicaOf string
 	// InsightsMode is the Database Insights mode: "standard" or "advanced".
 	InsightsMode string
@@ -161,7 +162,7 @@ func toInstance(d rdstypes.DBInstance) Instance {
 		ResourceID:         awssdk.ToString(d.DbiResourceId),
 		Engine:             awssdk.ToString(d.Engine),
 		EngineVersion:      awssdk.ToString(d.EngineVersion),
-		ReplicaOf:          awssdk.ToString(d.ReadReplicaSourceDBInstanceIdentifier),
+		ReplicaOf:          replicaSource(d),
 		Class:              awssdk.ToString(d.DBInstanceClass),
 		Status:             awssdk.ToString(d.DBInstanceStatus),
 		Cluster:            awssdk.ToString(d.DBClusterIdentifier),
@@ -190,4 +191,13 @@ func processorVCPUs(fs []rdstypes.ProcessorFeature) int {
 		}
 	}
 	return cores * threads
+}
+
+// replicaSource is what a read replica copies: an instance, or a Multi-AZ
+// DB cluster; "" when d isn't a replica.
+func replicaSource(d rdstypes.DBInstance) string {
+	if src := awssdk.ToString(d.ReadReplicaSourceDBInstanceIdentifier); src != "" {
+		return src
+	}
+	return awssdk.ToString(d.ReadReplicaSourceDBClusterIdentifier)
 }
