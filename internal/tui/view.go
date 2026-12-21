@@ -205,13 +205,13 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	// one session (FB8).
 	spec := chart.Spec{Series: series, Line: float64(v.vcpus), Min: 1}
 	// The y-axis's labels take a gutter as wide as the widest, which
-	// depends on the scale, which depends on the chart's width. The
-	// gutter only grows, so this settles, and the labels are those of the
-	// width drawn.
+	// depends on the scale, which depends on the chart's width. It starts
+	// at the zero label's width and only grows, bounded by the widest
+	// label, so this ends, and the labels are those of the width drawn.
 	gutter := len("0.00")
 	var scale float64
 	var top, mid, zero string
-	for range 4 {
+	for {
 		spec.Width = max(1, m.width-gutter-1)
 		scale = chart.Scale(spec)
 		top, mid, zero = yLabels(scale)

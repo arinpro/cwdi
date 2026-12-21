@@ -277,3 +277,14 @@ func TestMiddleLabelSitsOnItsValuesRow(t *testing.T) {
 		}
 	}
 }
+
+func TestAxisLayoutFollowsTheRangeNotThePoints(t *testing.T) {
+	// A 25-hour range spans two dates, so its labels carry the date, even
+	// when the points drawn fall within one (B8: chosen by the range).
+	f := fakeWith(viewInst())
+	f.LoadResult = loadOver(testNow.Add(-30*time.Minute), testNow)
+	d := openConfig(t, f, func(c *Config) { c.Range = timerange.Relative(25 * time.Hour) })
+	if l := xLabels(t, d.view()); !strings.Contains(l, "12/19 11:30") {
+		t.Errorf("x-axis %q, want MM/DD hh:mm labels for a range across midnight", l)
+	}
+}
