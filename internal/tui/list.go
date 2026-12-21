@@ -235,14 +235,14 @@ func (m *Model) renderList(lines int) string {
 	switch {
 	case len(l.rows) == 0 && l.err != nil:
 		// All but the status line may hold the cause.
-		fmt.Fprintf(&b, "%s\n%s\n", errStyle.Render(retryHint), m.listErrorCause(max(1, lines-2)))
+		fmt.Fprintf(&b, "%s\n%s\n", m.st.err.Render(retryHint), m.listErrorCause(max(1, lines-2)))
 	case len(l.rows) == 0 && l.loading:
-		b.WriteString(dimStyle.Render("loading instances…") + "\n")
+		b.WriteString(m.st.dim.Render("loading instances…") + "\n")
 	case len(l.rows) == 0 && l.cancelled:
-		b.WriteString(dimStyle.Render("listing cancelled · press r to reload") + "\n")
+		b.WriteString(m.st.dim.Render("listing cancelled · press r to reload") + "\n")
 	case len(l.rows) == 0 && l.done:
 		line := fmt.Sprintf("no RDS/Aurora instances in %s (profile %s)", sanitize.String(m.cfg.Region), sanitize.String(m.profileName())) // F8
-		b.WriteString(dimStyle.Render(truncate(line, m.width)) + "\n")
+		b.WriteString(m.st.dim.Render(truncate(line, m.width)) + "\n")
 	case len(l.rows) > 0 && l.err != nil:
 		// The status line says it failed; the cause takes one line below.
 		b.WriteString(m.table(rows, lines-3))
@@ -301,7 +301,7 @@ func (m *Model) table(rows []aws.Instance, height int) string {
 	fit(widths, m.width-2-len(sep)*(len(widths)-1)) // less the cursor marker and the gaps
 
 	var b strings.Builder
-	b.WriteString("  " + tableHeadStyle.Render(joinCells(columns, widths, sep)))
+	b.WriteString("  " + m.st.head.Render(joinCells(columns, widths, sep)))
 	b.WriteString("\n")
 	height = max(1, height)
 	start := max(0, m.list.cursor-height+1)
@@ -310,13 +310,13 @@ func (m *Model) table(rows []aws.Instance, height int) string {
 			// The bar spans the width; its cells take no colours of
 			// their own, which would end the reverse early.
 			row := "› " + joinCells(all[r], widths, sep)
-			b.WriteString(selStyle.Render(row+strings.Repeat(" ", max(0, m.width-lipgloss.Width(row)))) + "\n")
+			b.WriteString(m.st.sel.Render(row+strings.Repeat(" ", max(0, m.width-lipgloss.Width(row)))) + "\n")
 			continue
 		}
 		cells := padCells(all[r], widths)
-		cells[colStatus] = statusStyle(all[r][colStatus]).Render(cells[colStatus])
+		cells[colStatus] = m.st.status(all[r][colStatus]).Render(cells[colStatus])
 		if !rows[r].PIEnabled {
-			cells[colPI] = dimStyle.Render(cells[colPI])
+			cells[colPI] = m.st.dim.Render(cells[colPI])
 		}
 		b.WriteString("  " + strings.Join(cells, sep) + "\n")
 	}
@@ -389,7 +389,7 @@ func (m *Model) listStatus(shown int) string {
 	switch {
 	case l.err != nil && len(l.rows) > 0:
 		// A listing that failed partway keeps the rows it loaded.
-		state = errStyle.Render(retryHint)
+		state = m.st.err.Render(retryHint)
 	case l.loading && len(l.rows) > 0:
 		state = "loading…"
 	case l.cancelled && len(l.rows) > 0:
@@ -408,7 +408,7 @@ func (m *Model) listStatus(shown int) string {
 	// 2d+14 cells for d-digit totals, the state at most 37, and the cut
 	// filter with the separators at most 9, so it takes a count of ten
 	// digits to overflow.
-	return dimStyle.Render(join())
+	return m.st.dim.Render(join())
 }
 
 // joinNonEmpty joins the parts that aren't empty with sep.

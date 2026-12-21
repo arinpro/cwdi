@@ -88,7 +88,9 @@ type Model struct {
 	showHelp      bool
 	keys          keyMap
 	help          help.Model
-	spinner       spinner.Model
+	// st are the styles of the theme in use (theme.go).
+	st      styles
+	spinner spinner.Model
 
 	// fetches maps each call in flight to its cancel function.
 	fetches   map[int]context.CancelFunc
@@ -121,8 +123,9 @@ type fetchDoneMsg struct {
 func New(c Config) *Model {
 	return &Model{
 		cfg:     c,
+		st:      newStyles(newTheme()),
 		keys:    newKeyMap(),
-		help:    help.Model{ShortSeparator: " • ", FullSeparator: "    ", Ellipsis: "…", Styles: helpStyles()},
+		help:    help.Model{ShortSeparator: " • ", FullSeparator: "    ", Ellipsis: "…", Styles: newStyles(newTheme()).help()},
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		fetches: map[int]context.CancelFunc{},
 		list:    listState{id: noListing},
@@ -312,7 +315,7 @@ func (m *Model) render() string {
 	var foot string
 	switch {
 	case m.screen == screenInstance && m.view.picker != nil:
-		foot = dimStyle.Render(truncate(pickerKeys, m.width))
+		foot = m.st.dim.Render(truncate(pickerKeys, m.width))
 	case m.showHelp:
 		foot = m.help.FullHelpView(m.keys.FullHelp())
 	default:
@@ -325,7 +328,7 @@ func (m *Model) render() string {
 	switch m.screen {
 	case screenList:
 		if m.notice != "" {
-			body = errStyle.Render(truncate(sanitize.String(m.notice), m.width)) + "\n"
+			body = m.st.err.Render(truncate(sanitize.String(m.notice), m.width)) + "\n"
 			lines--
 		}
 		body += m.renderList(lines)
@@ -361,12 +364,12 @@ func (m *Model) header() string {
 		l = truncate(l, max(1, m.width-len(badge)-lipgloss.Width(right)-1))
 	}
 	pad := max(1, m.width-len(badge)-lipgloss.Width(l)-lipgloss.Width(right))
-	out := selStyle.Render(badge) + accentStyle.Render(l) + strings.Repeat(" ", pad) + accentStyle.Render(right)
+	out := m.st.sel.Render(badge) + m.st.accent.Render(l) + strings.Repeat(" ", pad) + m.st.accent.Render(right)
 	if m.rng.IsFixed() {
-		out += "\n" + dimStyle.Render(truncate(m.rangeText(), m.width))
+		out += "\n" + m.st.dim.Render(truncate(m.rangeText(), m.width))
 	}
 	if m.cfg.Endpoint != "" {
-		out += "\n" + dimStyle.Render(truncate("endpoint: "+sanitize.String(m.cfg.Endpoint), m.width))
+		out += "\n" + m.st.dim.Render(truncate("endpoint: "+sanitize.String(m.cfg.Endpoint), m.width))
 	}
 	return out
 }

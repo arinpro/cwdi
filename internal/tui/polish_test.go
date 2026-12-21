@@ -31,7 +31,7 @@ func twoInstances() *awstest.Fake {
 func TestListSelectedRowIsABar(t *testing.T) {
 	d := drive(t, twoInstances())
 	d.settleAll()
-	reverse := opening(selStyle)
+	reverse := opening(ts.sel)
 	sel, other := rawLine(d.view(), "db-1"), rawLine(d.view(), "db-2")
 	if !strings.Contains(sel, reverse) || !strings.Contains(plain(sel), "› db-1") {
 		t.Errorf("selected row %q, want › and the reverse bar", sel)
@@ -48,17 +48,17 @@ func TestListColoursStatusAndHeadings(t *testing.T) {
 	d := drive(t, twoInstances())
 	d.settleAll()
 	d.send(press("down")) // db-2 selected: db-1's cells keep their colours
-	if l := rawLine(d.view(), "db-1"); !strings.Contains(l, opening(okStyle)+"available") {
+	if l := rawLine(d.view(), "db-1"); !strings.Contains(l, opening(ts.ok)+"available") {
 		t.Errorf("row %q, want available in green", l)
 	}
-	if l := rawLine(d.view(), "IDENTIFIER"); !strings.Contains(l, opening(tableHeadStyle)+"IDENTIFIER") {
+	if l := rawLine(d.view(), "IDENTIFIER"); !strings.Contains(l, opening(ts.head)+"IDENTIFIER") {
 		t.Errorf("headings %q, want bold", l)
 	}
 	off := inst("db-3", "postgres")
 	off.PIEnabled = false
 	d = drive(t, &awstest.Fake{Pages: [][]aws.Instance{{inst("db-1", "postgres"), off}}})
 	d.settleAll()
-	if l := rawLine(d.view(), "db-3"); !strings.Contains(l, dimStyle.Render("PI off")) {
+	if l := rawLine(d.view(), "db-3"); !strings.Contains(l, ts.dim.Render("PI off")) {
 		t.Errorf("row %q, want PI off dim", l)
 	}
 }
@@ -78,7 +78,7 @@ func TestTabMovesTheHeavyRule(t *testing.T) {
 
 func TestSQLRowBarOnlyWithFocus(t *testing.T) {
 	d := open(t, hourFake())
-	reverse := opening(selStyle)
+	reverse := opening(ts.sel)
 	if l := rawLine(d.view(), "SELECT * FROM orders"); !strings.Contains(l, reverse) || !strings.Contains(plain(l), "›") {
 		t.Errorf("focused cursor row %q, want › and the bar", l)
 	}
@@ -116,7 +116,7 @@ func TestHeaderBarRightAlignsTheRange(t *testing.T) {
 	if p := plain(h); !strings.HasPrefix(p, " cwdi ") || !strings.HasSuffix(p, "window 1h") || lipgloss.Width(h) != d.m.width {
 		t.Errorf("header %q (%d wide), want the badge left and the range at the right edge of %d", p, lipgloss.Width(h), d.m.width)
 	}
-	if !strings.HasPrefix(h, opening(selStyle)) {
+	if !strings.HasPrefix(h, opening(ts.sel)) {
 		t.Errorf("header %q doesn't start with the reverse badge", h)
 	}
 }
@@ -125,10 +125,10 @@ func TestInstanceHeaderColoursRoleAndStatus(t *testing.T) {
 	d := open(t, clusterFake(member("db-w", "c1")))
 	d.settleAll()
 	h := rawLine(d.view(), "db-w ·")
-	if !strings.Contains(h, accentStyle.Render("db-w")) {
+	if !strings.Contains(h, ts.accent.Render("db-w")) {
 		t.Errorf("header %q, want the identifier in the accent", h)
 	}
-	if !strings.Contains(h, okStyle.Render("Writer")) || !strings.Contains(h, okStyle.Render("available")) {
+	if !strings.Contains(h, ts.ok.Render("Writer")) || !strings.Contains(h, ts.ok.Render("available")) {
 		t.Errorf("header %q, want Writer and available in green", h)
 	}
 }
@@ -207,7 +207,7 @@ func TestListStatesAreDim(t *testing.T) {
 			if tc.fake.Block == nil {
 				d.settleAll()
 			}
-			if l := rawLine(d.view(), tc.text); !strings.HasPrefix(l, opening(dimStyle)) {
+			if l := rawLine(d.view(), tc.text); !strings.HasPrefix(l, opening(ts.dim)) {
 				t.Errorf("%s line %q, want it dim", tc.name, l)
 			}
 		})

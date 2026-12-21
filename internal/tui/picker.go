@@ -271,14 +271,14 @@ func (m *Model) renderPicker(n int) []string {
 	if p.tab == tabAbsolute {
 		tabs = abs
 	}
-	out := []string{rule(fmt.Sprintf("custom range · %s · %s", tabs, m.zoneName()), m.width, true)}
+	out := []string{m.st.rule(fmt.Sprintf("custom range · %s · %s", tabs, m.zoneName()), m.width, true)}
 	if p.tab == tabRelative {
 		for r, row := range grid {
 			var b strings.Builder
 			for c, d := range row {
 				cell := fmt.Sprintf(" %4s ", timerange.Relative(d).Name())
 				if r == p.row && c == p.col && p.typed == "" {
-					cell = accentStyle.Render(fmt.Sprintf("[%4s]", timerange.Relative(d).Name()))
+					cell = m.st.accent.Render(fmt.Sprintf("[%4s]", timerange.Relative(d).Name()))
 				}
 				b.WriteString(cell)
 			}
@@ -288,17 +288,17 @@ func (m *Model) renderPicker(n int) []string {
 	} else {
 		field := func(i int) string {
 			if i == p.field {
-				return accentStyle.Render(p.fields[i] + "▏")
+				return m.st.accent.Render(p.fields[i] + "▏")
 			}
 			return p.fields[i] + " "
 		}
 		out = append(out,
 			fmt.Sprintf("start  %-11s %s", field(0), field(1)),
 			fmt.Sprintf("end    %-11s %s", field(2), field(3)),
-			dimStyle.Render("YYYY/MM/DD hh:mm:ss"))
+			m.st.dim.Render("YYYY/MM/DD hh:mm:ss"))
 	}
 	if p.err != "" {
-		out = append(out, errStyle.Render(p.err))
+		out = append(out, m.st.err.Render(p.err))
 	}
 	for i, l := range out {
 		out[i] = truncate(l, m.width)

@@ -10,6 +10,9 @@ import (
 
 var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
+// ts are the styles a model starts with, for tests to compare against.
+var ts = newStyles(newTheme())
+
 // opening is the escape sequence style starts its text with.
 func opening(style lipgloss.Style) string {
 	before, _, _ := strings.Cut(style.Render("x"), "x")
@@ -24,38 +27,38 @@ func TestStatusStyleByState(t *testing.T) {
 		status string
 		want   lipgloss.Style
 	}{
-		{"available", okStyle},
-		{"stopped", dimStyle},
-		{"stopping", dimStyle},
-		{"failed", errStyle},
-		{"incompatible-parameters", errStyle},
-		{"inaccessible-encryption-credentials", errStyle},
-		{"storage-full", errStyle},
-		{"modifying", warnStyle},
-		{"backing-up", warnStyle},
-		{"something-new", warnStyle},
+		{"available", ts.ok},
+		{"stopped", ts.dim},
+		{"stopping", ts.dim},
+		{"failed", ts.err},
+		{"incompatible-parameters", ts.err},
+		{"inaccessible-encryption-credentials", ts.err},
+		{"storage-full", ts.err},
+		{"modifying", ts.warn},
+		{"backing-up", ts.warn},
+		{"something-new", ts.warn},
 	}
 	for _, tc := range tests {
-		if got := statusStyle(tc.status); got.GetForeground() != tc.want.GetForeground() {
-			t.Errorf("statusStyle(%q) colour %v, want %v", tc.status, got.GetForeground(), tc.want.GetForeground())
+		if got := ts.status(tc.status); got.GetForeground() != tc.want.GetForeground() {
+			t.Errorf("ts.status(%q) colour %v, want %v", tc.status, got.GetForeground(), tc.want.GetForeground())
 		}
 	}
 }
 
 func TestRoleStyle(t *testing.T) {
-	for role, want := range map[string]lipgloss.Style{"Writer": okStyle, "Reader": cyanStyle, "Replica": cyanStyle} {
-		if got := roleStyle(role); got.GetForeground() != want.GetForeground() {
-			t.Errorf("roleStyle(%q) colour %v, want %v", role, got.GetForeground(), want.GetForeground())
+	for role, want := range map[string]lipgloss.Style{"Writer": ts.ok, "Reader": ts.info, "Replica": ts.info} {
+		if got := ts.role(role); got.GetForeground() != want.GetForeground() {
+			t.Errorf("ts.role(%q) colour %v, want %v", role, got.GetForeground(), want.GetForeground())
 		}
 	}
-	if got := roleStyle("Instance"); got.GetForeground() != (lipgloss.NoColor{}) {
-		t.Errorf("roleStyle(Instance) colour %v, want none", got.GetForeground())
+	if got := ts.role("Instance"); got.GetForeground() != (lipgloss.NoColor{}) {
+		t.Errorf("ts.role(Instance) colour %v, want none", got.GetForeground())
 	}
 }
 
 func TestRuleFillsTheWidthAndMarksFocus(t *testing.T) {
 	for _, w := range []int{80, 100} {
-		on, off := rule("load (AAS)", w, true), rule("load (AAS)", w, false)
+		on, off := ts.rule("load (AAS)", w, true), ts.rule("load (AAS)", w, false)
 		if lipgloss.Width(on) != w || lipgloss.Width(off) != w {
 			t.Errorf("at %d: widths %d and %d", w, lipgloss.Width(on), lipgloss.Width(off))
 		}
@@ -65,11 +68,11 @@ func TestRuleFillsTheWidthAndMarksFocus(t *testing.T) {
 		if p := plain(off); !strings.HasPrefix(p, "─ load (AAS) ─") || strings.Contains(p, "━") {
 			t.Errorf("unfocused rule %q, want light", p)
 		}
-		if !strings.HasPrefix(on, opening(accentStyle)) {
+		if !strings.HasPrefix(on, opening(ts.accent)) {
 			t.Errorf("focused rule isn't in the accent: %q", on)
 		}
 	}
-	long := rule(strings.Repeat("x", 100), 40, false)
+	long := ts.rule(strings.Repeat("x", 100), 40, false)
 	if lipgloss.Width(long) != 40 || !strings.Contains(plain(long), "…") {
 		t.Errorf("long title rule %q (%d wide), want cut with … to 40", plain(long), lipgloss.Width(long))
 	}

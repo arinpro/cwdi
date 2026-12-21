@@ -37,14 +37,6 @@ const (
 	barWidth = 16
 )
 
-// The colours of the chart's bands, in stack order: the top waits get
-// palette in turn, "other" is grey, and the vCPU line stands out in red.
-var (
-	palette    = []string{"2", "4", "3", "5", "6", "10", "12", "11", "13", "14"}
-	otherStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	lineStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
-)
-
 // viewKey handles a key on the instance screen.
 func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
@@ -163,9 +155,9 @@ func (m *Model) renderInstance(lines int) string {
 	// the class and status before it (B13).
 	// The identifier in the accent, the role and status in their colours;
 	// the separators stay unstyled, so the colours never split a word.
-	parts := []string{accentStyle.Render(sanitize.String(i.ID))}
+	parts := []string{m.st.accent.Render(sanitize.String(i.ID))}
 	if role := m.roleText(i); role != "" {
-		parts = append(parts, roleStyle(role).Render(role))
+		parts = append(parts, m.st.role(role).Render(role))
 	}
 	for _, s := range []string{engine, sanitize.String(i.Class)} {
 		if s != "" {
@@ -173,20 +165,20 @@ func (m *Model) renderInstance(lines int) string {
 		}
 	}
 	if s := sanitize.String(i.Status); s != "" {
-		parts = append(parts, statusStyle(s).Render(s))
+		parts = append(parts, m.st.status(s).Render(s))
 	}
 	out := []string{truncate(strings.Join(parts, " · "), m.width)}
 	if note := m.roleNote(i); note != "" {
-		out = append(out, dimStyle.Render(truncate(note, m.width)))
+		out = append(out, m.st.dim.Render(truncate(note, m.width)))
 	}
 	switch {
 	case v.describeID != noFetch:
-		out = append(out, dimStyle.Render("looking up "+truncate(sanitize.String(i.ID), m.width-14)+" …"))
+		out = append(out, m.st.dim.Render("looking up "+truncate(sanitize.String(i.ID), m.width-14)+" …"))
 	case !i.PIEnabled:
 		// It explains, and offers no fix: cwdi changes nothing (AC21).
 		out = append(out, piOffText)
 	case v.rangeErr != nil:
-		out = append(out, errStyle.Render(truncate(v.rangeErr.Error(), m.width)))
+		out = append(out, m.st.err.Render(truncate(v.rangeErr.Error(), m.width)))
 		if v.picker != nil { // the way out of a refused range (B4)
 			out = append(out, "")
 			out = append(out, m.renderPicker(lines-len(out))...)
@@ -195,7 +187,7 @@ func (m *Model) renderInstance(lines int) string {
 		avail := lines - len(out) // the header, and the role note if any
 		// 3 chart rows for the y-axis's 3 labels, with a status line too.
 		loadLines := max(8, avail*2/5)
-		colours := waitColours(v)
+		colours := m.st.waitColours(v)
 		out = append(out, m.loadPanel(loadLines, colours)...)
 		out = append(out, "")
 		if v.picker != nil {
@@ -215,9 +207,9 @@ func (m *Model) renderInstance(lines int) string {
 func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	v := &m.view
 	p := &v.load
-	status := panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), errorText(p.err))
+	status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), errorText(p.err))
 	if !p.have {
-		out := []string{rule("load", m.width, v.focus == focusChart)}
+		out := []string{m.st.rule("load", m.width, v.focus == focusChart)}
 		if status != "" {
 			out = append(out, truncate(status, m.width))
 		}
@@ -245,7 +237,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		break
 	}
 	caption := fmt.Sprintf("load (AAS) · %s · %s", m.zoneName(), m.vcpuLabel())
-	out := []string{rule(caption, m.width, v.focus == focusChart)}
+	out := []string{m.st.rule(caption, m.width, v.focus == focusChart)}
 	if status != "" {
 		out = append(out, truncate(status, m.width))
 	}
@@ -268,15 +260,15 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		case midRow:
 			label = mid
 		}
-		out = append(out, dimStyle.Render(fmt.Sprintf("%*s ", gutter, label))+colourCells(l, owners[r], styles))
+		out = append(out, m.st.dim.Render(fmt.Sprintf("%*s ", gutter, label))+m.st.colourCells(l, owners[r], styles))
 	}
 	ticks, times := m.xAxis(spec.Width)
 	pad := strings.Repeat(" ", gutter+1)
-	out = append(out, dimStyle.Render(pad+ticks), dimStyle.Render(pad+times))
+	out = append(out, m.st.dim.Render(pad+ticks), m.st.dim.Render(pad+times))
 	if !anyPoint(p.data.Total) {
 		return append(out, noLoadText) // F5: gaps, not a flat zero line (FB5)
 	}
-	return append(out, legend(labels, colours, m.width))
+	return append(out, m.st.legend(labels, colours, m.width))
 }
 
 // vcpuLabel names the chart's line: the count, or unknown with why when a
@@ -322,8 +314,8 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		// load and bar.
 		labels = fmt.Sprintf("%8s %8s %8s ", "calls/s", "rows/s", "ms/call")
 	}
-	out := []string{ruleInset("top SQL · load (AAS)", m.width, focused, 2+7+barWidth+1, labels)}
-	if status := panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
+	out := []string{m.st.ruleInset("top SQL · load (AAS)", m.width, focused, 2+7+barWidth+1, labels)}
+	if status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
 		out = append(out, truncate(status, m.width))
 	}
 	if !p.have {
@@ -357,9 +349,9 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 			// The bar covers all but the wait bar, whose coloured blocks
 			// reverse would invert.
 			rest += strings.Repeat(" ", max(0, m.width-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest)))
-			lead, rest = selStyle.Render(lead), selStyle.Render(rest)
+			lead, rest = m.st.sel.Render(lead), m.st.sel.Render(rest)
 		}
-		out = append(out, lead+bar(r, p.data.Waits, top, colours)+rest)
+		out = append(out, lead+m.st.bar(r, p.data.Waits, top, colours)+rest)
 	}
 	return out
 }
@@ -376,7 +368,7 @@ func cmpDesc(a, b float64) int {
 
 // bar draws r's load as barWidth cells scaled to top, split by wait in
 // the legend's colours; load beyond the listed waits is grey.
-func bar(r aws.SQLRow, waits []string, top float64, colours map[string]lipgloss.Style) string {
+func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[string]lipgloss.Style) string {
 	if top <= 0 {
 		return strings.Repeat(" ", barWidth)
 	}
@@ -389,12 +381,12 @@ func bar(r aws.SQLRow, waits []string, top float64, colours map[string]lipgloss.
 		cum += w
 		end := min(barWidth, int(math.Round(cum/top*barWidth)))
 		if end > used {
-			b.WriteString(styleFor(colours, waits[k]).Render(strings.Repeat("█", end-used)))
+			b.WriteString(s.styleFor(colours, waits[k]).Render(strings.Repeat("█", end-used)))
 			used = end
 		}
 	}
 	if end := min(barWidth, int(math.Round(r.Total/top*barWidth))); end > used {
-		b.WriteString(otherStyle.Render(strings.Repeat("█", end-used)))
+		b.WriteString(s.other.Render(strings.Repeat("█", end-used)))
 		used = end
 	}
 	return b.String() + strings.Repeat(" ", barWidth-used)
@@ -434,19 +426,6 @@ func errorText(err error) string {
 func isKind(err error, k aws.Kind) bool {
 	e, ok := errors.AsType[*aws.Error](err)
 	return ok && e.Kind == k
-}
-
-// panelStatus is a panel's status line: the failure, and, when older data
-// is still shown, that it's stale and since when (F1, F2). "" if fine.
-func panelStatus(err error, have bool, fetched, text string) string {
-	if err == nil {
-		return ""
-	}
-	s := errStyle.Render(text)
-	if have {
-		s += dimStyle.Render(" · " + fmt.Sprintf(staleFormat, fetched))
-	}
-	return s
 }
 
 // loadSeries returns the chart's series, the top waits then "other", on
@@ -493,12 +472,12 @@ func anyPoint(points []aws.Point) bool {
 // waitColours gives each wait its colour: the chart's waits in stack
 // order, then any other wait top SQL names, so a wait has one colour in
 // both panels. Wait names are sanitised, as the labels are.
-func waitColours(v *viewState) map[string]lipgloss.Style {
-	c := map[string]lipgloss.Style{"other": otherStyle}
+func (s styles) waitColours(v *viewState) map[string]lipgloss.Style {
+	c := map[string]lipgloss.Style{"other": s.other}
 	add := func(name string) {
 		name = sanitize.String(name)
 		if _, ok := c[name]; !ok {
-			c[name] = lipgloss.NewStyle().Foreground(lipgloss.Color(palette[(len(c)-1)%len(palette)]))
+			c[name] = s.waits[(len(c)-1)%len(s.waits)]
 		}
 	}
 	for _, w := range v.load.data.ByWait {
@@ -510,15 +489,15 @@ func waitColours(v *viewState) map[string]lipgloss.Style {
 	return c
 }
 
-func styleFor(c map[string]lipgloss.Style, wait string) lipgloss.Style {
+func (s styles) styleFor(c map[string]lipgloss.Style, wait string) lipgloss.Style {
 	if s, ok := c[sanitize.String(wait)]; ok {
 		return s
 	}
-	return otherStyle
+	return s.other
 }
 
 // colourCells colours a chart line by its cells' owners, a run at a time.
-func colourCells(line string, owners []int, styles []lipgloss.Style) string {
+func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style) string {
 	cells := []rune(line)
 	var b strings.Builder
 	for start := 0; start < len(cells); {
@@ -531,9 +510,9 @@ func colourCells(line string, owners []int, styles []lipgloss.Style) string {
 		case o >= 0 && o < len(styles):
 			b.WriteString(styles[o].Render(run))
 		case o == chart.LineCell:
-			b.WriteString(lineStyle.Render(run))
+			b.WriteString(s.line.Render(run))
 		case o == chart.Gap:
-			b.WriteString(dimStyle.Render(run))
+			b.WriteString(s.dim.Render(run))
 		default:
 			b.WriteString(run)
 		}
@@ -543,7 +522,7 @@ func colourCells(line string, owners []int, styles []lipgloss.Style) string {
 }
 
 // legend names the bands in their colours, as many as fit in width.
-func legend(labels []string, colours map[string]lipgloss.Style, width int) string {
+func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int) string {
 	var b strings.Builder
 	used := 0
 	for _, l := range labels {

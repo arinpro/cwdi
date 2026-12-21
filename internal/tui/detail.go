@@ -309,19 +309,19 @@ func (m *Model) copyText() tea.Cmd {
 func (m *Model) renderDetail(lines int) string {
 	d := &m.detail
 	out := []string{
-		rule(fmt.Sprintf("SQL · %.2f AAS · heaviest example in the window, literals included", d.row.Total), m.width, true),
-		dimStyle.Render(truncate("digest: "+oneLine(sanitize.String(d.row.Text)), m.width)),
+		m.st.rule(fmt.Sprintf("SQL · %.2f AAS · heaviest example in the window, literals included", d.row.Total), m.width, true),
+		m.st.dim.Render(truncate("digest: "+oneLine(sanitize.String(d.row.Text)), m.width)),
 		// At any width (R1b B12): the panel hides these below 110 columns.
-		dimStyle.Render(truncate(fmt.Sprintf("calls/s %s · rows/s %s · ms/call %s",
+		m.st.dim.Render(truncate(fmt.Sprintf("calls/s %s · rows/s %s · ms/call %s",
 			statText(d.row.Calls), statText(d.row.Rows), statText(d.row.LatencyMS)), m.width)),
 	}
 	switch {
 	case d.err != nil:
-		out = append(out, errStyle.Render(truncate(errorText(d.err), m.width)))
+		out = append(out, m.st.err.Render(truncate(errorText(d.err), m.width)))
 	case d.noExample:
 		out = append(out, noExampleText)
 	case d.id != noFetch && !d.have:
-		out = append(out, dimStyle.Render("fetching the statement …"))
+		out = append(out, m.st.dim.Render("fetching the statement …"))
 	case !d.have && d.text.Status == "PROCESSING":
 		out = append(out, processingText)
 	case !d.have && d.text.Status != "":
@@ -329,7 +329,7 @@ func (m *Model) renderDetail(lines int) string {
 	}
 	var tail []string
 	if d.have && d.text.Truncated {
-		tail = append(tail, dimStyle.Render(fmt.Sprintf(truncatedFormat, len(d.text.Text))))
+		tail = append(tail, m.st.dim.Render(fmt.Sprintf(truncatedFormat, len(d.text.Text))))
 	}
 	if d.notice != "" {
 		tail = append(tail, truncate(sanitize.String(d.notice), m.width))
