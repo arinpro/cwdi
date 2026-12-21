@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -436,7 +437,7 @@ func (m *Model) header() string {
 	}
 	right += " "
 	badge := " cwdi "
-	if v := sanitize.String(m.cfg.Version); v != "" {
+	if v := badgeVersion(sanitize.String(m.cfg.Version)); v != "" {
 		badge = " cwdi " + v + " "
 	}
 	badge = m.st.badge.Render(badge)
@@ -475,6 +476,19 @@ func (m *Model) header() string {
 		out += "\n" + m.st.dim.Render(truncate("endpoint: "+sanitize.String(m.cfg.Endpoint), m.width))
 	}
 	return out
+}
+
+// pseudoVersion matches the end of a Go pseudo-version, which a build
+// from a checkout gets: a 14-digit time and a 12-digit commit.
+var pseudoVersion = regexp.MustCompile(`[0-9]{14}-[0-9a-f]{12}(\+dirty)?$`)
+
+// badgeVersion is v as the badge shows it: "dev" for a pseudo-version,
+// which is too long for the header and names no release.
+func badgeVersion(v string) string {
+	if pseudoVersion.MatchString(v) {
+		return "dev"
+	}
+	return v
 }
 
 // crumb is the line under the header on an instance's screens: where you

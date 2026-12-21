@@ -181,3 +181,18 @@ func TestTooSmallScreenFrames(t *testing.T) {
 		t.Errorf("tiny terminal shows %q, want the plain line", got)
 	}
 }
+
+func TestBadgeShowsDevForPseudoVersions(t *testing.T) {
+	for v, want := range map[string]string{
+		"v0.1.0":                               "v0.1.0",
+		"0.1.0":                                "0.1.0",
+		"dev":                                  "dev",
+		"v0.0.0-20261221154954-304ee2611f89":   "dev",
+		"v0.1.1-0.20261221154954-304ee2611f89": "dev",
+		"v0.0.0-20261221154954-304ee2611f89+dirty": "dev",
+	} {
+		if got := badgeVersion(v); got != want {
+			t.Errorf("badgeVersion(%q) = %q, want %q", v, got, want)
+		}
+	}
+}
