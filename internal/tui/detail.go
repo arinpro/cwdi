@@ -270,6 +270,11 @@ func (d *detailState) wrap(width int) {
 		// length, not its square.
 		at := 0
 		for _, p := range strings.Split(ansi.Wrap(l, w, ""), "\n") {
+			// Wrapping drops the whole run of spaces it breaks at, which
+			// may be wider than the window searched.
+			for at < len(l) && l[at] == ' ' && !strings.HasPrefix(p, " ") {
+				at++
+			}
 			start := at
 			if k := strings.Index(l[at:min(len(l), at+len(p)+w)], p); toks != nil && k >= 0 {
 				start = at + k

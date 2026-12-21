@@ -179,3 +179,17 @@ func TestDetailKeepsItsPlaceAndColoursWhenTopSQLChanges(t *testing.T) {
 		t.Errorf("load row %q: CPU lost its colour when the new rows stopped naming it", raw)
 	}
 }
+
+func TestDetailHighlightsPastALongRunOfSpaces(t *testing.T) {
+	// At 10 cells, wrapping drops the whole run of spaces it breaks at,
+	// wider than the stretch searched for the next piece.
+	var d detailState
+	d.show(aws.SQLText{Text: "SELECT" + strings.Repeat(" ", 100) + "x FROM t"}, 10)
+	drawn := make([]string, 0, len(d.lines))
+	for k := range d.lines {
+		drawn = append(drawn, ts.draw(&d.lines[k]))
+	}
+	if got := strings.Join(drawn, "\n"); !strings.Contains(got, ts.kw.Render("FROM")) {
+		t.Errorf("FROM after a long run of spaces isn't a keyword: %q", got)
+	}
+}
