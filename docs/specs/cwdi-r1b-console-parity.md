@@ -6,6 +6,8 @@
   default and periods, AC10's share column, the `--window` flag, AC9's
   call counts and the threat model's cost row are superseded by this
   spec
+- Amended by ADR 0015 (2026-12-22): `t` opens the picker; `T`, `c` and
+  B1's cycle are gone (B1, B4 and the key table)
 - ADRs: ADR 0013, ADR 0014
 
 ## 1. Problem and users
@@ -65,7 +67,8 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 ## 3. Behaviour and acceptance criteria
 
 ### Windows
-- [x] **B1** `t`/`T` cycle the presets 5m → 30m → 3h → 12h and wrap; the
+- [x] **B1** *Keys superseded by ADR 0015: `t` opens the picker (B4) and
+  `T` is gone; the presets and default stand.* `t`/`T` cycle the presets 5m → 30m → 3h → 12h and wrap; the
   default is 3h. From a custom relative window, `t` goes to the next preset
   longer than it (wrapping) and `T` to the next shorter one. From an
   absolute range, `t` and `T` both switch to the preset nearest its span
@@ -81,7 +84,8 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   2 when only one is given, when combined with `--window`, when start
   isn't before end, when end is in the future, or when a local time
   doesn't exist (FB7).
-- [x] **B4** `c` in the instance view opens a picker. `Tab` switches
+- [x] **B4** `t` in the instance view (`c` before ADR 0015) opens a
+  picker, with the current range selected. `Tab` switches
   Relative and Absolute. Relative: the console's grid (minutes 5, 10, 15,
   30, 45; hours 1, 2, 3, 6, 8, 12; days 1 to 6; weeks 1 to 4) with arrows
   and `Enter`, plus a typed duration and unit. Absolute: four typed fields
@@ -89,7 +93,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   `hh:mm:ss`, validated as you type. `Enter`
   applies and makes the same calls as a window change; `Esc` cancels and
   makes no calls. While the picker is open only its keys and `Ctrl-C`
-  act (as with R1's list filter): `q`, `?`, `r` and `t`/`T` type or do
+  act (as with R1's list filter): `q`, `?`, `r` and `t` type or do
   nothing, and `Esc` closes the picker without cancelling the view's
   fetch or leaving the view.
 - [x] **B5** The period is the finest of 1s, 1m, 5m, 1h and 1d that gives
@@ -224,8 +228,7 @@ cwdi --help
 ### Keys
 | Where | Key | Action |
 |---|---|---|
-| Instance | `t` / `T` | Next or previous preset (5m, 30m, 3h, 12h); from a custom relative window, the nearest preset in that direction; from an absolute range, the preset nearest its span |
-| Instance | `c` | Open the custom range picker (new) |
+| Instance | `t` | Open the range picker on the current range (ADR 0015; was `t`/`T` cycling and `c`) |
 | Instance | `z` | Show times in local time or UTC (new); no call |
 | Picker | `Tab` | Switch Relative and Absolute |
 | Picker | `↑↓←→` | Move in the relative grid or between fields |

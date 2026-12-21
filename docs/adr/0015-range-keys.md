@@ -1,6 +1,6 @@
 # 0015. Range keys
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 - Deciders: @arinpro
 - Spec: [cwdi R1b, console parity for R1's screens](../specs/cwdi-r1b-console-parity.md)
@@ -55,5 +55,26 @@ back button for time.
 - Cost to change later: as A, plus keeping `T`'s meaning stable.
 
 ## Decision
+<!-- Drafted with Claude; chosen by the author from presented options. -->
+Option A. `t` on the instance view opens the range picker, with the
+current range selected: a preset's cell, the typed field for a custom
+window, or the Absolute tab for a fixed range. `T` and `c` are removed.
+The picker's hints name its keys, and the key bar shows `t range`. ADR
+0013's presets, default and period rule are unchanged; the spec R1b key
+table and B1 and B4 are amended to match.
+
+Option B is rejected because three range keys don't fit an 80-column key
+bar and confused users in the review. Option C is rejected because `T`
+would mean something different depending on history, which one word in
+the key bar can't explain.
 
 ## Consequences
+- One range key to learn and to show. Stepping to the next preset takes
+  `t`, an arrow and Enter instead of one press.
+- The tests that drive `t`/`T` cycling become picker-driven, with the same
+  ranges and fetches. B1's nearest-preset rule from a custom or absolute
+  range goes with the cycle; the picker selects the current range instead.
+- Adding a cycle key back after v0.1.0 isn't breaking; changing what `t`
+  does would be.
+- Watch for: users who want quick preset stepping. If they ask, a cycle
+  key can come back without breaking anyone.
