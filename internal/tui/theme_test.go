@@ -11,6 +11,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
@@ -85,6 +86,25 @@ func TestMutedTextStaysGreyIn16Colours(t *testing.T) {
 		got := colorprofile.ANSI.Convert(newTheme(dark).muted)
 		if got != ansi.White && got != ansi.BrightBlack {
 			t.Errorf("%s theme's muted colour is %v in 16 colours, want white or bright black", name, got)
+		}
+	}
+}
+
+func TestFillsCarryTheirOwnTextColour(t *testing.T) {
+	// The bars and the selection have the theme's fill; plain text on them
+	// must have the theme's colour too, not the terminal's, which may be
+	// dark on a light terminal that never says so.
+	for name, dark := range map[string]bool{"dark": true, "light": false} {
+		s := newStyles(newTheme(dark))
+		for fill, bg := range map[string]lipgloss.Style{"sel": s.sel, "fill": s.fill} {
+			got := s.on(bg, "plain "+s.dim.Render("label")+" text", 30)
+			for _, word := range []string{"plain", " text"} {
+				before, _, _ := strings.Cut(got, word)
+				last := before[strings.LastIndex(before, "\x1b["):]
+				if !strings.Contains(last, "38;") {
+					t.Errorf("%s theme, %s: %q starts after %q, want a foreground set", name, fill, word, last)
+				}
+			}
 		}
 	}
 }

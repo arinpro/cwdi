@@ -10,10 +10,11 @@ import (
 // "accent" rather than a colour, and a light background can swap them
 // all at once.
 type theme struct {
-	// muted is secondary text such as labels and states; dim is what
-	// should recede, such as borders and separators. Ordinary text has no
-	// colour of its own: it stays the terminal's.
-	muted, dim color.Color
+	// text is ordinary text on the theme's fills (the bars and the
+	// selection); elsewhere text keeps the terminal's own colour. muted is
+	// secondary text such as labels and states; dim is what should
+	// recede, such as borders and separators.
+	text, muted, dim color.Color
 	// accent marks what has focus; onAccent is text on an accent fill.
 	accent, onAccent color.Color
 	// surface fills the header and key bars; selection the selected row.
@@ -28,14 +29,14 @@ type theme struct {
 
 // newTheme is the theme for a dark background, or a light one. Colours
 // are full 24-bit: Bubble Tea's renderer lowers them to what the terminal
-// shows, 256 or 16 colours, and NO_COLOR drops them. Ordinary text keeps
-// the terminal's own colour, so it reads even if the background guess is
-// wrong.
+// shows, 256 or 16 colours, and NO_COLOR drops them. Text off the fills
+// keeps the terminal's own colour, so it reads even if the background
+// guess is wrong; text on them has the theme's, which goes with the fill.
 func newTheme(dark bool) theme {
 	c := lipgloss.Color
 	if dark {
 		return theme{
-			muted: c("#8e949b"), dim: c("#4c5561"),
+			text: c("#d5dae1"), muted: c("#8e949b"), dim: c("#4c5561"),
 			accent: c("#79aef8"), onAccent: c("#0d1117"),
 			surface: c("#171c24"), selection: c("#1d2a3f"),
 			ok: c("#5fc27e"), warn: c("#d9a53f"), err: c("#f2777a"), info: c("#6fc3df"),
@@ -47,7 +48,7 @@ func newTheme(dark bool) theme {
 		}
 	}
 	return theme{
-		muted: c("#59636e"), dim: c("#a3abb5"),
+		text: c("#1f2328"), muted: c("#59636e"), dim: c("#a3abb5"),
 		accent: c("#2563d4"), onAccent: c("#ffffff"),
 		surface: c("#eef1f5"), selection: c("#dce7fb"),
 		ok: c("#1a7f37"), warn: c("#9a6700"), err: c("#cf222e"), info: c("#0b6e99"),
