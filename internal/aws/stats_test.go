@@ -166,9 +166,10 @@ func TestRefusedStatisticsRetryOnceThenSkipForTheInstance(t *testing.T) {
 	}
 }
 
-func TestFaultBesidesStatisticsRetriesOnceThenStops(t *testing.T) {
+func TestFaultBesidesStatisticsIsReportedAndRetriedOnce(t *testing.T) {
 	// Every request fails, with statistics or without: the fault is
-	// elsewhere. It's reported, and the instance isn't marked as refusing.
+	// elsewhere. The retry reports it; the instance has been marked, so
+	// later calls skip the statistics and make no retry.
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
 		return piError(t, http.StatusBadRequest, "InvalidArgumentException", "StartTime must be before EndTime")
 	}}
@@ -179,8 +180,8 @@ func TestFaultBesidesStatisticsRetriesOnceThenStops(t *testing.T) {
 			t.Fatalf("error = %v, want InvalidArgumentException", err)
 		}
 	}
-	if n := rt.count("DescribeDimensionKeys"); n != 3 || askedStats(t, rt.reqs[2]) == nil {
-		t.Errorf("%d calls; want 3: one retry for the instance, then statistics asked for with no retry", n)
+	if n := rt.count("DescribeDimensionKeys"); n != 3 || askedStats(t, rt.reqs[2]) != nil {
+		t.Errorf("%d calls; want 3: one retry for the instance, then none and no statistics", n)
 	}
 }
 
@@ -193,39 +194,6 @@ func TestOtherErrorsAreNotRetried(t *testing.T) {
 	}
 	if n := rt.count("DescribeDimensionKeys"); n != 1 {
 		t.Errorf("%d calls, want 1: only an invalid argument may be the statistics", n)
-	}
-}
-
-func TestConcurrentRefusalsRetryOnceInAll(t *testing.T) {
-	release := make(chan struct{})
-	body := readFixture(t, "pi/topsql-postgres.json")
-	rt := &fixtureTransport{respond: func(_ string, req *http.Request) *http.Response {
-		if askedStats(t, req) != nil {
-			<-release
-			return piError(t, http.StatusBadRequest, "InvalidArgumentException", "AdditionalMetrics contains an invalid metric")
-		}
-		return piReply(t, http.StatusOK, body)
-	}}
-	s := newTestSession(t, rt)
-	var wg sync.WaitGroup
-	for range 6 {
-		wg.Go(func() {
-			if _, err := topSQLCall(t, s, "postgres"); err != nil {
-				t.Errorf("TopSQL() error = %v", err)
-			}
-		})
-	}
-	waitUntil(t, func() bool { return s.stats.waitingFor() == 5 }) // one asks, five wait
-	close(release)
-	wg.Wait()
-	withStats := 0
-	for _, req := range rt.reqs {
-		if askedStats(t, req) != nil {
-			withStats++
-		}
-	}
-	if n := rt.count("DescribeDimensionKeys"); withStats != 1 || n != 7 {
-		t.Errorf("%d calls, %d with statistics; want 7, one refused (FB2: one extra call per engine)", n, withStats)
 	}
 }
 
@@ -255,7 +223,7 @@ func TestUnrelatedFailureLeavesTheVerdictOpen(t *testing.T) {
 	}
 }
 
-func TestRetryFailingForAnotherReasonLeavesTheVerdictOpen(t *testing.T) {
+func TestRefusalIsRememberedEvenIfTheRetryFails(t *testing.T) {
 	var mu sync.Mutex
 	retries := 0
 	refuse := rejectStats(t, "The requested metric is not valid")
@@ -274,9 +242,9 @@ func TestRetryFailingForAnotherReasonLeavesTheVerdictOpen(t *testing.T) {
 	s := newTestSession(t, rt)
 	_, _ = topSQLCall(t, s, "postgres")
 	if _, err := topSQLCall(t, s, "postgres"); err != nil {
-		t.Fatalf("TopSQL() error = %v; want the next call to retry again and succeed", err)
+		t.Fatalf("TopSQL() error = %v; want the next call, without statistics, to succeed", err)
 	}
-	if n := rt.count("DescribeDimensionKeys"); n != 4 {
-		t.Errorf("%d calls; want 4: refusal, failed retry, refusal, retry", n)
+	if n := rt.count("DescribeDimensionKeys"); n != 3 || askedStats(t, rt.reqs[2]) != nil {
+		t.Errorf("%d calls; want 3: refusal, failed retry, then one call without statistics (FB2's bound)", n)
 	}
 }

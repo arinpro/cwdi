@@ -55,87 +55,30 @@ type Session struct {
 	pi      *pi.Client
 	ec2     *ec2.Client
 	vcpus   classCache
-	// stats is what this session knows of each instance's statistics,
-	// by resource id (R1b FB2).
-	stats statsGate
+	// noStats holds the instances, by resource id, whose statistics
+	// Performance Insights refused this session (R1b FB2).
+	noStats instanceSet
 }
 
-// statsVerdict is what TopSQL does about an instance's statistics.
-type statsVerdict int
-
-const (
-	// statsUnknown: the first call asks, and may retry without them.
-	statsUnknown statsVerdict = iota
-	// statsAsk: ask for them, with no retry.
-	statsAsk
-	// statsRefused: Performance Insights refused them; don't ask.
-	statsRefused
-)
-
-// statsGate holds each instance's statsVerdict and, while it's unknown,
-// the one call finding out, so concurrent calls can't each retry (FB2: at
-// most one extra call per instance per session). It follows classCache's
-// pattern.
-type statsGate struct {
-	mu      sync.Mutex
-	verdict map[string]statsVerdict
-	pending map[string]chan struct{} // closed when that call ends
-	waiting int                      // calls waiting on another's
+// instanceSet is a set of resource ids, safe for concurrent use.
+type instanceSet struct {
+	mu  sync.Mutex
+	ids map[string]bool
 }
 
-// waitingFor reports how many calls are waiting on another's, so tests
-// can tell when concurrent calls have queued.
-func (g *statsGate) waitingFor() int {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.waiting
+func (s *instanceSet) has(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ids[id]
 }
 
-// claim returns the instance's verdict. While it's unknown it lets one
-// caller find out (owner true; that caller must call decide) and makes
-// the rest wait for that one; a waiter gives up with ctx.
-func (g *statsGate) claim(ctx context.Context, instance string) (v statsVerdict, owner bool, err error) {
-	for {
-		g.mu.Lock()
-		if v := g.verdict[instance]; v != statsUnknown {
-			g.mu.Unlock()
-			return v, false, nil
-		}
-		wait, busy := g.pending[instance]
-		if !busy {
-			if g.pending == nil {
-				g.pending = map[string]chan struct{}{}
-			}
-			g.pending[instance] = make(chan struct{})
-			g.mu.Unlock()
-			return statsUnknown, true, nil
-		}
-		g.waiting++
-		g.mu.Unlock()
-		select {
-		case <-wait: // decided, or still unknown and free to try
-		case <-ctx.Done():
-		}
-		g.mu.Lock()
-		g.waiting--
-		g.mu.Unlock()
-		if ctx.Err() != nil {
-			return statsUnknown, false, ctx.Err()
-		}
+func (s *instanceSet) add(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ids == nil {
+		s.ids = map[string]bool{}
 	}
-}
-
-// decide records the owner's verdict for the instance, ends its call and
-// wakes the waiters.
-func (g *statsGate) decide(instance string, v statsVerdict) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.verdict == nil {
-		g.verdict = map[string]statsVerdict{}
-	}
-	g.verdict[instance] = v
-	close(g.pending[instance])
-	delete(g.pending, instance)
+	s.ids[id] = true
 }
 
 // Open loads the AWS configuration for s. It reads only the environment

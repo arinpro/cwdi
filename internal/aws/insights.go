@@ -297,38 +297,23 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 	if !ok {
 		return TopSQL{}, &Error{Kind: KindUnsupported, Op: opTopSQL, Code: q.Engine}
 	}
-	verdict, owner, err := in.s.stats.claim(ctx, q.ResourceID)
-	if err != nil {
-		return TopSQL{}, err
-	}
 	names := statNames(engine.Stats)
-	if verdict == statsRefused {
+	if in.s.noStats.has(q.ResourceID) {
 		names = nil
 	}
 	out, err := in.describeTopSQL(ctx, q, engine, names)
-	if owner {
-		// FB2: until this instance's verdict is known, an invalid argument
-		// may be the statistics, however AWS words it. One retry without
-		// them tells: if it succeeds they were the problem, and the
-		// instance skips them from now on; if it's refused the same way,
-		// the fault is elsewhere, and later calls ask for them with no
-		// retry. Any other failure, of either call (a timeout, a throttle,
-		// Esc), decides nothing, so the next call finds out afresh.
-		verdict = statsUnknown
-		switch {
-		case err == nil:
-			verdict = statsAsk
-		case names != nil && invalidArgument(err):
-			names = nil
-			out, err = in.describeTopSQL(ctx, q, engine, nil)
-			switch {
-			case err == nil:
-				verdict = statsRefused
-			case invalidArgument(err):
-				verdict = statsAsk // refused without them too: not the statistics
-			}
-		}
-		in.s.stats.decide(q.ResourceID, verdict)
+	if names != nil && invalidArgument(err) {
+		// FB2: AWS doesn't document how it words a refused statistic, so
+		// the first invalid argument on a request with statistics marks
+		// the instance as having none, for the session, and this call
+		// retries once without them. That bounds the cost at one extra
+		// call per instance, and top SQL never stays broken; if the fault
+		// was really elsewhere, the retry reports it and the instance
+		// shows "-" for its statistics. Two first fetches of one instance
+		// at once could each retry; the TUI keeps one in flight per view.
+		in.s.noStats.add(q.ResourceID)
+		names = nil
+		out, err = in.describeTopSQL(ctx, q, engine, nil)
 	}
 	if err != nil {
 		return TopSQL{}, err
