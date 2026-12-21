@@ -6,29 +6,33 @@ import (
 	"time"
 )
 
-func TestPeriodIsFinestWithAtMost2000Points(t *testing.T) {
+// Performance Insights returns at most 600 points per series in one
+// response, keeping the last ones (found against real AWS before v0.1.0:
+// a 15-minute range at 1s came back as its last 10 minutes), so the period
+// gives at most 600 (spec B5, open question 1).
+func TestPeriodIsFinestWithAtMost600Points(t *testing.T) {
 	cases := []struct {
 		name   string
 		length time.Duration
 		want   time.Duration
 	}{
 		{"5m", 5 * time.Minute, time.Second},
-		{"30m", 30 * time.Minute, time.Second},
-		{"33m20s is exactly 2,000 seconds", 33*time.Minute + 20*time.Second, time.Second},
-		{"one second past 33m20s", 33*time.Minute + 21*time.Second, time.Minute},
-		{"34m", 34 * time.Minute, time.Minute},
-		{"1h", time.Hour, time.Minute},
+		{"10m is exactly 600 seconds", 10 * time.Minute, time.Second},
+		{"one second past 10m", 10*time.Minute + time.Second, time.Minute},
+		{"15m", 15 * time.Minute, time.Minute},
+		{"30m", 30 * time.Minute, time.Minute},
 		{"3h", 3 * time.Hour, time.Minute},
-		{"12h", 12 * time.Hour, time.Minute},
-		{"1d", day, time.Minute},
-		{"33h20m is exactly 2,000 minutes", 33*time.Hour + 20*time.Minute, time.Minute},
+		{"10h is exactly 600 minutes", 10 * time.Hour, time.Minute},
+		{"one second past 10h", 10*time.Hour + time.Second, 5 * time.Minute},
+		{"12h", 12 * time.Hour, 5 * time.Minute},
+		{"1d", day, 5 * time.Minute},
 		{"2d", 2 * day, 5 * time.Minute},
-		{"6d22h40m is exactly 2,000 five-minute points", 6*day + 22*time.Hour + 40*time.Minute, 5 * time.Minute},
+		{"50h is exactly 600 five-minute points", 50 * time.Hour, 5 * time.Minute},
+		{"one second past 50h", 50*time.Hour + time.Second, time.Hour},
 		{"7d", week, time.Hour},
-		{"4w", 4 * week, time.Hour},
-		{"83d", 83 * day, time.Hour},
-		{"83d8h is exactly 2,000 hours", 83*day + 8*time.Hour, time.Hour},
-		{"84d", 84 * day, day},
+		{"25d is exactly 600 hours", 25 * day, time.Hour},
+		{"one second past 25d", 25*day + time.Second, day},
+		{"4w", 4 * week, day},
 		{"15 months", 456 * day, day},
 	}
 	for _, tc := range cases {
