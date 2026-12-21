@@ -122,7 +122,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   call, `ExampleSQL`); the range is never clamped.
 
 ### Chart
-- [ ] **B8** The y-axis has at least 3 labels in AAS (0, middle, top of the
+- [x] **B8** The y-axis has at least 3 labels in AAS (0, middle, top of the
   scale) with 2 decimals. The x-axis has at least 3 time labels under tick
   marks, chosen in this order: `hh:mm` for a range within one date;
   `MM/DD hh:mm` for any other range of up to 7 days (across midnight or a
@@ -134,7 +134,8 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   the header's range. An applied range keeps the same instants and
   switching makes no call. The picker opens in the selected zone and its
   typed times are read in it; `z` isn't a picker key (B4). `--utc` starts in UTC. Tests inject the
-  zone.
+  zone. *M2 covers the axis, the header and `--utc`; the picker's part
+  comes with the picker (M3), which ticks B9.*
 
 ### Top SQL
 - [x] **B10** Each row's load is its average AAS over the window, with 2
