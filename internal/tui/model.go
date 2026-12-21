@@ -294,7 +294,7 @@ func (m *Model) syncKeys() {
 		}
 	}
 	set(onList, &m.keys.Filter, &m.keys.Back)
-	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down)
+	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
 	set(onList || live, &m.keys.Open)
 	set(!onList, &m.keys.Return)
 	set(live, &m.keys.Window)

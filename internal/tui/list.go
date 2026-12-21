@@ -110,6 +110,10 @@ func (m *Model) listKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 		l.cursor = max(0, l.cursor-1)
 	case key.Matches(msg, m.keys.Down):
 		l.cursor = min(l.cursor+1, max(0, len(l.visible())-1))
+	case key.Matches(msg, m.keys.Top):
+		l.cursor = 0
+	case key.Matches(msg, m.keys.Bottom):
+		l.cursor = max(0, len(l.visible())-1)
 	case key.Matches(msg, m.keys.Filter):
 		l.filtering = true
 	case key.Matches(msg, m.keys.Refresh):

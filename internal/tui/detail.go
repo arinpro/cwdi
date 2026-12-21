@@ -339,6 +339,10 @@ func (m *Model) detailKey(msg tea.KeyPressMsg) tea.Cmd {
 		d.scrollBy(-page)
 	case key.Matches(msg, m.keys.PageDown):
 		d.scrollBy(page)
+	case key.Matches(msg, m.keys.Top):
+		d.scroll = 0
+	case key.Matches(msg, m.keys.Bottom):
+		d.scrollBy(len(d.lines)) // scrollBy stops at the last page
 	case key.Matches(msg, m.keys.Copy):
 		return m.copyText()
 	}

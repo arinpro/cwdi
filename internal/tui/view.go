@@ -56,6 +56,10 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.view.cursor = max(0, m.view.cursor-1)
 	case key.Matches(msg, m.keys.Down):
 		m.view.cursor = max(0, min(m.view.cursor+1, len(m.view.sql.data.Rows)-1))
+	case key.Matches(msg, m.keys.Top):
+		m.view.cursor = 0
+	case key.Matches(msg, m.keys.Bottom):
+		m.view.cursor = max(0, len(m.view.sql.data.Rows)-1)
 	case key.Matches(msg, m.keys.Open):
 		rows := sortedRows(m.view.sql.data)
 		if !m.view.sql.have || m.view.cursor >= len(rows) {

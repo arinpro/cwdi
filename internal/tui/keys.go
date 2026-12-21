@@ -8,6 +8,9 @@ import "charm.land/bubbles/v2/key"
 type keyMap struct {
 	Quit, Help, Back, Refresh key.Binding
 	Up, Down, Filter, Open    key.Binding
+	// Top and Bottom jump to the first and last row, or the text's ends;
+	// Top's help names both keys, so Bottom has none of its own.
+	Top, Bottom key.Binding
 	// Return is Esc off the list, where going back is all it does.
 	// Window opens the range picker (ADR 0015).
 	Return, Window key.Binding
@@ -25,6 +28,8 @@ func newKeyMap() keyMap {
 		Refresh:  key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
 		Up:       key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "up")),
 		Down:     key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "down")),
+		Top:      key.NewBinding(key.WithKeys("g", "home"), key.WithHelp("g/G", "first / last")),
+		Bottom:   key.NewBinding(key.WithKeys("G", "end")),
 		Filter:   key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
 		Open:     key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open")),
 		Return:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"), key.WithDisabled()),
@@ -44,7 +49,7 @@ func (k keyMap) ShortHelp() []key.Binding {
 // FullHelp is what ? shows.
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{k.Up, k.Down, k.Open, k.Filter},
+		{k.Up, k.Down, k.Top, k.Open, k.Filter},
 		{k.Window, k.Zone, k.Return, k.Refresh},
 		{k.PageUp, k.PageDown, k.Copy},
 		{k.Back, k.Help, k.Quit},
