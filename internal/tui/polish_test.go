@@ -48,7 +48,7 @@ func TestListColoursStatusAndHeadings(t *testing.T) {
 	d := drive(t, twoInstances())
 	d.settleAll()
 	d.send(press("down")) // db-2 selected: db-1's cells keep their colours
-	if l := rawLine(d.view(), "db-1"); !strings.Contains(l, okStyle.Render("available")) {
+	if l := rawLine(d.view(), "db-1"); !strings.Contains(l, opening(okStyle)+"available") {
 		t.Errorf("row %q, want available in green", l)
 	}
 	if l := rawLine(d.view(), "IDENTIFIER"); !strings.Contains(l, opening(tableHeadStyle)+"IDENTIFIER") {
@@ -81,6 +81,15 @@ func TestSQLRowBarOnlyWithFocus(t *testing.T) {
 	reverse := opening(selStyle)
 	if l := rawLine(d.view(), "SELECT * FROM orders"); !strings.Contains(l, reverse) || !strings.Contains(plain(l), "›") {
 		t.Errorf("focused cursor row %q, want › and the bar", l)
+	}
+	l := rawLine(d.view(), "SELECT * FROM orders")
+	if lipgloss.Width(l) != d.m.width {
+		t.Errorf("cursor row is %d wide, want the full %d", lipgloss.Width(l), d.m.width)
+	}
+	// The wait bar sits between the two reversed spans, not inside one:
+	// reverse would invert its coloured blocks.
+	if parts := strings.Split(l, reverse); len(parts) != 3 || !strings.Contains(parts[1], "█") {
+		t.Errorf("cursor row %q, want the reverse to skip the wait bar", l)
 	}
 	if l := rawLine(d.view(), "UPDATE stock"); strings.Contains(l, reverse) {
 		t.Errorf("another row %q has the bar", l)
@@ -116,6 +125,9 @@ func TestInstanceHeaderColoursRoleAndStatus(t *testing.T) {
 	d := open(t, clusterFake(member("db-w", "c1")))
 	d.settleAll()
 	h := rawLine(d.view(), "db-w ·")
+	if !strings.Contains(h, accentStyle.Render("db-w")) {
+		t.Errorf("header %q, want the identifier in the accent", h)
+	}
 	if !strings.Contains(h, okStyle.Render("Writer")) || !strings.Contains(h, okStyle.Render("available")) {
 		t.Errorf("header %q, want Writer and available in green", h)
 	}
@@ -143,5 +155,75 @@ func TestListFitsAt80x24(t *testing.T) {
 		if w := lipgloss.Width(l); w > 80 {
 			t.Errorf("line %d wide: %q", w, plain(l))
 		}
+	}
+}
+
+func TestWideGapGivesWayBeforeAnyColumnIsCut(t *testing.T) {
+	aurora := inst("aur1-w", "aurora-postgresql")
+	aurora.Class, aurora.Cluster = "db.t4g.medium", "aur1"
+	off := inst("stopped1", "postgres")
+	off.Status, off.PIEnabled = "stopped", false
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{aurora, inst("pi7", "postgres"), off}}})
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	d.settleAll()
+	v := plain(d.view())
+	if strings.Contains(v, "…") || !strings.Contains(v, "CLUSTER") || strings.Count(v, "available") != 2 {
+		t.Errorf("at 80 columns a column was cut that fits with single gaps:\n%s", v)
+	}
+	d.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	if !strings.Contains(plain(line(d.view(), "IDENTIFIER")), "IDENTIFIER  ENGINE") {
+		t.Errorf("at 120 columns the gap isn't 2:\n%s", d.view())
+	}
+}
+
+func TestFooterUsesTheTerminalsColours(t *testing.T) {
+	d := open(t, hourFake())
+	for _, v := range []string{d.view(), func() string { d.send(press("?")); return d.view() }()} {
+		if strings.Contains(v, "38;5;") || strings.Contains(v, "38;2;") {
+			t.Errorf("a colour outside the terminal's 16 is used:\n%q", v)
+		}
+	}
+}
+
+func TestListStatesAreDim(t *testing.T) {
+	tests := []struct {
+		name, text string
+		fake       *awstest.Fake
+		cancel     bool
+	}{
+		{"loading", "loading instances…", &awstest.Fake{Block: make(chan struct{})}, false},
+		{"cancelled", "listing cancelled", &awstest.Fake{Block: make(chan struct{})}, true},
+		{"empty", "no RDS/Aurora instances", &awstest.Fake{}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.fake.Block != nil {
+				defer close(tc.fake.Block)
+			}
+			d := drive(t, tc.fake)
+			if tc.cancel {
+				d.send(press("esc"))
+			}
+			if tc.fake.Block == nil {
+				d.settleAll()
+			}
+			if l := rawLine(d.view(), tc.text); !strings.HasPrefix(l, opening(dimStyle)) {
+				t.Errorf("%s line %q, want it dim", tc.name, l)
+			}
+		})
+	}
+}
+
+func TestPickerAndDetailTitlesAreRules(t *testing.T) {
+	d := open(t, hourFake())
+	d.send(press("c"))
+	if l := line(d.view(), "custom range"); !strings.HasPrefix(l, "━ custom range") {
+		t.Errorf("picker title %q, want a heavy rule", l)
+	}
+	d.send(press("esc"))
+	d.send(press("enter"))
+	d.settleAll()
+	if l := line(d.view(), "SQL ·"); !strings.HasPrefix(l, "━ SQL ·") {
+		t.Errorf("detail title %q, want a heavy rule", l)
 	}
 }

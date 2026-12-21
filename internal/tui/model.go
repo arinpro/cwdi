@@ -122,7 +122,7 @@ func New(c Config) *Model {
 	return &Model{
 		cfg:     c,
 		keys:    newKeyMap(),
-		help:    help.New(),
+		help:    help.Model{ShortSeparator: " • ", FullSeparator: "    ", Ellipsis: "…", Styles: helpStyles()},
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		fetches: map[int]context.CancelFunc{},
 		list:    listState{id: noListing},
@@ -316,7 +316,7 @@ func (m *Model) render() string {
 	case m.showHelp:
 		foot = m.help.FullHelpView(m.keys.FullHelp())
 	default:
-		foot = dimStyle.Render(m.help.ShortHelpView(m.keys.ShortHelp()))
+		foot = m.help.ShortHelpView(m.keys.ShortHelp())
 	}
 	// The lines left for the body once the header, the footer (as tall as
 	// it is drawn now) and the two blank lines are placed.
@@ -354,19 +354,14 @@ func (m *Model) header() string {
 		right += " " + m.spinner.View()
 	}
 	const badge = " cwdi "
-	left := func() string { return fmt.Sprintf(" %s │ profile %s", region, profile) }
-	// A long profile gives way first, then the region, so the range and
-	// the spinner stay drawn.
-	room := m.width - len(badge) - lipgloss.Width(right) - 1
-	if over := lipgloss.Width(left()) - room; m.width > 0 && over > 0 {
-		profile = truncate(profile, max(1, lipgloss.Width(profile)-over))
-	}
-	l := left()
+	// Cut from the right, a long profile gives way first, then the
+	// region, so the range and the spinner stay drawn.
+	l := fmt.Sprintf(" %s │ profile %s", region, profile)
 	if m.width > 0 {
-		l = truncate(l, max(1, room))
+		l = truncate(l, max(1, m.width-len(badge)-lipgloss.Width(right)-1))
 	}
 	pad := max(1, m.width-len(badge)-lipgloss.Width(l)-lipgloss.Width(right))
-	out := selStyle.Render(badge) + headerStyle.Render(l) + strings.Repeat(" ", pad) + headerStyle.Render(right)
+	out := selStyle.Render(badge) + accentStyle.Render(l) + strings.Repeat(" ", pad) + accentStyle.Render(right)
 	if m.rng.IsFixed() {
 		out += "\n" + dimStyle.Render(truncate(m.rangeText(), m.width))
 	}

@@ -289,10 +289,19 @@ func (m *Model) table(rows []aws.Instance, height int) string {
 			widths[c] = max(widths[c], lipgloss.Width(s))
 		}
 	}
-	fit(widths, m.width-2-len(gap)*(len(widths)-1)) // less the cursor marker and the gaps
+	// Two spaces between columns read better, but give way to one before
+	// any column is cut.
+	sep, natural := "  ", 0
+	for _, w := range widths {
+		natural += w
+	}
+	if natural+2+len(sep)*(len(widths)-1) > m.width {
+		sep = " "
+	}
+	fit(widths, m.width-2-len(sep)*(len(widths)-1)) // less the cursor marker and the gaps
 
 	var b strings.Builder
-	b.WriteString("  " + tableHeadStyle.Render(joinCells(columns, widths)))
+	b.WriteString("  " + tableHeadStyle.Render(joinCells(columns, widths, sep)))
 	b.WriteString("\n")
 	height = max(1, height)
 	start := max(0, m.list.cursor-height+1)
@@ -300,7 +309,7 @@ func (m *Model) table(rows []aws.Instance, height int) string {
 		if r == m.list.cursor {
 			// The bar spans the width; its cells take no colours of
 			// their own, which would end the reverse early.
-			row := "› " + joinCells(all[r], widths)
+			row := "› " + joinCells(all[r], widths, sep)
 			b.WriteString(selStyle.Render(row+strings.Repeat(" ", max(0, m.width-lipgloss.Width(row)))) + "\n")
 			continue
 		}
@@ -309,13 +318,10 @@ func (m *Model) table(rows []aws.Instance, height int) string {
 		if !rows[r].PIEnabled {
 			cells[colPI] = dimStyle.Render(cells[colPI])
 		}
-		b.WriteString("  " + strings.Join(cells, gap) + "\n")
+		b.WriteString("  " + strings.Join(cells, sep) + "\n")
 	}
 	return b.String()
 }
-
-// gap separates a table's columns.
-const gap = "  "
 
 // fitOrder is the order fit shrinks columns in, each to its minColumn:
 // the open-ended cluster first, then status (RDS has statuses such as
@@ -342,9 +348,10 @@ func fit(widths []int, total int) {
 	}
 }
 
-// joinCells pads or truncates each cell to its width and joins them.
-func joinCells(cells []string, widths []int) string {
-	return strings.Join(padCells(cells, widths), gap)
+// joinCells pads or truncates each cell to its width and joins them with
+// sep.
+func joinCells(cells []string, widths []int, sep string) string {
+	return strings.Join(padCells(cells, widths), sep)
 }
 
 // padCells pads or truncates each cell to its width.

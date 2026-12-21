@@ -263,7 +263,7 @@ func (m *Model) renderPicker(n int) []string {
 			for c, d := range row {
 				cell := fmt.Sprintf(" %4s ", timerange.Relative(d).Name())
 				if r == p.row && c == p.col && p.typed == "" {
-					cell = headerStyle.Render(fmt.Sprintf("[%4s]", timerange.Relative(d).Name()))
+					cell = accentStyle.Render(fmt.Sprintf("[%4s]", timerange.Relative(d).Name()))
 				}
 				b.WriteString(cell)
 			}
@@ -273,7 +273,7 @@ func (m *Model) renderPicker(n int) []string {
 	} else {
 		field := func(i int) string {
 			if i == p.field {
-				return headerStyle.Render(p.fields[i] + "▏")
+				return accentStyle.Render(p.fields[i] + "▏")
 			}
 			return p.fields[i] + " "
 		}

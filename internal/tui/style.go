@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 
+	"charm.land/bubbles/v2/help"
 	"charm.land/lipgloss/v2"
 )
 
@@ -11,8 +12,7 @@ import (
 // Every cue they give has a form without colour too: the › marker beside
 // the selection bar, the heavy rule of the focused panel, the status word.
 var (
-	headerStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12"))
-	accentStyle = headerStyle
+	accentStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12"))
 	dimStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 	errStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
 	okStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
@@ -25,6 +25,16 @@ var (
 	// lipgloss underlines cell by cell, splitting the words.
 	tableHeadStyle = lipgloss.NewStyle().Bold(true)
 )
+
+// helpStyles replace the key help's own, which are fixed greys tuned for
+// dark themes, with the terminal's colours: keys bold, the rest dim.
+func helpStyles() help.Styles {
+	key := lipgloss.NewStyle().Bold(true)
+	return help.Styles{
+		Ellipsis: dimStyle, ShortKey: key, ShortDesc: dimStyle, ShortSeparator: dimStyle,
+		FullKey: key, FullDesc: dimStyle, FullSeparator: dimStyle,
+	}
+}
 
 // statusStyle colours an instance status by what it means: available is
 // well, stopped is idle, a failure or a state needing action is red, and
