@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -131,7 +132,8 @@ func TestClusterRolesDeniedShowsUnknownWithAction(t *testing.T) {
 	replica.ID, replica.ReplicaOf = "db-rep", "db-1"
 	f := clusterFake(member("db-w", "c1"), replica)
 	f.Errs = map[string]error{"ClusterRoles": &aws.Error{Kind: aws.KindDenied, Op: "rds:DescribeDBClusters", Action: "rds:DescribeDBClusters"}}
-	d := open(t, f) // opens db-rep, first by identifier
+	f.Clusters = nil // a denial reads no page
+	d := open(t, f)  // opens db-rep, first by identifier
 	if h := line(d.view(), "db-rep ·"); !strings.Contains(h, "Replica") || strings.Contains(h, "unknown") {
 		t.Errorf("header %q, want Replica unaffected by the denial (FB1)", h)
 	}
@@ -156,18 +158,90 @@ func TestRoleHeaderFitsAt80Columns(t *testing.T) {
 	i.EngineVersion = "16.4.R2-preview-build-2026"
 	f := clusterFake(i)
 	f.Errs = map[string]error{"ClusterRoles": &aws.Error{Kind: aws.KindDenied, Op: "rds:DescribeDBClusters", Action: "rds:DescribeDBClusters"}}
+	f.Clusters = nil // a denial reads no page
 	d := open(t, f)
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	v := d.view()
 	if n := strings.Count(v, "\n") + 1; n > 24 {
 		t.Errorf("view is %d lines, over 24: the role note took room the panels kept", n)
 	}
-	if !strings.Contains(v, "role unknown: missing permission") || !strings.Contains(v, "SELECT * FROM orders") {
-		t.Errorf("at 80×24 the note or top SQL is missing:\n%s", v)
+	// Both top-SQL rows show: the note's line came out of the panels'
+	// room, not off the bottom of the view.
+	if !strings.Contains(v, "role unknown: missing permission") || !strings.Contains(v, "SELECT * FROM orders") || !strings.Contains(v, "UPDATE stock") {
+		t.Errorf("at 80×24 the note or a top-SQL row is missing:\n%s", v)
 	}
 	for _, l := range strings.Split(v, "\n") {
 		if w := lipgloss.Width(l); w > 80 {
 			t.Errorf("line is %d wide, over 80: %q", w, l)
 		}
+	}
+}
+
+// heldRoles is a fake whose ClusterRoles waits for release.
+type heldRoles struct {
+	*awstest.Fake
+	release chan struct{}
+}
+
+func (h heldRoles) ClusterRoles(ctx context.Context, cluster string) (map[string]bool, error) {
+	select {
+	case <-h.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return h.Fake.ClusterRoles(ctx, cluster)
+}
+
+func TestHeaderShowsRolePendingWhileClusterCallRuns(t *testing.T) {
+	f := clusterFake(member("db-w", "c1"))
+	h := heldRoles{Fake: f, release: make(chan struct{})}
+	d := driveConfig(t, f, func(c *Config) { c.Instances = h })
+	d.settle()
+	d.send(press("enter"))
+	if l := line(d.view(), "db-w ·"); !strings.Contains(l, "· role …") || strings.Contains(d.view(), "unknown") {
+		t.Errorf("header %q while the call runs, want role … and no unknown", l)
+	}
+	close(h.release)
+	d.settleAll()
+	if l := line(d.view(), "db-w ·"); !strings.Contains(l, "· Writer") {
+		t.Errorf("header %q once the call ends, want Writer", l)
+	}
+}
+
+func TestRolesReadBeforeAFailureStillShow(t *testing.T) {
+	f := clusterFake(member("db-w", "c1"), member("db-x", "c1"))
+	f.Errs = map[string]error{"ClusterRoles": &aws.Error{Kind: aws.KindThrottled, Op: "rds:DescribeDBClusters"}}
+	d := open(t, f) // opens db-w, first by identifier
+	v := d.view()
+	if l := line(v, "db-w ·"); !strings.Contains(l, "· Writer") || strings.Contains(v, "role unknown:") {
+		t.Errorf("header %q, want Writer and no note: its role was read before the failure\n%s", l, v)
+	}
+	d.send(press("esc"))
+	d.send(press("down"))
+	d.send(press("enter"))
+	d.settleAll()
+	if v := d.view(); !strings.Contains(line(v, "db-x ·"), "· role unknown") || !strings.Contains(v, "role unknown: ") {
+		t.Errorf("db-x, not read, want role unknown with the reason:\n%s", v)
+	}
+}
+
+func TestEscOnTheListLeavesTheRolesCallRunning(t *testing.T) {
+	f := clusterFake(member("db-w", "c1"))
+	h := heldRoles{Fake: f, release: make(chan struct{})}
+	d := driveConfig(t, f, func(c *Config) { c.Instances = h })
+	d.settle()
+	d.send(press("/"))
+	d.send(tea.KeyPressMsg{Code: 'w', Text: "w"})
+	d.send(press("enter"))
+	d.send(press("esc")) // only the roles call is in flight: Esc clears the filter
+	if d.m.list.filter != "" {
+		t.Errorf("filter %q after Esc, want it cleared: the roles call isn't one Esc cancels", d.m.list.filter)
+	}
+	close(h.release)
+	d.settleAll()
+	d.send(press("enter"))
+	d.settleAll()
+	if v := d.view(); !strings.Contains(line(v, "db-w ·"), "· Writer") || strings.Contains(v, "canceled") {
+		t.Errorf("after Esc, want the roles call to finish and show Writer:\n%s", v)
 	}
 }

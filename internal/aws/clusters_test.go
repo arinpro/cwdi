@@ -101,3 +101,20 @@ func TestClusterRolesDenialNamesTheAction(t *testing.T) {
 		t.Fatalf("error = %#v, want KindDenied naming rds:DescribeDBClusters (AC22)", err)
 	}
 }
+
+func TestClusterRolesKeepsEarlierPagesWhenALaterOneFails(t *testing.T) {
+	ok := clusterFleet(t, 150)
+	rt := &fixtureTransport{respond: func(op string, req *http.Request) *http.Response {
+		if formOf(t, req).Get("Marker") != "" {
+			return rdsReply(http.StatusForbidden, readFixture(t, "rds/error-access-denied-exception.xml"))
+		}
+		return ok.respond(op, req)
+	}}
+	got, err := newTestSession(t, rt).Instances().ClusterRoles(context.Background(), "")
+	if err == nil {
+		t.Fatal("ClusterRoles() succeeded; want the second page's error")
+	}
+	if len(got) != 200 || !got["c0-w"] || !got["c99-w"] {
+		t.Errorf("%d roles with the error, want the first page's 200", len(got))
+	}
+}

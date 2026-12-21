@@ -145,10 +145,9 @@ func (f *Fake) ClusterRoles(ctx context.Context, cluster string) (map[string]boo
 	f.mu.Lock()
 	f.clusterCalls = append(f.clusterCalls, cluster)
 	f.mu.Unlock()
-	if err := f.enter(ctx, "ClusterRoles"); err != nil {
-		return nil, err
-	}
-	return f.Clusters[cluster], nil
+	// Like the real call, a failure may come with roles already read.
+	err := f.enter(ctx, "ClusterRoles")
+	return f.Clusters[cluster], err
 }
 
 // ClusterCalls returns the cluster each ClusterRoles call asked for, in

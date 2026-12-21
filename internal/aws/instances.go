@@ -63,6 +63,7 @@ type Instances interface {
 	// true for the writer, false for a reader. With cluster "" it pages
 	// through every cluster in the region, 100 at a time; otherwise it
 	// makes one call filtered to that cluster (R1b B13, B14, ADR 0014).
+	// With an error it still returns the roles of the pages already read.
 	ClusterRoles(ctx context.Context, cluster string) (map[string]bool, error)
 }
 
@@ -139,7 +140,8 @@ func (in instances) ClusterRoles(ctx context.Context, cluster string) (map[strin
 			return err
 		})
 		if err != nil {
-			return nil, err
+			// The pages already read still name their members' roles.
+			return roles, err
 		}
 		for _, c := range out.DBClusters {
 			for _, m := range c.DBClusterMembers {

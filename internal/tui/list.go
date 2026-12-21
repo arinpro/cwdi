@@ -133,12 +133,24 @@ func (m *Model) listKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 
 // cancelInFlight cancels every call in flight, marking the listing
 // cancelled if it was one, and reports whether there were any (AC17).
+// The roles call isn't one: it runs in the background after a listing,
+// so Esc keeps its other meaning, clearing the filter, and cancelling it
+// would turn every member's role into an error.
 func (m *Model) cancelInFlight() bool {
-	if len(m.fetches) == 0 {
+	n := len(m.fetches)
+	if _, ok := m.fetches[m.roles.id]; ok {
+		n--
+	}
+	if n == 0 {
 		return false
 	}
 	wasListing := m.list.loading
-	m.cancelAll()
+	for id, cancel := range m.fetches {
+		if id != m.roles.id {
+			cancel()
+			delete(m.fetches, id)
+		}
+	}
 	m.cancelListing() // nothing left to cancel: it resets the listing's state
 	m.list.cancelled = wasListing
 	return true

@@ -204,7 +204,8 @@ the fleet view; Windows.
   EC2 `UnauthorizedOperation`), the view names the missing action when the
   error identifies it (`pi:GetResourceMetrics`, `pi:DescribeDimensionKeys`,
   `pi:GetDimensionKeyDetails`, `ec2:DescribeInstanceTypes` for the vCPU
-  line, or `kms:Decrypt` for a customer-managed key).
+  line, `kms:Decrypt` for a customer-managed key, or, amended by R1b,
+  `rds:DescribeDBClusters` for a cluster member's role).
   If the listing call itself is denied, cwdi shows
   `rds:DescribeDBInstances`. Otherwise it shows the raw error code.
   Fixtures use each service's real denial shape, since the emulator never

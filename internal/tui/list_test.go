@@ -132,7 +132,8 @@ func TestListSortedByIdentifierWithAllColumns(t *testing.T) {
 	aurora.Cluster, aurora.InsightsMode, aurora.Class = "orders", "advanced", "db.r7g.xlarge"
 	f := &awstest.Fake{Pages: [][]aws.Instance{{inst("users-1", "mysql"), aurora}, {inst("billing", "postgres")}}}
 	d := drive(t, f)
-	d.settleAll() // the listing, and the roles call its cluster member starts
+	d.settle()    // the listing's end
+	d.settleAll() // and the roles call its cluster member starts
 
 	v := d.view()
 	at := rowsInOrder(t, v, "billing", "orders-2", "users-1")

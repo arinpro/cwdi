@@ -80,7 +80,7 @@ func (m *Model) roleNote(i aws.Instance) string {
 		return ""
 	}
 	if _, ok := m.roles.writer[i.ID]; ok {
-		return ""
+		return "" // read on a page before the failure
 	}
 	return "role unknown: " + shortError(m.roles.err)
 }
