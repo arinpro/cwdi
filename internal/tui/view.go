@@ -52,9 +52,6 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.refreshView()
 	case key.Matches(msg, m.keys.Window):
 		m.openPicker()
-	case key.Matches(msg, m.keys.Focus):
-		m.view.focus = 1 - m.view.focus // two panels
-		m.syncKeys()
 	case key.Matches(msg, m.keys.Up):
 		m.view.cursor = max(0, m.view.cursor-1)
 	case key.Matches(msg, m.keys.Down):
@@ -193,7 +190,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	v := &m.view
 	p := &v.load
 	w := m.inner()
-	focused := v.focus == focusChart
+	const focused = false // the keys act on top SQL
 	title := lipgloss.NewStyle().Bold(true).Render("Database load")
 	if m.width >= statsWidth {
 		title += m.st.dim.Render(" · average active sessions by wait")
@@ -303,7 +300,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	// Each row's load is its average active sessions (R1b B10), from this
 	// call alone, so the panel needs nothing from the chart (F4).
 	wide := m.width >= statsWidth
-	focused := v.focus == focusSQL
+	const focused = true // the view's keys act here
 	w := m.inner()
 	title := m.st.pill.Render(" Top SQL ")
 	var right string
@@ -334,7 +331,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	// The rows shown keep the cursor in view.
 	start := max(0, min(v.cursor-room+1, len(rows)-room))
 	for k, r := range rows[start : start+room] {
-		selected := focused && start+k == v.cursor
+		selected := start+k == v.cursor
 		marker := "  "
 		if selected {
 			marker = "› "

@@ -59,23 +59,14 @@ type viewState struct {
 	// gen tells this view's auto-refresh ticks from those of a view left
 	// before: leaving or opening a view changes it.
 	gen int
-	// focus is the panel Tab has moved to, and cursor the top-SQL row
-	// under the marker, in the order the panel draws them.
-	focus  focusPanel
+	// cursor is the top-SQL row under the marker, in the order the panel
+	// draws them. Top SQL is the view's only list, so its keys need no
+	// focus to move between panels.
 	cursor int
 	// rangeErr is why the range can't be fetched (R1b B6): the view says
 	// so instead of making calls.
 	rangeErr error
 }
-
-// focusPanel is the part of the instance view keys act on.
-type focusPanel int
-
-const (
-	// focusSQL comes first: the chart has no keys of its own yet.
-	focusSQL focusPanel = iota
-	focusChart
-)
 
 // Results of the view's calls, delivered inside fetchDoneMsg.
 type (

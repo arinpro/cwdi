@@ -903,7 +903,7 @@ func TestPIOffViewOffersNoFetchKeys(t *testing.T) {
 	d := open(t, fakeWith(i))
 	for name, k := range map[string]key.Binding{
 		"r": d.m.keys.Refresh, "t": d.m.keys.Window,
-		"tab": d.m.keys.Focus, "enter": d.m.keys.Open, "↓": d.m.keys.Down,
+		"enter": d.m.keys.Open, "↓": d.m.keys.Down,
 	} {
 		if k.Enabled() {
 			t.Errorf("a PI-off view offers %s, which can't fetch anything (AC21)", name)

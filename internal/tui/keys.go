@@ -11,9 +11,8 @@ type keyMap struct {
 	// Return is Esc off the list, where going back is all it does.
 	// Window opens the range picker (ADR 0015).
 	Return, Window key.Binding
-	// Focus moves between the chart and top SQL; PageUp, PageDown and
-	// Copy act in the SQL detail.
-	Focus, PageUp, PageDown, Copy key.Binding
+	// PageUp, PageDown and Copy act in the SQL detail.
+	PageUp, PageDown, Copy key.Binding
 	// Zone switches times between the local zone and UTC (R1b B9).
 	Zone key.Binding
 }
@@ -30,7 +29,6 @@ func newKeyMap() keyMap {
 		Open:     key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open")),
 		Return:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"), key.WithDisabled()),
 		Window:   key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "range"), key.WithDisabled()),
-		Focus:    key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "focus"), key.WithDisabled()),
 		PageUp:   key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup", "page up"), key.WithDisabled()),
 		PageDown: key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdn", "page down"), key.WithDisabled()),
 		Copy:     key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy"), key.WithDisabled()),
@@ -40,14 +38,14 @@ func newKeyMap() keyMap {
 
 // ShortHelp is the one-line footer.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Return, k.Filter, k.Open, k.Focus, k.Window, k.Copy, k.Refresh, k.Help, k.Quit}
+	return []key.Binding{k.Return, k.Filter, k.Open, k.Window, k.Copy, k.Refresh, k.Help, k.Quit}
 }
 
 // FullHelp is what ? shows.
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.Open, k.Filter},
-		{k.Focus, k.Window, k.Zone, k.Return, k.Refresh},
+		{k.Window, k.Zone, k.Return, k.Refresh},
 		{k.PageUp, k.PageDown, k.Copy},
 		{k.Back, k.Help, k.Quit},
 	}
