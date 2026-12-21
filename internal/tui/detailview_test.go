@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,5 +95,19 @@ func TestDetailSharesHeaviestFirst(t *testing.T) {
 	io, cpu := strings.Index(l, "IO:DataFileRead 67%"), strings.Index(l, "CPU 33%")
 	if io < 0 || cpu < 0 || io > cpu {
 		t.Errorf("load row %q, want IO:DataFileRead 67%% before CPU 33%%", l)
+	}
+}
+
+func TestDetailBarMatchesTopSQLWhenRowsArriveUnsorted(t *testing.T) {
+	f := fakeDetail()
+	slices.Reverse(f.TopSQLResult.Rows) // lightest first, as PI may answer
+	d := openConfig(t, f, func(*Config) {})
+	d.send(press("down")) // s2, 1 AAS of the heaviest 3
+	d.send(press("enter"))
+	d.settleAll()
+	s2 := f.TopSQLResult.Rows[0]
+	want := plain(d.m.st.bar(s2, f.TopSQLResult.Waits, 3, d.m.st.waitColours(&d.m.view)))
+	if l := line(plain(d.view()), "load "); !strings.Contains(l, want) {
+		t.Errorf("load row %q, want Top SQL's bar %q, scaled to the heaviest row", l, want)
 	}
 }
