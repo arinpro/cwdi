@@ -125,11 +125,12 @@ type fetchDoneMsg struct {
 
 // New returns the model for c.
 func New(c Config) *Model {
+	st := newStyles(newTheme(true)) // dark until the terminal says otherwise
 	return &Model{
 		cfg:     c,
-		st:      newStyles(newTheme(true)),
+		st:      st,
 		keys:    newKeyMap(),
-		help:    help.Model{ShortSeparator: " • ", FullSeparator: "    ", Ellipsis: "…", Styles: newStyles(newTheme(true)).help()},
+		help:    help.Model{ShortSeparator: " • ", FullSeparator: "    ", Ellipsis: "…", Styles: st.help()},
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		fetches: map[int]context.CancelFunc{},
 		list:    listState{id: noListing},
@@ -198,6 +199,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	// Below 80×24 only the too-small screen shows, and it says q quits:
+	// nothing else may take the key, not even a filter or picker hidden
+	// behind it.
+	if m.tooSmallNow() {
+		if key.Matches(msg, m.keys.Quit) {
+			m.cancelAll()
+			return m, tea.Quit
+		}
+		return m, nil
+	}
 	// The filter takes every printable key first (AC2), and so does the
 	// range picker (R1b B4).
 	if m.screen == screenList && m.list.filtering {
@@ -319,7 +330,7 @@ func (m *Model) View() tea.View {
 
 func (m *Model) render() string {
 	// Before the first size message the size is unknown, not small.
-	if m.width > 0 && (m.width < minWidth || m.height < minHeight) {
+	if m.tooSmallNow() {
 		return m.tooSmall()
 	}
 	top := m.header()
@@ -374,12 +385,18 @@ func (m *Model) inner() int {
 	return max(1, m.width-4)
 }
 
+// tooSmallNow reports whether the terminal is under 80×24 (F10). Before
+// the first size message the size is unknown, and it isn't.
+func (m *Model) tooSmallNow() bool {
+	return m.width > 0 && (m.width < minWidth || m.height < minHeight)
+}
+
 // tooSmall is the screen shown below 80×24 (F10): the spec's words in a
 // box, the size now and the way out. A terminal too small for the box
 // gets the words alone.
 func (m *Model) tooSmall() string {
 	need := fmt.Sprintf("terminal too small (need %d×%d)", minWidth, minHeight)
-	if m.width < len(need)+4 || m.height < 7 {
+	if m.width < lipgloss.Width(need)+4 || m.height < 7 {
 		return need
 	}
 	msg := []string{
@@ -440,7 +457,7 @@ func (m *Model) header() string {
 	if v := badgeVersion(sanitize.String(m.cfg.Version)); v != "" {
 		badge = " cwdi " + v + " "
 	}
-	badge = m.st.badge.Render(badge)
+	badge = m.st.pill.Render(badge)
 	// Where cwdi looks, from the most to the least said: the labels give
 	// way first, then the profile, so the region and range stay drawn.
 	withProfile := value(profile)
@@ -500,7 +517,8 @@ func (m *Model) crumb() string {
 	i := m.view.inst
 	// Not ›, which marks the selection.
 	sep := m.st.dim.Render(" / ")
-	path := m.st.dim.Render("instances") + sep + m.st.accent.Render(sanitize.String(i.ID))
+	prefix := m.st.dim.Render("instances") + sep
+	path := m.st.accent.Render(sanitize.String(i.ID))
 	if m.screen == screenSQL {
 		path += sep + m.st.accent.Render(fmt.Sprintf("SQL %d of %d", m.view.cursor+1, len(m.view.sql.data.Rows)))
 	}
@@ -518,7 +536,7 @@ func (m *Model) crumb() string {
 	if s := sanitize.String(i.Status); s != "" {
 		status = m.st.status(s).Render("●") + " " + m.st.status(s).Render(s)
 	}
-	join := func(withClass bool) string {
+	join := func(withPrefix, withClass bool) string {
 		parts := slices.Clone(rest)
 		if withClass && class != "" {
 			parts = append(parts, class)
@@ -526,14 +544,21 @@ func (m *Model) crumb() string {
 		if status != "" {
 			parts = append(parts, status)
 		}
-		return " " + strings.Join(append([]string{path}, parts...), dot)
+		lead := path
+		if withPrefix {
+			lead = prefix + path
+		}
+		return " " + strings.Join(append([]string{lead}, parts...), dot)
 	}
-	// The class gives way first: the role and status say more.
-	line := join(true)
-	if m.width > 0 && lipgloss.Width(line) > m.width {
-		line = join(false)
+	// The class gives way first, then the "instances /" prefix: the role
+	// and the status say more, and the role stays after the longest
+	// identifier at 80 columns (R1b B13).
+	for _, withClass := range []bool{true, false} {
+		if line := join(true, withClass); m.width <= 0 || lipgloss.Width(line) <= m.width {
+			return line
+		}
 	}
-	return truncate(line, m.width)
+	return truncate(join(false, false), m.width)
 }
 
 // rangeText is a fixed range as the header shows it, in the selected zone:

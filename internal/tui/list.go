@@ -234,9 +234,10 @@ func (m *Model) renderList(lines int) string {
 	return strings.Join(m.st.frame(m.width, max(0, lines), title, "", strings.Split(m.listBody(lines-2), "\n"), true, 0), "\n")
 }
 
-// listBody is what the list's box holds in lines lines: the table and
-// the status line under it, or why there's no table. Lines other than
-// the table's are indented to its text, past the marker column.
+// listBody is what the list's box holds in lines lines: the table, or
+// why there's no table, and the status line on the last line. Lines
+// other than the table's are indented to its text, past the marker
+// column.
 func (m *Model) listBody(lines int) string {
 	w := m.listWidth() - len(indent)
 	l := &m.list
@@ -256,13 +257,20 @@ func (m *Model) listBody(lines int) string {
 	case len(l.rows) > 0 && l.err != nil:
 		// The status line says it failed; the cause takes one line below.
 		b.WriteString(m.table(rows, lines-3))
-		return b.String() + m.listStatus(len(rows)) + "\n" + m.listErrorCause(1)
+		return atBottom(b.String(), m.listStatus(len(rows))+"\n"+m.listErrorCause(1), lines)
 	case len(l.rows) > 0:
 		// The rest after the column headings and the status line.
 		b.WriteString(m.table(rows, lines-2))
 	}
-	b.WriteString(m.listStatus(len(rows)))
-	return b.String()
+	return atBottom(b.String(), m.listStatus(len(rows)), lines)
+}
+
+// atBottom is head, then blank lines, then tail, in lines lines: tail
+// sits at the bottom. head ends with a newline or is empty. When the two
+// don't fit, nothing is added.
+func atBottom(head, tail string, lines int) string {
+	gap := lines - strings.Count(head, "\n") - strings.Count(tail, "\n") - 1
+	return head + strings.Repeat("\n", max(0, gap)) + tail
 }
 
 // indent puts the list's lines other than the table's under its text,

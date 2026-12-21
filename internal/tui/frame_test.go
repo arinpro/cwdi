@@ -105,8 +105,9 @@ func TestChartGrowsWhenTopSQLIsShort(t *testing.T) {
 	if tall <= short {
 		t.Errorf("chart is %d lines with 2 statements and %d with 25, want it taller with fewer", tall, short)
 	}
-	if short < minChartLines {
-		t.Errorf("chart is %d lines with 25 statements, want at least %d", short, minChartLines)
+	// 10: 2 borders, 5 plot rows, the axis's 2 rows and the legend.
+	if short < 10 {
+		t.Errorf("chart is %d lines with 25 statements, want at least 10", short)
 	}
 	if got := panelLines(many.view(), "Top SQL"); got >= 25+3 {
 		t.Errorf("Top SQL with 25 rows takes %d of 40 lines, want it capped for the chart", got)
@@ -139,6 +140,9 @@ func TestHeaderLabelsAndNarrowing(t *testing.T) {
 	narrow := header(func(c *Config) { c.Profile = strings.Repeat("long-profile-", 6) }, 80)
 	if !strings.Contains(narrow, "eu-west-1") || !strings.HasSuffix(strings.TrimRight(narrow, " "), "last 1h") {
 		t.Errorf("narrow header %q, want the region and the range kept", narrow)
+	}
+	if strings.Contains(narrow, "long-profile") {
+		t.Errorf("narrow header %q, want the profile to give way after the labels", narrow)
 	}
 	if strings.Contains(narrow, "region ") {
 		t.Errorf("narrow header %q, want the labels to give way first", narrow)
@@ -223,4 +227,61 @@ func TestListLinesSitUnderTheTableText(t *testing.T) {
 	if l := framed(empty.view(), "no RDS/Aurora instances"); !strings.HasPrefix(l, "│  no RDS") {
 		t.Errorf("empty list line %q, want it indented like the table", l)
 	}
+}
+
+func TestBreadcrumbKeepsRoleAndStatusWhenNarrow(t *testing.T) {
+	crumb := func(id string) string {
+		i := viewInst()
+		i.ID, i.Class, i.EngineVersion = id, "db.r6g.16xlarge", "18.3"
+		d := open(t, fakeWith(i))
+		d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+		l := line(plain(d.view()), "Instance")
+		if w := lipgloss.Width(l); w > 80 {
+			t.Errorf("breadcrumb %q is %d wide, want at most 80", l, w)
+		}
+		return l
+	}
+	// The class gives way first, then the "instances /" prefix: the role
+	// and the status word say more.
+	l := crumb(strings.Repeat("a", 30))
+	if !strings.Contains(l, "● available") || strings.Contains(l, "16xlarge") {
+		t.Errorf("breadcrumb %q, want the status kept and the class dropped", l)
+	}
+	// RDS identifiers run to 63 characters: the role still fits.
+	long := strings.Repeat("b", 63)
+	if l := crumb(long); !strings.Contains(l, long+" · Instance") {
+		t.Errorf("breadcrumb %q, want the role right after a 63-character identifier", l)
+	}
+}
+
+func TestTooSmallScreenQuitsOnQ(t *testing.T) {
+	small := tea.WindowSizeMsg{Width: 60, Height: 16}
+	// The filter and the picker take q as text, but neither shows below
+	// 80×24, where the screen says q quits.
+	filtering := drive(t, twoInstances())
+	filtering.settleAll()
+	filtering.send(press("/"))
+	picking := open(t, hourFake())
+	picking.send(press("c"))
+	for name, d := range map[string]*driver{"filtering": filtering, "picker open": picking} {
+		d.m.Update(small)
+		if _, cmd := d.m.Update(press("q")); !isQuit(cmd) {
+			t.Errorf("%s: q on the too-small screen didn't quit", name)
+		}
+	}
+}
+
+func TestListStatusSitsOnTheBoxsLastLine(t *testing.T) {
+	d := drive(t, twoInstances())
+	d.settleAll()
+	lines := strings.Split(plain(d.view()), "\n")
+	for i, l := range lines {
+		if strings.Contains(l, "2 of 2 instances") {
+			if i+1 >= len(lines) || !strings.HasPrefix(lines[i+1], "╰") {
+				t.Errorf("status line %d is not the box's last line:\n%s", i, plain(d.view()))
+			}
+			return
+		}
+	}
+	t.Fatalf("no status line:\n%s", plain(d.view()))
 }
