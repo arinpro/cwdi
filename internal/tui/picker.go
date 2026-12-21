@@ -91,6 +91,7 @@ func (m *Model) openPicker() {
 		if from.Before(limit) {
 			from = limit.Truncate(time.Second).Add(time.Second)
 		}
+		from = latestOf(from, to.Add(-timerange.MaxLength)) // a window the view refuses is longer still
 	}
 	from, to = from.In(loc), to.In(loc)
 	p.fields = [4]string{from.Format("2006/01/02"), from.Format("15:04:05"), to.Format("2006/01/02"), to.Format("15:04:05")}
@@ -193,6 +194,13 @@ func (p *pickerState) absoluteKey(k, text string) {
 	if c := rune(text[0]); (c >= '0' && c <= '9') || c == f.sep {
 		p.fields[p.field] += text
 	}
+}
+
+func latestOf(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 func dropLast(s string) string {

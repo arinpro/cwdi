@@ -27,10 +27,10 @@ const Default = 3 * time.Hour
 // before v0.1.0), so a period giving more would lose the range's start.
 const maxPoints = 600
 
-// maxLength is the longest range a call can return whole: past it even a
-// day's period gives more than maxPoints, and AWS would drop the start
+// MaxLength is the longest range a call can return whole: past it even a
+// day's period gives more than 600 points, and AWS would drop the start
 // (FB10).
-const maxLength = maxPoints * day
+const MaxLength = maxPoints * day
 
 // presets are the console's windows, in the order t cycles them (B1).
 var presets = [...]time.Duration{5 * time.Minute, 30 * time.Minute, 3 * time.Hour, 12 * time.Hour}
@@ -214,8 +214,8 @@ func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 		if r.From.Before(earliest) {
 			return Bounds{}, refused // says more than the length check after it
 		}
-		if r.Length() > maxLength {
-			return Bounds{}, &InvalidRangeError{Reason: fmt.Sprintf("a range can be at most %d days", maxLength/day)}
+		if r.Length() > MaxLength {
+			return Bounds{}, &InvalidRangeError{Reason: fmt.Sprintf("a range can be at most %d days", MaxLength/day)}
 		}
 		return Bounds{Start: fitPoints(r.From, r.To, period), End: r.To, Period: period}, nil
 	}
@@ -223,7 +223,7 @@ func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 		return Bounds{}, refused
 	}
 	start := now.Add(-r.Span)
-	start = latest(start, earliest, now.Add(-maxLength))
+	start = latest(start, earliest, now.Add(-MaxLength))
 	return Bounds{Start: fitPoints(start, now, period), End: now, Period: period}, nil
 }
 

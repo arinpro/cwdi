@@ -461,3 +461,14 @@ func TestAbsoluteFromAWindowPast600DaysApplies(t *testing.T) {
 		t.Errorf("the picker refuses what it filled in: %q (FB10)", p.err)
 	}
 }
+
+func TestAbsoluteFromAWindowPastTheRetentionApplies(t *testing.T) {
+	long := viewInst()
+	long.Retention = 731 * 24 * time.Hour
+	d := openConfig(t, fakeWith(long), func(c *Config) { c.Range = timerange.Relative(105 * week7) }) // refused: past retention
+	d.send(press("c"))
+	d.send(press("tab"))
+	if p := d.m.view.picker; p.err != "" {
+		t.Errorf("the picker refuses what it filled in: %q (FB10)", p.err)
+	}
+}
