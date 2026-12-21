@@ -254,3 +254,29 @@ func TestUnrelatedFailureLeavesTheVerdictOpen(t *testing.T) {
 		t.Errorf("%d calls; want 3: the failure, then a refusal and its retry", n)
 	}
 }
+
+func TestRetryFailingForAnotherReasonLeavesTheVerdictOpen(t *testing.T) {
+	var mu sync.Mutex
+	retries := 0
+	refuse := rejectStats(t, "The requested metric is not valid")
+	rt := &fixtureTransport{respond: func(op string, req *http.Request) *http.Response {
+		if askedStats(t, req) == nil {
+			mu.Lock()
+			retries++
+			first := retries == 1
+			mu.Unlock()
+			if first { // the first retry fails for an unrelated reason
+				return piError(t, http.StatusNotFound, "NotFoundException", "no such resource")
+			}
+		}
+		return refuse.respond(op, req)
+	}}
+	s := newTestSession(t, rt)
+	_, _ = topSQLCall(t, s, "postgres")
+	if _, err := topSQLCall(t, s, "postgres"); err != nil {
+		t.Fatalf("TopSQL() error = %v; want the next call to retry again and succeed", err)
+	}
+	if n := rt.count("DescribeDimensionKeys"); n != 4 {
+		t.Errorf("%d calls; want 4: refusal, failed retry, refusal, retry", n)
+	}
+}

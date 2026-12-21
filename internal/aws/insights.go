@@ -310,9 +310,10 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 		// FB2: until this instance's verdict is known, an invalid argument
 		// may be the statistics, however AWS words it. One retry without
 		// them tells: if it succeeds they were the problem, and the
-		// instance skips them from now on; if it fails too, the fault is
-		// elsewhere, and later calls ask for them with no retry.
-		// Any other failure, such as a timeout, decides nothing.
+		// instance skips them from now on; if it's refused the same way,
+		// the fault is elsewhere, and later calls ask for them with no
+		// retry. Any other failure, of either call (a timeout, a throttle,
+		// Esc), decides nothing, so the next call finds out afresh.
 		verdict = statsUnknown
 		switch {
 		case err == nil:
@@ -320,9 +321,11 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 		case names != nil && invalidArgument(err):
 			names = nil
 			out, err = in.describeTopSQL(ctx, q, engine, nil)
-			verdict = statsAsk
-			if err == nil {
+			switch {
+			case err == nil:
 				verdict = statsRefused
+			case invalidArgument(err):
+				verdict = statsAsk // refused without them too: not the statistics
 			}
 		}
 		in.s.stats.decide(q.ResourceID, verdict)
