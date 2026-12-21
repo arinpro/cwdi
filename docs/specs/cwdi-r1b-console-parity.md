@@ -114,7 +114,11 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   5m; a test covers that case). An absolute range
   starting before it shows `range starts before this instance's retention
   (N days)` and makes no Performance Insights call; so does a relative
-  window longer than the retention itself.
+  window longer than the retention itself. With B5's 600-point cap the
+  margin is a day for spans over 25d (1d period). A range also stops at
+  600 days, where even 1d passes 600 points: a window starts there, and a
+  longer fixed range shows `a range can be at most 600 days`, with no
+  call (FB10).
 - [x] **B7** An absolute range is fixed: the header always shows the range
   and `fixed range`, not a window name. `r` refetches the same range;
   `--refresh` is paused while a fixed range is shown (a past range barely
@@ -254,7 +258,7 @@ R1's F1 to F15 still apply.
 | FB7 | Local times around a daylight-saving change | A local time that doesn't exist is refused (inline in the picker, exit 2 from flags); one that happens twice takes the earlier occurrence and the header shows the offset. UTC has neither |
 | FB8 | All-zero or tiny load | The y-axis keeps a minimum scale (the vCPU count if known, else 1.00); labels never collapse or divide by zero |
 | FB9 | A refresh tick while the picker is open | The view behind keeps refreshing; applying a range cancels any fetch in flight (F6) |
-| FB10 | Many points (at most 600 per series, B5) | One call, as now; AWS returns at most 600 per series in one response (open question 1). A range over 600 days still gives more at 1d; AWS would return its last 600 days |
+| FB10 | Many points (at most 600 per series, B5) | One call, as now; AWS returns at most 600 per series in one response (open question 1). A range stops at 600 days: a window starts there, a longer fixed range is refused (B6) |
 | FB11 | Narrow terminal (80 to 109 columns) | Statistics hidden (B12); axes still fit at 80×24 (B8); below 80×24, F10 applies |
 | FB12 | Odd numbers from AWS (retention 0, negative or huge; a statistic that's negative, NaN or infinite) | Retention is clamped to 7 to 731 days; a statistic that isn't a finite number ≥ 0 shows `-` |
 

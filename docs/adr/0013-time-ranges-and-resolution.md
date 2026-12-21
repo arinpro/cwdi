@@ -122,8 +122,13 @@ the console, which R1b exists to fix.
   minutes get one bar per minute, fewer than the chart has columns: 15m
   and 30m show 15 and 30 bars. Each coarser step has the same gap: 12h
   draws 144 five-minute bars, 30d 30 daily ones.
-- A range over 600 days (possible with 2 years' retention) still gives
-  more than 600 points at 1d, and AWS returns its last 600.
+- Past 600 days even 1d gives more than 600 points, so a range stops at
+  600 days (possible with 2 years' retention): a window starts there, as
+  at the retention limit, and a longer fixed range is refused.
+- The retention margin is one period, so it grows with the period: an
+  hour up to 25d, a day beyond. That's needed, not chosen: the start of a
+  1d request is a day's boundary, and a margin under a period could land
+  it before the retention.
 - The retention limit is the instance's own, so Advanced instances can look
   back further, if the API reports their retention there (open question 3).
 - The calendar grid for absolute ranges is deferred; typing is the only

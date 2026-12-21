@@ -241,6 +241,10 @@ func pickerRange(p pickerState, loc *time.Location, now time.Time, retention tim
 	case from.Before(timerange.Earliest(r, now, retention)):
 		return timerange.Range{}, refused
 	}
+	// Anything else the view would refuse, such as over 600 days (FB10).
+	if _, err := timerange.Resolve(r, now, retention); err != nil {
+		return timerange.Range{}, err
+	}
 	return r, nil
 }
 

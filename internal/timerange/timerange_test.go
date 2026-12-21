@@ -314,3 +314,24 @@ func TestEarliestIsAMarginInsideRetention(t *testing.T) {
 		}
 	}
 }
+
+// Past 600 days even 1d gives more than 600 points, and AWS would return
+// only the last 600, dropping the range's start without saying so (FB10).
+// Like the retention limit (B6), a window starts at it and a fixed range
+// past it is refused.
+func TestRangesStopAt600Days(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	long := 731 * day
+	b, err := Resolve(Relative(100*week), now, long)
+	if err != nil || !b.Start.Equal(now.Add(-600*day)) || b.Period != day {
+		t.Errorf("Resolve(100w) = %+v, %v, want the last 600 days at 1d", b, err)
+	}
+	if _, err := Resolve(Fixed(now.Add(-600*day), now), now, long); err != nil {
+		t.Errorf("Resolve(exactly 600 days) error = %v, want none", err)
+	}
+	_, err = Resolve(Fixed(now.Add(-700*day), now.Add(-time.Hour)), now, long)
+	var ie *InvalidRangeError
+	if !errors.As(err, &ie) || err.Error() != "a range can be at most 600 days" {
+		t.Errorf("Resolve(700 days fixed) error = %v, want an *InvalidRangeError saying at most 600 days", err)
+	}
+}

@@ -27,6 +27,11 @@ const Default = 3 * time.Hour
 // before v0.1.0), so a period giving more would lose the range's start.
 const maxPoints = 600
 
+// maxLength is the longest range a call can return whole: past it even a
+// day's period gives more than maxPoints, and AWS would drop the start
+// (FB10).
+const maxLength = maxPoints * day
+
 // presets are the console's windows, in the order t cycles them (B1).
 var presets = [...]time.Duration{5 * time.Minute, 30 * time.Minute, 3 * time.Hour, 12 * time.Hour}
 
@@ -192,8 +197,9 @@ func (e *InvalidRangeError) Error() string { return e.Reason }
 // A relative window reaching past the margin starts there instead; one
 // longer than the retention itself, or a fixed range starting before the
 // margin, is refused with a *BeforeRetentionError. A fixed range is never
-// clipped (B7). A range no call can ask for is refused with an
-// *InvalidRangeError.
+// clipped (B7). A range no call can ask for, such as a fixed one over 600
+// days, is refused with an *InvalidRangeError; a window that long starts
+// 600 days back, as at the retention limit.
 func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 	if err := check(r, now); err != nil {
 		return Bounds{}, err
@@ -203,7 +209,10 @@ func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 	refused := &BeforeRetentionError{Days: int(retention / day)}
 	if r.IsFixed() {
 		if r.From.Before(earliest) {
-			return Bounds{}, refused
+			return Bounds{}, refused // says more than the length check after it
+		}
+		if r.Length() > maxLength {
+			return Bounds{}, &InvalidRangeError{Reason: fmt.Sprintf("a range can be at most %d days", maxLength/day)}
 		}
 		return Bounds{Start: r.From, End: r.To, Period: period}, nil
 	}
@@ -211,9 +220,7 @@ func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 		return Bounds{}, refused
 	}
 	start := now.Add(-r.Span)
-	if start.Before(earliest) {
-		start = earliest
-	}
+	start = latest(start, earliest, now.Add(-maxLength))
 	return Bounds{Start: start, End: now, Period: period}, nil
 }
 
@@ -236,6 +243,17 @@ func check(r Range, now time.Time) error {
 		return &InvalidRangeError{Reason: "the range ends in the future"}
 	}
 	return nil
+}
+
+// latest is the latest of ts.
+func latest(ts ...time.Time) time.Time {
+	l := ts[0]
+	for _, t := range ts[1:] {
+		if t.After(l) {
+			l = t
+		}
+	}
+	return l
 }
 
 // ClampRetention turns PerformanceInsightsRetentionPeriod into the limit

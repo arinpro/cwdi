@@ -92,6 +92,7 @@ func TestPickerRangeAbsolute(t *testing.T) {
 		{"a future end", abs("2026/12/19", "11:00:00", "2026/12/19", "12:00:01"), time.UTC, now, week7, time.Time{}, time.Time{}, "future"},
 		{"before retention", abs("2026/12/10", "09:00:00", "2026/12/19", "10:00:00"), time.UTC, now, week7, time.Time{}, time.Time{}, "retention (7 days)"},
 		{"a skipped local time", abs("2026/03/08", "02:30:00", "2026/03/08", "04:00:00"), ny, now, long, time.Time{}, time.Time{}, "daylight-saving"},
+		{"longer than 600 days", abs("2025/01/01", "00:00:00", "2026/12/19", "00:00:00"), time.UTC, now, long, time.Time{}, time.Time{}, "at most 600 days"},
 		{"a repeated local time is the earlier", abs("2026/11/01", "01:30:00", "2026/11/01", "03:00:00"), ny, now, long,
 			time.Date(2026, 11, 1, 5, 30, 0, 0, time.UTC), time.Date(2026, 11, 1, 8, 0, 0, 0, time.UTC), ""},
 	}

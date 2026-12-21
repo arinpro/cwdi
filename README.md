@@ -97,7 +97,8 @@ cwdi --help
 A range can reach back only as far as the instance keeps Performance
 Insights data (7 days unless its retention is longer). A window reaching
 further starts at that limit; a fixed range starting before it is refused
-in the view, with no call made. The data's resolution follows the range's
+in the view, with no call made. A range can be at most 600 days: a longer
+window starts 600 days back, and a longer fixed range is refused. The data's resolution follows the range's
 length: the finest of 1 second, 1 minute, 5 minutes, 1 hour or 1 day that
 gives at most 600 points, the most Performance Insights returns in one
 response. So windows up to 10 minutes are drawn per second, 15m or 30m
