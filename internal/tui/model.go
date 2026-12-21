@@ -168,6 +168,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.BackgroundColorMsg:
 		m.st = newStyles(newTheme(msg.IsDark()))
+		m.detail.repaint()
 		m.help.Styles = m.st.help()
 		return m, nil
 	case tea.KeyPressMsg:

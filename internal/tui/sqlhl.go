@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"sort"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -19,6 +20,7 @@ const (
 )
 
 // sqlToken is a stretch of a line, [start, end) in bytes, of one class.
+// Plain stretches have none: they're what lies between tokens.
 type sqlToken struct {
 	start, end int
 	class      sqlClass
@@ -40,11 +42,11 @@ const (
 // anything it doesn't know is plain, and it never changes the text.
 type sqlLexer struct{ state lexState }
 
-// scan returns line's tokens, in order and covering all of it.
+// scan returns line's coloured tokens, in order.
 func (lx *sqlLexer) scan(line string) []sqlToken {
 	var toks []sqlToken
 	add := func(start, end int, c sqlClass) {
-		if end <= start {
+		if end <= start || c == sqlPlain {
 			return
 		}
 		if n := len(toks); n > 0 && toks[n-1].class == c && toks[n-1].end == start {
@@ -78,6 +80,7 @@ func (lx *sqlLexer) scan(line string) []sqlToken {
 		case inComment:
 			closeAt("*/", sqlComment)
 			continue
+		case inCode: // read on below
 		}
 		c := line[i]
 		switch {
@@ -170,20 +173,23 @@ var sqlKeywords = func() map[string]bool {
 	return m
 }()
 
-// paint draws line[from:to] with the colours of toks, line's tokens.
+// paint draws line[from:to] with the colours of toks, line's tokens. It
+// starts at the first token reaching past from, so a piece of a long
+// line costs its own tokens, not the line's.
 func (s styles) paint(line string, toks []sqlToken, from, to int) string {
 	var b strings.Builder
-	for _, t := range toks {
+	at := from
+	for _, t := range toks[sort.Search(len(toks), func(i int) bool { return toks[i].end > from }):] {
+		if t.start >= to {
+			break
+		}
 		start, end := max(t.start, from), min(t.end, to)
-		if start >= end {
-			continue
-		}
-		if st, ok := s.sqlStyle(t.class); ok {
-			b.WriteString(st.Render(line[start:end]))
-		} else {
-			b.WriteString(line[start:end])
-		}
+		b.WriteString(line[at:start])
+		st, _ := s.sqlStyle(t.class)
+		b.WriteString(st.Render(line[start:end]))
+		at = end
 	}
+	b.WriteString(line[at:to])
 	return b.String()
 }
 
@@ -200,6 +206,7 @@ func (s styles) sqlStyle(c sqlClass) (lipgloss.Style, bool) {
 		return s.num, true
 	case sqlComment:
 		return s.comment, true
+	case sqlPlain:
 	}
 	return lipgloss.Style{}, false
 }
