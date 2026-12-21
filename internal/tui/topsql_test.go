@@ -91,3 +91,76 @@ func TestDetailNumbersFollowTheSortedOrder(t *testing.T) {
 		t.Errorf("detail's bar scale %v, want the heaviest load (3), whatever the sort", d.m.detail.top)
 	}
 }
+
+func TestFilterNarrowsTopSQL(t *testing.T) {
+	d := open(t, sortFake())
+	d.send(press("G")) // the cursor on gamma, which the filter drops
+	d.send(press("/"))
+	d.typeText("ETA") // case doesn't matter: beta
+	v := plain(d.view())
+	if got := order(v); got != "beta" {
+		t.Errorf("filtered order %q, want beta only", got)
+	}
+	if title := line(v, "Top SQL"); !strings.Contains(title, "/ ETA") || !strings.Contains(title, "1 of 3") {
+		t.Errorf("title %q, want the filter and 1 of 3", title)
+	}
+	if l := line(v, "›"); !strings.Contains(l, "beta") {
+		t.Errorf("cursor %q, want it on the one row left", l)
+	}
+	d.send(press("enter")) // keeps the filter; the next Enter opens the row
+	d.send(press("enter"))
+	d.settleAll()
+	if d.m.screen != screenSQL || d.m.detail.row.ID != "s2" || d.m.detail.n != 1 {
+		t.Errorf("Enter opened %q (%d of %d), want s2, 1 of 1", d.m.detail.row.ID, d.m.detail.k, d.m.detail.n)
+	}
+}
+
+func TestEscClearsTheFilterBeforeLeaving(t *testing.T) {
+	d := open(t, sortFake())
+	d.resize(120, 40)
+	d.send(press("/"))
+	d.typeText("alpha")
+	d.send(press("enter"))
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc clear filter") {
+		t.Errorf("key bar %q, want esc clear filter while one is kept", bar)
+	}
+	d.send(press("esc"))
+	if d.m.screen != screenInstance || order(d.view()) != "alpha beta gamma" {
+		t.Fatalf("first Esc: screen %v, order %q, want the view with every row", d.m.screen, order(d.view()))
+	}
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc back") {
+		t.Errorf("key bar %q, want esc back again", bar)
+	}
+	d.send(press("esc"))
+	if d.m.screen != screenList {
+		t.Errorf("second Esc: screen %v, want the list", d.m.screen)
+	}
+	d.send(press("enter"))
+	d.settleAll()
+	if d.m.view.filter != "" {
+		t.Errorf("a new view kept the filter %q", d.m.view.filter)
+	}
+}
+
+func TestViewFilterTakesEveryKey(t *testing.T) {
+	fk := sortFake()
+	d := open(t, fk)
+	loads := fk.Calls("Load")
+	d.send(press("/"))
+	d.typeText("qt?rsz")
+	d.settleAll()
+	if d.quit || d.m.showHelp || d.m.utc || d.m.view.picker != nil || fk.Calls("Load") != loads || d.m.view.sortBy != sortLoad {
+		t.Errorf("a key acted through the filter: quit %v, help %v, utc %v, picker %v, loads %d→%d, sort %v",
+			d.quit, d.m.showHelp, d.m.utc, d.m.view.picker != nil, loads, fk.Calls("Load"), d.m.view.sortBy)
+	}
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "enter keep") || !strings.Contains(bar, "esc clear") || strings.Contains(bar, "t range") {
+		t.Errorf("key bar while typing %q, want the filter's keys only", bar)
+	}
+	if d.m.view.filter != "qt?rsz" {
+		t.Errorf("filter %q, want every key typed", d.m.view.filter)
+	}
+	d.send(press("ctrl+c"))
+	if !d.quit {
+		t.Error("Ctrl-C while filtering didn't quit")
+	}
+}

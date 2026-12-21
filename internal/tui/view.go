@@ -30,6 +30,7 @@ const (
 	piOffText   = "Performance Insights is off for this instance"
 	noLoadText  = "no load data in this window"
 	noSQLText   = "no SQL load in this window"
+	noMatchText = "no statement matches the filter"
 	throttled   = "throttled by AWS; press r to retry"
 	goneHint    = "instance may be gone; Esc and r to re-list"
 	staleFormat = "stale · fetched %s"
@@ -40,6 +41,12 @@ const (
 // viewKey handles a key on the instance screen.
 func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
+	case key.Matches(msg, m.keys.Return) && m.view.filter != "":
+		// A kept filter goes first; the next Esc leaves.
+		m.view.filter, m.view.cursor = "", 0
+		m.syncKeys()
+	case key.Matches(msg, m.keys.Filter):
+		m.view.filtering = true
 	case key.Matches(msg, m.keys.Return):
 		// Leaving a view cancels its calls (AC17). A view opened by
 		// --instance has no list behind it yet, so leaving starts one.
@@ -124,6 +131,10 @@ func sortedRows(top aws.TopSQL) []aws.SQLRow {
 func (m *Model) rows() []aws.SQLRow {
 	v := &m.view
 	rows := sortedRows(v.sql.data)
+	if v.filter != "" {
+		f := strings.ToLower(v.filter)
+		rows = slices.DeleteFunc(rows, func(r aws.SQLRow) bool { return !strings.Contains(strings.ToLower(r.Text), f) })
+	}
 	slices.SortStableFunc(rows, func(a, b aws.SQLRow) int {
 		x, xok := v.sortBy.value(a)
 		y, yok := v.sortBy.value(b)
@@ -385,15 +396,25 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		out = append(out, status)
 	}
 	rows := m.rows()
+	about := "load in AAS · " + plural(len(rows), "statement", "statements")
+	filtered := v.filter != "" || v.filtering
+	if filtered {
+		caret := ""
+		if v.filtering {
+			caret = "▏"
+		}
+		about = fmt.Sprintf("/ %s%s · %d of %d", sanitize.String(v.filter), caret, len(rows), len(v.sql.data.Rows))
+	}
+	if !wide && v.sortBy != sortLoad {
+		about += " · by " + names[v.sortBy] // the column isn't drawn
+	}
 	switch {
 	case !p.have:
 		return m.st.box(m.width, n, title, right, out, true) // the view's keys act here
+	case len(rows) == 0 && filtered && len(v.sql.data.Rows) > 0:
+		return m.st.box(m.width, 0, title, m.st.dim.Render(about), append(out, noMatchText), true)
 	case len(rows) == 0:
 		return m.st.box(m.width, 0, title, right, append(out, noSQLText), true)
-	}
-	about := "load in AAS · " + plural(len(rows), "statement", "statements")
-	if !wide && v.sortBy != sortLoad {
-		about += " · by " + names[v.sortBy] // the column isn't drawn
 	}
 	right = m.st.dim.Render(about)
 	// The headings sit over their cells: after the marker, load and bar.

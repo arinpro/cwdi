@@ -175,29 +175,43 @@ func oneLine(s string) string {
 // their bindings (AC2).
 func (m *Model) filterKey(msg tea.KeyPressMsg) tea.Cmd {
 	l := &m.list
-	switch msg.String() {
-	case "ctrl+c":
+	// Esc clears and leaves the filter (AC2). Unlike on the list, it
+	// doesn't cancel calls in flight, so backing out of a filter doesn't
+	// lose the pages still to come; the next Esc does (AC17).
+	quit, changed := typeFilter(&l.filter, &l.filtering, msg)
+	if quit {
 		m.cancelAll()
 		return tea.Quit
+	}
+	if changed {
+		l.cursor = 0
+	}
+	return nil
+}
+
+// typeFilter applies a key to a filter being typed: Esc clears and
+// leaves it, Enter keeps it, Backspace drops a character and any key with
+// text types it, q and ? included. It reports Ctrl-C, which the caller
+// quits on, and whether the filter or its input changed.
+func typeFilter(text *string, typing *bool, msg tea.KeyPressMsg) (quit, changed bool) {
+	switch msg.String() {
+	case "ctrl+c":
+		return true, false
 	case "esc":
-		// Esc clears and leaves the filter (AC2). Unlike on the list, it
-		// doesn't cancel calls in flight, so backing out of a filter
-		// doesn't lose the pages still to come; the next Esc does (AC17).
-		l.filter, l.filtering = "", false
+		*text, *typing = "", false
 	case "enter":
-		l.filtering = false
+		*typing = false
 	case "backspace":
-		if _, size := utf8.DecodeLastRuneInString(l.filter); size > 0 {
-			l.filter = l.filter[:len(l.filter)-size]
+		if _, size := utf8.DecodeLastRuneInString(*text); size > 0 {
+			*text = (*text)[:len(*text)-size]
 		}
 	default:
 		if msg.Text == "" {
-			return nil // a key with no text, such as an arrow
+			return false, false // a key with no text, such as an arrow
 		}
-		l.filter += msg.Text
+		*text += msg.Text
 	}
-	l.cursor = 0
-	return nil
+	return false, true
 }
 
 // The list's columns, by index into columns and an instance's cells.

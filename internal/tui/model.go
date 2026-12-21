@@ -227,6 +227,18 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.screen == screenInstance && m.view.picker != nil {
 		return m, m.pickerKey(msg)
 	}
+	if m.screen == screenInstance && m.view.filtering {
+		quit, changed := typeFilter(&m.view.filter, &m.view.filtering, msg)
+		if quit {
+			m.cancelAll()
+			return m, tea.Quit
+		}
+		if changed {
+			m.view.cursor = 0
+		}
+		m.syncKeys()
+		return m, nil
+	}
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		m.cancelAll()
@@ -302,7 +314,13 @@ func (m *Model) syncKeys() {
 			b.SetEnabled(on)
 		}
 	}
-	set(onList, &m.keys.Filter, &m.keys.Back)
+	set(onList, &m.keys.Back)
+	set(onList || live, &m.keys.Filter)
+	// Esc clears a kept filter before it leaves the view.
+	m.keys.Return.SetHelp("esc", "back")
+	if onView && m.view.filter != "" {
+		m.keys.Return.SetHelp("esc", "clear filter")
+	}
 	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
 	set(onList || live, &m.keys.Open)
 	set(!onList, &m.keys.Return)
@@ -435,9 +453,14 @@ func (m *Model) tooSmall() string {
 func (m *Model) keyBar() string {
 	room := max(1, m.width-2)
 	var keys string
-	if m.screen == screenInstance && m.view.picker != nil {
+	switch {
+	case m.screen == screenInstance && m.view.picker != nil:
 		keys = m.pickerKeys()
-	} else {
+	case m.screen == screenInstance && m.view.filtering, m.screen == screenList && m.list.filtering:
+		// Typing takes every key but these.
+		hint := func(k, desc string) key.Binding { return key.NewBinding(key.WithHelp(k, desc)) }
+		keys = m.keyItems([]key.Binding{hint("enter", "keep"), hint("esc", "clear"), hint("ctrl+c", "quit")}, false)
+	default:
 		keys = m.shortKeys(room)
 	}
 	return m.st.onFill(" "+truncate(keys, room), m.width)

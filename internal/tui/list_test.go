@@ -566,8 +566,9 @@ func TestInstanceScreenHelpOffersOnlyItsKeys(t *testing.T) {
 			d.send(press("?"))
 		}
 		v := d.view()
-		if strings.Contains(v, "filter") {
-			t.Errorf("help %v on the instance screen offers the list's filter:\n%s", help, v)
+		// / filters top SQL here (as it filters instances on the list).
+		if !strings.Contains(plain(v), "filter") || !strings.Contains(plain(v), "sort") {
+			t.Errorf("help %v on the instance screen lacks top SQL's filter or sort:\n%s", help, v)
 		}
 		// Enter opens the statement under the top-SQL cursor (AC12); Tab
 		// has nothing to move between.

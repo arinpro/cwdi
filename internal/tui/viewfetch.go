@@ -67,6 +67,10 @@ type viewState struct {
 	// first unless sortUp reverses it.
 	sortBy sortColumn
 	sortUp bool
+	// filter keeps the statements containing it, case aside; filtering
+	// says it's being typed, when it takes every key.
+	filter    string
+	filtering bool
 	// rangeErr is why the range can't be fetched (R1b B6): the view says
 	// so instead of making calls.
 	rangeErr error
