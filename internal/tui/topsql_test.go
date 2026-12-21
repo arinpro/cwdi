@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
 )
@@ -185,5 +187,19 @@ func TestBarsKeepTheirScaleWhenSorted(t *testing.T) {
 	d.send(press("s")) // beta, the busiest by calls, leads
 	if got := strings.Count(line(d.view(), "FROM gamma"), "█"); got != full {
 		t.Errorf("gamma's bar is %d cells after sorting, want %d: the heaviest load stays the scale", got, full)
+	}
+}
+
+func TestPasteTypesIntoTheViewFilter(t *testing.T) {
+	d := open(t, sortFake())
+	d.send(press("/"))
+	d.send(tea.PasteMsg{Content: "gam\nma"})
+	if d.m.view.filter != "gam ma" && d.m.view.filter != "gamma" {
+		t.Fatalf("filter %q after a paste, want the pasted text on one line", d.m.view.filter)
+	}
+	d.send(press("esc"))
+	d.send(tea.PasteMsg{Content: "x"})
+	if d.m.view.filter != "" {
+		t.Errorf("a paste with no filter open typed %q", d.m.view.filter)
 	}
 }

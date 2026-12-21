@@ -51,9 +51,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 
 // click selects the row drawn on screen line y, or opens it if it's
 // selected already. Rows are one line each under the cursor's marker,
-// so the row is the cursor's plus y's distance from the marker; that row
-// must show on line y (its identifier, or the start of its statement),
-// which rules out headers, borders, the chart and the key bar. It reads
+// so the row is the cursor's plus y's distance from the marker; line y
+// must start as that row does (its identifier, or its load), which rules
+// out headers, borders, the chart and the key bar. It reads
 // the screen render draws, so View keeps no state for it.
 func (m *Model) click(y int) tea.Cmd {
 	var cursor *int
@@ -66,9 +66,9 @@ func (m *Model) click(y int) tea.Cmd {
 		}
 	case m.screen == screenInstance && m.view.inst.PIEnabled:
 		cursor = &m.view.cursor
+		// Every row starts with its load, as no other line does.
 		for _, r := range m.rows() {
-			text := []rune(oneLine(sanitize.String(r.Text)))
-			labels = append(labels, string(text[:min(len(text), 8)]))
+			labels = append(labels, loadText(r.Total))
 		}
 	default:
 		return nil
@@ -84,7 +84,10 @@ func (m *Model) click(y int) tea.Cmd {
 		}
 	}
 	row := *cursor + y - marker
-	if marker < 0 || y < 0 || y >= len(lines) || row < 0 || row >= len(labels) || !strings.Contains(lines[y], labels[row]) {
+	// The line clicked must start the way that row does, after the
+	// border and the marker: its identifier, or its load.
+	if marker < 0 || y < 0 || y >= len(lines) || row < 0 || row >= len(labels) ||
+		!strings.HasPrefix(strings.TrimLeft(lines[y], " │›"), labels[row]) {
 		return nil
 	}
 	if row == *cursor {

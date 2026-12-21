@@ -189,9 +189,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case refreshTickMsg:
 		return m, m.autoRefresh(msg)
 	case tea.PasteMsg:
-		if m.screen == screenList && m.list.filtering {
+		switch {
+		case m.screen == screenList && m.list.filtering:
 			m.list.filter += oneLine(msg.Content)
 			m.list.cursor = 0
+		case m.screen == screenInstance && m.view.filtering:
+			m.view.filter += oneLine(msg.Content)
+			m.view.cursor = 0
 		}
 		return m, nil
 	case spinner.TickMsg:

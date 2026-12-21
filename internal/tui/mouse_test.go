@@ -122,3 +122,23 @@ func TestMouseDoesNothingBehindTheHelp(t *testing.T) {
 		t.Errorf("the mouse acted behind the help: cursor %d, screen %v, help %v", d.m.view.cursor, d.m.screen, d.m.showHelp)
 	}
 }
+
+func TestClickIgnoresMarkersInStatementText(t *testing.T) {
+	f := fakeDetail()
+	f.TopSQLResult.Rows = []aws.SQLRow{
+		{ID: "a", Text: "SELECT '›' FROM a", Total: 3, ByWait: []float64{3, 0}},
+		{ID: "b", Text: "", Total: 2, ByWait: []float64{2, 0}},
+		{ID: "c", Text: "SELECT c FROM c", Total: 1, ByWait: []float64{1, 0}},
+	}
+	d := open(t, f)
+	d.send(press("down"))
+	d.send(press("down")) // the cursor on c, under a row whose text holds ›
+	d.send(click(lineOf(d.view(), "FROM a")))
+	if d.m.view.cursor != 0 || d.m.screen != screenInstance {
+		t.Errorf("a click on a's row: cursor %d, screen %v, want a selected", d.m.view.cursor, d.m.screen)
+	}
+	d.send(click(lineOf(d.view(), "STATEMENT")))
+	if d.m.view.cursor != 0 {
+		t.Errorf("a click on the header moved the cursor to %d", d.m.view.cursor)
+	}
+}

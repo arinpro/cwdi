@@ -24,6 +24,7 @@ const (
 	noExampleText   = "no statement of this digest in this window"
 	unavailableText = "Performance Insights has no text for this statement"
 	nothingToCopy   = "nothing to copy yet"
+	copyFailed      = "copy failed"
 	copiedText      = "copied the example to the clipboard"
 	osc52Text       = "sent the example to the terminal's clipboard (OSC 52)"
 	truncatedFormat = "[truncated by Performance Insights at %d bytes]"
@@ -65,6 +66,9 @@ type detailState struct {
 	err  error
 	// id is the call in flight, copyID the copy; noFetch when none.
 	id, copyID int
+	// notice is why the last copy failed: too long for the key bar, so
+	// the detail keeps it until the next copy.
+	notice string
 	// lines is the text sanitised and wrapped to width, so a frame draws
 	// only the lines in view, however long the statement (F11). Each
 	// piece is painted as it's drawn, so a theme change shows at once.
@@ -221,7 +225,8 @@ func (m *Model) detailResult(id int, result tea.Msg) tea.Cmd {
 			// interleave with a frame (ADR 0011).
 			return tea.SetClipboard(r.text)
 		case clipboard.Refused:
-			m.setFlash(r.res.Reason, false)
+			d.notice = r.res.Reason
+			m.setFlash(copyFailed, false)
 		}
 	}
 	return nil
@@ -357,14 +362,15 @@ func (d *detailState) scrollBy(n int) {
 func (m *Model) copyText() tea.Cmd {
 	d := &m.detail
 	if !d.have {
-		m.setFlash(nothingToCopy, false)
+		d.notice = nothingToCopy
+		m.setFlash(copyFailed, false)
 		return nil
 	}
 	if d.copyID != noFetch {
 		return nil
 	}
 	copier, text := m.cfg.Copier, d.text.Text
-	m.flash = flash{}
+	m.flash, d.notice = flash{}, ""
 	var cmd tea.Cmd
 	d.copyID, cmd = m.fetch(func(ctx context.Context) tea.Msg {
 		return copyResult{res: copier.Copy(ctx, text), text: text}
@@ -405,6 +411,9 @@ func (m *Model) renderDetail(lines int) string {
 	var tail []string
 	if d.have && d.text.Truncated {
 		tail = append(tail, m.st.dim.Render(fmt.Sprintf(truncatedFormat, len(d.text.Text))))
+	}
+	if d.notice != "" {
+		tail = append(tail, m.st.err.Render(truncate(sanitize.String(d.notice), w)))
 	}
 	inside := lines - 2 // the box's borders
 	if d.have {

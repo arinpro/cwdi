@@ -129,14 +129,21 @@ func TestOneClockTickAtATime(t *testing.T) {
 func TestRefusedCopyShowsAsAFailure(t *testing.T) {
 	tools := &copyTools{env: map[string]string{"TERM_PROGRAM": "Apple_Terminal"}}
 	d := openDetail(t, fakeDetail(), func(c *Config) { c.Copier = tools.copier() })
-	d.resize(120, 40)
 	d.send(press("y"))
 	d.drain()
 	bar := lastLine(d.view())
-	if p := plain(bar); !strings.Contains(p, "Terminal.app") || strings.Contains(p, "✓") {
-		t.Errorf("key bar %q, want the refusal without a tick", p)
+	if p := plain(bar); !strings.Contains(p, "copy failed") || strings.Contains(p, "✓") {
+		t.Errorf("key bar %q, want copy failed without a tick", p)
 	}
-	if want := d.m.st.err.Render(sanitize.String(d.m.flash.text)); !strings.Contains(bar, want) {
-		t.Errorf("key bar %q lacks the refusal in the error colour %q", bar, want)
+	if want := d.m.st.err.Render("copy failed"); !strings.Contains(bar, want) {
+		t.Errorf("key bar %q lacks copy failed in the error colour", bar)
+	}
+	// The reason is too long for the key bar at 80 columns: the detail
+	// keeps it, whole, until the next copy or the detail closes.
+	d.clockAt(time.Minute)
+	d.send(clockMsg{})
+	reason := d.m.detail.notice
+	if reason == "" || !strings.Contains(strings.Join(strings.Fields(plain(d.view())), " "), strings.Join(strings.Fields(sanitize.String(reason)), " ")) {
+		t.Errorf("a minute later the detail lacks the whole reason %q:\n%s", reason, plain(d.view()))
 	}
 }
