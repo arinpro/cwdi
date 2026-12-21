@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Amended: 2026-12-20, before merge, after review: the period rule caps points at 2,000 per series instead of flooring them at 100 (the floor allowed up to ~6,000 for spans under 100 minutes); R1's retention margin (one period, at least a minute) kept; input formats made exact (chosen by the author)
+- Amended: 2026-12-21, before v0.1.0, after the real-AWS check: Performance Insights returns at most 600 points per series in one response, so the period rule caps points at 600 instead of 2,000 (chosen by the author)
 - Date: 2026-12-20
 - Deciders: @arinpro
 - Spec: [cwdi R1b, console parity for R1's screens](../specs/cwdi-r1b-console-parity.md)
@@ -36,16 +37,15 @@ The forces:
 `t`/`T` cycle 5m, 30m, 3h, 12h; default 3h. `--window` and the picker
 accept any 1 to 9999 minutes, hours, days or weeks; `--from`/`--to` and the
 picker take an absolute range. The period is the finest allowed one that
-gives at most 2,000 points per series. The limit is the instance's own
+gives at most 600 points per series. The limit is the instance's own
 retention, a margin inside it as in R1 (one period, at least a minute).
 
 - Pros: the same windows as the console; any span works with one rule;
-  never more than 2,000 points per series; resizing never refetches; R1's
+  never more than 600 points per series; resizing never refetches; R1's
   `--window` values keep working as durations.
 - Cons: the default changes from 1h to 3h. The jump from 1s to 1m leaves
-  spans from 34 minutes up to roughly the chart's width in minutes with
-  one bar per minute, fewer bars than the chart has columns. Whether AWS returns 2,000 points per series in one response isn't
-  verified yet (spec open question 1).
+  spans from just over 10 minutes up to roughly the chart's width in
+  minutes with one bar per minute, fewer bars than the chart has columns.
 - Cost to change later: the cap is one constant; the presets and default
   are public after v0.1.0.
 
@@ -95,7 +95,7 @@ Option A. cwdi's windows match the Database Insights console:
   (`YYYY/MM/DD` and `hh:mm:ss` only), read in the selected zone unless an
   offset is given.
 - The period is the finest of 1s, 1m, 5m, 1h and 1d that gives at most
-  2,000 points per series, independent of the terminal's size.
+  600 points per series, independent of the terminal's size.
 - The earliest start is a margin inside the instance's
   `PerformanceInsightsRetentionPeriod` (7 days when absent): one period or
   one minute, whichever is longer, as in R1. The period comes from the
@@ -113,13 +113,14 @@ the console, which R1b exists to fix.
 - R1's `--window` values still work as durations, but the default moves
   from 1h to 3h and `t`/`T` cycle four presets instead of seven. That's
   free only before the first tag, so R1b ships before v0.1.0.
-- One rule covers every span. Load stays one call, with at most 2,000
-  points per series.
-- Spans from 34 minutes up to roughly the chart's width in minutes get one
-  bar per minute, fewer than the chart has columns.
-- Watch the cap: if AWS returns fewer than 2,000 points per series without
-  `MaxResults` (spec open question 1), the cap comes down to what it
-  returns, before v0.1.0.
+- One rule covers every span. Load stays one call, with at most 600
+  points per series, the most AWS returns in one response (found in the
+  real-AWS check before v0.1.0; spec open question 1).
+- Spans from just over 10 minutes up to roughly the chart's width in
+  minutes get one bar per minute, fewer than the chart has columns: 15m
+  and 30m show 15 and 30 bars.
+- A range over 600 days (possible with 2 years' retention) still gives
+  more than 600 points at 1d, and AWS returns its last 600.
 - The retention limit is the instance's own, so Advanced instances can look
   back further, if the API reports their retention there (open question 3).
 - The calendar grid for absolute ranges is deferred; typing is the only
