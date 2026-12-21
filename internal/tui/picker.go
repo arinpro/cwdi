@@ -142,8 +142,12 @@ func (m *Model) pickerKey(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 // relativeKey moves the grid cursor, or types a window: digits, then a
-// unit.
+// unit. An arrow hands Enter back to the grid, clearing what's typed.
 func (p *pickerState) relativeKey(k, text string) {
+	switch k {
+	case "up", "down", "left", "right":
+		p.typed = ""
+	}
 	switch k {
 	case "up":
 		p.row = max(0, p.row-1)

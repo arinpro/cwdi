@@ -414,3 +414,14 @@ func TestPickerOpensAWindowOffTheGridAsTyped(t *testing.T) {
 		t.Errorf("Enter on opening changed 90m to %v, want it kept (B4)", d.m.rng)
 	}
 }
+
+func TestArrowsTakeOverFromATypedWindow(t *testing.T) {
+	d := openConfig(t, hourFake(), func(c *Config) { c.Range = timerange.Relative(90 * time.Minute) })
+	d.send(press("c"))
+	d.send(press("down")) // to the hours row, 1h
+	d.send(press("enter"))
+	d.settleAll()
+	if d.m.rng.Span != time.Hour {
+		t.Errorf("range %v after an arrow and Enter, want the 1h cell, not the typed 90m (B4)", d.m.rng)
+	}
+}
