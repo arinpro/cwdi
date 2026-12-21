@@ -6,9 +6,11 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/encoding/cbor"
 )
 
@@ -167,5 +169,47 @@ func TestOtherInvalidArgumentIsNotRetried(t *testing.T) {
 	}
 	if n := rt.count("DescribeDimensionKeys"); n != 1 {
 		t.Errorf("%d calls, want 1: only a rejected statistic is retried", n)
+	}
+}
+
+func TestConcurrentRefusalsRetryOnceInAll(t *testing.T) {
+	release := make(chan struct{})
+	body := readFixture(t, "pi/topsql-postgres.json")
+	rt := &fixtureTransport{respond: func(_ string, req *http.Request) *http.Response {
+		if askedStats(t, req) != nil {
+			<-release
+			return piError(t, http.StatusBadRequest, "InvalidArgumentException", "AdditionalMetrics contains an invalid metric")
+		}
+		return piReply(t, http.StatusOK, body)
+	}}
+	s := newTestSession(t, rt)
+	var wg sync.WaitGroup
+	for range 6 {
+		wg.Go(func() {
+			if _, err := topSQLCall(t, s, "postgres"); err != nil {
+				t.Errorf("TopSQL() error = %v", err)
+			}
+		})
+	}
+	waitUntil(t, func() bool { return s.stats.waitingFor() == 5 }) // one asks, five wait
+	close(release)
+	wg.Wait()
+	withStats := 0
+	for _, req := range rt.reqs {
+		if askedStats(t, req) != nil {
+			withStats++
+		}
+	}
+	if n := rt.count("DescribeDimensionKeys"); withStats != 1 || n != 7 {
+		t.Errorf("%d calls, %d with statistics; want 7, one refused (FB2: one extra call per engine)", n, withStats)
+	}
+}
+
+func TestStatisticNamedOnlyOutsideAWSMessageIsNotRetried(t *testing.T) {
+	// The SDK's wrapping text isn't AWS's message: only the message counts.
+	err := &Error{Kind: KindOther, Op: "pi:AdditionalMetrics calls_per_sec", Code: "InvalidArgumentException",
+		err: &smithy.GenericAPIError{Code: "InvalidArgumentException", Message: "StartTime must be before EndTime"}}
+	if statRejected(err, statNames(postgresStats)) {
+		t.Error("statRejected matched text outside AWS's message")
 	}
 }

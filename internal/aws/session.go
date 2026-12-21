@@ -55,30 +55,89 @@ type Session struct {
 	pi      *pi.Client
 	ec2     *ec2.Client
 	vcpus   classCache
-	// noStats holds the engines whose statistics Performance Insights
-	// refused this session (R1b FB2).
-	noStats engineSet
+	// stats is what this session knows of each engine's statistics
+	// (R1b FB2).
+	stats statsGate
 }
 
-// engineSet is a set of engine names, safe for concurrent use.
-type engineSet struct {
-	mu    sync.Mutex
-	names map[string]bool
+// statsVerdict is whether Performance Insights takes an engine's
+// statistics.
+type statsVerdict int
+
+const (
+	statsUnknown statsVerdict = iota
+	statsAccepted
+	statsRefused
+)
+
+// statsGate holds each engine's statsVerdict and, while it's unknown, the
+// one call finding out, so concurrent calls can't each be refused and
+// each retry (FB2: at most one extra call per engine per session). It
+// follows classCache's pattern.
+type statsGate struct {
+	mu      sync.Mutex
+	verdict map[string]statsVerdict
+	pending map[string]chan struct{} // closed when that call ends
+	waiting int                      // calls waiting on another's
 }
 
-func (s *engineSet) has(name string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.names[name]
+// waitingFor reports how many calls are waiting on another's, so tests
+// can tell when concurrent calls have queued.
+func (g *statsGate) waitingFor() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.waiting
 }
 
-func (s *engineSet) add(name string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.names == nil {
-		s.names = map[string]bool{}
+// claim returns engine's verdict. While it's unknown it lets one caller
+// find out (owner true; that caller must call decide) and makes the rest
+// wait for that one; a waiter gives up with ctx.
+func (g *statsGate) claim(ctx context.Context, engine string) (v statsVerdict, owner bool, err error) {
+	for {
+		g.mu.Lock()
+		if v := g.verdict[engine]; v != statsUnknown {
+			g.mu.Unlock()
+			return v, false, nil
+		}
+		wait, busy := g.pending[engine]
+		if !busy {
+			if g.pending == nil {
+				g.pending = map[string]chan struct{}{}
+			}
+			g.pending[engine] = make(chan struct{})
+			g.mu.Unlock()
+			return statsUnknown, true, nil
+		}
+		g.waiting++
+		g.mu.Unlock()
+		select {
+		case <-wait: // decided, or still unknown and free to try
+		case <-ctx.Done():
+		}
+		g.mu.Lock()
+		g.waiting--
+		g.mu.Unlock()
+		if ctx.Err() != nil {
+			return statsUnknown, false, ctx.Err()
+		}
 	}
-	s.names[name] = true
+}
+
+// decide records engine's verdict (statsUnknown leaves it open) and, for
+// the owner, ends its call and wakes the waiters.
+func (g *statsGate) decide(engine string, v statsVerdict, owner bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if v != statsUnknown {
+		if g.verdict == nil {
+			g.verdict = map[string]statsVerdict{}
+		}
+		g.verdict[engine] = v
+	}
+	if owner {
+		close(g.pending[engine])
+		delete(g.pending, engine)
+	}
 }
 
 // Open loads the AWS configuration for s. It reads only the environment

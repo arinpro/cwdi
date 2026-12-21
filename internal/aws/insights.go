@@ -11,6 +11,7 @@ import (
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/pi"
 	pitypes "github.com/aws/aws-sdk-go-v2/service/pi/types"
+	"github.com/aws/smithy-go"
 )
 
 // Limits from the spec: 10 waits plus "other" in the chart (AC6), and up
@@ -298,15 +299,28 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 	if !ok {
 		return TopSQL{}, &Error{Kind: KindUnsupported, Op: opTopSQL, Code: q.Engine}
 	}
+	verdict, owner, err := in.s.stats.claim(ctx, engine.Name)
+	if err != nil {
+		return TopSQL{}, err
+	}
 	names := statNames(engine.Stats)
-	if in.s.noStats.has(engine.Name) {
+	if verdict == statsRefused {
 		names = nil
 	}
 	out, err := in.describeTopSQL(ctx, q, engine, names)
-	if names != nil && statRejected(err, names) {
-		// FB2: one retry without statistics, remembered for the session so
-		// later calls for this engine make none.
-		in.s.noStats.add(engine.Name)
+	rejected := names != nil && statRejected(err, names)
+	switch {
+	case rejected:
+		verdict = statsRefused
+	case err == nil && names != nil:
+		verdict = statsAccepted
+	}
+	if owner || rejected {
+		in.s.stats.decide(engine.Name, verdict, owner)
+	}
+	if rejected {
+		// FB2: one retry without statistics. The verdict is kept for the
+		// session, so later calls for this engine make none.
 		names = nil
 		out, err = in.describeTopSQL(ctx, q, engine, nil)
 	}
@@ -394,14 +408,15 @@ func statOf(m map[string]float64, name string) Stat {
 // statistics asked for (FB2): an InvalidArgumentException whose message
 // names AdditionalMetrics or one of them. AWS's exact wording isn't
 // documented, so the match ignores case and spacing in the field's name
-// and accepts a statistic's short name ("calls_per_sec"). Any other
-// invalid argument is a real fault and isn't retried.
+// and accepts a statistic's short name ("calls_per_sec"). Only AWS's own
+// message counts, not the SDK's text around it. Any other invalid
+// argument is a real fault and isn't retried.
 func statRejected(err error, asked []string) bool {
-	e, ok := errors.AsType[*Error](err)
-	if !ok || e.Code != "InvalidArgumentException" {
+	apiErr, ok := errors.AsType[smithy.APIError](err)
+	if !ok || apiErr.ErrorCode() != "InvalidArgumentException" {
 		return false
 	}
-	msg := strings.ToLower(e.Error())
+	msg := strings.ToLower(apiErr.ErrorMessage())
 	if strings.Contains(strings.ReplaceAll(msg, " ", ""), "additionalmetric") {
 		return true
 	}

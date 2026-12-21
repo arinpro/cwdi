@@ -112,6 +112,19 @@ func statText(s aws.Stat) string {
 	return ">999.9G"
 }
 
+// loadText is a row's load in AAS in at most 6 cells, so the statistics
+// stay under their labels: two decimals below 1,000, then k with one
+// decimal, and ">999k" past that.
+func loadText(v float64) string {
+	switch {
+	case v < 1000:
+		return fmt.Sprintf("%.2f", v)
+	case v < 999950:
+		return fmt.Sprintf("%.1fk", v/1e3)
+	}
+	return ">999k"
+}
+
 // statCells are r's three statistics as right-aligned cells.
 func statCells(r aws.SQLRow) string {
 	return fmt.Sprintf("%8s %8s %8s ", statText(r.Calls), statText(r.Rows), statText(r.LatencyMS))
@@ -271,7 +284,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		if focused && start+k == v.cursor {
 			marker = "› "
 		}
-		head := marker + fmt.Sprintf("%6.2f ", r.Total) + bar(r, p.data.Waits, top, colours) + " "
+		head := marker + fmt.Sprintf("%6s ", loadText(r.Total)) + bar(r, p.data.Waits, top, colours) + " "
 		if wide {
 			head += statCells(r)
 		}

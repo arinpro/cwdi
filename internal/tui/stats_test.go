@@ -111,3 +111,20 @@ func TestDetailUnknownStatisticShowsDash(t *testing.T) {
 		t.Errorf("detail lacks dashes for the missing statistics (FB3):\n%s", v)
 	}
 }
+
+func TestLargeLoadKeepsColumnsAligned(t *testing.T) {
+	f := withStats()
+	f.TopSQLResult.Rows[0].Total = 1234.5
+	d := open(t, f)
+	d.send(tea.WindowSizeMsg{Width: 110, Height: 30})
+	v := d.view()
+	h, l := line(v, "top SQL"), line(v, "SELECT * FROM orders")
+	if !strings.Contains(l, "  1.2k ") {
+		t.Errorf("row %q: want the load compacted to 1.2k", l)
+	}
+	lc := lipgloss.Width(h[:strings.Index(h, "calls/s")+len("calls/s")])
+	cc := lipgloss.Width(l[:strings.Index(l, "12.50")+len("12.50")])
+	if lc != cc {
+		t.Errorf("label ends at column %d, its cell at %d: a large load shifted the row", lc, cc)
+	}
+}
