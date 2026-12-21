@@ -369,31 +369,65 @@ func cmpDesc(a, b float64) int {
 	return 0
 }
 
-// bar draws r's load as barWidth cells scaled to top, split by wait in
-// the legend's colours; load beyond the listed waits is grey.
+// bar draws r's load as barWidth cells scaled to top, in eighths of a
+// cell, split by wait in the legend's colours; load beyond the listed
+// waits is grey. A cell takes the colour of the wait at the middle of its
+// filled part. Any load at all shows as at least one eighth, and none as
+// a dim dot.
 func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[string]lipgloss.Style) string {
-	if top <= 0 {
-		return strings.Repeat(" ", barWidth)
+	if r.Total <= 0 || top <= 0 {
+		return s.dim.Render("·") + strings.Repeat(" ", barWidth-1)
 	}
-	var b strings.Builder
-	used, cum := 0, 0.0
+	const eighths = 8
+	units := func(v float64) int { return min(barWidth*eighths, int(math.Round(v/top*barWidth*eighths))) }
+	total := max(1, units(r.Total))
+	// Each wait's span ends where its eighths end; other's ends at total.
+	type span struct {
+		end   int
+		style lipgloss.Style
+	}
+	var spans []span
+	cum := 0.0
 	for k, w := range r.ByWait {
 		if k >= len(waits) || w <= 0 {
 			continue
 		}
 		cum += w
-		end := min(barWidth, int(math.Round(cum/top*barWidth)))
-		if end > used {
-			b.WriteString(s.styleFor(colours, waits[k]).Render(strings.Repeat("█", end-used)))
-			used = end
+		spans = append(spans, span{units(cum), s.styleFor(colours, waits[k])})
+	}
+	spans = append(spans, span{total, s.other})
+	// Cells of one span are drawn as one run.
+	var b, run strings.Builder
+	cur := -1
+	flush := func() {
+		if cur >= 0 {
+			b.WriteString(spans[cur].style.Render(run.String()))
 		}
+		run.Reset()
 	}
-	if end := min(barWidth, int(math.Round(r.Total/top*barWidth))); end > used {
-		b.WriteString(s.other.Render(strings.Repeat("█", end-used)))
-		used = end
+	cells := (total + eighths - 1) / eighths
+	for c := range cells {
+		filled := min(eighths, total-c*eighths)
+		mid := c*eighths + filled/2 // the middle of the cell's filled part
+		k := len(spans) - 1
+		for i, sp := range spans {
+			if mid < sp.end {
+				k = i
+				break
+			}
+		}
+		if k != cur {
+			flush()
+			cur = k
+		}
+		run.WriteString(partial[filled])
 	}
-	return b.String() + strings.Repeat(" ", barWidth-used)
+	flush()
+	return b.String() + strings.Repeat(" ", barWidth-cells)
 }
+
+// partial is a cell filled n eighths from the left.
+var partial = [...]string{"", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"}
 
 // noTopSQL reports whether a top-SQL failure means the engine doesn't
 // report the dimension (F12), rather than that the instance is gone (F7):
