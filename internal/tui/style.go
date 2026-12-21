@@ -30,24 +30,31 @@ type styles struct {
 	// the colours the top waits take in turn.
 	other, line lipgloss.Style
 	waits       []lipgloss.Style
+	// kw, fn, str, num and comment are SQL's token classes.
+	kw, fn, str, num, comment lipgloss.Style
 }
 
 func newStyles(t theme) styles {
 	s := styles{
-		accent: lipgloss.NewStyle().Bold(true).Foreground(t.accent),
-		dim:    lipgloss.NewStyle().Foreground(t.muted),
-		err:    lipgloss.NewStyle().Foreground(t.err),
-		ok:     lipgloss.NewStyle().Foreground(t.ok),
-		warn:   lipgloss.NewStyle().Foreground(t.warn),
-		info:   lipgloss.NewStyle().Foreground(t.info),
-		sel:    lipgloss.NewStyle().Foreground(t.text).Background(t.selection),
-		fill:   lipgloss.NewStyle().Foreground(t.text).Background(t.surface),
-		pill:   lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
-		edge:   lipgloss.NewStyle().Foreground(t.dim),
-		edgeOn: lipgloss.NewStyle().Foreground(t.accent),
-		head:   lipgloss.NewStyle().Bold(true),
-		other:  lipgloss.NewStyle().Foreground(t.other),
-		line:   lipgloss.NewStyle().Foreground(t.line),
+		accent:  lipgloss.NewStyle().Bold(true).Foreground(t.accent),
+		dim:     lipgloss.NewStyle().Foreground(t.muted),
+		err:     lipgloss.NewStyle().Foreground(t.err),
+		ok:      lipgloss.NewStyle().Foreground(t.ok),
+		warn:    lipgloss.NewStyle().Foreground(t.warn),
+		info:    lipgloss.NewStyle().Foreground(t.info),
+		sel:     lipgloss.NewStyle().Foreground(t.text).Background(t.selection),
+		fill:    lipgloss.NewStyle().Foreground(t.text).Background(t.surface),
+		pill:    lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
+		edge:    lipgloss.NewStyle().Foreground(t.dim),
+		edgeOn:  lipgloss.NewStyle().Foreground(t.accent),
+		head:    lipgloss.NewStyle().Bold(true),
+		other:   lipgloss.NewStyle().Foreground(t.other),
+		line:    lipgloss.NewStyle().Foreground(t.line),
+		kw:      lipgloss.NewStyle().Bold(true).Foreground(t.kw),
+		fn:      lipgloss.NewStyle().Foreground(t.fn),
+		str:     lipgloss.NewStyle().Foreground(t.str),
+		num:     lipgloss.NewStyle().Foreground(t.num),
+		comment: lipgloss.NewStyle().Italic(true).Foreground(t.muted),
 	}
 	for _, c := range t.waits {
 		s.waits = append(s.waits, lipgloss.NewStyle().Foreground(c))
