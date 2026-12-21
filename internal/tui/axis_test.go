@@ -156,3 +156,30 @@ func TestXAxisDropsLabelsRatherThanOverlap(t *testing.T) {
 		}
 	}
 }
+
+func TestXAxisLabelsAreDistinct(t *testing.T) {
+	tests := []struct {
+		name       string
+		start, end string
+	}{
+		{"five minutes", "2026-12-18T10:02:00Z", "2026-12-18T10:07:00Z"},
+		{"three days of dates", "2026-12-01T00:00:00Z", "2026-12-12T00:00:00Z"},
+	}
+	for _, tc := range tests {
+		for _, width := range []int{74, 120, 200} {
+			s, e := at(tc.start), at(tc.end)
+			ticks, labels := xAxis(s, e, width, time.UTC, timeLayout(s, e, time.UTC))
+			got := labelsUnderTicks(t, ticks, labels)
+			seen := map[string]bool{}
+			for _, l := range got {
+				if seen[l] {
+					t.Errorf("%s at width %d: label %q repeats in %q", tc.name, width, l, got)
+				}
+				seen[l] = true
+			}
+			if len(got) < 3 {
+				t.Errorf("%s at width %d: %d labels, want at least 3 (B8)", tc.name, width, len(got))
+			}
+		}
+	}
+}

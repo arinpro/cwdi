@@ -33,11 +33,13 @@ func yLabels(scale float64) (top, mid, zero string) {
 
 // xAxis draws the x-axis under a chart width cells wide covering start
 // to end: a line of ticks, and under it the times at those ticks in loc,
-// in layout (B8). There are as many labels as fit: the first at start,
+// in layout (B8). There are as many labels as fit, and no more than the
+// range has distinct ones: the first at start,
 // the last at end, and the others evenly between. That is at least 3
 // from 2 slots wide, which every chart is at 80 columns; a narrower one
 // drops labels rather than overlap them. Column x stands for
-// start + (end-start)·x/(width-1).
+// start + (end-start)·x/(width-1); a tick is the column nearest its
+// label's instant.
 func xAxis(start, end time.Time, width int, loc *time.Location, layout string) (ticks, labels string) {
 	if width <= 0 {
 		return "", ""
@@ -48,6 +50,13 @@ func xAxis(start, end time.Time, width int, loc *time.Location, layout string) (
 	// label 2 cells from its neighbour.
 	slot := lw + (lw+1)/2 + 2
 	n := (width-1)/slot + 1
+	// Neighbouring labels are at least a unit of the layout apart, a
+	// minute or a day, so no label repeats on a short range.
+	unit := time.Minute
+	if !strings.Contains(layout, "15:04") {
+		unit = 24 * time.Hour
+	}
+	n = min(n, max(1, int(end.Sub(start)/unit)+1))
 	if n < 3 {
 		n = 1 // just the start
 		if width >= 2*lw+2 {
@@ -62,7 +71,12 @@ func xAxis(start, end time.Time, width int, loc *time.Location, layout string) (
 			x = (i*(width-1) + (n-1)/2) / (n - 1) // rounded
 		}
 		tickRow[x] = '┬'
-		at := start.Add(time.Duration(float64(end.Sub(start)) * float64(x) / float64(max(1, width-1))))
+		// The label's instant is evenly spaced, so labels a unit apart stay
+		// distinct; its tick is the nearest column.
+		at := start
+		if n > 1 {
+			at = start.Add(end.Sub(start) * time.Duration(i) / time.Duration(n-1))
+		}
 		text := at.In(loc).Format(layout)
 		from := min(max(0, x-lw/2), max(0, width-lw))
 		for j, r := range text {
