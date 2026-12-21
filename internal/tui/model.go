@@ -435,7 +435,7 @@ func (m *Model) keyBar() string {
 	var keys string
 	switch {
 	case m.screen == screenInstance && m.view.picker != nil:
-		keys = m.st.dim.Render(pickerKeys)
+		keys = m.pickerKeys()
 	default:
 		keys = m.shortKeys(max(1, m.width-2))
 	}

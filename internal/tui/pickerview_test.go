@@ -111,7 +111,7 @@ func TestPickerOpensInTheSelectedZone(t *testing.T) {
 	if got := d.m.view.picker.fields[1]; got != "10:00:00" {
 		t.Errorf("start time %q after z, want 10:00:00 in UTC (B9)", got)
 	}
-	if !strings.Contains(d.view(), "custom range") || !strings.Contains(line(d.view(), "custom range"), "UTC") {
+	if !strings.Contains(d.view(), "Time range") || !strings.Contains(line(d.view(), "Time range"), "UTC") {
 		t.Errorf("picker doesn't name the zone it reads times in:\n%s", d.view())
 	}
 }
@@ -199,7 +199,7 @@ func TestPickerTakesOnlyItsKeys(t *testing.T) {
 		t.Errorf("a key acted through the picker: quit %v, help %v, utc %v, range %v, loads %d→%d (B4, B9)",
 			d.quit, d.m.showHelp, d.m.utc, d.m.rng, loads, fk.Calls("Load"))
 	}
-	if !strings.Contains(d.view(), "esc cancel") {
+	if !strings.Contains(plain(d.view()), "esc cancel") {
 		t.Errorf("the footer doesn't show the picker's keys:\n%s", d.view())
 	}
 }
@@ -362,7 +362,7 @@ func TestPickerFitsAt80x24(t *testing.T) {
 				t.Errorf("tab %d: line is %d wide: %q", tab, w, l)
 			}
 		}
-		if d.m.view.picker.err == "" || !strings.Contains(v, d.m.view.picker.err) || !strings.Contains(v, "esc cancel") {
+		if d.m.view.picker.err == "" || !strings.Contains(v, d.m.view.picker.err) || !strings.Contains(plain(v), "esc cancel") {
 			t.Errorf("tab %d: at 80×24 the message or the keys don't show:\n%s", tab, v)
 		}
 	}
@@ -419,7 +419,7 @@ func TestPickerShowsUnderARangeError(t *testing.T) {
 		t.Fatal("no range error to start from")
 	}
 	d.send(press("t"))
-	if v := d.view(); !strings.Contains(v, "custom range") || !strings.Contains(v, "retention") {
+	if v := d.view(); !strings.Contains(v, "Time range") || !strings.Contains(v, "retention") {
 		t.Fatalf("the picker or the error isn't drawn:\n%s", v)
 	}
 	loads := fk.Calls("Load")

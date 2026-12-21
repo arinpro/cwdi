@@ -106,3 +106,28 @@ func TestKeyBarFallsBackToMore(t *testing.T) {
 		t.Errorf("120-column key bar %q, want every key and ? help", bar)
 	}
 }
+
+func TestPickerHintsNameItsKeys(t *testing.T) {
+	d := open(t, fakeDetail())
+	d.send(press("t"))
+	v := plain(d.view())
+	bar := lastLine(v)
+	for _, want := range []string{"←↑↓→ move", "enter apply", "tab absolute", "esc cancel"} {
+		if !strings.Contains(bar, want) {
+			t.Errorf("picker key bar %q lacks %q", bar, want)
+		}
+	}
+	for _, want := range []string{"Time range", "[Relative]", "minutes", "hours", "days", "weeks", "e.g. 90m, 36h, 2w", "1–9999 followed by m, h, d or w"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("relative picker lacks %q:\n%s", want, v)
+		}
+	}
+	d.send(press("tab"))
+	v = plain(d.view())
+	if bar := lastLine(v); !strings.Contains(bar, "tab relative") || !strings.Contains(bar, "←↑↓→ field") {
+		t.Errorf("absolute picker key bar %q, want tab relative and ←↑↓→ field", bar)
+	}
+	if !strings.Contains(v, "[Absolute]") {
+		t.Errorf("absolute picker doesn't mark its tab:\n%s", v)
+	}
+}
