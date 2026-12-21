@@ -63,6 +63,16 @@ type viewState struct {
 	// draws them. Top SQL is the view's only list, so its keys need no
 	// focus to move between panels.
 	cursor int
+	// sortBy is the column top SQL is sorted by, heaviest or busiest
+	// first unless sortUp reverses it.
+	sortBy sortColumn
+	sortUp bool
+	// filter keeps the statements containing it, case aside; filtering
+	// says it's being typed, when it takes every key.
+	filter    string
+	filtering bool
+	// nextAt is when the next auto-refresh is due, by the injected clock.
+	nextAt time.Time
 	// rangeErr is why the range can't be fetched (R1b B6): the view says
 	// so instead of making calls.
 	rangeErr error
@@ -261,6 +271,7 @@ func (m *Model) tick() tea.Cmd {
 		return nil
 	}
 	gen := m.view.gen
+	m.view.nextAt = m.cfg.Now().Add(m.cfg.Refresh)
 	return tea.Tick(m.cfg.Refresh, func(time.Time) tea.Msg { return refreshTickMsg{gen: gen} })
 }
 
@@ -309,6 +320,11 @@ func (m *Model) cancelView() {
 func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	wasFixed := m.rng.IsFixed()
 	m.rng = r
+	if r.IsFixed() {
+		m.setFlash("fixed range", true)
+	} else {
+		m.setFlash("range "+r.Name(), true)
+	}
 	// The old range's data would be wrong under the new header, even
 	// marked stale, so the panels start empty.
 	m.cancelPanels()

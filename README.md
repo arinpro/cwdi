@@ -125,13 +125,31 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Pick the time range (see below) |
 | Instance | `↑`/`k`, `↓`/`j` | Move through top SQL |
+| Instance | `s`, `S` | Sort top SQL by the next column (load, calls/s, rows/s, ms/call), or reverse the sort |
+| Instance | `/` | Filter top SQL by text in the statement; `Esc` clears it, `Enter` keeps it |
 | Instance | `Enter` | Open the statement's full text |
-| Instance | `Esc` | Back to the list, cancelling the view's calls |
+| Instance | `Esc` | Clear a kept filter; otherwise back to the list, cancelling the view's calls |
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll |
 | SQL detail | `g`/`Home`, `G`/`End` | First or last line |
 | SQL detail | `y` | Copy the full text (see below) |
 | SQL detail | `r` | Fetch again what's missing, such as text still loading |
 | SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
+
+The mouse works too: the wheel moves through rows or scrolls the
+detail, a click selects a row, and a click on the selected row opens
+it. To select text on screen while cwdi has the mouse, hold `Shift`
+(`Option` in iTerm2 and Terminal.app).
+
+The last line lists the keys that act on the screen, and a narrow
+terminal ends it with `? more`. Its right side says how old the data
+shown is (`● 12s ago`) and, with `--refresh`, when the next refresh
+comes. When a refresh fails and older data stays, it says so instead
+(`▲ refresh failed (throttled) · data 2m old`). For three seconds after
+a copy, a range change or `z`, it confirms what happened instead.
+
+Sorting by a column marks it with `▼`, or `▲` when reversed; a statistic
+the engine doesn't report sorts last either way. Below 110 columns,
+where the statistics aren't drawn, the box's title names the column.
 
 `t` opens a range picker under the chart, on the range shown. `Tab`
 switches between Relative, a grid of windows from 5 minutes to 4 weeks
@@ -182,9 +200,9 @@ its error output.
 
 **Where copied text goes.** On your own machine, `y` hands the text to
 the first clipboard tool found (`pbcopy`, `wl-copy`, `xclip` or `xsel`)
-on its standard input, and says `copied` only when that tool succeeds.
-Over SSH, or with no tool, it asks your terminal to set the clipboard
-(OSC 52) and says `sent to terminal (OSC 52)`: whether the terminal or
+on its standard input, and says `copied the example to the clipboard`
+only when that tool succeeds. Over SSH, or with no tool, it asks your
+terminal to set the clipboard (OSC 52) and says so: whether the terminal or
 tmux honours that is up to its settings. Terminal.app doesn't, and over
 100 KB of text isn't sent; cwdi says why instead. Once copied, the text
 is wherever your clipboard keeps it, including any clipboard history.

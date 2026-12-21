@@ -408,7 +408,7 @@ func TestCopyAbandonedByEscSendsNothing(t *testing.T) {
 	if _, sent := osc52(d.drain()); sent {
 		t.Error("a copy left with Esc still went to the terminal")
 	}
-	if n := d.m.detail.notice; n != "" {
+	if n := d.m.flash.text; n != "" {
 		t.Errorf("the abandoned copy's result still landed: notice %q", n)
 	}
 }
@@ -551,7 +551,7 @@ func TestCopyNoticeNeverHoldsTheStatement(t *testing.T) {
 	d := openDetail(t, f, func(c *Config) { c.Copier = tools.copier() })
 	d.send(press("y"))
 	d.drain()
-	if n := d.m.detail.notice; strings.Contains(n, "sentinel") {
+	if n := d.m.flash.text; strings.Contains(n, "sentinel") {
 		t.Errorf("the copy notice holds the statement: %q", n)
 	}
 }

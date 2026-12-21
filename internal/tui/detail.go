@@ -24,8 +24,9 @@ const (
 	noExampleText   = "no statement of this digest in this window"
 	unavailableText = "Performance Insights has no text for this statement"
 	nothingToCopy   = "nothing to copy yet"
-	copiedText      = "copied"
-	osc52Text       = "sent to terminal (OSC 52)"
+	copyFailed      = "copy failed"
+	copiedText      = "copied the example to the clipboard"
+	osc52Text       = "sent the example to the terminal's clipboard (OSC 52)"
 	truncatedFormat = "[truncated by Performance Insights at %d bytes]"
 	// tabWidth is how many spaces a tab in a statement is drawn as.
 	tabWidth = 4
@@ -65,6 +66,9 @@ type detailState struct {
 	err  error
 	// id is the call in flight, copyID the copy; noFetch when none.
 	id, copyID int
+	// notice is why the last copy failed: too long for the key bar, so
+	// the detail keeps it until the next copy.
+	notice string
 	// lines is the text sanitised and wrapped to width, so a frame draws
 	// only the lines in view, however long the statement (F11). Each
 	// piece is painted as it's drawn, so a theme change shows at once.
@@ -73,8 +77,6 @@ type detailState struct {
 	// scroll is the first line shown, and room how many the last frame
 	// had space for, which the scroll keys page by.
 	scroll, room int
-	// notice says what the last copy did.
-	notice string
 }
 
 // Results of the detail's calls, delivered inside fetchDoneMsg.
@@ -101,16 +103,14 @@ func (m *Model) openDetail(row aws.SQLRow) tea.Cmd {
 	top := m.view.sql.data
 	m.detail = detailState{
 		row: row, id: noFetch, copyID: noFetch, rng: m.rng,
-		waits: slices.Clone(top.Waits), palette: waitOrder(&m.view), k: m.view.cursor + 1, n: len(top.Rows),
+		waits: slices.Clone(top.Waits), palette: waitOrder(&m.view), k: m.view.cursor + 1, n: len(m.rows()),
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,
 			Start: top.Start, End: top.End, Period: timerange.Period(m.rng.Length()),
 		},
 	}
-	if rows := sortedRows(top); len(rows) > 0 {
-		m.detail.top = rows[0].Total // Top SQL's scale: PI's order isn't by load
-	}
+	m.detail.top = heaviest(top) // Top SQL's scale: PI's order isn't by load
 	m.setScreen(screenSQL)
 	return m.loadDetail()
 }
@@ -218,14 +218,15 @@ func (m *Model) detailResult(id int, result tea.Msg) tea.Cmd {
 		d.copyID = noFetch
 		switch r.res.Outcome {
 		case clipboard.Copied:
-			d.notice = copiedText
+			m.setFlash(copiedText, true)
 		case clipboard.OSC52:
-			d.notice = osc52Text
+			m.setFlash(osc52Text, true)
 			// Through Bubble Tea's own output, so the request can't
 			// interleave with a frame (ADR 0011).
 			return tea.SetClipboard(r.text)
 		case clipboard.Refused:
 			d.notice = r.res.Reason
+			m.setFlash(copyFailed, false)
 		}
 	}
 	return nil
@@ -362,13 +363,14 @@ func (m *Model) copyText() tea.Cmd {
 	d := &m.detail
 	if !d.have {
 		d.notice = nothingToCopy
+		m.setFlash(copyFailed, false)
 		return nil
 	}
 	if d.copyID != noFetch {
 		return nil
 	}
 	copier, text := m.cfg.Copier, d.text.Text
-	d.notice = ""
+	m.flash, d.notice = flash{}, ""
 	var cmd tea.Cmd
 	d.copyID, cmd = m.fetch(func(ctx context.Context) tea.Msg {
 		return copyResult{res: copier.Copy(ctx, text), text: text}
@@ -411,7 +413,7 @@ func (m *Model) renderDetail(lines int) string {
 		tail = append(tail, m.st.dim.Render(fmt.Sprintf(truncatedFormat, len(d.text.Text))))
 	}
 	if d.notice != "" {
-		tail = append(tail, truncate(sanitize.String(d.notice), w))
+		tail = append(tail, m.st.err.Render(truncate(sanitize.String(d.notice), w)))
 	}
 	inside := lines - 2 // the box's borders
 	if d.have {

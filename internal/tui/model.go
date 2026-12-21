@@ -89,7 +89,11 @@ type Model struct {
 	cfg           Config
 	width, height int
 	showHelp      bool
-	keys          keyMap
+	// flash is the key bar's confirmation, if one is up.
+	flash flash
+	// clockOn says a clock tick is on its way (startClock).
+	clockOn bool
+	keys    keyMap
 	// st are the styles of the theme in use (theme.go).
 	st      styles
 	spinner spinner.Model
@@ -155,7 +159,17 @@ func (m *Model) Init() tea.Cmd {
 
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	model, cmd := m.update(msg)
+	return model, tea.Batch(cmd, m.startClock())
+}
+
+// update handles msg for Update, which starts the clock after it.
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case clockMsg:
+		return m, m.clockTick()
+	case tea.MouseClickMsg, tea.MouseWheelMsg:
+		return m, m.mouse(msg.(tea.MouseMsg))
 	case tea.WindowSizeMsg:
 		// Only a redraw: resizing never refetches (F10).
 		m.width, m.height = msg.Width, msg.Height
@@ -175,9 +189,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case refreshTickMsg:
 		return m, m.autoRefresh(msg)
 	case tea.PasteMsg:
-		if m.screen == screenList && m.list.filtering {
+		switch {
+		case m.screen == screenList && m.list.filtering:
 			m.list.filter += oneLine(msg.Content)
 			m.list.cursor = 0
+		case m.screen == screenInstance && m.view.filtering:
+			m.view.filter += oneLine(msg.Content)
+			m.view.cursor = 0
 		}
 		return m, nil
 	case spinner.TickMsg:
@@ -227,6 +245,18 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.screen == screenInstance && m.view.picker != nil {
 		return m, m.pickerKey(msg)
 	}
+	if m.screen == screenInstance && m.view.filtering {
+		quit, changed := typeFilter(&m.view.filter, &m.view.filtering, msg)
+		if quit {
+			m.cancelAll()
+			return m, tea.Quit
+		}
+		if changed {
+			m.view.cursor = 0
+		}
+		m.syncKeys()
+		return m, nil
+	}
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		m.cancelAll()
@@ -238,6 +268,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// Only how times are shown changes: the range keeps its instants
 		// and nothing is fetched (R1b B9).
 		m.utc = !m.utc
+		zone := "local"
+		if m.utc {
+			zone = "UTC"
+		}
+		m.setFlash("times in "+zone, true)
 		return m, nil
 	}
 	switch m.screen {
@@ -302,11 +337,17 @@ func (m *Model) syncKeys() {
 			b.SetEnabled(on)
 		}
 	}
-	set(onList, &m.keys.Filter, &m.keys.Back)
+	set(onList, &m.keys.Back)
+	set(onList || live, &m.keys.Filter)
+	// Esc clears a kept filter before it leaves the view.
+	m.keys.Return.SetHelp("esc", "back")
+	if onView && m.view.filter != "" {
+		m.keys.Return.SetHelp("esc", "clear filter")
+	}
 	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
 	set(onList || live, &m.keys.Open)
 	set(!onList, &m.keys.Return)
-	set(live, &m.keys.Window)
+	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
@@ -333,6 +374,9 @@ func (m *Model) cancelAll() {
 func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
+	// Clicks and the wheel come to cwdi; selecting text then needs Shift
+	// (Option in some macOS terminals), which the README says.
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
 
@@ -434,13 +478,196 @@ func (m *Model) tooSmall() string {
 // picker's while it's open, on the bar's fill across the width.
 func (m *Model) keyBar() string {
 	room := max(1, m.width-2)
+	// The right side says how fresh the data is; the keys get the rest.
+	short := m.width < narrowWidth
+	right := m.freshness(short, ago)
+	// The keys make room for the age at its widest, so they don't come
+	// and go as it gains a digit.
+	reserve := lipgloss.Width(m.freshness(short, func(time.Duration) string { return "00m" }))
+	if m.flashing() {
+		right = m.flashText()
+		reserve = lipgloss.Width(right)
+	}
 	var keys string
-	if m.screen == screenInstance && m.view.picker != nil {
+	switch {
+	case m.screen == screenInstance && m.view.picker != nil:
 		keys = m.pickerKeys()
-	} else {
-		keys = m.shortKeys(room)
+	case m.screen == screenInstance && m.view.filtering, m.screen == screenList && m.list.filtering:
+		// Typing takes every key but these.
+		hint := func(k, desc string) key.Binding { return key.NewBinding(key.WithHelp(k, desc)) }
+		keys = m.keyItems([]key.Binding{hint("enter", "keep"), hint("esc", "clear"), hint("ctrl+c", "quit")}, false)
+	}
+	if keys != "" && lipgloss.Width(keys)+rightGap+reserve > room {
+		right, reserve = "", 0 // an input's hints come first
+	}
+	keyRoom := room
+	if right != "" {
+		keyRoom = max(1, room-max(reserve, lipgloss.Width(right))-rightGap)
+	}
+	if keys == "" {
+		keys = m.shortKeys(keyRoom)
+	}
+	keys = truncate(keys, keyRoom)
+	if right != "" {
+		keys += strings.Repeat(" ", max(rightGap, room-lipgloss.Width(keys)-lipgloss.Width(right))) + right
 	}
 	return m.st.onFill(" "+truncate(keys, room), m.width)
+}
+
+// flash is a short confirmation in the key bar's right side, such as a
+// copy's result, up until its time; ok says it worked.
+type flash struct {
+	text  string
+	ok    bool
+	until time.Time
+}
+
+// flashFor is how long a confirmation stays up.
+const flashFor = 3 * time.Second
+
+// setFlash puts text up in the key bar for flashFor. The clock keeps
+// running until it's gone, on any screen.
+func (m *Model) setFlash(text string, ok bool) {
+	m.flash = flash{text: text, ok: ok, until: m.cfg.Now().Add(flashFor)}
+}
+
+// flashing reports whether a confirmation is up now.
+func (m *Model) flashing() bool {
+	return m.flash.text != "" && m.cfg.Now().Before(m.flash.until)
+}
+
+// flashText draws the confirmation: a tick in the ok colour, or the
+// failure in the error colour. Its text can come from a tool or the
+// environment, so it's sanitised like AWS strings.
+func (m *Model) flashText() string {
+	text := sanitize.String(m.flash.text)
+	if m.flash.ok {
+		return m.st.ok.Render("✓ " + text)
+	}
+	return m.st.err.Render(text)
+}
+
+// clockMsg is the clock's tick: a repaint, so the key bar's ages count.
+type clockMsg struct{}
+
+// rightGap is the least space between the keys and the key bar's right
+// side: two cells, so that at 120 columns every key fits beside an age.
+const rightGap = 2
+
+// narrowWidth is the width below which the key bar's age is short.
+const narrowWidth = 100
+
+// clockEvery is how often the clock repaints.
+const clockEvery = time.Second
+
+// startClock starts the clock on the instance view, which shows an age,
+// or while a confirmation is up, unless it runs already: one tick at a
+// time, whatever starts it.
+func (m *Model) startClock() tea.Cmd {
+	if m.clockOn || (m.screen != screenInstance && !m.flashing()) {
+		return nil
+	}
+	m.clockOn = true
+	return tea.Tick(clockEvery, func(time.Time) tea.Msg { return clockMsg{} })
+}
+
+// clockTick handles a tick: it takes down an expired confirmation and
+// schedules the next tick, or none off the screens that show an age with
+// no confirmation up, where the clock stops until one starts it again.
+// It makes no calls.
+func (m *Model) clockTick() tea.Cmd {
+	m.clockOn = false
+	if !m.flashing() {
+		m.flash = flash{}
+	}
+	return m.startClock()
+}
+
+// freshness is the key bar's right side on the instance view: how old
+// the data on screen is, the oldest panel's, and when auto-refresh comes
+// next; or, when a refresh failed and older data stays, that it did. With
+// short, just the age. ago says the durations.
+func (m *Model) freshness(short bool, ago func(time.Duration) string) string {
+	v := &m.view
+	if m.screen != screenInstance || !v.inst.PIEnabled {
+		return ""
+	}
+	var oldest time.Time
+	var failed error
+	for _, p := range []struct {
+		have bool
+		at   time.Time
+		err  error
+	}{{v.load.have, v.load.fetched, v.load.err}, {v.sql.have, v.sql.fetched, v.sql.err}} {
+		if !p.have {
+			continue
+		}
+		if oldest.IsZero() || p.at.Before(oldest) {
+			oldest = p.at
+		}
+		if p.err != nil {
+			failed = p.err
+		}
+	}
+	if oldest.IsZero() {
+		return ""
+	}
+	now := m.cfg.Now()
+	age := ago(now.Sub(oldest))
+	switch {
+	case failed != nil && short:
+		return m.st.warn.Render("▲ " + age + " old")
+	case failed != nil:
+		why := ""
+		if r := shortReason(failed); r != "" {
+			why = " (" + r + ")"
+		}
+		return m.st.warn.Render("▲ refresh failed" + why + " · data " + age + " old")
+	case short:
+		return m.st.ok.Render("●") + m.st.dim.Render(" "+age)
+	}
+	out := m.st.ok.Render("●") + m.st.dim.Render(" "+age+" ago")
+	if m.cfg.Refresh > 0 && !m.rng.IsFixed() && !v.nextAt.IsZero() {
+		out += m.st.dim.Render(" · next in " + ago(max(0, v.nextAt.Sub(now))))
+	}
+	return out
+}
+
+// ago is a duration as the key bar says it: whole seconds, minutes or
+// hours, the largest that fits.
+func ago(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d/time.Second))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d/time.Minute))
+	}
+	return fmt.Sprintf("%dh", int(d/time.Hour))
+}
+
+// shortReason is why a call failed, in a word or two for the key bar,
+// or "" when cwdi can't say; the panel shows the whole message.
+func shortReason(err error) string {
+	e, ok := errors.AsType[*aws.Error](err)
+	if !ok {
+		return ""
+	}
+	switch e.Kind {
+	case aws.KindThrottled:
+		return "throttled"
+	case aws.KindDenied:
+		return "access denied"
+	case aws.KindNotFound:
+		return "not found"
+	case aws.KindTimeout:
+		return "timed out"
+	case aws.KindRefused:
+		return "refused"
+	case aws.KindUnsupported:
+		return "unsupported"
+	case aws.KindOther:
+	}
+	return ""
 }
 
 // shortKeys is the key bar's keys within room cells: every enabled key
@@ -457,6 +684,9 @@ func (m *Model) shortKeys(room int) string {
 	for _, drop := range m.keys.narrowDrops() {
 		if lipgloss.Width(line) <= room {
 			break
+		}
+		if drop.Help() == m.keys.Return.Help() && m.screen == screenInstance && m.view.filter != "" {
+			continue // Esc clears the kept filter: the bar must say so
 		}
 		on = slices.DeleteFunc(on, func(b key.Binding) bool { return b.Help() == drop.Help() })
 		line = m.keyItems(on, true)

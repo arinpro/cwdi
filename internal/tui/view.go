@@ -30,6 +30,7 @@ const (
 	piOffText   = "Performance Insights is off for this instance"
 	noLoadText  = "no load data in this window"
 	noSQLText   = "no SQL load in this window"
+	noMatchText = "no statement matches the filter"
 	throttled   = "throttled by AWS; press r to retry"
 	goneHint    = "instance may be gone; Esc and r to re-list"
 	staleFormat = "stale · fetched %s"
@@ -40,6 +41,12 @@ const (
 // viewKey handles a key on the instance screen.
 func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
+	case key.Matches(msg, m.keys.Return) && m.view.filter != "":
+		// A kept filter goes first; the next Esc leaves.
+		m.view.filter, m.view.cursor = "", 0
+		m.syncKeys()
+	case key.Matches(msg, m.keys.Filter):
+		m.view.filtering = true
 	case key.Matches(msg, m.keys.Return):
 		// Leaving a view cancels its calls (AC17). A view opened by
 		// --instance has no list behind it yet, so leaving starts one.
@@ -54,14 +61,22 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.openPicker()
 	case key.Matches(msg, m.keys.Up):
 		m.view.cursor = max(0, m.view.cursor-1)
+	case key.Matches(msg, m.keys.Sort), key.Matches(msg, m.keys.SortBack):
+		// s moves to the next column, heaviest first; S reverses it.
+		if key.Matches(msg, m.keys.Sort) {
+			m.view.sortBy, m.view.sortUp = (m.view.sortBy+1)%sortColumns, false
+		} else {
+			m.view.sortUp = !m.view.sortUp
+		}
+		m.view.cursor = 0
 	case key.Matches(msg, m.keys.Down):
-		m.view.cursor = max(0, min(m.view.cursor+1, len(m.view.sql.data.Rows)-1))
+		m.view.cursor = max(0, min(m.view.cursor+1, len(m.rows())-1))
 	case key.Matches(msg, m.keys.Top):
 		m.view.cursor = 0
 	case key.Matches(msg, m.keys.Bottom):
-		m.view.cursor = max(0, len(m.view.sql.data.Rows)-1)
+		m.view.cursor = max(0, len(m.rows())-1)
 	case key.Matches(msg, m.keys.Open):
-		rows := sortedRows(m.view.sql.data)
+		rows := m.rows()
 		if !m.view.sql.have || m.view.cursor >= len(rows) {
 			return nil
 		}
@@ -70,11 +85,81 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// sortedRows is top SQL as the panel draws it, heaviest first.
+// sortColumn is a top-SQL column the rows can be sorted by.
+type sortColumn int
+
+// The columns s cycles through, in the panel's order.
+const (
+	sortLoad sortColumn = iota
+	sortCalls
+	sortRows
+	sortLatency
+	sortColumns // how many there are
+)
+
+// sortHeads are the columns' headings, and sortNames how a title says them.
+var (
+	sortHeads = [sortColumns]string{"LOAD", "CALLS/S", "ROWS/S", "MS/CALL"}
+	sortNames = [sortColumns]string{"load", "calls/s", "rows/s", "ms/call"}
+)
+
+// value is r's value in column c, and whether the engine reported it.
+func (c sortColumn) value(r aws.SQLRow) (float64, bool) {
+	switch c {
+	case sortCalls:
+		return r.Calls.Value, r.Calls.Known
+	case sortRows:
+		return r.Rows.Value, r.Rows.Known
+	case sortLatency:
+		return r.LatencyMS.Value, r.LatencyMS.Known
+	case sortLoad, sortColumns:
+	}
+	return r.Total, true
+}
+
+// sortedRows is top SQL by load, heaviest first.
 func sortedRows(top aws.TopSQL) []aws.SQLRow {
 	rows := slices.Clone(top.Rows)
 	slices.SortStableFunc(rows, func(a, b aws.SQLRow) int { return cmpDesc(a.Total, b.Total) })
 	return rows
+}
+
+// rows is top SQL as the panel draws it, in the view's sort. The table,
+// the cursor, Enter and the detail's place all read it, so they can't
+// disagree. A statistic the engine doesn't report sorts last either way:
+// reversing puts the least first, not the unknown. Ties keep load order.
+func (m *Model) rows() []aws.SQLRow {
+	v := &m.view
+	rows := sortedRows(v.sql.data)
+	if v.filter != "" {
+		f := strings.ToLower(v.filter)
+		rows = slices.DeleteFunc(rows, func(r aws.SQLRow) bool { return !strings.Contains(strings.ToLower(r.Text), f) })
+	}
+	slices.SortStableFunc(rows, func(a, b aws.SQLRow) int {
+		x, xok := v.sortBy.value(a)
+		y, yok := v.sortBy.value(b)
+		switch {
+		case xok != yok:
+			if xok {
+				return -1
+			}
+			return 1
+		case v.sortUp:
+			return -cmpDesc(x, y)
+		}
+		return cmpDesc(x, y)
+	})
+	return rows
+}
+
+// heaviest is the most load any statement has: the bars' scale, whatever
+// the rows are sorted by.
+func heaviest(top aws.TopSQL) float64 {
+	h := 0.0
+	for _, r := range top.Rows {
+		h = max(h, r.Total)
+	}
+	return h
 }
 
 // statsWidth is the narrowest terminal that shows the statistics
@@ -123,7 +208,7 @@ func statCells(r aws.SQLRow) string {
 
 // cursorRow is the digest under the top-SQL cursor, or "".
 func (m *Model) cursorRow() string {
-	rows := sortedRows(m.view.sql.data)
+	rows := m.rows()
 	if m.view.cursor < len(rows) {
 		return rows[m.view.cursor].ID
 	}
@@ -134,7 +219,7 @@ func (m *Model) cursorRow() string {
 // arrive, as the list keeps its cursor on an instance; when the digest
 // is gone it stays at its place, within the rows.
 func (m *Model) keepCursorOn(id string) {
-	rows := sortedRows(m.view.sql.data)
+	rows := m.rows()
 	if k := slices.IndexFunc(rows, func(r aws.SQLRow) bool { return r.ID == id }); k >= 0 {
 		m.view.cursor = k
 		return
@@ -310,21 +395,43 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	if status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
 		out = append(out, status)
 	}
-	rows := sortedRows(p.data)
+	rows := m.rows()
+	about := "load in AAS · " + plural(len(rows), "statement", "statements")
+	filtered := v.filter != "" || v.filtering
+	if filtered {
+		caret := ""
+		if v.filtering {
+			caret = "▏"
+		}
+		about = fmt.Sprintf("/ %s%s · %d of %d", sanitize.String(v.filter), caret, len(rows), len(v.sql.data.Rows))
+	}
+	if !wide && v.sortBy != sortLoad {
+		about += " · by " + sortNames[v.sortBy] // the column isn't drawn
+	}
 	switch {
 	case !p.have:
 		return m.st.box(m.width, n, title, right, out, true) // the view's keys act here
+	case len(rows) == 0 && filtered && len(v.sql.data.Rows) > 0:
+		return m.st.box(m.width, 0, title, m.st.dim.Render(about), append(out, noMatchText), true)
 	case len(rows) == 0:
 		return m.st.box(m.width, 0, title, right, append(out, noSQLText), true)
 	}
-	right = m.st.dim.Render("load in AAS · " + plural(len(rows), "statement", "statements"))
+	right = m.st.dim.Render(about)
 	// The headings sit over their cells: after the marker, load and bar.
-	head := fmt.Sprintf("  %6s %-*s ", "LOAD", barWidth, "WAITS")
+	// The sorted column's arrow points the way its values go down the
+	// panel.
+	h := sortHeads
+	arrow := "▼"
+	if v.sortUp {
+		arrow = "▲"
+	}
+	h[v.sortBy] += arrow
+	head := fmt.Sprintf("  %6s %-*s ", h[sortLoad], barWidth, "WAITS")
 	if wide {
-		head += fmt.Sprintf("%8s %8s %8s ", "CALLS/S", "ROWS/S", "MS/CALL")
+		head += fmt.Sprintf("%8s %8s %8s ", h[sortCalls], h[sortRows], h[sortLatency])
 	}
 	out = append(out, m.st.head.Render(head+"STATEMENT"))
-	top := rows[0].Total
+	top := heaviest(p.data)
 	rows = rows[:min(len(rows), maxSQLRows)]
 	room := min(len(rows), n-2-len(out))
 	if room <= 0 {
