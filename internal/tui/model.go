@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/help"
@@ -121,7 +122,7 @@ func New(c Config) *Model {
 	return &Model{
 		cfg:     c,
 		keys:    newKeyMap(),
-		help:    help.New(),
+		help:    help.Model{ShortSeparator: " • ", FullSeparator: "    ", Ellipsis: "…", Styles: helpStyles()},
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		fetches: map[int]context.CancelFunc{},
 		list:    listState{id: noListing},
@@ -295,12 +296,6 @@ func (m *Model) cancelAll() {
 	}
 }
 
-var (
-	headerStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12"))
-	dimStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	errStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
-)
-
 // View implements tea.Model.
 func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
@@ -321,7 +316,7 @@ func (m *Model) render() string {
 	case m.showHelp:
 		foot = m.help.FullHelpView(m.keys.FullHelp())
 	default:
-		foot = dimStyle.Render(m.help.ShortHelpView(m.keys.ShortHelp()))
+		foot = m.help.ShortHelpView(m.keys.ShortHelp())
 	}
 	// The lines left for the body once the header, the footer (as tall as
 	// it is drawn now) and the two blank lines are placed.
@@ -345,27 +340,28 @@ func (m *Model) render() string {
 // header names where cwdi is looking: region, profile, the time range, and
 // the endpoint when it isn't AWS's own (AC24), plus a spinner while calls
 // are in flight (AC16). The values come from configuration, which can hold
-// anything, so they are sanitised like AWS strings. A fixed range says so,
-// and its bounds take a line of their own so they fit at 80 columns (R1b
-// B7).
+// anything, so they are sanitised like AWS strings. It's a bar: a badge and
+// where cwdi looks on the left, the range and the spinner at the right
+// edge. A fixed range says so, and its bounds take a line of their own so
+// they fit at 80 columns (R1b B7).
 func (m *Model) header() string {
-	profile := sanitize.String(m.profileName())
-	what := "window " + m.rng.Name()
+	region, profile := sanitize.String(m.cfg.Region), sanitize.String(m.profileName())
+	right := "window " + m.rng.Name()
 	if m.rng.IsFixed() {
-		what = "fixed range"
+		right = "fixed range"
 	}
-	line := func() string {
-		l := fmt.Sprintf("cwdi · %s · profile %s · %s", sanitize.String(m.cfg.Region), profile, what)
-		if len(m.fetches) > 0 {
-			l += " " + m.spinner.View()
-		}
-		return l
+	if len(m.fetches) > 0 {
+		right += " " + m.spinner.View()
 	}
-	// A long profile name gives way, so the window and spinner stay drawn.
-	if over := lipgloss.Width(line()) - m.width; m.width > 0 && over > 0 {
-		profile = truncate(profile, max(1, lipgloss.Width(profile)-over))
+	const badge = " cwdi "
+	// Cut from the right, a long profile gives way first, then the
+	// region, so the range and the spinner stay drawn.
+	l := fmt.Sprintf(" %s │ profile %s", region, profile)
+	if m.width > 0 {
+		l = truncate(l, max(1, m.width-len(badge)-lipgloss.Width(right)-1))
 	}
-	out := headerStyle.Render(truncate(line(), m.width))
+	pad := max(1, m.width-len(badge)-lipgloss.Width(l)-lipgloss.Width(right))
+	out := selStyle.Render(badge) + accentStyle.Render(l) + strings.Repeat(" ", pad) + accentStyle.Render(right)
 	if m.rng.IsFixed() {
 		out += "\n" + dimStyle.Render(truncate(m.rangeText(), m.width))
 	}

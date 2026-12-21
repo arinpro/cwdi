@@ -250,20 +250,20 @@ const pickerKeys = "tab relative/absolute • arrows move • enter apply • es
 // renderPicker draws the picker in n lines at most, where top SQL was.
 func (m *Model) renderPicker(n int) []string {
 	p := m.view.picker
-	rel, abs := "Relative", "Absolute"
-	if p.tab == tabRelative {
-		rel = headerStyle.Render("[" + rel + "]")
-	} else {
-		abs = headerStyle.Render("[" + abs + "]")
+	// The brackets mark the tab shown, in the rule's one colour.
+	rel, abs := "[Relative]  Absolute", "Relative  [Absolute]"
+	tabs := rel
+	if p.tab == tabAbsolute {
+		tabs = abs
 	}
-	out := []string{fmt.Sprintf("custom range · %s  %s · %s", rel, abs, m.zoneName())}
+	out := []string{rule(fmt.Sprintf("custom range · %s · %s", tabs, m.zoneName()), m.width, true)}
 	if p.tab == tabRelative {
 		for r, row := range grid {
 			var b strings.Builder
 			for c, d := range row {
 				cell := fmt.Sprintf(" %4s ", timerange.Relative(d).Name())
 				if r == p.row && c == p.col && p.typed == "" {
-					cell = headerStyle.Render(fmt.Sprintf("[%4s]", timerange.Relative(d).Name()))
+					cell = accentStyle.Render(fmt.Sprintf("[%4s]", timerange.Relative(d).Name()))
 				}
 				b.WriteString(cell)
 			}
@@ -273,7 +273,7 @@ func (m *Model) renderPicker(n int) []string {
 	} else {
 		field := func(i int) string {
 			if i == p.field {
-				return headerStyle.Render(p.fields[i] + "▏")
+				return accentStyle.Render(p.fields[i] + "▏")
 			}
 			return p.fields[i] + " "
 		}

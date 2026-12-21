@@ -161,8 +161,21 @@ func (m *Model) renderInstance(lines int) string {
 	engine := strings.TrimSpace(sanitize.String(i.Engine) + " " + sanitize.String(i.EngineVersion))
 	// The role comes right after the identifier, so a narrow terminal cuts
 	// the class and status before it (B13).
-	out := []string{headerStyle.Render(truncate(joinNonEmpty(" · ", sanitize.String(i.ID),
-		m.roleText(i), engine, sanitize.String(i.Class), sanitize.String(i.Status)), m.width))}
+	// The identifier in the accent, the role and status in their colours;
+	// the separators stay unstyled, so the colours never split a word.
+	parts := []string{accentStyle.Render(sanitize.String(i.ID))}
+	if role := m.roleText(i); role != "" {
+		parts = append(parts, roleStyle(role).Render(role))
+	}
+	for _, s := range []string{engine, sanitize.String(i.Class)} {
+		if s != "" {
+			parts = append(parts, s)
+		}
+	}
+	if s := sanitize.String(i.Status); s != "" {
+		parts = append(parts, statusStyle(s).Render(s))
+	}
+	out := []string{truncate(strings.Join(parts, " · "), m.width)}
 	if note := m.roleNote(i); note != "" {
 		out = append(out, dimStyle.Render(truncate(note, m.width)))
 	}
@@ -204,7 +217,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	p := &v.load
 	status := panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), errorText(p.err))
 	if !p.have {
-		out := []string{dimStyle.Render("load")}
+		out := []string{rule("load", m.width, v.focus == focusChart)}
 		if status != "" {
 			out = append(out, truncate(status, m.width))
 		}
@@ -232,7 +245,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		break
 	}
 	caption := fmt.Sprintf("load (AAS) · %s · %s", m.zoneName(), m.vcpuLabel())
-	out := []string{dimStyle.Render(truncate(caption, m.width))}
+	out := []string{rule(caption, m.width, v.focus == focusChart)}
 	if status != "" {
 		out = append(out, truncate(status, m.width))
 	}
@@ -302,13 +315,14 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	// Each row's load is its average active sessions (R1b B10), from this
 	// call alone, so the panel needs nothing from the chart (F4).
 	wide := m.width >= statsWidth
-	heading := "top SQL · load (AAS)"
+	focused := v.focus == focusSQL
+	var labels string
 	if wide {
-		// The labels sit over the cells: after the marker, load and bar.
-		pad := max(0, 2+7+barWidth+1-lipgloss.Width(heading))
-		heading += strings.Repeat(" ", pad) + fmt.Sprintf("%8s %8s %8s", "calls/s", "rows/s", "ms/call")
+		// The labels sit in the rule over their cells: after the marker,
+		// load and bar.
+		labels = fmt.Sprintf("%8s %8s %8s ", "calls/s", "rows/s", "ms/call")
 	}
-	out := []string{dimStyle.Render(truncate(heading, m.width))}
+	out := []string{ruleInset("top SQL · load (AAS)", m.width, focused, 2+7+barWidth+1, labels)}
 	if status := panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
 		out = append(out, truncate(status, m.width))
 	}
@@ -327,17 +341,25 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	}
 	// The rows shown keep the cursor in view.
 	start := max(0, min(v.cursor-room+1, len(rows)-room))
-	focused := v.focus == focusSQL
 	for k, r := range rows[start:min(len(rows), start+room)] {
+		selected := focused && start+k == v.cursor
 		marker := "  "
-		if focused && start+k == v.cursor {
+		if selected {
 			marker = "› "
 		}
-		head := marker + fmt.Sprintf("%6s ", loadText(r.Total)) + bar(r, p.data.Waits, top, colours) + " "
+		lead := marker + fmt.Sprintf("%6s ", loadText(r.Total))
+		rest := " "
 		if wide {
-			head += statCells(r)
+			rest += statCells(r)
 		}
-		out = append(out, head+truncate(oneLine(sanitize.String(r.Text)), m.width-lipgloss.Width(head)))
+		rest += truncate(oneLine(sanitize.String(r.Text)), m.width-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
+		if selected {
+			// The bar covers all but the wait bar, whose coloured blocks
+			// reverse would invert.
+			rest += strings.Repeat(" ", max(0, m.width-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest)))
+			lead, rest = selStyle.Render(lead), selStyle.Render(rest)
+		}
+		out = append(out, lead+bar(r, p.data.Waits, top, colours)+rest)
 	}
 	return out
 }

@@ -309,7 +309,7 @@ func (m *Model) copyText() tea.Cmd {
 func (m *Model) renderDetail(lines int) string {
 	d := &m.detail
 	out := []string{
-		headerStyle.Render(truncate(fmt.Sprintf("SQL · %.2f AAS · heaviest example in the window, literals included", d.row.Total), m.width)),
+		rule(fmt.Sprintf("SQL · %.2f AAS · heaviest example in the window, literals included", d.row.Total), m.width, true),
 		dimStyle.Render(truncate("digest: "+oneLine(sanitize.String(d.row.Text)), m.width)),
 		// At any width (R1b B12): the panel hides these below 110 columns.
 		dimStyle.Render(truncate(fmt.Sprintf("calls/s %s · rows/s %s · ms/call %s",

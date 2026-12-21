@@ -272,11 +272,12 @@ func TestVCPULineFromEachSource(t *testing.T) {
 func TestVCPULineDrawnOnlyWhenKnown(t *testing.T) {
 	i := viewInst()
 	i.ProcessorVCPUs = 0
-	// The x-axis's tick line is drawn with ─ too; only chart rows count.
+	// The x-axis's tick line and the panels' rules are drawn with ─ too;
+	// only chart rows count.
 	chartRows := func(v string) string {
 		var keep []string
 		for l := range strings.SplitSeq(v, "\n") {
-			if !strings.Contains(l, "┬") {
+			if p := plain(l); !strings.Contains(p, "┬") && !strings.HasPrefix(p, "─ ") && !strings.HasPrefix(p, "━ ") {
 				keep = append(keep, l)
 			}
 		}
