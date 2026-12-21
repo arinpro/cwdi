@@ -26,16 +26,16 @@ a breaking change.
 ## Options considered
 
 ### Option A: `t` opens the picker; `T` and `c` go
-`t` opens the range picker with the current range selected (a preset's
-cell, or the typed field for a custom window, or the Absolute tab for a
-fixed range). `T` and `c` are removed. The key bar shows `t range`.
+`t` opens the range picker with the current range selected (its grid
+cell when the window is on the grid, the typed field otherwise, or the
+Absolute tab for a fixed range). `T` and `c` are removed. The key bar shows `t range`.
 
 - Pros: one key to learn and one entry in the key bar; any range is two
   or three key presses away; the current range is visible when choosing.
 - Cons: moving to the next preset takes `t`, an arrow and Enter instead
   of one `t`.
-- Cost to change later: adding a cycle key back after v0.1.0 isn't
-  breaking; removing `T` or `c` after it would be.
+- Cost to change later: adding a cycle key later isn't breaking;
+  changing what `t` does after v0.1.0 would be.
 
 ### Option B: Keep ADR 0013's keys
 `t`/`T` cycle the presets and `c` opens the picker.
@@ -57,11 +57,12 @@ back button for time.
 ## Decision
 <!-- Drafted with Claude; chosen by the author from presented options. -->
 Option A. `t` on the instance view opens the range picker, with the
-current range selected: a preset's cell, the typed field for a custom
-window, or the Absolute tab for a fixed range. `T` and `c` are removed.
+current range selected: its grid cell when the window is on the grid,
+the typed field otherwise, or the Absolute tab for a fixed range. `T` and `c` are removed.
 The picker's hints name its keys, and the key bar shows `t range`. ADR
 0013's presets, default and period rule are unchanged; the spec R1b key
-table and B1 and B4 are amended to match.
+table, goal 2, B1 and B4 are amended to match, and B16 records the
+change.
 
 Option B is rejected because three range keys don't fit an 80-column key
 bar and confused users in the review. Option C is rejected because `T`

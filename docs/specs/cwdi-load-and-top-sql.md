@@ -267,8 +267,8 @@ cwdi --help
 | List | `↑↓` / `j k` | Move |
 | List | `/` | Filter (while typing, only `Esc`, `Enter` and `Ctrl-C` act as keys; `Esc` clears and leaves the filter) |
 | List | `Enter` | Open the instance |
-| Instance | `t` / `T` | Next / previous window (superseded: R1b and ADR 0015, `t` opens the range picker) |
-| Instance | `Tab` | Move focus between chart and top SQL (superseded before v0.1.0: `↑↓` and `Enter` always act on top SQL) |
+| Instance | `t` / `T` | Next / previous window |
+| Instance | `Tab` | Move focus between chart and top SQL |
 | Instance | `Enter` on SQL | Open full text |
 | SQL detail | `y` | Copy the full text (native tool locally, OSC 52 over SSH) |
 | SQL detail | `↑↓` | Scroll |
