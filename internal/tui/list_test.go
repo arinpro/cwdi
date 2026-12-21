@@ -236,7 +236,7 @@ func TestFilterTakesEveryPrintableKey(t *testing.T) {
 		t.Errorf("filtered view =\n%s\nwant only mysql-qa-replica", v)
 	}
 	d.typeText("?jk")
-	if v := d.view(); strings.Contains(v, "back, cancelling calls") || !strings.Contains(v, "/mysql-qa-replica?jk") {
+	if v := d.view(); d.m.showHelp || !strings.Contains(v, "/mysql-qa-replica?jk") {
 		t.Errorf("? j k while filtering =\n%s\nwant them typed into the filter, not acted on", v)
 	}
 }

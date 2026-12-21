@@ -425,13 +425,48 @@ func (m *Model) keyBar() string {
 	case m.showHelp:
 		keys = m.help.FullHelpView(m.keys.FullHelp())
 	default:
-		keys = m.help.ShortHelpView(m.keys.ShortHelp())
+		keys = m.shortKeys(max(1, m.width-2))
 	}
 	lines := strings.Split(keys, "\n")
 	for k, l := range lines {
 		lines[k] = m.st.onFill(" "+truncate(l, max(1, m.width-2)), m.width)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// shortKeys is the key bar's keys within room cells: every enabled key
+// when they fit, else the bar drops keys in narrowDrops' order and ?
+// reads "more", since the ? help lists them all.
+func (m *Model) shortKeys(room int) string {
+	var on []key.Binding
+	for _, b := range m.keys.ShortHelp() {
+		if b.Enabled() {
+			on = append(on, b)
+		}
+	}
+	line := m.keyItems(on, false)
+	for _, drop := range m.keys.narrowDrops() {
+		if lipgloss.Width(line) <= room {
+			break
+		}
+		on = slices.DeleteFunc(on, func(b key.Binding) bool { return b.Help() == drop.Help() })
+		line = m.keyItems(on, true)
+	}
+	return line
+}
+
+// keyItems draws bindings as the key bar does: the key in the accent, its
+// action muted, three cells apart. With more, ? reads "more".
+func (m *Model) keyItems(bs []key.Binding, more bool) string {
+	items := make([]string, 0, len(bs))
+	for _, b := range bs {
+		h := b.Help()
+		if more && h.Key == m.keys.Help.Help().Key {
+			h.Desc = "more"
+		}
+		items = append(items, m.st.accent.Bold(true).Render(h.Key)+" "+m.st.dim.Render(h.Desc))
+	}
+	return strings.Join(items, "   ")
 }
 
 // header is the bar at the top: cwdi's badge, then where it's looking
