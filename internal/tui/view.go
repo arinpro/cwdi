@@ -194,7 +194,6 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	v := &m.view
 	p := &v.load
 	w := m.inner()
-	const focused = false // the keys act on top SQL
 	title := lipgloss.NewStyle().Bold(true).Render("Database load")
 	if m.width >= statsWidth {
 		title += m.st.dim.Render(" · average active sessions by wait")
@@ -208,7 +207,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		out = append(out, status)
 	}
 	if !p.have {
-		return m.st.box(m.width, n, title, right, out, focused)
+		return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
 	}
 	series, labels := loadSeries(p.data)
 	// All-zero or tiny load keeps a readable scale: the vCPU count, else
@@ -261,7 +260,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	} else {
 		out = append(out, m.st.legend(labels, colours, w))
 	}
-	return m.st.box(m.width, n, title, right, out, focused)
+	return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
 }
 
 // vcpuLabel names the chart's line: the count, or unknown with why when a
@@ -304,7 +303,6 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	// Each row's load is its average active sessions (R1b B10), from this
 	// call alone, so the panel needs nothing from the chart (F4).
 	wide := m.width >= statsWidth
-	const focused = true // the view's keys act here
 	w := m.inner()
 	title := m.st.pill.Render(" Top SQL ")
 	var right string
@@ -315,9 +313,9 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	rows := sortedRows(p.data)
 	switch {
 	case !p.have:
-		return m.st.box(m.width, n, title, right, out, focused)
+		return m.st.box(m.width, n, title, right, out, true) // the view's keys act here
 	case len(rows) == 0:
-		return m.st.box(m.width, 0, title, right, append(out, noSQLText), focused)
+		return m.st.box(m.width, 0, title, right, append(out, noSQLText), true)
 	}
 	right = m.st.dim.Render("load in AAS · " + plural(len(rows), "statement", "statements"))
 	// The headings sit over their cells: after the marker, load and bar.
@@ -330,7 +328,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	rows = rows[:min(len(rows), maxSQLRows)]
 	room := min(len(rows), n-2-len(out))
 	if room <= 0 {
-		return m.st.box(m.width, n, title, right, out, focused)
+		return m.st.box(m.width, n, title, right, out, true) // the view's keys act here
 	}
 	// The rows shown keep the cursor in view.
 	start := max(0, min(v.cursor-room+1, len(rows)-room))
@@ -353,7 +351,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		out = append(out, row)
 	}
-	return m.st.box(m.width, 0, title, right, out, focused)
+	return m.st.box(m.width, 0, title, right, out, true) // the view's keys act here
 }
 
 func cmpDesc(a, b float64) int {

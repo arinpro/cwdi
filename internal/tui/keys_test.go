@@ -36,6 +36,14 @@ func TestGJumpsToFirstAndLast(t *testing.T) {
 	if l := line(d.view(), "›"); !strings.Contains(l, "orders") {
 		t.Errorf("g in top SQL: cursor %q, want the first statement", l)
 	}
+	d.send(tea.KeyPressMsg{Code: tea.KeyEnd})
+	if l := line(d.view(), "›"); !strings.Contains(l, "stock") {
+		t.Errorf("End in top SQL: cursor %q, want the last statement", l)
+	}
+	d.send(tea.KeyPressMsg{Code: tea.KeyHome})
+	if l := line(d.view(), "›"); !strings.Contains(l, "orders") {
+		t.Errorf("Home in top SQL: cursor %q, want the first statement", l)
+	}
 
 	d.send(press("enter"))
 	d.settleAll()

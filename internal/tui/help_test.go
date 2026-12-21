@@ -50,6 +50,18 @@ func TestHelpBoxOverlaysTheScreen(t *testing.T) {
 		if left, was := ansi.Truncate(l, x, ""), ansi.Truncate(base[i], x, ""); left != was {
 			t.Errorf("line %d left of the box changed: %q, was %q", i, left, was)
 		}
+		end := x + helpWidth
+		if right, was := ansi.TruncateLeft(l, end, ""), ansi.TruncateLeft(base[i], end, ""); right != was || strings.TrimSpace(was) == "" {
+			t.Errorf("line %d right of the box: %q, was %q (want it kept, and not blank)", i, right, was)
+		}
+		if w, was := lipgloss.Width(l), lipgloss.Width(base[i]); w != was {
+			t.Errorf("line %d is %d wide with the box, %d without", i, w, was)
+		}
+	}
+	// The box's colours end with it: what's right of it starts reset.
+	raw := strings.Split(v, "\n")
+	if !strings.Contains(raw[top], ansi.ResetStyle) {
+		t.Errorf("box's top line %q has no reset before the box", raw[top])
 	}
 	box := strings.Join(lines[top:bottom+1], "\n")
 	for _, want := range []string{"Move", "Time", "App", "↑↓", "g/G", "first / last", "t", "range", "z", "q", "quit", "instance view"} {
@@ -95,5 +107,14 @@ func TestHelpBoxFitsAt80Columns(t *testing.T) {
 		if !strings.Contains(box, "quit") || strings.Contains(box, "…") {
 			t.Errorf("%s: the 80-column help box cut a key:\n%s", name, box)
 		}
+	}
+}
+
+func TestCtrlCQuitsFromTheHelp(t *testing.T) {
+	d := open(t, hourFake())
+	d.send(press("?"))
+	d.send(press("ctrl+c"))
+	if !d.quit {
+		t.Error("Ctrl-C with the help open didn't quit")
 	}
 }

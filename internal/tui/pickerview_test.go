@@ -188,10 +188,15 @@ func TestPickerTakesOnlyItsKeys(t *testing.T) {
 	d := open(t, fk)
 	loads, rng := fk.Calls("Load"), d.m.rng
 	d.send(press("t"))
+	d.send(press("down")) // off the cell it opened on, so a reset would show
+	row, col := d.m.view.picker.row, d.m.view.picker.col
 	for _, k := range []string{"q", "?", "r", "t", "T", "z"} {
 		d.send(press(k))
 	}
 	d.settleAll()
+	if p := d.m.view.picker; p != nil && (p.row != row || p.col != col) {
+		t.Errorf("picker moved to %d,%d from %d,%d: t reopened or reset it (B16)", p.row, p.col, row, col)
+	}
 	if d.m.view.picker.typed != "" {
 		t.Errorf("typed %q, want none of those keys to type", d.m.view.picker.typed)
 	}

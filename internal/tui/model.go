@@ -429,21 +429,15 @@ func (m *Model) tooSmall() string {
 	return strings.Join(m.st.box(m.width, m.height, "cwdi", "", body, false), "\n")
 }
 
-// keyBar is the bottom line: the keys that act on the screen, or all of
-// them with ?, on the bar's fill across the width.
+// keyBar is the bottom line: the keys that act on the screen, or the
+// picker's while it's open, on the bar's fill across the width.
 func (m *Model) keyBar() string {
-	var keys string
-	switch {
-	case m.screen == screenInstance && m.view.picker != nil:
+	room := max(1, m.width-2)
+	keys := m.shortKeys(room)
+	if m.screen == screenInstance && m.view.picker != nil {
 		keys = m.pickerKeys()
-	default:
-		keys = m.shortKeys(max(1, m.width-2))
 	}
-	lines := strings.Split(keys, "\n")
-	for k, l := range lines {
-		lines[k] = m.st.onFill(" "+truncate(l, max(1, m.width-2)), m.width)
-	}
-	return strings.Join(lines, "\n")
+	return m.st.onFill(" "+truncate(keys, room), m.width)
 }
 
 // shortKeys is the key bar's keys within room cells: every enabled key

@@ -2,9 +2,9 @@ package tui
 
 import "charm.land/bubbles/v2/key"
 
-// keyMap holds the UI's bindings (spec section 4, Keys). It implements
-// help.KeyMap for the key bar and the ? help. syncKeys enables each only
-// where it acts, so the footer and ? offer nothing that does nothing.
+// keyMap holds the UI's bindings (spec section 4, Keys). ShortHelp orders
+// the key bar and helpGroups the ? help. syncKeys enables each only where
+// it acts, so neither offers a key that does nothing.
 type keyMap struct {
 	Quit, Help, Back, Refresh key.Binding
 	Up, Down, Filter, Open    key.Binding

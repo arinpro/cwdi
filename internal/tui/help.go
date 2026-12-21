@@ -21,7 +21,8 @@ func (m *Model) helpGroups() []helpGroup {
 	k := m.keys
 	all := []helpGroup{
 		{"Move", []key.Binding{k.Up, k.Top, k.PageUp, k.Open, k.Return, k.Back}},
-		{"Find", []key.Binding{k.Filter, k.Copy}},
+		{"Find", []key.Binding{k.Filter}},
+		{"Statement", []key.Binding{k.Copy}},
 		{"Time", []key.Binding{k.Window, k.Zone, k.Refresh}},
 		{"App", []key.Binding{k.Help, k.Quit}},
 	}
@@ -96,7 +97,7 @@ func (m *Model) screenName() string {
 		return "instance view"
 	case screenSQL:
 		return "SQL detail"
-	case screenList:
+	case screenList: // listed for the exhaustive linter; named below
 	}
 	return "instances"
 }

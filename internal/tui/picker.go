@@ -261,7 +261,6 @@ func pickerRange(p pickerState, loc *time.Location, now time.Time, retention tim
 	return r, nil
 }
 
-// pickerKeys is the picker's key line, which replaces the footer.
 // pickerKeys are the picker's hints for the key bar: its arrows move in
 // the grid or between the fields, and Tab names the tab it goes to.
 func (m *Model) pickerKeys() string {
