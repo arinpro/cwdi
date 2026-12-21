@@ -3,6 +3,7 @@
 - Status: Accepted
 - Amended: 2026-12-20, before merge, after review: the period rule caps points at 2,000 per series instead of flooring them at 100 (the floor allowed up to ~6,000 for spans under 100 minutes); R1's retention margin (one period, at least a minute) kept; input formats made exact (chosen by the author)
 - Amended: 2026-12-21, before v0.1.0, after the real-AWS check: Performance Insights returns at most 600 points per series in one response, so the period rule caps points at 600 instead of 2,000 (chosen by the author)
+- Superseded in part: 2026-12-22, the `t`/`T` cycle and `c` key by [ADR 0015](0015-range-keys.md); the presets, default and period rule stand
 - Date: 2026-12-20
 - Deciders: @arinpro
 - Spec: [cwdi R1b, console parity for R1's screens](../specs/cwdi-r1b-console-parity.md)

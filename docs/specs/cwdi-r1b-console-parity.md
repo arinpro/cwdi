@@ -6,6 +6,8 @@
   default and periods, AC10's share column, the `--window` flag, AC9's
   call counts and the threat model's cost row are superseded by this
   spec
+- Amended by ADR 0015 (2026-12-22): B16 replaces B1's cycle and B4's `c`
+  with `t` opening the picker (goal 2, B1, B4, B16 and the key table)
 - ADRs: ADR 0013, ADR 0014
 
 ## 1. Problem and users
@@ -35,7 +37,8 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 ### Goals
 1. A readable chart: a y-axis in AAS and an x-axis in time, in local time
    (default) or UTC.
-2. The console's presets 5m, 30m, 3h and 12h on `t`/`T`; the default is 3h.
+2. The console's presets 5m, 30m, 3h and 12h, picked with `t` (ADR 0015);
+   the default is 3h.
 3. Custom relative ranges: any 1 to 9999 minutes, hours, days or weeks,
    from a quick grid or typed, in the app and with `--window`.
 4. Custom absolute ranges: typed start and end, in the app and with
@@ -65,7 +68,8 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 ## 3. Behaviour and acceptance criteria
 
 ### Windows
-- [x] **B1** `t`/`T` cycle the presets 5m → 30m → 3h → 12h and wrap; the
+- [x] **B1** *Keys superseded by ADR 0015 (B16); the presets and default
+  stand.* `t`/`T` cycle the presets 5m → 30m → 3h → 12h and wrap; the
   default is 3h. From a custom relative window, `t` goes to the next preset
   longer than it (wrapping) and `T` to the next shorter one. From an
   absolute range, `t` and `T` both switch to the preset nearest its span
@@ -81,7 +85,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   2 when only one is given, when combined with `--window`, when start
   isn't before end, when end is in the future, or when a local time
   doesn't exist (FB7).
-- [x] **B4** `c` in the instance view opens a picker. `Tab` switches
+- [x] **B4** `c` in the instance view opens a picker (`t` from B16). `Tab` switches
   Relative and Absolute. Relative: the console's grid (minutes 5, 10, 15,
   30, 45; hours 1, 2, 3, 6, 8, 12; days 1 to 6; weeks 1 to 4) with arrows
   and `Enter`, plus a typed duration and unit. Absolute: four typed fields
@@ -203,6 +207,13 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   (`rds:DescribeDBClusters`), open question 5 (retention), and ADR 0009's
   allow-list (M5 records `rds:DescribeDBClusters` there).
 
+### Range keys (ADR 0015)
+- [ ] **B16** `t` in the instance view opens the picker (B4) on the
+  current range: its grid cell when the window is on the grid, the typed
+  field otherwise, the Absolute tab for a fixed range. `T` and `c` do
+  nothing. While the picker is open, `t` types or does nothing, as in B4;
+  it doesn't reopen or reset the picker. The README's keys match.
+
 ## 4. Interfaces
 
 ### Command
@@ -224,8 +235,9 @@ cwdi --help
 ### Keys
 | Where | Key | Action |
 |---|---|---|
-| Instance | `t` / `T` | Next or previous preset (5m, 30m, 3h, 12h); from a custom relative window, the nearest preset in that direction; from an absolute range, the preset nearest its span |
-| Instance | `c` | Open the custom range picker (new) |
+| Instance | `t` / `T` | Next or previous preset (5m, 30m, 3h, 12h); from a custom relative window, the nearest preset in that direction; from an absolute range, the preset nearest its span. Superseded by B16 |
+| Instance | `c` | Open the custom range picker (new). Superseded by B16 |
+| Instance | `t` | Open the range picker on the current range (B16, ADR 0015) |
 | Instance | `z` | Show times in local time or UTC (new); no call |
 | Picker | `Tab` | Switch Relative and Absolute |
 | Picker | `↑↓←→` | Move in the relative grid or between fields |
@@ -352,3 +364,8 @@ ADR 0009), the README policy and AC22's action list. Depends on: none.
 
 B15 is ticked in each milestone for the parts it changes, and checked as a
 whole before v0.1.0.
+
+B16 (ADR 0015) lands with the UI work before v0.1.0 (#10), after M3's
+picker. That change also drops the superseded rows from the key table and
+strikes B1's cycle text (the presets and default stay ticked), and v0.1.0
+isn't tagged before it: after the tag, removing `T` and `c` is breaking.
