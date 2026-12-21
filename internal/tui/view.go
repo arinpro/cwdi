@@ -558,18 +558,60 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style) 
 	return b.String()
 }
 
-// legend names the bands in their colours, as many as fit in width.
+// legend names the bands in their colours in width. When the full names
+// don't fit, each wait goes by its event name (IO:WalSync is WalSync),
+// unless two would share one; when even those don't fit, the lightest
+// waits go, "other" stays, and +N counts what went. labels are the
+// waits, heaviest first, then "other"; colours are keyed by full name.
 func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int) string {
-	var b strings.Builder
-	used := 0
-	for _, l := range labels {
-		item := "■ " + l
-		w := lipgloss.Width(item) + 2
-		if width > 0 && used+w > width {
-			break
+	draw := func(names []string, keep []int, dropped int) string {
+		items := make([]string, 0, len(keep)+1)
+		for _, k := range keep {
+			items = append(items, colours[labels[k]].Render("■")+" "+names[k])
 		}
-		b.WriteString(colours[l].Render("■") + " " + l + "  ")
-		used += w
+		if dropped > 0 {
+			items = append(items, s.dim.Render(fmt.Sprintf("+%d", dropped)))
+		}
+		return strings.Join(items, "  ")
 	}
-	return strings.TrimRight(b.String(), " ")
+	fits := func(l string) bool { return width <= 0 || lipgloss.Width(l) <= width }
+	all := make([]int, len(labels))
+	for k := range all {
+		all[k] = k
+	}
+	if l := draw(labels, all, 0); fits(l) {
+		return l
+	}
+	names := eventNames(labels)
+	if l := draw(names, all, 0); fits(l) {
+		return l
+	}
+	// The waits are all but a last "other", which stays.
+	waits, other := all, []int(nil)
+	if n := len(labels); n > 0 && labels[n-1] == "other" {
+		waits, other = all[:n-1], all[n-1:]
+	}
+	for keep := len(waits) - 1; keep >= 0; keep-- {
+		if l := draw(names, append(slices.Clone(waits[:keep]), other...), len(waits)-keep); fits(l) {
+			return l
+		}
+	}
+	return truncate(draw(names, other, len(waits)), width)
+}
+
+// eventNames is each label's part after its last ":", the label itself
+// when it has none or when two labels would share one.
+func eventNames(labels []string) []string {
+	short := make([]string, len(labels))
+	count := map[string]int{}
+	for k, l := range labels {
+		short[k] = l[strings.LastIndex(l, ":")+1:]
+		count[short[k]]++
+	}
+	for k := range short {
+		if count[short[k]] > 1 || short[k] == "" {
+			short[k] = labels[k]
+		}
+	}
+	return short
 }

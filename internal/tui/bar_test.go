@@ -61,3 +61,33 @@ func TestBarCellTakesTheWaitAtItsMiddle(t *testing.T) {
 		t.Errorf("bar() = %q, want %q", got, want)
 	}
 }
+
+func TestLegendShortensBeforeDropping(t *testing.T) {
+	s := newStyles(newTheme(true))
+	waits := []string{"Timeout:PgSleep", "CPU", "IO:WalSync", "LWLock:BufferMapping", "other"}
+	legend := func(labels []string, width int) string {
+		t.Helper()
+		got := plain(s.legend(labels, map[string]lipgloss.Style{}, width))
+		if lipgloss.Width(got) > width {
+			t.Errorf("legend %q is %d wide, want at most %d", got, lipgloss.Width(got), width)
+		}
+		return got
+	}
+	// Full names take 71 cells.
+	if got := legend(waits, 80); got != "■ Timeout:PgSleep  ■ CPU  ■ IO:WalSync  ■ LWLock:BufferMapping  ■ other" {
+		t.Errorf("legend at 80 = %q, want every full name", got)
+	}
+	// Event names alone take 53.
+	if got := legend(waits, 60); got != "■ PgSleep  ■ CPU  ■ WalSync  ■ BufferMapping  ■ other" {
+		t.Errorf("legend at 60 = %q, want every entry by its event name", got)
+	}
+	// Then the lightest waits go, other stays, and a count says how many.
+	if got := legend(waits, 30); got != "■ PgSleep  ■ CPU  ■ other  +2" {
+		t.Errorf("legend at 30 = %q, want the heaviest two, other and +2", got)
+	}
+	// Two waits with one event name keep their full names.
+	clash := []string{"IO:Foo", "Lock:Foo", "CPU", "Timeout:PgSleep", "other"}
+	if got := legend(clash, 50); got != "■ IO:Foo  ■ Lock:Foo  ■ CPU  ■ PgSleep  ■ other" {
+		t.Errorf("legend at 50 = %q, want clashing names kept in full", got)
+	}
+}
