@@ -31,13 +31,13 @@ var grid = func() [][]time.Duration {
 // The absolute fields, in the order ↑ and ↓ move through them, with what
 // each takes: its form, and the one separator it may contain.
 var fieldForms = [4]struct {
-	name, layout string
-	sep          rune
+	name, layout, hint string
+	sep                rune
 }{
-	{"start date", "2006/01/02", '/'},
-	{"start time", "15:04:05", ':'},
-	{"end date", "2006/01/02", '/'},
-	{"end time", "15:04:05", ':'},
+	{"start date", "2006/01/02", "YYYY/MM/DD", '/'},
+	{"start time", "15:04:05", "hh:mm:ss", ':'},
+	{"end date", "2006/01/02", "YYYY/MM/DD", '/'},
+	{"end time", "15:04:05", "hh:mm:ss", ':'},
 }
 
 // pickerState is the custom range picker while it's open (B4). Every key
@@ -82,16 +82,13 @@ func (m *Model) openPicker() {
 	}
 	from, to = from.In(loc), to.In(loc)
 	p.fields = [4]string{from.Format("2006/01/02"), from.Format("15:04:05"), to.Format("2006/01/02"), to.Format("15:04:05")}
-	p.field = 0
 	m.view.picker = p
 	m.check()
-	m.syncKeys()
 }
 
 // closePicker closes the picker; nothing is fetched or cancelled.
 func (m *Model) closePicker() {
 	m.view.picker = nil
-	m.syncKeys()
 }
 
 // check validates what's entered, so the picker says what's wrong as it's
@@ -211,7 +208,7 @@ func pickerRange(p pickerState, loc *time.Location, now time.Time, retention tim
 	}
 	for i, f := range fieldForms {
 		if _, err := time.Parse(f.layout, p.fields[i]); err != nil {
-			return timerange.Range{}, fmt.Errorf("the %s must be %s", f.name, strings.ToUpper(strings.NewReplacer("2006", "yyyy", "01", "mm", "02", "dd", "15", "hh", "04", "mm", "05", "ss").Replace(f.layout)))
+			return timerange.Range{}, fmt.Errorf("the %s must be %s", f.name, f.hint)
 		}
 	}
 	from, err := timerange.ParseTime(p.fields[0]+" "+p.fields[1], loc)

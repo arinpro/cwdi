@@ -150,6 +150,9 @@ func TestPickerTakesOnlyItsKeys(t *testing.T) {
 		d.send(press(k))
 	}
 	d.settleAll()
+	if d.m.view.picker.typed != "" {
+		t.Errorf("typed %q, want none of those keys to type", d.m.view.picker.typed)
+	}
 	if d.quit || d.m.showHelp || d.m.utc || d.m.rng != rng || fk.Calls("Load") != loads || d.m.view.picker == nil {
 		t.Errorf("a key acted through the picker: quit %v, help %v, utc %v, range %v, loads %d→%d (B4, B9)",
 			d.quit, d.m.showHelp, d.m.utc, d.m.rng, loads, fk.Calls("Load"))
@@ -326,9 +329,8 @@ func TestPickerFitsAt80x24(t *testing.T) {
 func TestCIsOnlyAViewKey(t *testing.T) {
 	d := drive(t, hourFake())
 	d.settle()
-	d.send(press("c"))
-	if d.m.view.picker != nil {
-		t.Error("c on the list opened a picker")
+	if d.m.keys.Custom.Enabled() {
+		t.Error("c is offered on the list")
 	}
 	off := viewInst()
 	off.PIEnabled = false
@@ -336,5 +338,34 @@ func TestCIsOnlyAViewKey(t *testing.T) {
 	d.send(press("c"))
 	if d.m.view.picker != nil {
 		t.Error("c on a view with Performance Insights off opened a picker")
+	}
+}
+
+func TestATickFromBeforeAFixedRangeDoesNotJoinTheResumedRefresh(t *testing.T) {
+	fk := hourFake()
+	d := openConfig(t, fk, func(c *Config) { c.Refresh = time.Minute })
+	old := d.m.view.gen // a tick of this chain is still due
+	d.send(press("c"))
+	fillAbsolute(d, "2026/12/19", "09:00:00", "2026/12/19", "10:00:00")
+	d.send(press("enter"))
+	d.settleAll()
+	d.send(press("c"))
+	d.send(press("tab"))
+	d.send(press("enter")) // a window again: auto-refresh resumes
+	d.settleAll()
+	loads := fk.Calls("Load")
+	d.send(refreshTickMsg{gen: old})
+	d.settleAll()
+	if n := fk.Calls("Load") - loads; n != 0 {
+		t.Errorf("the old chain's tick made %d calls, want none: two chains would double the calls (B7)", n)
+	}
+}
+
+func TestTypedWindowTakesOnlyDigitsAndUnits(t *testing.T) {
+	d := open(t, hourFake())
+	d.send(press("c"))
+	d.typeText("1x2-34 56m7")
+	if got := d.m.view.picker.typed; got != "12345" {
+		t.Errorf("typed %q, want only digits and units, up to 5 (B4)", got)
 	}
 }

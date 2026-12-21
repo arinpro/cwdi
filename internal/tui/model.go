@@ -276,7 +276,7 @@ func (m *Model) syncKeys() {
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
-	set(live && m.view.picker == nil, &m.keys.Custom)
+	set(live, &m.keys.Custom)
 }
 
 // profileName is how the UI names the profile: "default chain" without one.
