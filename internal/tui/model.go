@@ -89,6 +89,8 @@ type Model struct {
 	cfg           Config
 	width, height int
 	showHelp      bool
+	// flash is the key bar's confirmation, if one is up.
+	flash flash
 	// clockOn says a clock tick is on its way (startClock).
 	clockOn bool
 	keys    keyMap
@@ -260,6 +262,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// Only how times are shown changes: the range keeps its instants
 		// and nothing is fetched (R1b B9).
 		m.utc = !m.utc
+		zone := "local"
+		if m.utc {
+			zone = "UTC"
+		}
+		m.setFlash("times in "+zone, true)
 		return m, nil
 	}
 	switch m.screen {
@@ -464,6 +471,9 @@ func (m *Model) keyBar() string {
 	room := max(1, m.width-2)
 	// The right side says how fresh the data is; the keys get the rest.
 	right := m.freshness(m.width < narrowWidth)
+	if m.flashing() {
+		right = m.flashText()
+	}
 	keyRoom := room
 	if right != "" {
 		keyRoom = max(1, room-lipgloss.Width(right)-3)
@@ -486,6 +496,39 @@ func (m *Model) keyBar() string {
 	return m.st.onFill(" "+truncate(keys, room), m.width)
 }
 
+// flash is a short confirmation in the key bar's right side, such as a
+// copy's result, up until its time; ok says it worked.
+type flash struct {
+	text  string
+	ok    bool
+	until time.Time
+}
+
+// flashFor is how long a confirmation stays up.
+const flashFor = 3 * time.Second
+
+// setFlash puts text up in the key bar for flashFor. The clock keeps
+// running until it's gone, on any screen.
+func (m *Model) setFlash(text string, ok bool) {
+	m.flash = flash{text: text, ok: ok, until: m.cfg.Now().Add(flashFor)}
+}
+
+// flashing reports whether a confirmation is up now.
+func (m *Model) flashing() bool {
+	return m.flash.text != "" && m.cfg.Now().Before(m.flash.until)
+}
+
+// flashText draws the confirmation: a tick in the ok colour, or the
+// failure in the error colour. Its text can come from a tool or the
+// environment, so it's sanitised like AWS strings.
+func (m *Model) flashText() string {
+	text := sanitize.String(m.flash.text)
+	if m.flash.ok {
+		return m.st.ok.Render("✓ " + text)
+	}
+	return m.st.err.Render(text)
+}
+
 // clockMsg is the clock's tick: a repaint, so the key bar's ages count.
 type clockMsg struct{}
 
@@ -498,17 +541,22 @@ const clockEvery = time.Second
 // startClock starts the clock on a screen that shows an age, unless it
 // runs already: one tick at a time, whatever starts it.
 func (m *Model) startClock() tea.Cmd {
-	if m.clockOn || (m.screen != screenInstance && m.screen != screenSQL) {
+	if m.clockOn || (m.screen != screenInstance && m.screen != screenSQL && !m.flashing()) {
 		return nil
 	}
 	m.clockOn = true
 	return tea.Tick(clockEvery, func(time.Time) tea.Msg { return clockMsg{} })
 }
 
-// clockTick handles a tick: the next one, or none off the screens that
-// show an age, where the clock stops until one opens. It makes no calls.
+// clockTick handles a tick: it takes down an expired confirmation and
+// schedules the next tick, or none off the screens that show an age with
+// no confirmation up, where the clock stops until one starts it again.
+// It makes no calls.
 func (m *Model) clockTick() tea.Cmd {
 	m.clockOn = false
+	if !m.flashing() {
+		m.flash = flash{}
+	}
 	return m.startClock()
 }
 

@@ -24,8 +24,8 @@ const (
 	noExampleText   = "no statement of this digest in this window"
 	unavailableText = "Performance Insights has no text for this statement"
 	nothingToCopy   = "nothing to copy yet"
-	copiedText      = "copied"
-	osc52Text       = "sent to terminal (OSC 52)"
+	copiedText      = "copied the example to the clipboard"
+	osc52Text       = "sent the example to the terminal's clipboard (OSC 52)"
 	truncatedFormat = "[truncated by Performance Insights at %d bytes]"
 	// tabWidth is how many spaces a tab in a statement is drawn as.
 	tabWidth = 4
@@ -73,8 +73,6 @@ type detailState struct {
 	// scroll is the first line shown, and room how many the last frame
 	// had space for, which the scroll keys page by.
 	scroll, room int
-	// notice says what the last copy did.
-	notice string
 }
 
 // Results of the detail's calls, delivered inside fetchDoneMsg.
@@ -216,14 +214,14 @@ func (m *Model) detailResult(id int, result tea.Msg) tea.Cmd {
 		d.copyID = noFetch
 		switch r.res.Outcome {
 		case clipboard.Copied:
-			d.notice = copiedText
+			m.setFlash(copiedText, true)
 		case clipboard.OSC52:
-			d.notice = osc52Text
+			m.setFlash(osc52Text, true)
 			// Through Bubble Tea's own output, so the request can't
 			// interleave with a frame (ADR 0011).
 			return tea.SetClipboard(r.text)
 		case clipboard.Refused:
-			d.notice = r.res.Reason
+			m.setFlash(r.res.Reason, false)
 		}
 	}
 	return nil
@@ -359,14 +357,14 @@ func (d *detailState) scrollBy(n int) {
 func (m *Model) copyText() tea.Cmd {
 	d := &m.detail
 	if !d.have {
-		d.notice = nothingToCopy
+		m.setFlash(nothingToCopy, false)
 		return nil
 	}
 	if d.copyID != noFetch {
 		return nil
 	}
 	copier, text := m.cfg.Copier, d.text.Text
-	d.notice = ""
+	m.flash = flash{}
 	var cmd tea.Cmd
 	d.copyID, cmd = m.fetch(func(ctx context.Context) tea.Msg {
 		return copyResult{res: copier.Copy(ctx, text), text: text}
@@ -407,9 +405,6 @@ func (m *Model) renderDetail(lines int) string {
 	var tail []string
 	if d.have && d.text.Truncated {
 		tail = append(tail, m.st.dim.Render(fmt.Sprintf(truncatedFormat, len(d.text.Text))))
-	}
-	if d.notice != "" {
-		tail = append(tail, truncate(sanitize.String(d.notice), w))
 	}
 	inside := lines - 2 // the box's borders
 	if d.have {

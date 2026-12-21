@@ -320,6 +320,11 @@ func (m *Model) cancelView() {
 func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	wasFixed := m.rng.IsFixed()
 	m.rng = r
+	if r.IsFixed() {
+		m.setFlash("fixed range", true)
+	} else {
+		m.setFlash("range "+r.Name(), true)
+	}
 	// The old range's data would be wrong under the new header, even
 	// marked stale, so the panels start empty.
 	m.cancelPanels()

@@ -65,3 +65,46 @@ func TestClockStopsWhenTheViewIsLeft(t *testing.T) {
 		t.Error("on the list, a clock tick scheduled another: the clock runs only on a view")
 	}
 }
+
+func TestNoticeShowsThenExpires(t *testing.T) {
+	tools := &copyTools{found: true}
+	d := openDetail(t, fakeDetail(), func(c *Config) { c.Copier = tools.copier() })
+	d.resize(120, 40)
+	d.send(press("y"))
+	d.drain()
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "✓ "+copiedText) {
+		t.Fatalf("key bar %q, want the copy confirmed", bar)
+	}
+	d.clockAt(2 * time.Second)
+	d.send(clockMsg{})
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, copiedText) {
+		t.Errorf("after 2s: key bar %q, want the confirmation still up", bar)
+	}
+	d.clockAt(4 * time.Second)
+	d.send(clockMsg{})
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, copiedText) {
+		t.Errorf("after 4s: key bar %q, want the confirmation gone", bar)
+	}
+}
+
+func TestRangeAndZoneChangesAreConfirmed(t *testing.T) {
+	d := open(t, hourFake())
+	d.resize(120, 40)
+	pick(d, 3*time.Hour)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "✓ range 3h") {
+		t.Errorf("key bar %q, want the new range confirmed", bar)
+	}
+	d.send(press("z"))
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "✓ times in UTC") {
+		t.Errorf("key bar %q, want the zone confirmed", bar)
+	}
+	d.send(press("esc"))
+	d.settleAll()
+	d.send(press("z")) // the list confirms too, and the clock runs until it's gone
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "✓ times in local") {
+		t.Errorf("list key bar %q, want the zone confirmed", bar)
+	}
+	if _, cmd := d.m.Update(clockMsg{}); cmd == nil {
+		t.Error("on the list with a confirmation up, the clock stopped before it expired")
+	}
+}
