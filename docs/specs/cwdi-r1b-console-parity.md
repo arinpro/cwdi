@@ -363,3 +363,6 @@ ADR 0009), the README policy and AC22's action list. Depends on: none.
 
 B15 is ticked in each milestone for the parts it changes, and checked as a
 whole before v0.1.0.
+
+B16 (ADR 0015) lands with the UI work before v0.1.0 (#10), which also drops
+the superseded rows from the key table.
