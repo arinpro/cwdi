@@ -107,54 +107,6 @@ func Period(length time.Duration) time.Duration {
 	return day
 }
 
-// Step is the range t (by > 0) or T (by < 0) moves to from r (spec B1).
-// From a relative window it's the next preset longer (t) or shorter (T)
-// than it, wrapping around, so presets cycle and a custom window joins
-// the cycle where it fits. From a fixed range, both keys go to the
-// preset nearest its length.
-func Step(r Range, by int) Range {
-	switch {
-	case r.IsFixed():
-		return Relative(nearest(r.Length()))
-	case by > 0:
-		for _, p := range presets {
-			if p > r.Span {
-				return Relative(p)
-			}
-		}
-		return Relative(presets[0])
-	default:
-		for _, p := range slices.Backward(presets[:]) {
-			if p < r.Span {
-				return Relative(p)
-			}
-		}
-		return Relative(presets[len(presets)-1])
-	}
-}
-
-// nearest is the preset closest to length by ratio, the longer on a tie.
-// A ratio, not a difference, because spans are compared on a log scale:
-// 7h is "about 12h" more than "about 3h" (4h away against 5h, but 1.7×
-// against 2.3×).
-func nearest(length time.Duration) time.Duration {
-	best, bestRatio := presets[0], ratio(presets[0], length)
-	for _, p := range presets[1:] {
-		if r := ratio(p, length); r <= bestRatio { // <=: ascending order, so a tie takes the longer
-			best, bestRatio = p, r
-		}
-	}
-	return best
-}
-
-// ratio is how many times longer the longer of a and b is: at least 1 for
-// a positive b. A b of zero or less gives +Inf or a negative ratio for
-// every preset, so nearest takes the longest (Resolve refuses such a
-// range anyway).
-func ratio(a, b time.Duration) float64 {
-	return float64(max(a, b)) / float64(min(a, b))
-}
-
 // Bounds is what a fetch asks Performance Insights for.
 type Bounds struct {
 	// Start and End are the instants the data covers.

@@ -19,20 +19,14 @@ func ExamplePeriod() {
 	// 168h0m0s → 1h0m0s
 }
 
-func ExampleStep() {
-	r := timerange.Relative(timerange.Default)
+func ExamplePresets() {
 	names := make([]string, 0, 4)
-	for range 4 {
-		r = timerange.Step(r, 1)
-		names = append(names, r.Name())
+	for _, p := range timerange.Presets() {
+		names = append(names, timerange.Relative(p).Name())
 	}
-	fmt.Println(strings.Join(names, " "))
-
-	from := time.Date(2026, 12, 18, 14, 0, 0, 0, time.UTC)
-	fmt.Println(timerange.Step(timerange.Fixed(from, from.Add(7*time.Hour)), -1).Name())
+	fmt.Println(strings.Join(names, " "), "default", timerange.Relative(timerange.Default).Name())
 	// Output:
-	// 12h 5m 30m 3h
-	// 12h
+	// 5m 30m 3h 12h default 3h
 }
 
 func ExampleResolve() {

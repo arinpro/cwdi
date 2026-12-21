@@ -63,20 +63,20 @@ func TestListColoursStatusAndHeadings(t *testing.T) {
 	}
 }
 
-func TestTabMovesTheAccentBorder(t *testing.T) {
+func TestTopSQLBoxIsAlwaysAccent(t *testing.T) {
 	d := open(t, hourFake())
-	sql, load := rawLine(d.view(), "Top SQL"), rawLine(d.view(), "Database load")
-	if !strings.HasPrefix(sql, opening(ts.edgeOn)) || !strings.HasPrefix(load, opening(ts.edge)) {
-		t.Fatalf("with top SQL focused: borders %q and %q", sql, load)
-	}
-	d.send(press("tab"))
-	sql, load = rawLine(d.view(), "Top SQL"), rawLine(d.view(), "Database load")
-	if !strings.HasPrefix(sql, opening(ts.edge)) || !strings.HasPrefix(load, opening(ts.edgeOn)) {
-		t.Errorf("after Tab: borders %q and %q, want the accent on the chart", sql, load)
+	for _, k := range []string{"", "tab"} {
+		if k != "" {
+			d.send(press(k))
+		}
+		sql, load := rawLine(d.view(), "Top SQL"), rawLine(d.view(), "Database load")
+		if !strings.HasPrefix(sql, opening(ts.edgeOn)) || !strings.HasPrefix(load, opening(ts.edge)) {
+			t.Errorf("after %q: borders %q and %q, want the accent on top SQL, where the keys act", k, sql, load)
+		}
 	}
 }
 
-func TestSQLRowBarOnlyWithFocus(t *testing.T) {
+func TestSQLRowCarriesTheSelectionBar(t *testing.T) {
 	d := open(t, hourFake())
 	sel := opening(ts.sel)
 	l := rawLine(d.view(), "SELECT * FROM orders")
@@ -95,8 +95,8 @@ func TestSQLRowBarOnlyWithFocus(t *testing.T) {
 		t.Errorf("another row %q has the bar", l)
 	}
 	d.send(press("tab"))
-	if l := rawLine(d.view(), "SELECT * FROM orders"); strings.Contains(l, sel) {
-		t.Errorf("unfocused cursor row %q still has the bar", l)
+	if l := rawLine(d.view(), "SELECT * FROM orders"); !strings.Contains(l, sel) {
+		t.Errorf("cursor row %q lost the bar after Tab", l)
 	}
 }
 
@@ -220,8 +220,8 @@ func TestListStatesAreDim(t *testing.T) {
 
 func TestPickerAndDetailAreBoxed(t *testing.T) {
 	d := open(t, hourFake())
-	d.send(press("c"))
-	if l := rawLine(d.view(), "custom range"); !strings.HasPrefix(plain(l), "╭─ custom range") || !strings.HasPrefix(l, opening(ts.edgeOn)) {
+	d.send(press("t"))
+	if l := rawLine(d.view(), "Time range"); !strings.HasPrefix(plain(l), "╭─ Time range") || !strings.HasPrefix(l, opening(ts.edgeOn)) {
 		t.Errorf("picker title %q, want a box with the accent", l)
 	}
 	d.send(press("esc"))

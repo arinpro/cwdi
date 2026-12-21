@@ -108,7 +108,7 @@ func osc52(msgs []tea.Msg) (string, bool) {
 	return "", false
 }
 
-func TestTabMovesFocusAndArrowsMoveTheSQLCursor(t *testing.T) {
+func TestTabDoesNothingInTheView(t *testing.T) {
 	f := fakeDetail()
 	d := open(t, f)
 	if l := line(d.view(), "›"); !strings.Contains(l, "orders") {
@@ -118,18 +118,19 @@ func TestTabMovesFocusAndArrowsMoveTheSQLCursor(t *testing.T) {
 	if l := line(d.view(), "›"); !strings.Contains(l, "stock") {
 		t.Fatalf("cursor line after j = %q, want the next statement", l)
 	}
-	d.send(press("tab")) // focus to the chart
-	if strings.Contains(d.view(), "›") {
-		t.Error("the top-SQL cursor still shows with the chart focused")
+	before := d.view()
+	d.send(press("tab")) // no focus to move: top SQL is the view's only list
+	if v := d.view(); v != before {
+		t.Errorf("Tab changed the view:\n%s\nwas:\n%s", v, before)
 	}
 	d.send(press("k"))
-	d.send(press("enter"))
-	if d.m.screen != screenInstance || f.Calls("ExampleSQL") != 0 {
-		t.Fatalf("keys acted on top SQL while the chart had focus (screen %v, %d calls)", d.m.screen, f.Calls("ExampleSQL"))
+	if l := line(d.view(), "›"); !strings.Contains(l, "orders") {
+		t.Fatalf("cursor line after Tab and k = %q, want the heaviest again", l)
 	}
-	d.send(press("tab"))
-	if l := line(d.view(), "›"); !strings.Contains(l, "stock") {
-		t.Errorf("cursor line after tabbing back = %q, want it where it was", l)
+	d.send(press("enter"))
+	d.settleAll()
+	if d.m.screen != screenSQL || f.Calls("ExampleSQL") != 1 {
+		t.Errorf("Enter after Tab didn't open the statement (screen %v, %d calls)", d.m.screen, f.Calls("ExampleSQL"))
 	}
 }
 
@@ -529,14 +530,14 @@ func TestDetailOffersItsOwnKeys(t *testing.T) {
 			t.Errorf("footer %q lacks %q", foot, want)
 		}
 	}
-	for _, not := range []string{"window", "open", "focus"} {
+	for _, not := range []string{"range", "open"} {
 		if strings.Contains(foot, not) {
 			t.Errorf("footer %q offers %q, which doesn't act in the detail", foot, not)
 		}
 	}
 	d.send(press("esc"))
-	if foot := line(d.view(), "quit"); !strings.Contains(foot, "focus") || !strings.Contains(foot, "window") {
-		t.Errorf("instance footer %q lacks focus and window", foot)
+	if foot := line(d.view(), "quit"); !strings.Contains(foot, "open") || !strings.Contains(foot, "range") || strings.Contains(foot, "focus") {
+		t.Errorf("instance footer %q, want open and range and no focus", foot)
 	}
 }
 

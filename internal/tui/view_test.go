@@ -173,38 +173,38 @@ func TestNoLoadDataMessage(t *testing.T) {
 	}
 }
 
-func TestWindowKeysCycleAndRefetchWithPeriod(t *testing.T) {
+func TestPickingAWindowRefetchesWithItsPeriod(t *testing.T) {
 	f := fakeWith(viewInst())
 	d := open(t, f)
 	// The test config starts at 1h, a custom window between presets.
+	// Each window is picked with t, the arrows and Enter (B16).
 	steps := []struct {
-		key    string
 		window string
 		span   time.Duration
 		period time.Duration
 	}{
-		{"t", "3h", 3 * time.Hour, time.Minute},
-		{"t", "12h", 12 * time.Hour, 5 * time.Minute},
-		{"t", "5m", 5 * time.Minute, time.Second}, // wraps around
-		{"t", "30m", 30 * time.Minute, time.Minute},
-		{"T", "5m", 5 * time.Minute, time.Second},
-		{"T", "12h", 12 * time.Hour, 5 * time.Minute}, // wraps around
+		{"3h", 3 * time.Hour, time.Minute},
+		{"12h", 12 * time.Hour, 5 * time.Minute},
+		{"5m", 5 * time.Minute, time.Second},
+		{"30m", 30 * time.Minute, time.Minute},
+		{"5m", 5 * time.Minute, time.Second},
+		{"12h", 12 * time.Hour, 5 * time.Minute},
 	}
 	for n, s := range steps {
-		d.send(press(s.key))
+		pick(d, s.span)
 		d.settleAll()
 		if got := f.Calls("Load"); got != n+2 {
-			t.Fatalf("after %s: Calls(Load) = %d, want %d", s.key, got, n+2)
+			t.Fatalf("after %s: Calls(Load) = %d, want %d", s.window, got, n+2)
 		}
 		q, top := f.LastLoadQuery(), f.LastTopSQLQuery()
 		if q.Period != s.period || q.End.Sub(q.Start) != s.span || !q.End.Equal(testNow) {
-			t.Errorf("after %s to %s: load %v to %v at %v, want the last %v at %v (B1, B5)", s.key, s.window, q.Start, q.End, q.Period, s.span, s.period)
+			t.Errorf("after picking %s: load %v to %v at %v, want the last %v at %v (B5, B16)", s.window, q.Start, q.End, q.Period, s.span, s.period)
 		}
 		if !top.Start.Equal(q.Start) || !top.End.Equal(q.End) || top.Period != q.Period {
-			t.Errorf("after %s: top SQL %+v doesn't ask for the load's bounds", s.key, top)
+			t.Errorf("after %s: top SQL %+v doesn't ask for the load's bounds", s.window, top)
 		}
 		if h := line(d.view(), "cwdi"); !strings.Contains(h, "last "+s.window) {
-			t.Errorf("after %s: header %q, want last %s", s.key, h, s.window)
+			t.Errorf("after %s: header %q, want last %s", s.window, h, s.window)
 		}
 	}
 }
@@ -790,7 +790,7 @@ func TestWindowChangeDropsTheOldWindowsData(t *testing.T) {
 		"Load":   &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"},
 		"TopSQL": &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"},
 	}
-	d.send(press("t"))
+	pick(d, 3*time.Hour)
 	d.settleAll()
 	v := d.view()
 	if chartDrawn(v) || strings.Contains(v, "SELECT * FROM orders") || strings.Contains(v, "stale") {
@@ -902,8 +902,8 @@ func TestPIOffViewOffersNoFetchKeys(t *testing.T) {
 	i.PIEnabled = false
 	d := open(t, fakeWith(i))
 	for name, k := range map[string]key.Binding{
-		"r": d.m.keys.Refresh, "t": d.m.keys.Window, "T": d.m.keys.WindowBack,
-		"tab": d.m.keys.Focus, "enter": d.m.keys.Open, "↓": d.m.keys.Down,
+		"r": d.m.keys.Refresh, "t": d.m.keys.Window,
+		"enter": d.m.keys.Open, "↓": d.m.keys.Down,
 	} {
 		if k.Enabled() {
 			t.Errorf("a PI-off view offers %s, which can't fetch anything (AC21)", name)
@@ -913,7 +913,7 @@ func TestPIOffViewOffersNoFetchKeys(t *testing.T) {
 	if foot == "" {
 		t.Fatalf("no footer:\n%s", d.view())
 	}
-	if strings.Contains(foot, "refresh") || strings.Contains(foot, "window") {
+	if strings.Contains(foot, "refresh") || strings.Contains(foot, "range") {
 		t.Errorf("footer %q offers fetch keys", foot)
 	}
 	d.send(press("esc"))

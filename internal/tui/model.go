@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
@@ -91,7 +90,6 @@ type Model struct {
 	width, height int
 	showHelp      bool
 	keys          keyMap
-	help          help.Model
 	// st are the styles of the theme in use (theme.go).
 	st      styles
 	spinner spinner.Model
@@ -130,7 +128,6 @@ func New(c Config) *Model {
 		cfg:     c,
 		st:      st,
 		keys:    newKeyMap(),
-		help:    help.Model{ShortSeparator: " • ", FullSeparator: "    ", Ellipsis: "…", Styles: st.help()},
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		fetches: map[int]context.CancelFunc{},
 		list:    listState{id: noListing},
@@ -169,7 +166,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.BackgroundColorMsg:
 		m.st = newStyles(newTheme(msg.IsDark()))
 		m.detail.repaint()
-		m.help.Styles = m.st.help()
 		return m, nil
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
@@ -207,6 +203,19 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if key.Matches(msg, m.keys.Quit) {
 			m.cancelAll()
 			return m, tea.Quit
+		}
+		return m, nil
+	}
+	// The ? help sits over the screen: only closing it or quitting (q
+	// quits everywhere, AC18) acts, so Esc or Enter can't leave or change
+	// what's under it.
+	if m.showHelp {
+		switch {
+		case key.Matches(msg, m.keys.Quit):
+			m.cancelAll()
+			return m, tea.Quit
+		case key.Matches(msg, m.keys.Help), msg.String() == "esc":
+			m.showHelp = false
 		}
 		return m, nil
 	}
@@ -283,26 +292,24 @@ func (m *Model) setScreen(s screen) {
 // syncKeys enables the keys that act on the screen shown, so the footer
 // and the ? help offer only those. A view with nothing to fetch (PI off,
 // as is the placeholder while --instance is looked up) offers no
-// refresh, window or focus (AC21); arrows and Enter act on top SQL only
-// while it has focus, and a detail offers r only while it lacks text.
+// refresh or range (AC21); arrows and Enter act on top SQL, and a detail
+// offers r only while it lacks text.
 func (m *Model) syncKeys() {
 	onList, onView, onSQL := m.screen == screenList, m.screen == screenInstance, m.screen == screenSQL
 	live := onView && m.view.inst.PIEnabled
-	sqlFocus := live && m.view.focus == focusSQL
 	set := func(on bool, bs ...*key.Binding) {
 		for _, b := range bs {
 			b.SetEnabled(on)
 		}
 	}
 	set(onList, &m.keys.Filter, &m.keys.Back)
-	set(onList || sqlFocus || onSQL, &m.keys.Up, &m.keys.Down)
-	set(onList || sqlFocus, &m.keys.Open)
+	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
+	set(onList || live, &m.keys.Open)
 	set(!onList, &m.keys.Return)
-	set(live, &m.keys.Window, &m.keys.WindowBack, &m.keys.Focus)
+	set(live, &m.keys.Window)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
-	set(live, &m.keys.Custom)
 }
 
 // profileName is how the UI names the profile: "default (SDK)" without
@@ -358,7 +365,13 @@ func (m *Model) render() string {
 	case screenSQL:
 		body = m.renderDetail(lines)
 	}
-	return top + "\n" + fitLines(body, lines) + "\n" + foot
+	out := top + "\n" + fitLines(body, lines) + "\n" + foot
+	if !m.showHelp {
+		return out
+	}
+	screen, box := strings.Split(out, "\n"), m.helpBox()
+	x, y := (m.width-lipgloss.Width(box[0]))/2, (len(screen)-len(box))/2
+	return strings.Join(overlay(screen, box, x, y), "\n")
 }
 
 // roomyHeight is the height from which a blank line sets the header off.
@@ -417,23 +430,52 @@ func (m *Model) tooSmall() string {
 	return strings.Join(m.st.box(m.width, m.height, "cwdi", "", body, false), "\n")
 }
 
-// keyBar is the bottom line: the keys that act on the screen, or all of
-// them with ?, on the bar's fill across the width.
+// keyBar is the bottom line: the keys that act on the screen, or the
+// picker's while it's open, on the bar's fill across the width.
 func (m *Model) keyBar() string {
+	room := max(1, m.width-2)
 	var keys string
-	switch {
-	case m.screen == screenInstance && m.view.picker != nil:
-		keys = m.st.dim.Render(pickerKeys)
-	case m.showHelp:
-		keys = m.help.FullHelpView(m.keys.FullHelp())
-	default:
-		keys = m.help.ShortHelpView(m.keys.ShortHelp())
+	if m.screen == screenInstance && m.view.picker != nil {
+		keys = m.pickerKeys()
+	} else {
+		keys = m.shortKeys(room)
 	}
-	lines := strings.Split(keys, "\n")
-	for k, l := range lines {
-		lines[k] = m.st.onFill(" "+truncate(l, max(1, m.width-2)), m.width)
+	return m.st.onFill(" "+truncate(keys, room), m.width)
+}
+
+// shortKeys is the key bar's keys within room cells: every enabled key
+// when they fit, else the bar drops keys in narrowDrops' order and ?
+// reads "more", since the ? help lists them all.
+func (m *Model) shortKeys(room int) string {
+	var on []key.Binding
+	for _, b := range m.keys.ShortHelp() {
+		if b.Enabled() {
+			on = append(on, b)
+		}
 	}
-	return strings.Join(lines, "\n")
+	line := m.keyItems(on, false)
+	for _, drop := range m.keys.narrowDrops() {
+		if lipgloss.Width(line) <= room {
+			break
+		}
+		on = slices.DeleteFunc(on, func(b key.Binding) bool { return b.Help() == drop.Help() })
+		line = m.keyItems(on, true)
+	}
+	return line
+}
+
+// keyItems draws bindings as the key bar does: the key in the accent, its
+// action muted, three cells apart. With more, ? reads "more".
+func (m *Model) keyItems(bs []key.Binding, more bool) string {
+	items := make([]string, 0, len(bs))
+	for _, b := range bs {
+		h := b.Help()
+		if more && h.Key == m.keys.Help.Help().Key {
+			h.Desc = "more"
+		}
+		items = append(items, m.st.accent.Bold(true).Render(h.Key)+" "+m.st.dim.Render(h.Desc))
+	}
+	return strings.Join(items, "   ")
 }
 
 // header is the bar at the top: cwdi's badge, then where it's looking

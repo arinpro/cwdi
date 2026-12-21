@@ -54,9 +54,10 @@ cwdi --region eu-west-1          # or set AWS_REGION / AWS_PROFILE as usual
 
 1. Pick an instance with `↑`/`↓` (or `/` to filter) and press `Enter`.
 2. Read its load by wait event against its vCPUs, with the top SQL below.
-   Press `t`/`T` to change the time window.
+   Press `t` to pick the time range.
 3. Move through top SQL with `↑`/`↓`, press `Enter` to read a statement
-   in full, and `y` to copy it. `?` shows every key; `q` quits.
+   in full, and `y` to copy it. The bar at the bottom shows the keys the
+   screen offers; `?` shows them all, grouped, over the screen; `q` quits.
 
 ## Supported database engines
 
@@ -114,27 +115,28 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | Where | Key | Does |
 |---|---|---|
 | Anywhere | `q`, `Ctrl-C` | Quit, cancelling calls in flight |
-| Anywhere | `?` | Show or hide every key |
+| Anywhere | `?` | Show or hide every key in a box over the screen; while it's open, `?` or `Esc` close it, `q` and `Ctrl-C` still quit, and other keys do nothing |
 | Anywhere | `r` | Refresh what's shown |
 | List, Instance | `z` | Show times in local time or UTC; the range and data stay the same |
 | List | `↑`/`k`, `↓`/`j` | Move |
+| List, Instance | `g`/`Home`, `G`/`End` | First or last row |
 | List | `/` | Filter by substring; `Esc` clears it, `Enter` keeps it |
 | List | `Enter` | Open the instance: its load by wait and top SQL |
 | List | `Esc` | Cancel calls in flight, or clear the filter |
-| Instance | `t` / `T` | Next / previous preset window: `5m`, `30m`, `3h`, `12h`; from a fixed range, the nearest preset |
-| Instance | `c` | Pick a custom range (see below) |
-| Instance | `Tab` | Move focus between the chart and top SQL |
-| Instance | `↑`/`k`, `↓`/`j` | Move through top SQL (when it has focus) |
+| Instance | `t` | Pick the time range (see below) |
+| Instance | `↑`/`k`, `↓`/`j` | Move through top SQL |
 | Instance | `Enter` | Open the statement's full text |
 | Instance | `Esc` | Back to the list, cancelling the view's calls |
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll |
+| SQL detail | `g`/`Home`, `G`/`End` | First or last line |
 | SQL detail | `y` | Copy the full text (see below) |
 | SQL detail | `r` | Fetch again what's missing, such as text still loading |
 | SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
 
-`c` opens a range picker under the chart. `Tab` switches between
-Relative, a grid of windows from 5 minutes to 4 weeks (or type one, such
-as `90m`), and Absolute, a start and end typed as `YYYY/MM/DD` and
+`t` opens a range picker under the chart, on the range shown. `Tab`
+switches between Relative, a grid of windows from 5 minutes to 4 weeks
+that holds the presets `5m`, `30m`, `3h` and `12h` (or type one, such as
+`90m`), and Absolute, a start and end typed as `YYYY/MM/DD` and
 `hh:mm:ss` in the zone shown. `Enter` applies; `Esc` closes it without
 changing anything. It says what's wrong as you type: a range ending in
 the future, one past the instance's retention, or a local time a

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -260,25 +261,38 @@ func pickerRange(p pickerState, loc *time.Location, now time.Time, retention tim
 	return r, nil
 }
 
-// pickerKeys is the picker's key line, which replaces the footer.
-const pickerKeys = "tab relative/absolute • arrows move • enter apply • esc cancel"
+// pickerKeys are the picker's hints for the key bar: its arrows move in
+// the grid or between the fields, and Tab names the tab it goes to.
+func (m *Model) pickerKeys() string {
+	move, other := "move", "absolute"
+	if m.view.picker.tab == tabAbsolute {
+		move, other = "field", "relative"
+	}
+	hint := func(k, desc string) key.Binding { return key.NewBinding(key.WithHelp(k, desc)) }
+	return m.keyItems([]key.Binding{
+		hint("←↑↓→", move), hint("enter", "apply"), hint("tab", other), hint("esc", "cancel"),
+	}, false)
+}
+
+// gridRows name the picker's rows of relative windows.
+var gridRows = [...]string{"minutes", "hours", "days", "weeks"}
 
 // renderPicker draws the picker's box in n lines at most, where top SQL
 // was.
 func (m *Model) renderPicker(n int) []string {
 	p := m.view.picker
-	// The brackets mark the tab shown, in the rule's one colour.
-	rel, abs := "[Relative]  Absolute", "Relative  [Absolute]"
-	tabs := rel
+	// The brackets mark the tab shown, so it shows without colour too.
+	tabs := m.st.accent.Render("[Relative]") + "  " + m.st.dim.Render(" Absolute ")
 	if p.tab == tabAbsolute {
-		tabs = abs
+		tabs = m.st.dim.Render(" Relative ") + "  " + m.st.accent.Render("[Absolute]")
 	}
-	title := lipgloss.NewStyle().Bold(true).Render("custom range · " + tabs)
+	title := lipgloss.NewStyle().Bold(true).Render("Time range")
 	right := m.st.dim.Render(m.zoneName())
-	var out []string
+	out := []string{tabs}
 	if p.tab == tabRelative {
 		for r, row := range grid {
 			var b strings.Builder
+			b.WriteString(m.st.dim.Render(fmt.Sprintf("%-9s", gridRows[r])))
 			for c, d := range row {
 				cell := fmt.Sprintf(" %4s ", timerange.Relative(d).Name())
 				if r == p.row && c == p.col && p.typed == "" {
@@ -288,7 +302,12 @@ func (m *Model) renderPicker(n int) []string {
 			}
 			out = append(out, b.String())
 		}
-		out = append(out, "or type a window: "+p.typed+"▏")
+		typed := p.typed + "▏"
+		if p.typed == "" {
+			typed += m.st.dim.Render("e.g. 90m, 36h, 2w")
+		}
+		out = append(out, m.st.dim.Render(fmt.Sprintf("%-9s", "custom"))+" "+typed,
+			m.st.dim.Render(fmt.Sprintf("%-9s 1–9999 followed by m, h, d or w", "")))
 	} else {
 		field := func(i int) string {
 			if i == p.field {

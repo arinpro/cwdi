@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/bubbles/v2/help"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -60,16 +59,6 @@ func newStyles(t theme) styles {
 		s.waits = append(s.waits, lipgloss.NewStyle().Foreground(c))
 	}
 	return s
-}
-
-// help replaces the key help's own styles, which are fixed greys tuned
-// for dark themes: keys bold, the rest dim.
-func (s styles) help() help.Styles {
-	key := lipgloss.NewStyle().Bold(true)
-	return help.Styles{
-		Ellipsis: s.dim, ShortKey: key, ShortDesc: s.dim, ShortSeparator: s.dim,
-		FullKey: key, FullDesc: s.dim, FullSeparator: s.dim,
-	}
 }
 
 // status colours an instance status by what it means: available is

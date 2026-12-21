@@ -59,23 +59,14 @@ type viewState struct {
 	// gen tells this view's auto-refresh ticks from those of a view left
 	// before: leaving or opening a view changes it.
 	gen int
-	// focus is the panel Tab has moved to, and cursor the top-SQL row
-	// under the marker, in the order the panel draws them.
-	focus  focusPanel
+	// cursor is the top-SQL row under the marker, in the order the panel
+	// draws them. Top SQL is the view's only list, so its keys need no
+	// focus to move between panels.
 	cursor int
 	// rangeErr is why the range can't be fetched (R1b B6): the view says
 	// so instead of making calls.
 	rangeErr error
 }
-
-// focusPanel is the part of the instance view keys act on.
-type focusPanel int
-
-const (
-	// focusSQL comes first: the chart has no keys of its own yet.
-	focusSQL focusPanel = iota
-	focusChart
-)
 
 // Results of the view's calls, delivered inside fetchDoneMsg.
 type (
@@ -311,15 +302,8 @@ func (m *Model) cancelView() {
 	m.view.gen++
 }
 
-// shiftWindow moves to the next preset (by > 0, t) or the previous one (T)
-// and refetches the view for it (R1b B1). Leaving a fixed range resumes
-// auto-refresh, which it paused.
-func (m *Model) shiftWindow(by int) tea.Cmd {
-	return m.applyRange(timerange.Step(m.rng, by))
-}
-
 // applyRange shows r and refetches the view for it, cancelling any fetch
-// in flight (F6, R1b FB9): t, T and the picker's Enter all make the same
+// in flight (F6, R1b FB9): the picker's Enter makes the same
 // calls (B4). Auto-refresh pauses on a fixed range and resumes on a
 // window (B7).
 func (m *Model) applyRange(r timerange.Range) tea.Cmd {

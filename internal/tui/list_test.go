@@ -236,7 +236,7 @@ func TestFilterTakesEveryPrintableKey(t *testing.T) {
 		t.Errorf("filtered view =\n%s\nwant only mysql-qa-replica", v)
 	}
 	d.typeText("?jk")
-	if v := d.view(); strings.Contains(v, "back, cancelling calls") || !strings.Contains(v, "/mysql-qa-replica?jk") {
+	if v := d.view(); d.m.showHelp || !strings.Contains(v, "/mysql-qa-replica?jk") {
 		t.Errorf("? j k while filtering =\n%s\nwant them typed into the filter, not acted on", v)
 	}
 }
@@ -569,14 +569,14 @@ func TestInstanceScreenHelpOffersOnlyItsKeys(t *testing.T) {
 		if strings.Contains(v, "filter") {
 			t.Errorf("help %v on the instance screen offers the list's filter:\n%s", help, v)
 		}
-		// Enter opens the statement under the top-SQL cursor, and Tab
-		// moves focus (AC12, spec keys).
-		if !strings.Contains(v, "open") || !strings.Contains(v, "focus") {
-			t.Errorf("help %v on the instance screen lacks open or focus:\n%s", help, v)
+		// Enter opens the statement under the top-SQL cursor (AC12); Tab
+		// has nothing to move between.
+		if !strings.Contains(v, "open") || strings.Contains(v, "focus") {
+			t.Errorf("help %v on the instance screen lacks open or offers focus:\n%s", help, v)
 		}
-		// r refreshes the view too (AC15), and t/T change its window (AC7).
-		if !strings.Contains(v, "refresh") || !strings.Contains(v, "window") {
-			t.Errorf("help %v on the instance screen lacks refresh or window:\n%s", help, v)
+		// r refreshes the view too (AC15), and t picks its range (B16).
+		if !strings.Contains(v, "refresh") || !strings.Contains(v, "range") {
+			t.Errorf("help %v on the instance screen lacks refresh or range:\n%s", help, v)
 		}
 		if strings.Contains(v, "cancelling calls") {
 			t.Errorf("help %v on the instance screen offers the list's esc:\n%s", help, v)
