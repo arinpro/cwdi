@@ -211,7 +211,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		out = append(out, status)
 	}
 	if !p.have {
-		return m.st.box(m.width, 0, title, right, out, focused)
+		return m.st.box(m.width, n, title, right, out, focused)
 	}
 	series, labels := loadSeries(p.data)
 	// All-zero or tiny load keeps a readable scale: the vCPU count, else
@@ -318,7 +318,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	rows := sortedRows(p.data)
 	switch {
 	case !p.have:
-		return m.st.box(m.width, 0, title, right, out, focused)
+		return m.st.box(m.width, n, title, right, out, focused)
 	case len(rows) == 0:
 		return m.st.box(m.width, 0, title, right, append(out, noSQLText), focused)
 	}
@@ -333,7 +333,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	rows = rows[:min(len(rows), maxSQLRows)]
 	room := min(len(rows), n-2-len(out))
 	if room <= 0 {
-		return m.st.box(m.width, 0, title, right, out, focused)
+		return m.st.box(m.width, n, title, right, out, focused)
 	}
 	// The rows shown keep the cursor in view.
 	start := max(0, min(v.cursor-room+1, len(rows)-room))

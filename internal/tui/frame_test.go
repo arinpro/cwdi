@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -288,4 +289,18 @@ func TestListStatusSitsOnTheBoxsLastLine(t *testing.T) {
 		}
 	}
 	t.Fatalf("no status line:\n%s", plain(d.view()))
+}
+
+func TestChartBoxFillsTheRestWithoutData(t *testing.T) {
+	// A failed load still owns the space the chart would take, so the
+	// key bar isn't left under a gap.
+	f := hourFake()
+	f.Errs = map[string]error{"Load": errors.New("load failed")}
+	d := open(t, f)
+	lines := strings.Split(plain(d.view()), "\n")
+	chart, sql := panelLines(d.view(), "Database load"), panelLines(d.view(), "Top SQL")
+	// The header, its blank line and the breadcrumb on top; the key bar below.
+	if top, bar := 3, 1; chart+sql != len(lines)-top-bar {
+		t.Errorf("chart %d + Top SQL %d lines, want them to fill %d lines:\n%s", chart, sql, len(lines)-top-bar, plain(d.view()))
+	}
 }
