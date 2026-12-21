@@ -36,7 +36,9 @@ func newTheme(dark bool) theme {
 	c := lipgloss.Color
 	if dark {
 		return theme{
-			text: c("#d5dae1"), muted: c("#8e949b"), dim: c("#4c5561"),
+			// muted's channels share one step of xterm's colour cube (115–154),
+			// so 16-colour terminals get it grey, not blue, on any machine.
+			text: c("#d5dae1"), muted: c("#8d939a"), dim: c("#4c5561"),
 			accent: c("#79aef8"), onAccent: c("#0d1117"),
 			surface: c("#171c24"), selection: c("#1d2a3f"),
 			ok: c("#5fc27e"), warn: c("#d9a53f"), err: c("#f2777a"), info: c("#6fc3df"),
