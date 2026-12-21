@@ -1,0 +1,67 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/arinpro/cwdi/internal/aws"
+)
+
+// clockAt makes the model's clock read testNow plus d from now on.
+func (d *driver) clockAt(after time.Duration) {
+	d.m.cfg.Now = func() time.Time { return testNow.Add(after) }
+}
+
+func TestFreshnessCountsUp(t *testing.T) {
+	d := open(t, hourFake())
+	d.resize(120, 40)
+	for _, s := range []struct {
+		after time.Duration
+		want  string
+	}{{12 * time.Second, "● 12s ago"}, {75 * time.Second, "● 1m ago"}, {2*time.Hour + time.Minute, "● 2h ago"}} {
+		d.clockAt(s.after)
+		d.send(clockMsg{})
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, s.want) || strings.Contains(bar, "next in") {
+			t.Errorf("after %v: key bar %q, want %q and no next refresh (auto-refresh is off)", s.after, bar, s.want)
+		}
+	}
+
+	d = openConfig(t, hourFake(), func(c *Config) { c.Refresh = time.Minute })
+	d.resize(120, 40)
+	d.clockAt(12 * time.Second)
+	d.send(clockMsg{})
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "● 12s ago · next in 48s") {
+		t.Errorf("with --refresh 1m: key bar %q, want 12s ago · next in 48s", bar)
+	}
+	d.resize(80, 24)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "● 12s") || strings.Contains(bar, "next in") {
+		t.Errorf("at 80 columns: key bar %q, want the short ● 12s", bar)
+	}
+}
+
+func TestStaleDataShowsInTheKeyBar(t *testing.T) {
+	f := hourFake()
+	d := open(t, f)
+	d.resize(120, 40)
+	f.Errs = map[string]error{"TopSQL": &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"}}
+	d.clockAt(2 * time.Minute)
+	d.send(press("r"))
+	d.settleAll()
+	bar := plain(lastLine(d.view()))
+	if !strings.Contains(bar, "▲ refresh failed (throttled) · data 2m old") {
+		t.Errorf("key bar %q, want the failed refresh and the data's age", bar)
+	}
+}
+
+func TestClockStopsWhenTheViewIsLeft(t *testing.T) {
+	d := open(t, hourFake())
+	if _, cmd := d.m.Update(clockMsg{}); cmd == nil {
+		t.Fatal("on the view, a clock tick scheduled no next one")
+	}
+	d.send(press("esc"))
+	d.settleAll()
+	if _, cmd := d.m.Update(clockMsg{}); cmd != nil {
+		t.Error("on the list, a clock tick scheduled another: the clock runs only on a view")
+	}
+}

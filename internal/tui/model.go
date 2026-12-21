@@ -89,7 +89,9 @@ type Model struct {
 	cfg           Config
 	width, height int
 	showHelp      bool
-	keys          keyMap
+	// clockOn says a clock tick is on its way (startClock).
+	clockOn bool
+	keys    keyMap
 	// st are the styles of the theme in use (theme.go).
 	st      styles
 	spinner spinner.Model
@@ -155,7 +157,15 @@ func (m *Model) Init() tea.Cmd {
 
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	model, cmd := m.update(msg)
+	return model, tea.Batch(cmd, m.startClock())
+}
+
+// update handles msg for Update, which starts the clock after it.
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case clockMsg:
+		return m, m.clockTick()
 	case tea.WindowSizeMsg:
 		// Only a redraw: resizing never refetches (F10).
 		m.width, m.height = msg.Width, msg.Height
@@ -452,6 +462,12 @@ func (m *Model) tooSmall() string {
 // picker's while it's open, on the bar's fill across the width.
 func (m *Model) keyBar() string {
 	room := max(1, m.width-2)
+	// The right side says how fresh the data is; the keys get the rest.
+	right := m.freshness(m.width < narrowWidth)
+	keyRoom := room
+	if right != "" {
+		keyRoom = max(1, room-lipgloss.Width(right)-3)
+	}
 	var keys string
 	switch {
 	case m.screen == screenInstance && m.view.picker != nil:
@@ -461,9 +477,122 @@ func (m *Model) keyBar() string {
 		hint := func(k, desc string) key.Binding { return key.NewBinding(key.WithHelp(k, desc)) }
 		keys = m.keyItems([]key.Binding{hint("enter", "keep"), hint("esc", "clear"), hint("ctrl+c", "quit")}, false)
 	default:
-		keys = m.shortKeys(room)
+		keys = m.shortKeys(keyRoom)
+	}
+	keys = truncate(keys, keyRoom)
+	if right != "" {
+		keys += strings.Repeat(" ", max(3, room-lipgloss.Width(keys)-lipgloss.Width(right))) + right
 	}
 	return m.st.onFill(" "+truncate(keys, room), m.width)
+}
+
+// clockMsg is the clock's tick: a repaint, so the key bar's ages count.
+type clockMsg struct{}
+
+// narrowWidth is the width below which the key bar's age is short.
+const narrowWidth = 100
+
+// clockEvery is how often the clock repaints.
+const clockEvery = time.Second
+
+// startClock starts the clock on a screen that shows an age, unless it
+// runs already: one tick at a time, whatever starts it.
+func (m *Model) startClock() tea.Cmd {
+	if m.clockOn || (m.screen != screenInstance && m.screen != screenSQL) {
+		return nil
+	}
+	m.clockOn = true
+	return tea.Tick(clockEvery, func(time.Time) tea.Msg { return clockMsg{} })
+}
+
+// clockTick handles a tick: the next one, or none off the screens that
+// show an age, where the clock stops until one opens. It makes no calls.
+func (m *Model) clockTick() tea.Cmd {
+	m.clockOn = false
+	return m.startClock()
+}
+
+// freshness is the key bar's right side on the instance view: how old
+// the data on screen is, the oldest panel's, and when auto-refresh comes
+// next; or, when a refresh failed and older data stays, that it did. With
+// short, just the age.
+func (m *Model) freshness(short bool) string {
+	v := &m.view
+	if m.screen != screenInstance || !v.inst.PIEnabled {
+		return ""
+	}
+	var oldest time.Time
+	var failed error
+	for _, p := range []struct {
+		have bool
+		at   time.Time
+		err  error
+	}{{v.load.have, v.load.fetched, v.load.err}, {v.sql.have, v.sql.fetched, v.sql.err}} {
+		if !p.have {
+			continue
+		}
+		if oldest.IsZero() || p.at.Before(oldest) {
+			oldest = p.at
+		}
+		if p.err != nil {
+			failed = p.err
+		}
+	}
+	if oldest.IsZero() {
+		return ""
+	}
+	now := m.cfg.Now()
+	age := ago(now.Sub(oldest))
+	switch {
+	case failed != nil && short:
+		return m.st.warn.Render("▲ " + age + " old")
+	case failed != nil:
+		return m.st.warn.Render("▲ refresh failed (" + shortReason(failed) + ") · data " + age + " old")
+	case short:
+		return m.st.ok.Render("●") + m.st.dim.Render(" "+age)
+	}
+	out := m.st.ok.Render("●") + m.st.dim.Render(" "+age+" ago")
+	if m.cfg.Refresh > 0 && !m.rng.IsFixed() && !v.nextAt.IsZero() {
+		out += m.st.dim.Render(" · next in " + ago(max(0, v.nextAt.Sub(now))))
+	}
+	return out
+}
+
+// ago is a duration as the key bar says it: whole seconds, minutes or
+// hours, the largest that fits.
+func ago(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d/time.Second))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d/time.Minute))
+	}
+	return fmt.Sprintf("%dh", int(d/time.Hour))
+}
+
+// shortReason is why a call failed, in a word or two for the key bar;
+// the panel shows the whole message.
+func shortReason(err error) string {
+	e, ok := errors.AsType[*aws.Error](err)
+	if !ok {
+		return "error"
+	}
+	switch e.Kind {
+	case aws.KindThrottled:
+		return "throttled"
+	case aws.KindDenied:
+		return "access denied"
+	case aws.KindNotFound:
+		return "not found"
+	case aws.KindTimeout:
+		return "timed out"
+	case aws.KindRefused:
+		return "refused"
+	case aws.KindUnsupported:
+		return "unsupported"
+	case aws.KindOther:
+	}
+	return "error"
 }
 
 // shortKeys is the key bar's keys within room cells: every enabled key

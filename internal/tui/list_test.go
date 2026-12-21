@@ -49,8 +49,9 @@ func (d *driver) run(cmd tea.Cmd) {
 			for _, c := range msg {
 				d.run(c)
 			}
-		case spinner.TickMsg:
-			// The spinner's own animation isn't under test here.
+		case spinner.TickMsg, clockMsg:
+			// The spinner's animation and the clock's repaints aren't
+			// under test here; tests send clockMsg themselves.
 		default:
 			if reflect.TypeOf(msg) == terminalQuery {
 				// The program answers it, not the model.

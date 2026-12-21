@@ -71,6 +71,8 @@ type viewState struct {
 	// says it's being typed, when it takes every key.
 	filter    string
 	filtering bool
+	// nextAt is when the next auto-refresh is due, by the injected clock.
+	nextAt time.Time
 	// rangeErr is why the range can't be fetched (R1b B6): the view says
 	// so instead of making calls.
 	rangeErr error
@@ -269,6 +271,7 @@ func (m *Model) tick() tea.Cmd {
 		return nil
 	}
 	gen := m.view.gen
+	m.view.nextAt = m.cfg.Now().Add(m.cfg.Refresh)
 	return tea.Tick(m.cfg.Refresh, func(time.Time) tea.Msg { return refreshTickMsg{gen: gen} })
 }
 
