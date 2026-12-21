@@ -184,9 +184,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	// The filter takes every printable key first (AC2).
+	// The filter takes every printable key first (AC2), and so does the
+	// range picker (R1b B4).
 	if m.screen == screenList && m.list.filtering {
 		return m, m.filterKey(msg)
+	}
+	if m.screen == screenInstance && m.view.picker != nil {
+		return m, m.pickerKey(msg)
 	}
 	switch {
 	case key.Matches(msg, m.keys.Quit):
@@ -272,6 +276,7 @@ func (m *Model) syncKeys() {
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
+	set(live, &m.keys.Custom)
 }
 
 // profileName is how the UI names the profile: "default chain" without one.
@@ -310,9 +315,12 @@ func (m *Model) render() string {
 	}
 	head := m.header()
 	var foot string
-	if m.showHelp {
+	switch {
+	case m.screen == screenInstance && m.view.picker != nil:
+		foot = dimStyle.Render(truncate(pickerKeys, m.width))
+	case m.showHelp:
 		foot = m.help.FullHelpView(m.keys.FullHelp())
-	} else {
+	default:
 		foot = dimStyle.Render(m.help.ShortHelpView(m.keys.ShortHelp()))
 	}
 	// The lines left for the body once the header, the footer (as tall as

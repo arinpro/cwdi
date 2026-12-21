@@ -47,6 +47,8 @@ type viewState struct {
 	// x-axis labels: not those of a refresh still in flight (B8).
 	loadBounds timerange.Bounds
 	sql        panel[aws.TopSQL]
+	// picker is the custom range picker while it's open (R1b B4).
+	picker *pickerState
 	// vcpus is the count once known (0 until then), vcpuErr why the last
 	// lookup failed, and vcpuID that lookup in flight (ADR 0010).
 	vcpus   int
@@ -275,8 +277,8 @@ func (m *Model) tick() tea.Cmd {
 // flight, which it leaves alone (F6), and schedules the next tick. A tick
 // from a view since left ends that view's ticking.
 func (m *Model) autoRefresh(t refreshTickMsg) tea.Cmd {
-	if t.gen != m.view.gen { // leaving or reopening a view changes gen
-		return nil
+	if t.gen != m.view.gen || m.rng.IsFixed() { // leaving or reopening a view changes gen
+		return nil // a fixed range pauses auto-refresh (B7)
 	}
 	// While a statement's detail covers the view, or calls are in flight,
 	// only keep ticking: a hidden view's refetch costs calls nobody sees.
@@ -313,15 +315,25 @@ func (m *Model) cancelView() {
 // and refetches the view for it (R1b B1). Leaving a fixed range resumes
 // auto-refresh, which it paused.
 func (m *Model) shiftWindow(by int) tea.Cmd {
+	return m.applyRange(timerange.Step(m.rng, by))
+}
+
+// applyRange shows r and refetches the view for it, cancelling any fetch
+// in flight (F6, R1b FB9): t, T and the picker's Enter all make the same
+// calls (B4). Auto-refresh pauses on a fixed range and resumes on a
+// window (B7).
+func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	wasFixed := m.rng.IsFixed()
-	m.rng = timerange.Step(m.rng, by)
-	// The old window's data would be wrong under the new header, even
+	m.rng = r
+	// The old range's data would be wrong under the new header, even
 	// marked stale, so the panels start empty.
 	m.cancelPanels()
 	m.view.load = panel[aws.Load]{id: noFetch}
+	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
 	m.view.sql = panel[aws.TopSQL]{id: noFetch}
 	m.view.cursor = 0
-	if wasFixed {
+	if wasFixed && !r.IsFixed() {
+		m.view.gen++ // a tick still due from before the fixed range is void
 		return tea.Batch(m.refreshView(), m.tick())
 	}
 	return m.refreshView()

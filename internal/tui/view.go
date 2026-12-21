@@ -62,6 +62,8 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.shiftWindow(1)
 	case key.Matches(msg, m.keys.WindowBack):
 		return m.shiftWindow(-1)
+	case key.Matches(msg, m.keys.Custom):
+		m.openPicker()
 	case key.Matches(msg, m.keys.Focus):
 		m.view.focus = 1 - m.view.focus // two panels
 		m.syncKeys()
@@ -172,6 +174,10 @@ func (m *Model) renderInstance(lines int) string {
 		out = append(out, piOffText)
 	case v.rangeErr != nil:
 		out = append(out, errStyle.Render(truncate(v.rangeErr.Error(), m.width)))
+		if v.picker != nil { // the way out of a refused range (B4)
+			out = append(out, "")
+			out = append(out, m.renderPicker(lines-len(out))...)
+		}
 	default:
 		avail := lines - len(out) // the header, and the role note if any
 		// 3 chart rows for the y-axis's 3 labels, with a status line too.
@@ -179,7 +185,11 @@ func (m *Model) renderInstance(lines int) string {
 		colours := waitColours(v)
 		out = append(out, m.loadPanel(loadLines, colours)...)
 		out = append(out, "")
-		out = append(out, m.sqlPanel(avail-loadLines-1, colours)...)
+		if v.picker != nil {
+			out = append(out, m.renderPicker(avail-loadLines-1)...)
+		} else {
+			out = append(out, m.sqlPanel(avail-loadLines-1, colours)...)
+		}
 	}
 	if lines > 0 && len(out) > lines {
 		out = out[:lines]
