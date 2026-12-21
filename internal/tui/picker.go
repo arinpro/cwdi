@@ -76,10 +76,17 @@ func (m *Model) openPicker() {
 				}
 			}
 		}
+		now := m.cfg.Now()
 		from, to = m.view.loadBounds.Start, m.view.loadBounds.End
 		if to.IsZero() {
-			to = m.cfg.Now()
-			from = to.Add(-m.rng.Span)
+			from, to = now.Add(-m.rng.Span), now
+		}
+		// A window reaching the retention limit starts at it, which moves
+		// on with the clock: a minute inside it, in whole seconds, leaves
+		// time to apply what's filled in (FB6).
+		limit := timerange.Earliest(timerange.Fixed(from, to), now, m.retention()).Add(time.Minute)
+		if from.Before(limit) {
+			from = limit.Truncate(time.Second).Add(time.Second)
 		}
 	}
 	from, to = from.In(loc), to.In(loc)

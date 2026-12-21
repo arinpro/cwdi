@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -423,5 +424,23 @@ func TestArrowsTakeOverFromATypedWindow(t *testing.T) {
 	d.settleAll()
 	if d.m.rng.Span != time.Hour {
 		t.Errorf("range %v after an arrow and Enter, want the 1h cell, not the typed 90m (B4)", d.m.rng)
+	}
+}
+
+func TestAbsoluteFromAWindowAtTheRetentionLimitApplies(t *testing.T) {
+	var ticks atomic.Int64 // the clock moves on a second each time it's read
+	now := func() time.Time { return testNow.Add(time.Duration(ticks.Add(1)) * time.Second) }
+	fk := hourFake()
+	d := openConfig(t, fk, func(c *Config) { c.Range, c.Now = timerange.Relative(week7), now })
+	loads := fk.Calls("Load")
+	d.send(press("c"))
+	d.send(press("tab"))
+	d.send(press("enter"))
+	d.settleAll()
+	if p := d.m.view.picker; p != nil {
+		t.Fatalf("the 1w window's own instants were refused: %q (B4, FB6)", p.err)
+	}
+	if fk.Calls("Load") != loads+1 {
+		t.Errorf("applying made %d load calls, want 1", fk.Calls("Load")-loads)
 	}
 }
