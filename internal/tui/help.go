@@ -21,7 +21,7 @@ func (m *Model) helpGroups() []helpGroup {
 	k := m.keys
 	all := []helpGroup{
 		{"Move", []key.Binding{k.Up, k.Top, k.PageUp, k.Open, k.Return, k.Back}},
-		{"Find", []key.Binding{k.Filter}},
+		{"Find", []key.Binding{k.Sort, k.Filter}},
 		{"Statement", []key.Binding{k.Copy}},
 		{"Time", []key.Binding{k.Window, k.Zone, k.Refresh}},
 		{"App", []key.Binding{k.Help, k.Quit}},

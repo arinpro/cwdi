@@ -306,7 +306,7 @@ func (m *Model) syncKeys() {
 	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
 	set(onList || live, &m.keys.Open)
 	set(!onList, &m.keys.Return)
-	set(live, &m.keys.Window)
+	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)

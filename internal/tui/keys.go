@@ -8,6 +8,9 @@ import "charm.land/bubbles/v2/key"
 type keyMap struct {
 	Quit, Help, Back, Refresh key.Binding
 	Up, Down, Filter, Open    key.Binding
+	// Sort moves top SQL's sort to the next column and SortBack reverses
+	// it; Sort's help names both keys.
+	Sort, SortBack key.Binding
 	// Top and Bottom jump to the first and last row, or the text's ends;
 	// Top's help names both keys, so Bottom has none of its own.
 	Top, Bottom key.Binding
@@ -28,6 +31,8 @@ func newKeyMap() keyMap {
 		Refresh:  key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
 		Up:       key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑↓", "move")),
 		Down:     key.NewBinding(key.WithKeys("down", "j")),
+		Sort:     key.NewBinding(key.WithKeys("s"), key.WithHelp("s/S", "sort"), key.WithDisabled()),
+		SortBack: key.NewBinding(key.WithKeys("S"), key.WithDisabled()),
 		Top:      key.NewBinding(key.WithKeys("g", "home"), key.WithHelp("g/G", "first / last")),
 		Bottom:   key.NewBinding(key.WithKeys("G", "end")),
 		Filter:   key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
@@ -47,7 +52,7 @@ func newKeyMap() keyMap {
 // the ? help.
 func (k keyMap) ShortHelp() []key.Binding {
 	return []key.Binding{
-		k.Up, k.Open, k.Filter, k.Window, k.Zone, k.PageUp, k.Copy,
+		k.Up, k.Open, k.Sort, k.Filter, k.Window, k.Zone, k.PageUp, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
@@ -55,5 +60,5 @@ func (k keyMap) ShortHelp() []key.Binding {
 // narrowDrops are the bar's keys in the order a narrow terminal drops
 // them, until the rest fits beside "? more": each stays in the ? help.
 func (k keyMap) narrowDrops() []key.Binding {
-	return []key.Binding{k.Zone, k.Back, k.Return, k.Refresh, k.PageUp, k.Copy, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Zone, k.Back, k.Return, k.Refresh, k.PageUp, k.Copy, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }

@@ -101,16 +101,14 @@ func (m *Model) openDetail(row aws.SQLRow) tea.Cmd {
 	top := m.view.sql.data
 	m.detail = detailState{
 		row: row, id: noFetch, copyID: noFetch, rng: m.rng,
-		waits: slices.Clone(top.Waits), palette: waitOrder(&m.view), k: m.view.cursor + 1, n: len(top.Rows),
+		waits: slices.Clone(top.Waits), palette: waitOrder(&m.view), k: m.view.cursor + 1, n: len(m.rows()),
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,
 			Start: top.Start, End: top.End, Period: timerange.Period(m.rng.Length()),
 		},
 	}
-	if rows := sortedRows(top); len(rows) > 0 {
-		m.detail.top = rows[0].Total // Top SQL's scale: PI's order isn't by load
-	}
+	m.detail.top = heaviest(top) // Top SQL's scale: PI's order isn't by load
 	m.setScreen(screenSQL)
 	return m.loadDetail()
 }

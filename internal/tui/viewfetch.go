@@ -63,6 +63,10 @@ type viewState struct {
 	// draws them. Top SQL is the view's only list, so its keys need no
 	// focus to move between panels.
 	cursor int
+	// sortBy is the column top SQL is sorted by, heaviest or busiest
+	// first unless sortUp reverses it.
+	sortBy sortColumn
+	sortUp bool
 	// rangeErr is why the range can't be fetched (R1b B6): the view says
 	// so instead of making calls.
 	rangeErr error
