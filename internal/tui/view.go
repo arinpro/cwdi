@@ -62,6 +62,8 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.shiftWindow(1)
 	case key.Matches(msg, m.keys.WindowBack):
 		return m.shiftWindow(-1)
+	case key.Matches(msg, m.keys.Custom):
+		m.openPicker()
 	case key.Matches(msg, m.keys.Focus):
 		m.view.focus = 1 - m.view.focus // two panels
 		m.syncKeys()
@@ -179,7 +181,11 @@ func (m *Model) renderInstance(lines int) string {
 		colours := waitColours(v)
 		out = append(out, m.loadPanel(loadLines, colours)...)
 		out = append(out, "")
-		out = append(out, m.sqlPanel(avail-loadLines-1, colours)...)
+		if v.picker != nil {
+			out = append(out, m.renderPicker(avail-loadLines-1)...)
+		} else {
+			out = append(out, m.sqlPanel(avail-loadLines-1, colours)...)
+		}
 	}
 	if lines > 0 && len(out) > lines {
 		out = out[:lines]
