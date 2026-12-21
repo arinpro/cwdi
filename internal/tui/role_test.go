@@ -245,3 +245,25 @@ func TestEscOnTheListLeavesTheRolesCallRunning(t *testing.T) {
 		t.Errorf("after Esc, want the roles call to finish and show Writer:\n%s", v)
 	}
 }
+
+func TestEscCancelsARelistingButNotTheRolesCall(t *testing.T) {
+	f := clusterFake(member("db-w", "c1"))
+	h := heldRoles{Fake: f, release: make(chan struct{})}
+	d := driveConfig(t, f, func(c *Config) { c.Instances = h })
+	d.settle() // the roles call starts, held
+	f.Block = make(chan struct{})
+	d.send(press("r")) // a listing in flight too
+	d.send(press("esc"))
+	if !d.m.list.cancelled {
+		t.Error("Esc didn't cancel the relisting (AC17)")
+	}
+	if _, ok := d.m.fetches[d.m.roles.id]; !ok {
+		t.Fatal("Esc cancelled the roles call along with the listing")
+	}
+	close(f.Block) // the fake's own ClusterRoles waits on it too
+	close(h.release)
+	d.settleAll()
+	if w, ok := d.m.roles.writer["db-w"]; !ok || !w || d.m.roles.err != nil {
+		t.Errorf("roles %v, err %v after Esc, want db-w the writer and no error", d.m.roles.writer, d.m.roles.err)
+	}
+}

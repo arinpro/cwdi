@@ -180,6 +180,9 @@ the fleet view; Windows.
   still work.
 - [x] **AC17** Leaving a view or pressing `Esc` (outside the filter) cancels its in-flight calls
   through context. A test checks the fake client sees the cancellation.
+  Amended by R1b: not the background `DescribeDBClusters` call for
+  cluster members' roles, which only the next listing or quitting
+  cancels.
 - [x] **AC18** `q` or `Ctrl-C` exits with code 0 and restores the terminal,
   even when calls are in flight.
 
