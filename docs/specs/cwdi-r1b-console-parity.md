@@ -68,14 +68,11 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 ## 3. Behaviour and acceptance criteria
 
 ### Windows
-- [x] **B1** *Keys superseded by ADR 0015 (B16); the presets and default
-  stand.* `t`/`T` cycle the presets 5m → 30m → 3h → 12h and wrap; the
-  default is 3h. From a custom relative window, `t` goes to the next preset
-  longer than it (wrapping) and `T` to the next shorter one. From an
-  absolute range, `t` and `T` both switch to the preset nearest its span
-  by ratio (the smallest of longer/shorter; the longer preset on a tie),
-  as a relative window. Table test: 2h → 3h, 7h → 12h, 1d → 12h, 10m →
-  5m, 15m → 30m.
+- [x] **B1** The presets are 5m, 30m, 3h and 12h, picked with `t` in the
+  picker (B16); the default is 3h. ~~`t`/`T` cycle the presets and wrap,
+  from a custom window to the next preset each way, and from an absolute
+  range to the preset nearest its span by ratio.~~ (Superseded by ADR
+  0015.)
 - [x] **B2** `--window` accepts `<n><unit>`, n from 1 to 9999 and unit
   `m`, `h`, `d` or `w`, which includes R1's `15m`, `1h`, `6h`, `24h` and
   `7d`. Anything else exits 2 with a message naming the accepted form.
@@ -85,7 +82,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   2 when only one is given, when combined with `--window`, when start
   isn't before end, when end is in the future, or when a local time
   doesn't exist (FB7).
-- [x] **B4** `c` in the instance view opens a picker (`t` from B16). `Tab` switches
+- [x] **B4** `t` in the instance view (`c` before B16) opens a picker. `Tab` switches
   Relative and Absolute. Relative: the console's grid (minutes 5, 10, 15,
   30, 45; hours 1, 2, 3, 6, 8, 12; days 1 to 6; weeks 1 to 4) with arrows
   and `Enter`, plus a typed duration and unit. Absolute: four typed fields
@@ -93,7 +90,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   `hh:mm:ss`, validated as you type. `Enter`
   applies and makes the same calls as a window change; `Esc` cancels and
   makes no calls. While the picker is open only its keys and `Ctrl-C`
-  act (as with R1's list filter): `q`, `?`, `r` and `t`/`T` type or do
+  act (as with R1's list filter): `q`, `?`, `r` and `t` type or do
   nothing, and `Esc` closes the picker without cancelling the view's
   fetch or leaving the view.
 - [x] **B5** The period is the finest of 1s, 1m, 5m, 1h and 1d that gives
@@ -208,7 +205,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   allow-list (M5 records `rds:DescribeDBClusters` there).
 
 ### Range keys (ADR 0015)
-- [ ] **B16** `t` in the instance view opens the picker (B4) on the
+- [x] **B16** `t` in the instance view opens the picker (B4) on the
   current range: its grid cell when the window is on the grid, the typed
   field otherwise, the Absolute tab for a fixed range. `T` and `c` do
   nothing. While the picker is open, `t` types or does nothing, as in B4;
@@ -235,8 +232,6 @@ cwdi --help
 ### Keys
 | Where | Key | Action |
 |---|---|---|
-| Instance | `t` / `T` | Next or previous preset (5m, 30m, 3h, 12h); from a custom relative window, the nearest preset in that direction; from an absolute range, the preset nearest its span. Superseded by B16 |
-| Instance | `c` | Open the custom range picker (new). Superseded by B16 |
 | Instance | `t` | Open the range picker on the current range (B16, ADR 0015) |
 | Instance | `z` | Show times in local time or UTC (new); no call |
 | Picker | `Tab` | Switch Relative and Absolute |
@@ -365,7 +360,5 @@ ADR 0009), the README policy and AC22's action list. Depends on: none.
 B15 is ticked in each milestone for the parts it changes, and checked as a
 whole before v0.1.0.
 
-B16 (ADR 0015) lands with the UI work before v0.1.0 (#10), after M3's
-picker. That change also drops the superseded rows from the key table and
-strikes B1's cycle text (the presets and default stay ticked), and v0.1.0
-isn't tagged before it: after the tag, removing `T` and `c` is breaking.
+B16 (ADR 0015) landed with the UI work before v0.1.0 (#10), after M3's
+picker, which also dropped the superseded key rows and struck B1's cycle.
