@@ -235,23 +235,24 @@ func (m *Model) renderList(lines int) string {
 }
 
 // listBody is what the list's box holds in lines lines: the table and
-// the status line under it, or why there's no table.
+// the status line under it, or why there's no table. Lines other than
+// the table's are indented to its text, past the marker column.
 func (m *Model) listBody(lines int) string {
-	w := m.listWidth()
+	w := m.listWidth() - len(indent)
 	l := &m.list
 	var b strings.Builder
 	rows := l.visible()
 	switch {
 	case len(l.rows) == 0 && l.err != nil:
 		// All but the status line may hold the cause.
-		fmt.Fprintf(&b, "%s\n%s\n", m.st.err.Render(retryHint), m.listErrorCause(max(1, lines-2)))
+		fmt.Fprintf(&b, "%s%s\n%s\n", indent, m.st.err.Render(retryHint), m.listErrorCause(max(1, lines-2)))
 	case len(l.rows) == 0 && l.loading:
-		b.WriteString(m.st.dim.Render("loading instances…") + "\n")
+		b.WriteString(indent + m.st.dim.Render("loading instances…") + "\n")
 	case len(l.rows) == 0 && l.cancelled:
-		b.WriteString(m.st.dim.Render("listing cancelled · press r to reload") + "\n")
+		b.WriteString(indent + m.st.dim.Render("listing cancelled · press r to reload") + "\n")
 	case len(l.rows) == 0 && l.done:
 		line := fmt.Sprintf("no RDS/Aurora instances in %s (profile %s)", sanitize.String(m.cfg.Region), sanitize.String(m.profileName())) // F8
-		b.WriteString(m.st.dim.Render(truncate(line, w)) + "\n")
+		b.WriteString(indent + m.st.dim.Render(truncate(line, w)) + "\n")
 	case len(l.rows) > 0 && l.err != nil:
 		// The status line says it failed; the cause takes one line below.
 		b.WriteString(m.table(rows, lines-3))
@@ -264,6 +265,10 @@ func (m *Model) listBody(lines int) string {
 	return b.String()
 }
 
+// indent puts the list's lines other than the table's under its text,
+// past the cursor's marker column.
+const indent = "  "
+
 // retryHint is what a failed listing says first, so that however long its
 // cause, the way out stays on screen.
 const retryHint = "listing failed · press r to retry"
@@ -271,7 +276,7 @@ const retryHint = "listing failed · press r to retry"
 // listErrorCause is the failed listing's error, sanitised and wrapped to the
 // terminal's width in at most n lines, the last cut short with … if need be.
 func (m *Model) listErrorCause(n int) string {
-	w := m.listWidth()
+	w := m.listWidth() - len(indent)
 	cause := sanitize.String(m.list.err.Error())
 	if w <= 1 {
 		return cause
@@ -282,7 +287,7 @@ func (m *Model) listErrorCause(n int) string {
 		last := strings.TrimRight(lines[n-1], " ")
 		lines[n-1] = truncate(last+" …", w) // marks the cut even when last fits
 	}
-	return strings.Join(lines, "\n")
+	return indent + strings.Join(lines, "\n"+indent)
 }
 
 // table draws rows under column headings, at most height rows, keeping the
@@ -382,7 +387,7 @@ func padCells(cells []string, widths []int) []string {
 // listStatus is the line under the list: the filter, the count, what is
 // hidden, and whether the listing is still loading or was cancelled.
 func (m *Model) listStatus(shown int) string {
-	w := m.listWidth()
+	w := m.listWidth() - len(indent)
 	l := &m.list
 	var filter, count, hidden, state string
 	text, caret := sanitize.String(l.filter), ""
@@ -420,7 +425,7 @@ func (m *Model) listStatus(shown int) string {
 	// 2d+14 cells for d-digit totals, the state at most 37, and the cut
 	// filter with the separators at most 9, so it takes a count of ten
 	// digits to overflow.
-	return m.st.dim.Render(join())
+	return indent + m.st.dim.Render(join())
 }
 
 // joinNonEmpty joins the parts that aren't empty with sep.

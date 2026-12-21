@@ -196,3 +196,31 @@ func TestBadgeShowsDevForPseudoVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestListLinesSitUnderTheTableText(t *testing.T) {
+	// The whole line, border included: the list's box has no padding, so
+	// its marker column starts right after the border.
+	framed := func(v, s string) string {
+		for l := range strings.SplitSeq(plain(v), "\n") {
+			if strings.Contains(l, s) {
+				return l
+			}
+		}
+		return ""
+	}
+	d := drive(t, twoInstances())
+	d.settleAll()
+	if l := framed(d.view(), "db-1"); !strings.HasPrefix(l, "│› db-1") {
+		t.Errorf("selected row %q, want the marker right after the border", l)
+	}
+	for _, s := range []string{"IDENTIFIER", "db-2", "2 of 2 instances"} {
+		if l := framed(d.view(), s); !strings.HasPrefix(l, "│  "+s) {
+			t.Errorf("line %q, want it under the selected row's text", l)
+		}
+	}
+	empty := drive(t, &awstest.Fake{})
+	empty.settleAll()
+	if l := framed(empty.view(), "no RDS/Aurora instances"); !strings.HasPrefix(l, "│  no RDS") {
+		t.Errorf("empty list line %q, want it indented like the table", l)
+	}
+}

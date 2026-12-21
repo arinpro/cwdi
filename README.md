@@ -38,6 +38,11 @@ in AWS, and it keeps API calls (and their cost) few and predictable.
   turned on. cwdi lists the others but can't show their load.
 - A terminal of at least 80×24.
 
+cwdi asks the terminal for its background colour and picks a dark or
+light theme to match; a terminal that doesn't answer gets the dark one.
+It draws in 24-bit colour, which terminals with 256 or 16 colours get
+the nearest of, and `NO_COLOR` turns colour off.
+
 Every release is signed and comes with SBOMs and build provenance. The
 commands to verify a download are at the bottom of each release's notes.
 
