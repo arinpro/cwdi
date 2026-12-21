@@ -3,8 +3,10 @@ package tui
 import (
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // sqlClass is what a stretch of SQL is, for its colour.
@@ -45,11 +47,28 @@ const (
 // anything it doesn't know is plain, and it never changes the text.
 type sqlLexer struct{ state lexState }
 
-// scan returns line's coloured tokens, in order.
+// scan returns line's coloured tokens, in order. A token covers whole
+// grapheme clusters: a colour code inside one, between a digit and its
+// combining mark say, would split one cell into two.
 func (lx *sqlLexer) scan(line string) []sqlToken {
 	var toks []sqlToken
+	edge := clusterEdges(line)
 	add := func(start, end int, c sqlClass) {
-		if end <= start || c == sqlPlain {
+		if c == sqlPlain {
+			return
+		}
+		if edge != nil {
+			for !edge[start] {
+				start--
+			}
+			for !edge[end] {
+				end++
+			}
+		}
+		if n := len(toks); n > 0 {
+			start = max(start, int(toks[n-1].end)) // widened, the last may reach here
+		}
+		if end <= start {
 			return
 		}
 		if n := len(toks); n > 0 && toks[n-1].class == c && int(toks[n-1].end) == start {
@@ -136,6 +155,31 @@ func (lx *sqlLexer) scan(line string) []sqlToken {
 		}
 	}
 	return toks
+}
+
+// clusterEdges marks the byte offsets of line where a grapheme cluster
+// starts, and its end, as lipgloss measures them. An ASCII line, the usual
+// case, needs none: every byte is a cluster.
+func clusterEdges(line string) []bool {
+	ascii := true
+	for i := range len(line) {
+		if line[i] >= utf8.RuneSelf {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		return nil
+	}
+	edge := make([]bool, len(line)+1)
+	for at, rest := 0, line; rest != ""; {
+		edge[at] = true
+		cluster, _ := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth)
+		at += len(cluster)
+		rest = rest[len(cluster):]
+	}
+	edge[len(line)] = true
+	return edge
 }
 
 // wordClass is a word's class: a keyword, a function name when "(" comes

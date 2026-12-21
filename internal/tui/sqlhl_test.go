@@ -60,6 +60,8 @@ func FuzzHighlight(f *testing.F) {
 		"/* a\nb */ SELECT \"q\"\"q\" FROM `t` WHERE x = $12 AND y = 1.5e3",
 		"'unterminated\nstill string' AND ?",
 		"é 'ü' ∑(1)",
+		"0ᤥ",           // a combining mark after a number: one cell
+		"\u0600" + "1", // a prepended mark before one
 	} {
 		f.Add(seed)
 	}
