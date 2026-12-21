@@ -250,13 +250,13 @@ const pickerKeys = "tab relative/absolute • arrows move • enter apply • es
 // renderPicker draws the picker in n lines at most, where top SQL was.
 func (m *Model) renderPicker(n int) []string {
 	p := m.view.picker
-	rel, abs := "Relative", "Absolute"
-	if p.tab == tabRelative {
-		rel = headerStyle.Render("[" + rel + "]")
-	} else {
-		abs = headerStyle.Render("[" + abs + "]")
+	// The brackets mark the tab shown, in the rule's one colour.
+	rel, abs := "[Relative]  Absolute", "Relative  [Absolute]"
+	tabs := rel
+	if p.tab == tabAbsolute {
+		tabs = abs
 	}
-	out := []string{fmt.Sprintf("custom range · %s  %s · %s", rel, abs, m.zoneName())}
+	out := []string{rule(fmt.Sprintf("custom range · %s · %s", tabs, m.zoneName()), m.width, true)}
 	if p.tab == tabRelative {
 		for r, row := range grid {
 			var b strings.Builder

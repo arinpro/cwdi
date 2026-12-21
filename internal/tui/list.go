@@ -237,12 +237,12 @@ func (m *Model) renderList(lines int) string {
 		// All but the status line may hold the cause.
 		fmt.Fprintf(&b, "%s\n%s\n", errStyle.Render(retryHint), m.listErrorCause(max(1, lines-2)))
 	case len(l.rows) == 0 && l.loading:
-		b.WriteString("loading instances…\n")
+		b.WriteString(dimStyle.Render("loading instances…") + "\n")
 	case len(l.rows) == 0 && l.cancelled:
-		b.WriteString("listing cancelled · press r to reload\n")
+		b.WriteString(dimStyle.Render("listing cancelled · press r to reload") + "\n")
 	case len(l.rows) == 0 && l.done:
 		line := fmt.Sprintf("no RDS/Aurora instances in %s (profile %s)", sanitize.String(m.cfg.Region), sanitize.String(m.profileName())) // F8
-		b.WriteString(truncate(line, m.width) + "\n")
+		b.WriteString(dimStyle.Render(truncate(line, m.width)) + "\n")
 	case len(l.rows) > 0 && l.err != nil:
 		// The status line says it failed; the cause takes one line below.
 		b.WriteString(m.table(rows, lines-3))
@@ -289,22 +289,33 @@ func (m *Model) table(rows []aws.Instance, height int) string {
 			widths[c] = max(widths[c], lipgloss.Width(s))
 		}
 	}
-	fit(widths, m.width-2-(len(widths)-1)) // less the cursor marker and the gaps
+	fit(widths, m.width-2-len(gap)*(len(widths)-1)) // less the cursor marker and the gaps
 
 	var b strings.Builder
-	b.WriteString(dimStyle.Render("  " + joinCells(columns, widths)))
+	b.WriteString("  " + tableHeadStyle.Render(joinCells(columns, widths)))
 	b.WriteString("\n")
 	height = max(1, height)
 	start := max(0, m.list.cursor-height+1)
 	for r := start; r < len(all) && r < start+height; r++ {
-		marker := "  "
 		if r == m.list.cursor {
-			marker = "› "
+			// The bar spans the width; its cells take no colours of
+			// their own, which would end the reverse early.
+			row := "› " + joinCells(all[r], widths)
+			b.WriteString(selStyle.Render(row+strings.Repeat(" ", max(0, m.width-lipgloss.Width(row)))) + "\n")
+			continue
 		}
-		b.WriteString(marker + joinCells(all[r], widths) + "\n")
+		cells := padCells(all[r], widths)
+		cells[colStatus] = statusStyle(all[r][colStatus]).Render(cells[colStatus])
+		if !rows[r].PIEnabled {
+			cells[colPI] = dimStyle.Render(cells[colPI])
+		}
+		b.WriteString("  " + strings.Join(cells, gap) + "\n")
 	}
 	return b.String()
 }
+
+// gap separates a table's columns.
+const gap = "  "
 
 // fitOrder is the order fit shrinks columns in, each to its minColumn:
 // the open-ended cluster first, then status (RDS has statuses such as
@@ -333,6 +344,11 @@ func fit(widths []int, total int) {
 
 // joinCells pads or truncates each cell to its width and joins them.
 func joinCells(cells []string, widths []int) string {
+	return strings.Join(padCells(cells, widths), gap)
+}
+
+// padCells pads or truncates each cell to its width.
+func padCells(cells []string, widths []int) []string {
 	out := make([]string, len(cells))
 	for c, s := range cells {
 		if c == colID {
@@ -342,7 +358,7 @@ func joinCells(cells []string, widths []int) string {
 		}
 		out[c] = s + strings.Repeat(" ", max(0, widths[c]-lipgloss.Width(s)))
 	}
-	return strings.Join(out, " ")
+	return out
 }
 
 // listStatus is the line under the list: the filter, the count, what is

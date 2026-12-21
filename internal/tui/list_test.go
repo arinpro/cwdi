@@ -119,7 +119,7 @@ func rowsInOrder(t *testing.T, view string, ids ...string) []int {
 
 // line returns the view's line holding s.
 func line(view, s string) string {
-	for l := range strings.SplitSeq(view, "\n") {
+	for l := range strings.SplitSeq(plain(view), "\n") { // text split by colour still matches
 		if strings.Contains(l, s) {
 			return l
 		}
