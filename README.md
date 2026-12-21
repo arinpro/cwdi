@@ -132,7 +132,9 @@ second counts rows examined.
 
 The instance view's header shows the instance's engine version and its
 role: `Instance`, `Replica` for a read replica, or `Writer` or `Reader`
-for a member of an Aurora or Multi-AZ DB cluster.
+for a member of an Aurora or Multi-AZ DB cluster. The role comes right
+after the identifier, so a narrow terminal cuts the class and status
+first. A member's role reads `role …` until the listing has read it.
 
 A top-SQL row is a digest: its literals are replaced by placeholders.
 `Enter` shows the heaviest statement of that digest in the window, as

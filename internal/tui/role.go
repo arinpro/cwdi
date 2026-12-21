@@ -52,16 +52,18 @@ func (m *Model) cancelRoles() {
 
 // roleText is i's role as the header shows it. Outside a cluster it comes
 // from the listing: Replica or Instance. A member's comes from
-// DescribeDBClusters; while that's pending, or when it failed or didn't
-// name the member, the role is unknown, and roleNote says why.
+// DescribeDBClusters: pending while that call or the listing that starts
+// it runs, else unknown when it failed or didn't name the member, and
+// roleNote says why. It's "" while --instance is still looking i up.
 func (m *Model) roleText(i aws.Instance) string {
-	switch {
-	case i.Cluster == "" && i.ReplicaOf != "":
-		return "Replica"
-	case i.Cluster == "":
+	if m.view.describeID != noFetch {
+		return ""
+	}
+	if i.Cluster == "" {
+		if i.ReplicaOf != "" {
+			return "Replica"
+		}
 		return "Instance"
-	case m.roles.id != noFetch:
-		return "role …"
 	}
 	if w, ok := m.roles.writer[i.ID]; ok {
 		if w {
@@ -69,18 +71,25 @@ func (m *Model) roleText(i aws.Instance) string {
 		}
 		return "Reader"
 	}
+	if m.roles.id != noFetch || m.list.loading {
+		return "role …"
+	}
 	return "role unknown"
 }
 
-// roleNote is why a cluster member's role is unknown when the call
-// failed, naming a denied action (FB1, AC22); "" otherwise. It has its own
-// line, so it isn't cut off with the header at 80 columns.
+// roleNote is why a cluster member's role is unknown: the call failed,
+// naming a denied action (FB1, AC22), or the listing that would have
+// started it was cancelled; "" otherwise. It has its own line, so it
+// isn't cut off with the header at 80 columns.
 func (m *Model) roleNote(i aws.Instance) string {
-	if i.Cluster == "" || m.roles.id != noFetch || m.roles.err == nil {
+	if m.roleText(i) != "role unknown" {
 		return ""
 	}
-	if _, ok := m.roles.writer[i.ID]; ok {
-		return "" // read on a page before the failure
+	switch {
+	case m.roles.err != nil:
+		return "role unknown: " + shortError(m.roles.err)
+	case m.list.cancelled:
+		return "role unknown: listing cancelled before roles were read"
 	}
-	return "role unknown: " + shortError(m.roles.err)
+	return ""
 }

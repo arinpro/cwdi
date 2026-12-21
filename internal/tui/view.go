@@ -157,8 +157,10 @@ func (m *Model) renderInstance(lines int) string {
 	v := &m.view
 	i := v.inst
 	engine := strings.TrimSpace(sanitize.String(i.Engine) + " " + sanitize.String(i.EngineVersion))
+	// The role comes right after the identifier, so a narrow terminal cuts
+	// the class and status before it (B13).
 	out := []string{headerStyle.Render(truncate(joinNonEmpty(" · ", sanitize.String(i.ID),
-		engine, sanitize.String(i.Class), sanitize.String(i.Status), m.roleText(i)), m.width))}
+		m.roleText(i), engine, sanitize.String(i.Class), sanitize.String(i.Status)), m.width))}
 	if note := m.roleNote(i); note != "" {
 		out = append(out, dimStyle.Render(truncate(note, m.width)))
 	}

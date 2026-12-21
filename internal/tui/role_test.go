@@ -267,3 +267,80 @@ func TestEscCancelsARelistingButNotTheRolesCall(t *testing.T) {
 		t.Errorf("roles %v, err %v after Esc, want db-w the writer and no error", d.m.roles.writer, d.m.roles.err)
 	}
 }
+
+// heldList is a fake whose List gives its first page, then waits for
+// release before the rest.
+type heldList struct {
+	*awstest.Fake
+	release chan struct{}
+}
+
+func (h heldList) List(ctx context.Context, page func([]aws.Instance) error) (int, error) {
+	if err := page(h.Pages[0]); err != nil {
+		return 0, err
+	}
+	select {
+	case <-h.release:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	for _, p := range h.Pages[1:] {
+		if err := page(p); err != nil {
+			return 0, err
+		}
+	}
+	return 0, nil
+}
+
+func TestHeaderShowsNoRoleWhileInstanceIsLookedUp(t *testing.T) {
+	f := clusterFake()
+	f.Pages = nil
+	f.Described = map[string]aws.Instance{"db-w": member("db-w", "c1")}
+	f.Block = make(chan struct{})
+	d := driveConfig(t, f, func(c *Config) { c.Instance = "db-w" })
+	waitFor(t, func() bool { return f.Calls("Describe") == 1 })
+	if l := line(d.view(), "db-w"); strings.Contains(l, "Instance") || strings.Contains(l, "role") {
+		t.Errorf("header %q while Describe runs, want no role: it isn't known yet", l)
+	}
+	close(f.Block)
+	d.settleAll()
+	if l := line(d.view(), "db-w ·"); !strings.Contains(l, "· Writer") {
+		t.Errorf("header %q once known, want Writer", l)
+	}
+}
+
+func TestMemberOpenedWhileListingLoadsShowsRolePending(t *testing.T) {
+	f := clusterFake(member("db-w", "c1"))
+	f.Pages = append(f.Pages, []aws.Instance{viewInst()})
+	h := heldList{Fake: f, release: make(chan struct{})}
+	defer close(h.release)
+	d := driveConfig(t, f, func(c *Config) { c.Instances = h })
+	waitFor(t, func() bool { d.next(); return len(d.m.list.rows) == 1 })
+	d.send(press("enter"))
+	if v := d.view(); !strings.Contains(line(v, "db-w ·"), "· role …") || strings.Contains(v, "unknown") {
+		t.Errorf("member opened while the listing loads, want role … and no unknown:\n%s", v)
+	}
+	d.send(press("esc")) // back to the list
+	d.send(press("esc")) // cancels the listing, if leaving the view didn't
+	d.send(press("enter"))
+	d.settleAll()
+	v := d.view()
+	if !strings.Contains(line(v, "db-w ·"), "· role unknown") || !strings.Contains(v, "role unknown: listing cancelled") {
+		t.Errorf("after the listing was cancelled, want role unknown with the reason (FB1):\n%s", v)
+	}
+	if c := f.ClusterCalls(); len(c) != 0 {
+		t.Errorf("ClusterRoles calls %q, want none: the listing never ended", c)
+	}
+}
+
+func TestRoleShowsAt80ColumnsWithLongIDAndVersion(t *testing.T) {
+	i := member("orders-reporting-reader-0001", "c1")
+	i.Engine, i.EngineVersion, i.Class = "aurora-mysql", "8.0.mysql_aurora.3.05.2", "db.r6g.2xlarge"
+	f := clusterFake(i)
+	f.Clusters[""] = map[string]bool{i.ID: false}
+	d := open(t, f)
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if l := line(d.view(), i.ID); !strings.Contains(l, "· Reader") || lipgloss.Width(l) > 80 {
+		t.Errorf("header %q at 80 columns, want the role kept and the line within 80 (B13)", l)
+	}
+}
