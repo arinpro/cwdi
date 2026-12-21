@@ -206,11 +206,12 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	// The ? help sits over the screen: only closing it, or Ctrl-C, acts,
-	// so a stray q or Esc can't quit or leave what's under it.
+	// The ? help sits over the screen: only closing it or quitting (q
+	// quits everywhere, AC18) acts, so Esc or Enter can't leave or change
+	// what's under it.
 	if m.showHelp {
 		switch {
-		case msg.String() == "ctrl+c":
+		case key.Matches(msg, m.keys.Quit):
 			m.cancelAll()
 			return m, tea.Quit
 		case key.Matches(msg, m.keys.Help), msg.String() == "esc":

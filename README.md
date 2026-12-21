@@ -115,7 +115,7 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | Where | Key | Does |
 |---|---|---|
 | Anywhere | `q`, `Ctrl-C` | Quit, cancelling calls in flight |
-| Anywhere | `?` | Show or hide every key in a box over the screen; while it's open, only `?`, `Esc` and `Ctrl-C` act |
+| Anywhere | `?` | Show or hide every key in a box over the screen; while it's open, `?` or `Esc` close it, `q` and `Ctrl-C` still quit, and other keys do nothing |
 | Anywhere | `r` | Refresh what's shown |
 | List, Instance | `z` | Show times in local time or UTC; the range and data stay the same |
 | List | `↑`/`k`, `↓`/`j` | Move |

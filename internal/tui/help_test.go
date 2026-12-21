@@ -69,7 +69,7 @@ func TestHelpBoxOverlaysTheScreen(t *testing.T) {
 			t.Errorf("help box lacks %q:\n%s", want, box)
 		}
 	}
-	for _, k := range []string{"q", "enter", "esc"} {
+	for _, k := range []string{"enter", "r", "esc"} {
 		d.send(press(k))
 		if k == "esc" {
 			break
@@ -110,11 +110,13 @@ func TestHelpBoxFitsAt80Columns(t *testing.T) {
 	}
 }
 
-func TestCtrlCQuitsFromTheHelp(t *testing.T) {
-	d := open(t, hourFake())
-	d.send(press("?"))
-	d.send(press("ctrl+c"))
-	if !d.quit {
-		t.Error("Ctrl-C with the help open didn't quit")
+func TestQuitKeysWorkFromTheHelp(t *testing.T) {
+	for _, k := range []string{"q", "ctrl+c"} {
+		d := open(t, hourFake())
+		d.send(press("?"))
+		d.send(press(k))
+		if !d.quit {
+			t.Errorf("%s with the help open didn't quit: the box lists it, and q quits everywhere (AC18)", k)
+		}
 	}
 }
