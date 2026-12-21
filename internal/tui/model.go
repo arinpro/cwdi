@@ -434,9 +434,11 @@ func (m *Model) tooSmall() string {
 // picker's while it's open, on the bar's fill across the width.
 func (m *Model) keyBar() string {
 	room := max(1, m.width-2)
-	keys := m.shortKeys(room)
+	var keys string
 	if m.screen == screenInstance && m.view.picker != nil {
 		keys = m.pickerKeys()
+	} else {
+		keys = m.shortKeys(room)
 	}
 	return m.st.onFill(" "+truncate(keys, room), m.width)
 }

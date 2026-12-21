@@ -104,8 +104,9 @@ func (m *Model) screenName() string {
 
 // overlay draws box over base with its top-left corner at column x, row
 // y. What's left and right of the box on each line stays drawn: both
-// sides are cut at cell positions, keeping their colour codes, and a
-// reset ends the left side so its colours can't run into the box.
+// sides are cut at cell positions, keeping their colour codes. Truncate
+// ends the left side with a reset, so its colours can't run into the
+// box, and TruncateLeft opens the right side's again.
 func overlay(base, box []string, x, y int) []string {
 	out := slices.Clone(base)
 	for i, b := range box {
@@ -117,7 +118,7 @@ func overlay(base, box []string, x, y int) []string {
 		if pad := x - lipgloss.Width(left); pad > 0 {
 			left += strings.Repeat(" ", pad)
 		}
-		out[r] = left + ansi.ResetStyle + b + ansi.TruncateLeft(out[r], x+lipgloss.Width(b), "")
+		out[r] = left + b + ansi.TruncateLeft(out[r], x+lipgloss.Width(b), "")
 	}
 	return out
 }

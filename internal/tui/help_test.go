@@ -58,10 +58,13 @@ func TestHelpBoxOverlaysTheScreen(t *testing.T) {
 			t.Errorf("line %d is %d wide with the box, %d without", i, w, was)
 		}
 	}
-	// The box's colours end with it: what's right of it starts reset.
 	raw := strings.Split(v, "\n")
-	if !strings.Contains(raw[top], ansi.ResetStyle) {
-		t.Errorf("box's top line %q has no reset before the box", raw[top])
+	// Over the chart the cut falls inside a bar's colour run, which the
+	// reset must close before the box starts.
+	for i, b := range d.m.helpBox() {
+		if !strings.Contains(raw[top+i], ansi.ResetStyle+b) {
+			t.Errorf("box line %d: %q, want a reset right before the box", i, raw[top+i])
+		}
 	}
 	box := strings.Join(lines[top:bottom+1], "\n")
 	for _, want := range []string{"Move", "Time", "App", "↑↓", "g/G", "first / last", "t", "range", "z", "q", "quit", "instance view"} {
@@ -118,5 +121,16 @@ func TestQuitKeysWorkFromTheHelp(t *testing.T) {
 		if !d.quit {
 			t.Errorf("%s with the help open didn't quit: the box lists it, and q quits everywhere (AC18)", k)
 		}
+	}
+}
+
+func TestOverlayClosesTheLeftSidesStyle(t *testing.T) {
+	base := []string{"\x1b[1mbold text that runs under the box\x1b[m"}
+	got := overlay(base, []string{"BOX"}, 4, 0)[0]
+	if !strings.Contains(got, "\x1b[1mbold"+ansi.ResetStyle+"BOX") {
+		t.Errorf("overlay = %q, want the bold run reset before the box", got)
+	}
+	if plain(got) != "boldBOXxt that runs under the box" {
+		t.Errorf("overlay text = %q", plain(got))
 	}
 }
