@@ -42,14 +42,16 @@ type exampleKey struct {
 // stands for it and that statement's text (AC12, AC13).
 type detailState struct {
 	row aws.SQLRow
-	// waits name row's ByWait, and top is the heaviest row's load, as the
-	// view had them when the detail opened: its bar matches Top SQL's.
-	// k of n is the row's place there.
-	waits []string
-	top   float64
-	k, n  int
-	key   exampleKey
-	query aws.ExampleQuery
+	// waits name row's ByWait, top is the heaviest row's load, palette
+	// the order waits take colours in, and k of n the row's place, all as
+	// the view had them when the detail opened: its bar and colours match
+	// Top SQL's, and a refresh landing later doesn't move them.
+	waits   []string
+	top     float64
+	palette []string
+	k, n    int
+	key     exampleKey
+	query   aws.ExampleQuery
 	// rng is the range the rows came from.
 	rng timerange.Range
 	// sqlID is the example's db.sql id, "" until known; noExample says
@@ -99,7 +101,7 @@ func (m *Model) openDetail(row aws.SQLRow) tea.Cmd {
 	top := m.view.sql.data
 	m.detail = detailState{
 		row: row, id: noFetch, copyID: noFetch, rng: m.rng,
-		waits: slices.Clone(top.Waits), k: m.view.cursor + 1, n: len(top.Rows),
+		waits: slices.Clone(top.Waits), palette: waitOrder(&m.view), k: m.view.cursor + 1, n: len(top.Rows),
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,
@@ -428,7 +430,7 @@ const labelWidth = 8
 // what the listed waits don't cover as other.
 func (m *Model) loadByWait() string {
 	d := &m.detail
-	colours := m.st.waitColours(&m.view)
+	colours := m.st.coloursFor(d.palette) // in the theme now in use
 	parts := []string{m.st.bar(d.row, d.waits, d.top, colours)}
 	if d.row.Total <= 0 {
 		return parts[0]

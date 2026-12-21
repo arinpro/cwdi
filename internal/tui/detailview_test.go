@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/arinpro/cwdi/internal/aws"
 )
 
 func TestDetailShowsLoadByWait(t *testing.T) {
@@ -145,5 +147,35 @@ func TestDetailSharesShowOtherLast(t *testing.T) {
 				t.Errorf("load row %q, want no other for a rounding rest", l)
 			}
 		})
+	}
+}
+
+func TestDetailKeepsItsPlaceAndColoursWhenTopSQLChanges(t *testing.T) {
+	f := fakeDetail()
+	d := open(t, f)
+	// A refresh is in flight when Enter opens s1; its answer, landing
+	// after, has new rows in a new order and no longer names CPU.
+	refreshed := someSQL()
+	refreshed.Start, refreshed.End = sqlStart, sqlEnd
+	refreshed.Waits = []string{"Lock:tuple", "IO:DataFileRead"}
+	refreshed.Rows = []aws.SQLRow{
+		{ID: "s3", Text: "DELETE FROM t", Total: 9, ByWait: []float64{9, 0}},
+		{ID: "s2", Text: "UPDATE stock SET n = n - ?", Total: 1, ByWait: []float64{0, 1}},
+		{ID: "s1", Text: "SELECT * FROM orders WHERE id = ?", Total: 3, ByWait: []float64{0, 3}},
+	}
+	f.TopSQLResult = refreshed
+	f.LoadResult.ByWait[0].Wait = "Lock:tuple" // the chart stops naming CPU too
+	d.send(press("r"))
+	d.send(press("enter"))
+	d.settleAll()
+	if d.m.screen != screenSQL {
+		t.Fatalf("screen = %v, want the SQL detail", d.m.screen)
+	}
+	v := d.view()
+	if crumb := line(plain(v), "instances /"); !strings.Contains(crumb, "SQL 1 of 2") || !strings.Contains(plain(v), "3.00 AAS · 1 of 2") {
+		t.Errorf("breadcrumb %q and the border disagree, or moved with the new rows; want SQL 1 of 2 in both", crumb)
+	}
+	if raw := rawLine(v, "load "); strings.Contains(raw, d.m.st.other.Render("■")+" CPU") {
+		t.Errorf("load row %q: CPU lost its colour when the new rows stopped naming it", raw)
 	}
 }

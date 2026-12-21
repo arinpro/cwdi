@@ -518,11 +518,18 @@ func anyPoint(points []aws.Point) bool {
 // order, then any other wait top SQL names, so a wait has one colour in
 // both panels. Wait names are sanitised, as the labels are.
 func (s styles) waitColours(v *viewState) map[string]lipgloss.Style {
-	c := map[string]lipgloss.Style{"other": s.other}
+	return s.coloursFor(waitOrder(v))
+}
+
+// waitOrder is the order waits take colours in: the chart's waits in
+// stack order, then any other wait top SQL names, sanitised, once each.
+func waitOrder(v *viewState) []string {
+	var order []string
+	seen := map[string]bool{"other": true}
 	add := func(name string) {
-		name = sanitize.String(name)
-		if _, ok := c[name]; !ok {
-			c[name] = s.waits[(len(c)-1)%len(s.waits)]
+		if name = sanitize.String(name); !seen[name] {
+			seen[name] = true
+			order = append(order, name)
 		}
 	}
 	for _, w := range v.load.data.ByWait {
@@ -530,6 +537,16 @@ func (s styles) waitColours(v *viewState) map[string]lipgloss.Style {
 	}
 	for _, w := range v.sql.data.Waits {
 		add(w)
+	}
+	return order
+}
+
+// coloursFor gives the waits in order the theme's wait colours in turn,
+// and "other" its grey.
+func (s styles) coloursFor(order []string) map[string]lipgloss.Style {
+	c := map[string]lipgloss.Style{"other": s.other}
+	for k, name := range order {
+		c[name] = s.waits[k%len(s.waits)]
 	}
 	return c
 }
