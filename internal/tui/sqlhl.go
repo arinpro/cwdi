@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"math"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -51,6 +52,9 @@ type sqlLexer struct{ state lexState }
 // grapheme clusters: a colour code inside one, between a digit and its
 // combining mark say, would split one cell into two.
 func (lx *sqlLexer) scan(line string) []sqlToken {
+	if len(line) > math.MaxInt32 {
+		return nil // past int32 offsets; AWS's statements are far smaller
+	}
 	var toks []sqlToken
 	edge := clusterEdges(line)
 	add := func(start, end int, c sqlClass) {
@@ -72,10 +76,10 @@ func (lx *sqlLexer) scan(line string) []sqlToken {
 			return
 		}
 		if n := len(toks); n > 0 && toks[n-1].class == c && int(toks[n-1].end) == start {
-			toks[n-1].end = int32(end)
+			toks[n-1].end = offset(end)
 			return
 		}
-		toks = append(toks, sqlToken{int32(start), int32(end), c})
+		toks = append(toks, sqlToken{offset(start), offset(end), c})
 	}
 	i := 0
 	// closeAt ends a carried-over string, identifier or comment: the
@@ -155,6 +159,12 @@ func (lx *sqlLexer) scan(line string) []sqlToken {
 		}
 	}
 	return toks
+}
+
+// offset is i as a token's offset. Offsets are never negative, and scan
+// refuses lines past MaxInt32, so the clamp never bites.
+func offset(i int) int32 {
+	return int32(min(max(i, 0), math.MaxInt32))
 }
 
 // clusterEdges marks the byte offsets of line where a grapheme cluster
