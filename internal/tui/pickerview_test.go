@@ -444,3 +444,20 @@ func TestAbsoluteFromAWindowAtTheRetentionLimitApplies(t *testing.T) {
 		t.Errorf("applying made %d load calls, want 1", fk.Calls("Load")-loads)
 	}
 }
+
+func TestAbsoluteFromAWindowPast600DaysApplies(t *testing.T) {
+	long := viewInst()
+	long.Retention = 731 * 24 * time.Hour
+	fk := fakeWith(long)
+	d := open(t, fk)
+	fk.Block = make(chan struct{})
+	defer close(fk.Block)
+	d.send(press("c"))
+	d.typeText("100w")
+	d.send(press("enter")) // its load hasn't answered: the fields come from the window
+	d.send(press("c"))
+	d.send(press("tab"))
+	if p := d.m.view.picker; p.err != "" {
+		t.Errorf("the picker refuses what it filled in: %q (FB10)", p.err)
+	}
+}

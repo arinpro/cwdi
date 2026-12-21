@@ -100,8 +100,11 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   30m → 1m (30); 3h → 1m (180); 10h → 1m (600); 12h → 5m (144); 1d → 5m
   (288); 2d → 5m (576); 50h → 5m (600); 7d → 1h (168); 25d → 1h (600);
   4w → 1d (28); 15 months → 1d (456). Resizing never changes it; the
-  chart still resamples to the terminal width (R1 AC7). *Lowered from
-  2,000 after the real-AWS check before v0.1.0.*
+  chart still resamples to the terminal width (R1 AC7). A range that
+  starts inside a bucket touches one more than its length gives, so one
+  that would touch more than 600 starts on the next boundary instead,
+  losing under a period. *Lowered from 2,000 after the real-AWS check
+  before v0.1.0.*
 - [x] **B6** The retention limit is the instance's
   `PerformanceInsightsRetentionPeriod` from the listing, 7 days when
   absent. As in R1, the earliest start is a margin inside that limit, one

@@ -122,6 +122,9 @@ the console, which R1b exists to fix.
   minutes get one bar per minute, fewer than the chart has columns: 15m
   and 30m show 15 and 30 bars. Each coarser step has the same gap: 12h
   draws 144 five-minute bars, 30d 30 daily ones.
+- A range starting inside a bucket touches one bucket more than its
+  length gives; one that would touch more than 600 starts on the next
+  boundary, losing under a period, rather than AWS dropping a point.
 - Past 600 days even 1d gives more than 600 points, so a range stops at
   600 days (possible with 2 years' retention): a window starts there, as
   at the retention limit, and a longer fixed range is refused.

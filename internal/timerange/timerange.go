@@ -190,6 +190,9 @@ func (e *InvalidRangeError) Error() string { return e.Reason }
 // Resolve turns r into the bounds to fetch at now, for an instance that
 // keeps retention (spec B5, B6).
 //
+// A start that would make the request touch more than 600 buckets moves
+// up to its period's next boundary.
+//
 // The earliest start is a margin inside the retention, one period or a
 // minute, whichever is longer, because Performance Insights' clock runs a
 // little ahead of ours and it refuses a start at the limit. The period,
@@ -214,14 +217,14 @@ func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 		if r.Length() > maxLength {
 			return Bounds{}, &InvalidRangeError{Reason: fmt.Sprintf("a range can be at most %d days", maxLength/day)}
 		}
-		return Bounds{Start: r.From, End: r.To, Period: period}, nil
+		return Bounds{Start: fitPoints(r.From, r.To, period), End: r.To, Period: period}, nil
 	}
 	if r.Span > retention {
 		return Bounds{}, refused
 	}
 	start := now.Add(-r.Span)
 	start = latest(start, earliest, now.Add(-maxLength))
-	return Bounds{Start: start, End: now, Period: period}, nil
+	return Bounds{Start: fitPoints(start, now, period), End: now, Period: period}, nil
 }
 
 // Earliest is the first instant r may start at, for an instance that keeps
@@ -243,6 +246,21 @@ func check(r Range, now time.Time) error {
 		return &InvalidRangeError{Reason: "the range ends in the future"}
 	}
 	return nil
+}
+
+// fitPoints is start, or when [start, end) would touch more than
+// maxPoints buckets of period, the first boundary after it. A start inside
+// a bucket makes AWS count that bucket too, so a range of 600 periods
+// starting off a boundary touches 601 and would lose its oldest point
+// (B5, FB10); starting on the next boundary loses less than a period
+// instead, and only that partial bucket's data. Buckets are whole periods
+// since the zero time, which for every period up to a day are also Unix's.
+func fitPoints(start, end time.Time, period time.Duration) time.Time {
+	down := start.Truncate(period)
+	if end.Sub(down) <= maxPoints*period {
+		return start
+	}
+	return down.Add(period)
 }
 
 // latest is the latest of ts.

@@ -78,8 +78,11 @@ func (m *Model) openPicker() {
 		}
 		now := m.cfg.Now()
 		from, to = m.view.loadBounds.Start, m.view.loadBounds.End
-		if to.IsZero() {
+		if to.IsZero() { // no load yet: the bounds the view would fetch
 			from, to = now.Add(-m.rng.Span), now
+			if b, err := timerange.Resolve(m.rng, now, m.retention()); err == nil {
+				from, to = b.Start, b.End // inside the retention and 600 days
+			}
 		}
 		// A window reaching the retention limit starts at it, which moves
 		// on with the clock: a minute inside it, in whole seconds, leaves

@@ -323,8 +323,10 @@ func TestRangesStopAt600Days(t *testing.T) {
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	long := 731 * day
 	b, err := Resolve(Relative(100*week), now, long)
-	if err != nil || !b.Start.Equal(now.Add(-600*day)) || b.Period != day {
-		t.Errorf("Resolve(100w) = %+v, %v, want the last 600 days at 1d", b, err)
+	// From noon, 600 days touch 601 daily buckets: the start moves up to
+	// the next midnight.
+	if want := now.Add(-600 * day).Truncate(day).Add(day); err != nil || !b.Start.Equal(want) || b.Period != day {
+		t.Errorf("Resolve(100w) = %+v, %v, want from %v, the last 600 daily buckets, at 1d", b, err, want)
 	}
 	if _, err := Resolve(Fixed(now.Add(-600*day), now), now, long); err != nil {
 		t.Errorf("Resolve(exactly 600 days) error = %v, want none", err)
@@ -333,5 +335,39 @@ func TestRangesStopAt600Days(t *testing.T) {
 	var ie *InvalidRangeError
 	if !errors.As(err, &ie) || err.Error() != "a range can be at most 600 days" {
 		t.Errorf("Resolve(700 days fixed) error = %v, want an *InvalidRangeError saying at most 600 days", err)
+	}
+}
+
+// buckets is how many of period's buckets [start, end) touches: AWS
+// counts the one start falls in, though start is inside it.
+func buckets(start, end time.Time, period time.Duration) int {
+	first := start.Truncate(period)
+	return int((end.Sub(first) + period - 1) / period)
+}
+
+// A range ending now, off a period's boundary, would touch one bucket
+// more than its length gives; AWS would drop the oldest without saying so.
+// Resolve starts it on the next boundary, so a request never asks for more
+// than 600 points (B5, FB10).
+func TestResolveNeverAsksForMoreThan600Points(t *testing.T) {
+	base := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	lengths := []time.Duration{10 * time.Minute, 10 * time.Hour, 50 * time.Hour, 25 * day, 600 * day, 30 * time.Minute, 7 * day}
+	offsets := []time.Duration{0, 400 * time.Millisecond, 30 * time.Second, 7 * time.Hour}
+	for _, length := range lengths {
+		for _, off := range offsets {
+			now := base.Add(off)
+			for _, r := range []Range{Relative(length), Fixed(now.Add(-length).Add(-time.Hour), now.Add(-time.Hour))} {
+				b, err := Resolve(r, now, 731*day)
+				if err != nil {
+					t.Fatalf("Resolve(%v at %v) error = %v", r, now, err)
+				}
+				if n := buckets(b.Start, b.End, b.Period); n > maxPoints {
+					t.Errorf("Resolve(%v) at %v = %v–%v at %v: %d buckets, want at most %d", length, now, b.Start, b.End, b.Period, n, maxPoints)
+				}
+				if lost := b.Start.Sub(now.Add(-length)); !r.IsFixed() && (lost < 0 || lost >= b.Period) {
+					t.Errorf("Resolve(%v) at %v starts %v after the window, want under one period (%v)", length, now, lost, b.Period)
+				}
+			}
+		}
 	}
 }
