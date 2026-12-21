@@ -123,3 +123,27 @@ func TestDetailColoursAWaitWithABackslash(t *testing.T) {
 		t.Errorf("load row %q, want the wait's own colour, %q", raw, want)
 	}
 }
+
+func TestDetailSharesShowOtherLast(t *testing.T) {
+	for name, tc := range map[string]struct {
+		byWait    []float64
+		wantOther bool
+	}{
+		"load outside the listed waits":    {[]float64{2, 0.5}, true},
+		"under half a percent is rounding": {[]float64{2, 0.999}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := fakeDetail()
+			f.TopSQLResult.Rows[0].ByWait = tc.byWait // of a Total of 3
+			d := openDetail(t, f, func(*Config) {})
+			l := line(plain(d.view()), "load ")
+			other := strings.Index(l, "■ other 17%")
+			if tc.wantOther && (other < 0 || other < strings.Index(l, "IO:DataFileRead")) {
+				t.Errorf("load row %q, want ■ other 17%% last", l)
+			}
+			if !tc.wantOther && strings.Contains(l, "other") {
+				t.Errorf("load row %q, want no other for a rounding rest", l)
+			}
+		})
+	}
+}

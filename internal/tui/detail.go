@@ -260,15 +260,19 @@ func (d *detailState) wrap(width int) {
 	for _, l := range strings.Split(d.text.Text, "\n") {
 		l = sanitize.String(strings.ReplaceAll(strings.TrimSuffix(l, "\r"), "\t", strings.Repeat(" ", tabWidth)))
 		toks := lx.scan(l)
-		// Each wrapped piece is a stretch of l, found from where the last
-		// one ended: wrapping may drop the space it breaks at.
+		// Each wrapped piece is usually a stretch of l, found near where
+		// the last one ended: wrapping may drop the space it breaks at.
+		// It may also drop a combining mark, and then the piece isn't
+		// one: the rest of the line is drawn plain. The search looks a
+		// little past the piece's length only, so a long line costs its
+		// length, not its square.
 		at := 0
 		for _, p := range strings.Split(ansi.Wrap(l, w, ""), "\n") {
 			start := at
-			if k := strings.Index(l[at:], p); k >= 0 {
+			if k := strings.Index(l[at:min(len(l), at+len(p)+w)], p); toks != nil && k >= 0 {
 				start = at + k
 			} else {
-				toks = nil // not a stretch of l after all: draw the rest plain
+				toks = nil
 			}
 			d.lines = append(d.lines, sqlPiece{text: p, line: l, toks: toks, start: start})
 			at = min(len(l), start+len(p))

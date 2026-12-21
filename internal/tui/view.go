@@ -387,13 +387,21 @@ func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[strin
 		style lipgloss.Style
 	}
 	var spans []span
-	cum := 0.0
+	cum, heaviest, most := 0.0, -1, 0.0
 	for k, w := range r.ByWait {
 		if k >= len(waits) || w <= 0 {
 			continue
 		}
 		cum += w
+		if w > most {
+			heaviest, most = len(spans), w
+		}
 		spans = append(spans, span{units(cum), s.styleFor(colours, waits[k])})
+	}
+	// Under half an eighth, every span rounds to none: the one eighth
+	// drawn goes to the heaviest wait rather than to other's grey.
+	if heaviest >= 0 && units(r.Total) == 0 {
+		spans[heaviest].end = 1
 	}
 	spans = append(spans, span{total, s.other})
 	// Cells of one span are drawn as one run.

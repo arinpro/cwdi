@@ -91,3 +91,14 @@ func TestLegendShortensBeforeDropping(t *testing.T) {
 		t.Errorf("legend at 50 = %q, want clashing names kept in full", got)
 	}
 }
+
+func TestTinyBarTakesItsHeaviestWaitsColour(t *testing.T) {
+	s := newStyles(newTheme(true))
+	colours := map[string]lipgloss.Style{"CPU": s.waits[0], "IO": s.waits[1]}
+	// Far under an eighth of the heaviest row: every span rounds to none,
+	// but the one eighth drawn is IO's, not other's grey.
+	got := s.bar(aws.SQLRow{Total: 0.001, ByWait: []float64{0.0002, 0.0008}}, []string{"CPU", "IO"}, 3, colours)
+	if !strings.HasPrefix(got, s.waits[1].Render("▏")) {
+		t.Errorf("tiny bar %q, want ▏ in IO's colour", got)
+	}
+}

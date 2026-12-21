@@ -22,7 +22,10 @@ const (
 // sqlToken is a stretch of a line, [start, end) in bytes, of one class.
 // Plain stretches have none: they're what lies between tokens.
 type sqlToken struct {
-	start, end int
+	// int32 halves a token's size: a 5 MB statement has a million.
+	// Statements are far under 2 GB (AWS caps them in kilobytes to
+	// megabytes).
+	start, end int32
 	class      sqlClass
 }
 
@@ -49,11 +52,11 @@ func (lx *sqlLexer) scan(line string) []sqlToken {
 		if end <= start || c == sqlPlain {
 			return
 		}
-		if n := len(toks); n > 0 && toks[n-1].class == c && toks[n-1].end == start {
-			toks[n-1].end = end
+		if n := len(toks); n > 0 && toks[n-1].class == c && int(toks[n-1].end) == start {
+			toks[n-1].end = int32(end)
 			return
 		}
-		toks = append(toks, sqlToken{start, end, c})
+		toks = append(toks, sqlToken{int32(start), int32(end), c})
 	}
 	i := 0
 	// closeAt ends a carried-over string, identifier or comment: the
@@ -95,18 +98,15 @@ func (lx *sqlLexer) scan(line string) []sqlToken {
 			add(i, i+1, sqlString)
 			i++
 			lx.state = inString
-		case c == '"':
-			add(i, i+1, sqlPlain)
+		case c == '"': // a quoted identifier: plain, whatever it holds
 			i++
 			lx.state = inIdent
-		case c == '`':
-			j := strings.IndexByte(line[i+1:], '`')
-			end := len(line)
-			if j >= 0 {
-				end = i + 1 + j + 1
+		case c == '`': // MySQL's quoted identifier, on one line
+			if j := strings.IndexByte(line[i+1:], '`'); j >= 0 {
+				i += 1 + j + 1
+			} else {
+				i = len(line)
 			}
-			add(i, end, sqlPlain)
-			i = end
 		case c == '?':
 			add(i, i+1, sqlNumber)
 			i++
@@ -132,7 +132,6 @@ func (lx *sqlLexer) scan(line string) []sqlToken {
 			add(i, j, wordClass(line, i, j))
 			i = j
 		default:
-			add(i, i+1, sqlPlain)
 			i++
 		}
 	}
@@ -179,36 +178,35 @@ var sqlKeywords = func() map[string]bool {
 func (s styles) paint(line string, toks []sqlToken, from, to int) string {
 	var b strings.Builder
 	at := from
-	for _, t := range toks[sort.Search(len(toks), func(i int) bool { return toks[i].end > from }):] {
-		if t.start >= to {
+	for _, t := range toks[sort.Search(len(toks), func(i int) bool { return int(toks[i].end) > from }):] {
+		if int(t.start) >= to {
 			break
 		}
-		start, end := max(t.start, from), min(t.end, to)
+		start, end := max(int(t.start), from), min(int(t.end), to)
 		b.WriteString(line[at:start])
-		st, _ := s.sqlStyle(t.class)
-		b.WriteString(st.Render(line[start:end]))
+		b.WriteString(s.sqlStyle(t.class).Render(line[start:end]))
 		at = end
 	}
 	b.WriteString(line[at:to])
 	return b.String()
 }
 
-// sqlStyle is class's style; plain text has none.
-func (s styles) sqlStyle(c sqlClass) (lipgloss.Style, bool) {
+// sqlStyle is class's style; plain text has an empty one.
+func (s styles) sqlStyle(c sqlClass) lipgloss.Style {
 	switch c {
 	case sqlKeyword:
-		return s.kw, true
+		return s.kw
 	case sqlFunction:
-		return s.fn, true
+		return s.fn
 	case sqlString:
-		return s.str, true
+		return s.str
 	case sqlNumber:
-		return s.num, true
+		return s.num
 	case sqlComment:
-		return s.comment, true
+		return s.comment
 	case sqlPlain:
 	}
-	return lipgloss.Style{}, false
+	return lipgloss.Style{}
 }
 
 // highlight colours SQL's lines, a string or block comment carried over
