@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
 
 // clockAt makes the model's clock read testNow plus d from now on.
@@ -106,5 +109,34 @@ func TestRangeAndZoneChangesAreConfirmed(t *testing.T) {
 	}
 	if _, cmd := d.m.Update(clockMsg{}); cmd == nil {
 		t.Error("on the list with a confirmation up, the clock stopped before it expired")
+	}
+}
+
+func TestOneClockTickAtATime(t *testing.T) {
+	d := open(t, hourFake())
+	if _, cmd := d.m.Update(clockMsg{}); cmd == nil {
+		t.Fatal("a clock tick on the view scheduled no next one")
+	}
+	// A tick is on its way: no other message may start a second one, or
+	// the ticks would double each second.
+	for _, msg := range []tea.Msg{press("down"), press("up"), tea.WindowSizeMsg{Width: 120, Height: 40}} {
+		if _, cmd := d.m.Update(msg); cmd != nil {
+			t.Errorf("%T with a tick on its way returned a command: a second clock", msg)
+		}
+	}
+}
+
+func TestRefusedCopyShowsAsAFailure(t *testing.T) {
+	tools := &copyTools{env: map[string]string{"TERM_PROGRAM": "Apple_Terminal"}}
+	d := openDetail(t, fakeDetail(), func(c *Config) { c.Copier = tools.copier() })
+	d.resize(120, 40)
+	d.send(press("y"))
+	d.drain()
+	bar := lastLine(d.view())
+	if p := plain(bar); !strings.Contains(p, "Terminal.app") || strings.Contains(p, "✓") {
+		t.Errorf("key bar %q, want the refusal without a tick", p)
+	}
+	if want := d.m.st.err.Render(sanitize.String(d.m.flash.text)); !strings.Contains(bar, want) {
+		t.Errorf("key bar %q lacks the refusal in the error colour %q", bar, want)
 	}
 }

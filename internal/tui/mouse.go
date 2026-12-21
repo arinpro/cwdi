@@ -76,7 +76,9 @@ func (m *Model) click(y int) tea.Cmd {
 	lines := strings.Split(ansi.Strip(m.render()), "\n")
 	marker := -1
 	for i, l := range lines {
-		if strings.Contains(l, "›") {
+		// The marker starts a row, inside the box's border: statement
+		// text can hold a › too.
+		if strings.HasPrefix(strings.TrimLeft(l, " │"), "›") {
 			marker = i
 			break
 		}

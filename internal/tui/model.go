@@ -543,10 +543,11 @@ const narrowWidth = 100
 // clockEvery is how often the clock repaints.
 const clockEvery = time.Second
 
-// startClock starts the clock on a screen that shows an age, unless it
-// runs already: one tick at a time, whatever starts it.
+// startClock starts the clock on the instance view, which shows an age,
+// or while a confirmation is up, unless it runs already: one tick at a
+// time, whatever starts it.
 func (m *Model) startClock() tea.Cmd {
-	if m.clockOn || (m.screen != screenInstance && m.screen != screenSQL && !m.flashing()) {
+	if m.clockOn || (m.screen != screenInstance && !m.flashing()) {
 		return nil
 	}
 	m.clockOn = true

@@ -164,3 +164,26 @@ func TestViewFilterTakesEveryKey(t *testing.T) {
 		t.Error("Ctrl-C while filtering didn't quit")
 	}
 }
+
+func TestANewViewStartsUnfilteredAndByLoad(t *testing.T) {
+	d := open(t, sortFake())
+	d.send(press("esc"))
+	d.settleAll()
+	// Left behind by a view however it was left: a new one must not keep them.
+	d.m.view.filter, d.m.view.sortBy, d.m.view.sortUp = "alpha", sortCalls, true
+	d.send(press("enter"))
+	d.settleAll()
+	if v := d.m.view; v.filter != "" || v.sortBy != sortLoad || v.sortUp {
+		t.Errorf("new view: filter %q, sort %v up %v, want none, load, down", v.filter, v.sortBy, v.sortUp)
+	}
+}
+
+func TestBarsKeepTheirScaleWhenSorted(t *testing.T) {
+	d := open(t, sortFake())
+	d.resize(120, 40)
+	full := strings.Count(line(d.view(), "FROM gamma"), "█")
+	d.send(press("s")) // beta, the busiest by calls, leads
+	if got := strings.Count(line(d.view(), "FROM gamma"), "█"); got != full {
+		t.Errorf("gamma's bar is %d cells after sorting, want %d: the heaviest load stays the scale", got, full)
+	}
+}

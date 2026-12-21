@@ -97,10 +97,10 @@ const (
 	sortColumns // how many there are
 )
 
-// heads are the columns' headings, and names how a title says them.
+// sortHeads are the columns' headings, and sortNames how a title says them.
 var (
-	heads = [sortColumns]string{"LOAD", "CALLS/S", "ROWS/S", "MS/CALL"}
-	names = [sortColumns]string{"load", "calls/s", "rows/s", "ms/call"}
+	sortHeads = [sortColumns]string{"LOAD", "CALLS/S", "ROWS/S", "MS/CALL"}
+	sortNames = [sortColumns]string{"load", "calls/s", "rows/s", "ms/call"}
 )
 
 // value is r's value in column c, and whether the engine reported it.
@@ -406,7 +406,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		about = fmt.Sprintf("/ %s%s · %d of %d", sanitize.String(v.filter), caret, len(rows), len(v.sql.data.Rows))
 	}
 	if !wide && v.sortBy != sortLoad {
-		about += " · by " + names[v.sortBy] // the column isn't drawn
+		about += " · by " + sortNames[v.sortBy] // the column isn't drawn
 	}
 	switch {
 	case !p.have:
@@ -420,7 +420,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	// The headings sit over their cells: after the marker, load and bar.
 	// The sorted column's arrow points the way its values go down the
 	// panel.
-	h := heads
+	h := sortHeads
 	arrow := "▼"
 	if v.sortUp {
 		arrow = "▲"

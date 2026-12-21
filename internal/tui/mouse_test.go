@@ -110,3 +110,15 @@ func TestClickBelowTheVisibleRowsDoesNothing(t *testing.T) {
 		t.Errorf("a click under the rows moved the cursor to %d or left the view (%v)", d.m.view.cursor, d.m.screen)
 	}
 }
+
+func TestMouseDoesNothingBehindTheHelp(t *testing.T) {
+	d := open(t, fakeDetail())
+	y := lineOf(d.view(), "UPDATE stock")
+	d.send(press("?"))
+	d.send(click(y))
+	d.send(click(y))
+	d.send(wheel(tea.MouseWheelDown))
+	if d.m.view.cursor != 0 || d.m.screen != screenInstance || !d.m.showHelp {
+		t.Errorf("the mouse acted behind the help: cursor %d, screen %v, help %v", d.m.view.cursor, d.m.screen, d.m.showHelp)
+	}
+}
