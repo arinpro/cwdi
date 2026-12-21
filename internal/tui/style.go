@@ -6,19 +6,20 @@ import (
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // styles are a theme's colours as the styles the screens draw with. The
 // model holds one, so a theme can change while cwdi runs. Every cue they
 // give has a form without colour too: the › marker beside the selection,
-// the heavy rule of the focused panel, the status word.
+// drawn only in the panel with focus, and the status word.
 type styles struct {
 	accent, dim, err, ok, warn, info lipgloss.Style
 	// sel is the selection bar, and fill the header and key bars'.
 	sel, fill lipgloss.Style
-	// badge is cwdi's name and version at the header's left, and tab a
-	// panel's title drawn as a tab, such as Top SQL's.
-	badge, tab lipgloss.Style
+	// pill is text on an accent fill: cwdi's badge at the header's left,
+	// and a panel's title drawn as a tab, such as Top SQL's.
+	pill lipgloss.Style
 	// edge is a panel's border, and edgeOn the border of the panel with
 	// focus.
 	edge, edgeOn lipgloss.Style
@@ -41,8 +42,7 @@ func newStyles(t theme) styles {
 		info:   lipgloss.NewStyle().Foreground(t.info),
 		sel:    lipgloss.NewStyle().Background(t.selection),
 		fill:   lipgloss.NewStyle().Background(t.surface),
-		badge:  lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
-		tab:    lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
+		pill:   lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
 		edge:   lipgloss.NewStyle().Foreground(t.dim),
 		edgeOn: lipgloss.NewStyle().Foreground(t.accent),
 		head:   lipgloss.NewStyle().Bold(true),
@@ -177,13 +177,9 @@ func (s styles) onFill(line string, width int) string {
 // on puts line on bg's background, padded to width, keeping the colours
 // of what's inside it: bg is opened again after each reset in line.
 func (s styles) on(bg lipgloss.Style, line string, width int) string {
+	// lipgloss always writes the colour; the renderer drops it later for
+	// NO_COLOR or lowers it for the terminal.
 	open, _, _ := strings.Cut(bg.Render("x"), "x")
-	if open == "" { // no colour: nothing to keep open
-		return line + strings.Repeat(" ", max(0, width-lipgloss.Width(line)))
-	}
 	line += strings.Repeat(" ", max(0, width-lipgloss.Width(line)))
-	return open + strings.ReplaceAll(line, reset, reset+open) + reset
+	return open + strings.ReplaceAll(line, ansi.ResetStyle, ansi.ResetStyle+open) + ansi.ResetStyle
 }
-
-// reset is the sequence lipgloss ends a styled run with.
-const reset = "\x1b[m"

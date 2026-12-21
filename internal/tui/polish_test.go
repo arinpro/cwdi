@@ -119,7 +119,7 @@ func TestHeaderBarRightAlignsTheRange(t *testing.T) {
 	if p := plain(h); !strings.HasPrefix(p, " cwdi ") || !strings.HasSuffix(strings.TrimRight(p, " "), "last 1h") || lipgloss.Width(h) != d.m.width {
 		t.Errorf("header %q (%d wide), want the badge left and the range at the right edge of %d", p, lipgloss.Width(h), d.m.width)
 	}
-	if !strings.HasPrefix(h, opening(ts.badge)) {
+	if !strings.HasPrefix(h, opening(ts.pill)) {
 		t.Errorf("header %q doesn't start with the badge", h)
 	}
 }

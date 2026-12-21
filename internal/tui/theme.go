@@ -10,9 +10,10 @@ import (
 // "accent" rather than a colour, and a light background can swap them
 // all at once.
 type theme struct {
-	// text is ordinary text; muted is secondary text such as labels and
-	// states; dim is what should recede, such as borders and separators.
-	text, muted, dim color.Color
+	// muted is secondary text such as labels and states; dim is what
+	// should recede, such as borders and separators. Ordinary text has no
+	// colour of its own: it stays the terminal's.
+	muted, dim color.Color
 	// accent marks what has focus; onAccent is text on an accent fill.
 	accent, onAccent color.Color
 	// surface fills the header and key bars; selection the selected row.
@@ -34,7 +35,7 @@ func newTheme(dark bool) theme {
 	c := lipgloss.Color
 	if dark {
 		return theme{
-			text: lipgloss.NoColor{}, muted: c("#8d96a0"), dim: c("#4c5561"),
+			muted: c("#8d96a0"), dim: c("#4c5561"),
 			accent: c("#79aef8"), onAccent: c("#0d1117"),
 			surface: c("#171c24"), selection: c("#1d2a3f"),
 			ok: c("#5fc27e"), warn: c("#d9a53f"), err: c("#f2777a"), info: c("#6fc3df"),
@@ -46,7 +47,7 @@ func newTheme(dark bool) theme {
 		}
 	}
 	return theme{
-		text: lipgloss.NoColor{}, muted: c("#59636e"), dim: c("#a3abb5"),
+		muted: c("#59636e"), dim: c("#a3abb5"),
 		accent: c("#2563d4"), onAccent: c("#ffffff"),
 		surface: c("#eef1f5"), selection: c("#dce7fb"),
 		ok: c("#1a7f37"), warn: c("#9a6700"), err: c("#cf222e"), info: c("#0b6e99"),

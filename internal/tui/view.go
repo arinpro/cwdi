@@ -309,7 +309,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	wide := m.width >= statsWidth
 	focused := v.focus == focusSQL
 	w := m.inner()
-	title := m.st.tab.Render(" Top SQL ")
+	title := m.st.pill.Render(" Top SQL ")
 	var right string
 	var out []string
 	if status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
