@@ -1,0 +1,112 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/aws/awstest"
+)
+
+// lineOf is the screen row whose text contains s, or -1.
+func lineOf(v, s string) int {
+	for i, l := range strings.Split(plain(v), "\n") {
+		if strings.Contains(l, s) {
+			return i
+		}
+	}
+	return -1
+}
+
+func click(y int) tea.MouseClickMsg { return tea.MouseClickMsg{X: 10, Y: y, Button: tea.MouseLeft} }
+
+func wheel(b tea.MouseButton) tea.MouseWheelMsg { return tea.MouseWheelMsg{X: 10, Y: 5, Button: b} }
+
+func TestViewTurnsOnMouseReporting(t *testing.T) {
+	d := open(t, hourFake())
+	if mode := d.m.View().MouseMode; mode != tea.MouseModeCellMotion {
+		t.Errorf("MouseMode = %v, want cell motion: clicks and the wheel", mode)
+	}
+}
+
+func TestMouseWheelMovesTheSelection(t *testing.T) {
+	f := fakeDetail()
+	f.SQLTexts["q1"] = aws.SQLText{Text: longText(200), Status: "AVAILABLE"}
+	d := open(t, f)
+	d.send(wheel(tea.MouseWheelDown))
+	if l := line(d.view(), "›"); !strings.Contains(l, "stock") {
+		t.Errorf("after the wheel down: cursor %q, want the next statement", l)
+	}
+	d.send(wheel(tea.MouseWheelUp))
+	if l := line(d.view(), "›"); !strings.Contains(l, "orders") {
+		t.Errorf("after the wheel up: cursor %q, want the first statement", l)
+	}
+	d.send(press("enter"))
+	d.settleAll()
+	d.send(wheel(tea.MouseWheelDown))
+	if d.m.detail.scroll != 3 {
+		t.Errorf("the wheel in the detail scrolled to %d, want 3 lines", d.m.detail.scroll)
+	}
+}
+
+func TestClickSelectsThenOpensARow(t *testing.T) {
+	d := open(t, fakeDetail())
+	y := lineOf(d.view(), "UPDATE stock")
+	d.send(click(y))
+	if l := line(d.view(), "›"); !strings.Contains(l, "stock") || d.m.screen != screenInstance {
+		t.Fatalf("a click on a row: cursor %q, screen %v, want it selected and nothing opened", l, d.m.screen)
+	}
+	d.send(click(y))
+	d.settleAll()
+	if d.m.screen != screenSQL || d.m.detail.row.ID != "s2" {
+		t.Errorf("a click on the selected row: screen %v, row %q, want its detail", d.m.screen, d.m.detail.row.ID)
+	}
+
+	l := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{inst("alpha", "mysql"), inst("beta", "mysql")}}})
+	l.settleAll()
+	l.send(click(lineOf(l.view(), "beta")))
+	if c := line(l.view(), "›"); !strings.Contains(c, "beta") {
+		t.Errorf("a click on the list: cursor %q, want beta", c)
+	}
+}
+
+func TestClickOutsideTheRowsDoesNothing(t *testing.T) {
+	d := open(t, fakeDetail())
+	v := d.view()
+	for _, s := range []string{"STATEMENT", "Database load", "cwdi", "q quit", "Top SQL"} {
+		d.send(click(lineOf(v, s)))
+		if l := line(d.view(), "›"); !strings.Contains(l, "orders") || d.m.screen != screenInstance {
+			t.Errorf("a click on %q moved the cursor to %q or left the view (%v)", s, l, d.m.screen)
+		}
+	}
+}
+
+func TestClickBelowTheVisibleRowsDoesNothing(t *testing.T) {
+	f := fakeDetail()
+	f.TopSQLResult.Rows = nil
+	for i := range 30 {
+		f.TopSQLResult.Rows = append(f.TopSQLResult.Rows, aws.SQLRow{
+			ID: fmt.Sprintf("r%02d", i), Text: fmt.Sprintf("UPDATE t%02d SET x = ?", i), Total: float64(30 - i), ByWait: []float64{float64(30 - i), 0},
+		})
+	}
+	d := open(t, f)
+	lines := strings.Split(plain(d.view()), "\n")
+	last := -1
+	for i, l := range lines {
+		if strings.Contains(l, "UPDATE t") {
+			last = i
+		}
+	}
+	if last < 0 || strings.Contains(plain(d.view()), "UPDATE t29") {
+		t.Fatalf("want more statements than fit at 80×24:\n%s", plain(d.view()))
+	}
+	// The border under the last row maps to a statement that exists but
+	// isn't drawn there.
+	d.send(click(last + 1))
+	if d.m.view.cursor != 0 || d.m.screen != screenInstance {
+		t.Errorf("a click under the rows moved the cursor to %d or left the view (%v)", d.m.view.cursor, d.m.screen)
+	}
+}

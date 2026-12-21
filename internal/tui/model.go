@@ -168,6 +168,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case clockMsg:
 		return m, m.clockTick()
+	case tea.MouseClickMsg, tea.MouseWheelMsg:
+		return m, m.mouse(msg.(tea.MouseMsg))
 	case tea.WindowSizeMsg:
 		// Only a redraw: resizing never refetches (F10).
 		m.width, m.height = msg.Width, msg.Height
@@ -368,6 +370,9 @@ func (m *Model) cancelAll() {
 func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
+	// Clicks and the wheel come to cwdi; selecting text then needs Shift
+	// (Option in some macOS terminals), which the README says.
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
 

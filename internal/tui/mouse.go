@@ -1,0 +1,94 @@
+package tui
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/arinpro/cwdi/internal/tui/sanitize"
+)
+
+// wheelLines is how far the wheel scrolls the SQL detail.
+const wheelLines = 3
+
+// mouse handles the wheel and the left button. The wheel moves as the
+// arrows do, or scrolls the detail; a click selects a row on the list or
+// in top SQL, and a click on the selected row opens it, as Enter does.
+// While something takes the keys (the help, the picker, a filter being
+// typed) the mouse does nothing, so it can't act behind it.
+func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
+	if m.tooSmallNow() || m.showHelp ||
+		(m.screen == screenList && m.list.filtering) ||
+		(m.screen == screenInstance && (m.view.picker != nil || m.view.filtering)) {
+		return nil
+	}
+	switch msg := msg.(type) {
+	case tea.MouseWheelMsg:
+		code := tea.KeyDown
+		if msg.Button == tea.MouseWheelUp {
+			code = tea.KeyUp
+		} else if msg.Button != tea.MouseWheelDown {
+			return nil
+		}
+		if m.screen == screenSQL {
+			by := wheelLines
+			if code == tea.KeyUp {
+				by = -by
+			}
+			m.detail.scrollBy(by)
+			return nil
+		}
+		_, cmd := m.handleKey(tea.KeyPressMsg{Code: code})
+		return cmd
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft {
+			return m.click(msg.Y)
+		}
+	}
+	return nil
+}
+
+// click selects the row drawn on screen line y, or opens it if it's
+// selected already. Rows are one line each under the cursor's marker,
+// so the row is the cursor's plus y's distance from the marker; that row
+// must show on line y (its identifier, or the start of its statement),
+// which rules out headers, borders, the chart and the key bar. It reads
+// the screen render draws, so View keeps no state for it.
+func (m *Model) click(y int) tea.Cmd {
+	var cursor *int
+	var labels []string
+	switch {
+	case m.screen == screenList:
+		cursor = &m.list.cursor
+		for _, r := range m.list.visible() {
+			labels = append(labels, sanitize.String(r.ID))
+		}
+	case m.screen == screenInstance && m.view.inst.PIEnabled:
+		cursor = &m.view.cursor
+		for _, r := range m.rows() {
+			text := []rune(oneLine(sanitize.String(r.Text)))
+			labels = append(labels, string(text[:min(len(text), 8)]))
+		}
+	default:
+		return nil
+	}
+	lines := strings.Split(ansi.Strip(m.render()), "\n")
+	marker := -1
+	for i, l := range lines {
+		if strings.Contains(l, "›") {
+			marker = i
+			break
+		}
+	}
+	row := *cursor + y - marker
+	if marker < 0 || y < 0 || y >= len(lines) || row < 0 || row >= len(labels) || !strings.Contains(lines[y], labels[row]) {
+		return nil
+	}
+	if row == *cursor {
+		_, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+		return cmd
+	}
+	*cursor = row
+	return nil
+}
