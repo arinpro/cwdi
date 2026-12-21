@@ -91,7 +91,7 @@ cwdi --help
 | `--instance` | Open this DB instance's view directly, skipping the list |
 | `--window` | Starting window back from now: 1 to 9999 of `m`, `h`, `d` or `w`, such as `30m`, `3h` or `2w` (default `3h`) |
 | `--from`, `--to` | A fixed range instead of a window, both required: `YYYY/MM/DD hh:mm:ss` or RFC 3339 (`2026-12-18T14:00:00Z`); without an offset, read in local time (or UTC with `--utc`). The end can't be in the future |
-| `--utc` | Read and show times in UTC instead of local time |
+| `--utc` | Read and show times in UTC instead of local time; `z` switches back |
 | `--refresh` | Auto-refresh interval, at least `30s`; off by default (press `r` to refresh), and paused while a fixed range is shown |
 
 A range can reach back only as far as the instance keeps Performance
@@ -108,6 +108,7 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | Anywhere | `q`, `Ctrl-C` | Quit, cancelling calls in flight |
 | Anywhere | `?` | Show or hide every key |
 | Anywhere | `r` | Refresh what's shown |
+| List, Instance | `z` | Show times in local time or UTC; the range and data stay the same |
 | List | `↑`/`k`, `↓`/`j` | Move |
 | List | `/` | Filter by substring; `Esc` clears it, `Enter` keeps it |
 | List | `Enter` | Open the instance: its load by wait and top SQL |
@@ -121,6 +122,13 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | SQL detail | `y` | Copy the full text (see below) |
 | SQL detail | `r` | Fetch again what's missing, such as text still loading |
 | SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
+
+The load chart's y-axis is in average active sessions (AAS), from 0 to at
+least 1.00, or to the vCPU count when it's known. The x-axis labels times
+in the zone the caption names (`local` or `UTC`): `hh:mm` within one date,
+`MM/DD hh:mm` for other ranges of up to 7 days, and the date for longer
+ones, with the year when the range crosses one or spans more than 6
+months.
 
 Each top-SQL row shows its load in average active sessions (AAS) over the
 window, with a bar split by wait event. From 110 columns wide it also

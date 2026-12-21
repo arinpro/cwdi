@@ -46,7 +46,9 @@ func TestFixedRangeHeaderSaysFixed(t *testing.T) {
 
 func TestFixedRangeHeaderInUTC(t *testing.T) {
 	f := fakeWith(viewInst())
-	d := openConfig(t, f, func(c *Config) { c.Range = timerange.Fixed(testNow.Add(-2*time.Hour), testNow.Add(-time.Hour)) })
+	d := openConfig(t, f, func(c *Config) {
+		c.Range, c.UTC = timerange.Fixed(testNow.Add(-2*time.Hour), testNow.Add(-time.Hour)), true
+	})
 	if want := "range 2026/12/19 10:00:00 – 2026/12/19 11:00:00 UTC"; !strings.Contains(d.view(), want) {
 		t.Errorf("view lacks %q:\n%s", want, d.view())
 	}

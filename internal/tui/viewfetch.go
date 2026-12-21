@@ -43,6 +43,9 @@ type viewState struct {
 	// until it answers; the panels wait for it.
 	describeID int
 	load       panel[aws.Load]
+	// loadBounds are the instants and period of load's data, which the
+	// x-axis labels: not those of a refresh still in flight (B8).
+	loadBounds timerange.Bounds
 	sql        panel[aws.TopSQL]
 	// vcpus is the count once known (0 until then), vcpuErr why the last
 	// lookup failed, and vcpuID that lookup in flight (ADR 0010).
@@ -75,8 +78,9 @@ const (
 // Results of the view's calls, delivered inside fetchDoneMsg.
 type (
 	loadResult struct {
-		load aws.Load
-		err  error
+		load   aws.Load
+		bounds timerange.Bounds
+		err    error
 	}
 	sqlResult struct {
 		top aws.TopSQL
@@ -151,7 +155,7 @@ func (m *Model) refreshView() tea.Cmd {
 	var loadCmd, sqlCmd tea.Cmd
 	v.load.id, loadCmd = m.fetch(func(ctx context.Context) tea.Msg {
 		l, err := insights.Load(ctx, lq)
-		return loadResult{load: l, err: err}
+		return loadResult{load: l, bounds: b, err: err}
 	})
 	v.sql.id, sqlCmd = m.fetch(func(ctx context.Context) tea.Msg {
 		t, err := insights.TopSQL(ctx, sq)
@@ -190,6 +194,9 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			return nil
 		}
 		v.load.settle(r.load, r.err, m.cfg.Now())
+		if r.err == nil {
+			v.loadBounds = r.bounds
+		}
 		if !v.askedLoad {
 			return nil
 		}

@@ -152,8 +152,8 @@ func TestRunStartsUIOnTerminalAndExits0(t *testing.T) {
 	if c.Region != "eu-west-1" || c.Profile != "" || c.Endpoint != "https://127.0.0.1:9297" || c.Range.Name() != "15m" || c.Instances == nil {
 		t.Errorf("UI config = %+v, want region eu-west-1, no profile, the endpoint override, window 15m and instances", c)
 	}
-	if c.Location != time.Local {
-		t.Errorf("UI zone = %v, want local without --utc", c.Location)
+	if c.Location != time.Local || c.UTC {
+		t.Errorf("UI zone = %v, UTC %v, want local without --utc", c.Location, c.UTC)
 	}
 }
 
@@ -188,8 +188,8 @@ func TestRunPassesFixedRangeAndUTCToUI(t *testing.T) {
 	if !c.Range.IsFixed() || !c.Range.From.Equal(from) || c.Range.Length() != time.Hour {
 		t.Errorf("UI range = %+v, want 14:00 to 15:00 UTC, fixed", c.Range)
 	}
-	if c.Location != time.UTC {
-		t.Errorf("UI zone = %v, want UTC with --utc", c.Location)
+	if c.Location != time.Local || !c.UTC {
+		t.Errorf("UI zone = %v, UTC %v, want UTC chosen, local to switch back to, with --utc", c.Location, c.UTC)
 	}
 }
 

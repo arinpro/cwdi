@@ -13,6 +13,8 @@ type keyMap struct {
 	// Focus moves between the chart and top SQL; PageUp, PageDown and
 	// Copy act in the SQL detail.
 	Focus, PageUp, PageDown, Copy key.Binding
+	// Zone switches times between the local zone and UTC (R1b B9).
+	Zone key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -33,6 +35,7 @@ func newKeyMap() keyMap {
 		PageUp:     key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup", "page up"), key.WithDisabled()),
 		PageDown:   key.NewBinding(key.WithKeys("pgdown"), key.WithHelp("pgdn", "page down"), key.WithDisabled()),
 		Copy:       key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy"), key.WithDisabled()),
+		Zone:       key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "local/UTC")),
 	}
 }
 
@@ -45,7 +48,7 @@ func (k keyMap) ShortHelp() []key.Binding {
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.Open, k.Filter},
-		{k.Focus, k.Window, k.Return, k.Refresh}, // Window's help names T too
+		{k.Focus, k.Window, k.Zone, k.Return, k.Refresh}, // Window's help names T too
 		{k.PageUp, k.PageDown, k.Copy},
 		{k.Back, k.Help, k.Quit},
 	}

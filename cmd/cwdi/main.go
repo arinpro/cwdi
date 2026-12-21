@@ -49,15 +49,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 	})
 }
 
-// location is the zone times are shown and read in: UTC with --utc, else
-// the local zone.
-func location(utc bool) *time.Location {
-	if utc {
-		return time.UTC
-	}
-	return time.Local
-}
-
 // isTerminal reports whether w is a terminal. The standard library can't
 // tell: os.ModeCharDevice is true for /dev/null as well.
 func isTerminal(w io.Writer) bool {
@@ -114,7 +105,8 @@ func runWith(args []string, stdout, stderr io.Writer, d deps) int {
 		Profile:   session.Profile(),
 		Endpoint:  session.Endpoint(),
 		Range:     opts.Range,
-		Location:  location(opts.UTC),
+		Location:  time.Local,
+		UTC:       opts.UTC,
 		Instance:  opts.Instance,
 		Refresh:   opts.Refresh,
 		Copier:    clipboard.New(os.Getenv), // only the clipboard package runs programs (ADR 0011)

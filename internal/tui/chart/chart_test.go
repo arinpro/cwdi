@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -311,5 +312,51 @@ func TestScaleIsWhatPlotDrawsTo(t *testing.T) {
 				t.Errorf("Scale() = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestScaleHonoursMin(t *testing.T) {
+	small := []Series{{Label: "CPU", Values: []float64{0.01, 0.02}}}
+	tests := []struct {
+		name string
+		spec Spec
+		want float64
+	}{
+		{"below the minimum", Spec{Width: 2, Series: small, Min: 1}, 1},
+		{"above the minimum", Spec{Width: 2, Series: []Series{{Values: []float64{3, 5}}}, Min: 1}, 5},
+		{"the line above both", Spec{Width: 2, Series: small, Min: 1, Line: 4}, 4},
+		{"a minimum that isn't finite is none", Spec{Width: 2, Series: small, Min: math.Inf(1)}, 0.02},
+		{"a negative minimum is none", Spec{Width: 2, Series: small, Min: -3}, 0.02},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Scale(tc.spec); math.Abs(got-tc.want) > 1e-9 {
+				t.Errorf("Scale() = %v, want %v (FB8)", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPlotWithMinDrawsZeroLoadFlat(t *testing.T) {
+	lines, _ := Plot(Spec{Width: 3, Height: 2, Min: 1, Series: []Series{{Values: []float64{0, 0, 0}}}})
+	if want := []string{"   ", "   "}; !slices.Equal(lines, want) {
+		t.Errorf("Plot() = %q, want %q: zero load on a minimum scale is empty, not a full chart", lines, want)
+	}
+	lines, _ = Plot(Spec{Width: 2, Height: 2, Min: 1, Series: []Series{{Values: []float64{0.5, 1}}}})
+	if want := []string{" █", "██"}; !slices.Equal(lines, want) {
+		t.Errorf("Plot() = %q, want %q: 0.5 on a 1.00 scale fills half", lines, want)
+	}
+}
+
+func TestRowIsWhereTheLineIsDrawn(t *testing.T) {
+	for height := 1; height <= 12; height++ {
+		for _, level := range []float64{0.1, 1, 1.5, 2, 2.9, 3} {
+			// A zero series, so the column is no gap and the line is drawn.
+			lines, _ := Plot(Spec{Width: 1, Height: height, Line: level, Min: 3, Series: []Series{{Values: []float64{0}}}})
+			drawn := slices.IndexFunc(lines, func(l string) bool { return l == "─" })
+			if got := Row(level, 3, height); got != drawn {
+				t.Errorf("Row(%v, 3, %d) = %d, but Plot draws the line in row %d", level, height, got, drawn)
+			}
+		}
 	}
 }

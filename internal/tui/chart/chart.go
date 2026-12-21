@@ -39,6 +39,9 @@ type Spec struct {
 	Series []Series
 	// Line is a horizontal threshold, such as the vCPU count; 0 is none.
 	Line float64
+	// Min is the lowest the scale goes, so all-zero or tiny load keeps a
+	// readable axis (spec FB8); one that isn't finite or positive is none.
+	Min float64
 }
 
 // Plot draws s: Height lines of Width cells, top line first, and each
@@ -48,7 +51,7 @@ type Spec struct {
 // point by point; then each series is resampled to the width. A column
 // where every series is missing is a gap: blank, with Gap in its bottom
 // cell; one missing among others counts as nothing. The scale runs from 0
-// to the larger of the tallest column and the line. A cell holding more
+// to the largest of the tallest column, the line and Min. A cell holding more
 // than one band shows the fill of all of them and belongs to the band at
 // its top. The line is drawn in the row holding its level, only in cells
 // nothing else holds: a band reaching that row keeps its block, so every
@@ -126,8 +129,8 @@ func height(v float64) float64 {
 }
 
 // Scale is the value at the top of the chart Plot draws for s: the
-// larger of its tallest column, once resampled to the width, and the
-// line. A caption naming the chart's top should use it, not the raw
+// largest of its tallest column, once resampled to the width, the line
+// and Min. A caption naming the chart's top should use it, not the raw
 // points, which a narrow chart averages.
 func Scale(s Spec) float64 {
 	if s.Width <= 0 {
@@ -155,6 +158,9 @@ func prepare(s Spec) (cols [][]float64, gaps []bool, line, scale float64) {
 		line = 0
 	}
 	scale = line
+	if present(s.Min) && s.Min > 0 {
+		scale = max(scale, s.Min)
+	}
 	for _, t := range totals {
 		scale = max(scale, t)
 	}
@@ -207,12 +213,29 @@ func fillColumn(grid [][]rune, owners [][]int, x int, cols [][]float64, perUnit 
 // line too small to round to an eighth sits in the bottom row, and the
 // scale is at least the level, so the row is never above the top.
 func drawLine(grid [][]rune, owners [][]int, level, perUnit float64) {
-	r := max(0, int(math.Round(level*perUnit))-1) / 8
+	r := lineRow(level, perUnit)
 	for x := range grid[r] {
 		if owners[r][x] == Empty {
 			grid[r][x], owners[r][x] = lineGlyph, LineCell
 		}
 	}
+}
+
+// lineRow is the row, counted from the bottom, holding level: the row of
+// the eighth that reaches it.
+func lineRow(level, perUnit float64) int {
+	return max(0, int(math.Round(level*perUnit))-1) / 8
+}
+
+// Row is the line, counted from the top, that Plot draws a level in on a
+// chart of the given scale and height, so an axis label can sit beside
+// it. A level beyond the scale is clamped to the chart.
+func Row(level, scale float64, height int) int {
+	if height <= 0 || !(scale > 0) {
+		return 0
+	}
+	r := min(height-1, lineRow(level, float64(height*8)/scale))
+	return height - 1 - r
 }
 
 // Resample fits values to width points: each point averages the values

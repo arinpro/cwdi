@@ -63,9 +63,11 @@ type Config struct {
 	Endpoint string
 	// Range is the starting time range (--window, or --from and --to).
 	Range timerange.Range
-	// Location is the zone times are shown in: time.UTC with --utc, else
-	// time.Local. Nil means time.Local.
+	// Location is the local zone, which times are shown and read in
+	// unless UTC is chosen; nil means time.Local. Tests inject it.
 	Location *time.Location
+	// UTC starts in UTC instead of the local zone (--utc); z switches.
+	UTC bool
 	// Instance opens this instance's view at start instead of the list
 	// (--instance); "" shows the list.
 	Instance string
@@ -97,6 +99,7 @@ type Model struct {
 	// notice is said above the list, such as why --instance didn't open.
 	notice string
 	rng    timerange.Range // the view's time range; t and T step it
+	utc    bool            // times are shown in UTC, not the local zone (B9)
 	view   viewState
 	detail detailState
 	roles  rolesState
@@ -123,6 +126,7 @@ func New(c Config) *Model {
 		fetches: map[int]context.CancelFunc{},
 		list:    listState{id: noListing},
 		rng:     c.Range,
+		utc:     c.UTC,
 		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, sql: panel[aws.TopSQL]{id: noFetch}, vcpuID: noFetch},
 		detail:  detailState{id: noFetch, copyID: noFetch},
 		roles:   rolesState{id: noFetch},
@@ -190,6 +194,11 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case key.Matches(msg, m.keys.Help):
 		m.showHelp = !m.showHelp
+		return m, nil
+	case key.Matches(msg, m.keys.Zone):
+		// Only how times are shown changes: the range keeps its instants
+		// and nothing is fetched (R1b B9).
+		m.utc = !m.utc
 		return m, nil
 	}
 	switch m.screen {
@@ -262,6 +271,7 @@ func (m *Model) syncKeys() {
 	set(live, &m.keys.Window, &m.keys.WindowBack, &m.keys.Focus)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
+	set(onList || onView, &m.keys.Zone)
 }
 
 // profileName is how the UI names the profile: "default chain" without one.
@@ -362,15 +372,27 @@ func (m *Model) header() string {
 // Local times carry their offset, so a time a daylight-saving change
 // repeats says which of its two instants it is (FB7).
 func (m *Model) rangeText() string {
-	loc, zone, layout := m.location(), "local", "2006/01/02 15:04:05 -07:00"
-	if loc == time.UTC {
-		zone, layout = "UTC", "2006/01/02 15:04:05"
+	loc, zone, layout := m.location(), m.zoneName(), "2006/01/02 15:04:05 -07:00"
+	if m.utc {
+		layout = "2006/01/02 15:04:05"
 	}
 	return fmt.Sprintf("range %s – %s %s", m.rng.From.In(loc).Format(layout), m.rng.To.In(loc).Format(layout), zone)
 }
 
-// location is the zone times are shown in.
+// zoneName names the zone times are shown in, as captions say it.
+func (m *Model) zoneName() string {
+	if m.utc {
+		return "UTC"
+	}
+	return "local"
+}
+
+// location is the zone times are shown and read in: UTC once chosen,
+// else the local zone.
 func (m *Model) location() *time.Location {
+	if m.utc {
+		return time.UTC
+	}
 	if m.cfg.Location == nil {
 		return time.Local
 	}
