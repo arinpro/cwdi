@@ -176,18 +176,18 @@ func TestResolve(t *testing.T) {
 		},
 		{
 			"a 1s-period window's margin is a minute",
-			Relative(30 * time.Minute), 30*time.Minute + 30*time.Second,
-			Bounds{now.Add(-(29*time.Minute + 30*time.Second)), now, time.Second},
+			Relative(10 * time.Minute), 10*time.Minute + 30*time.Second,
+			Bounds{now.Add(-(9*time.Minute + 30*time.Second)), now, time.Second},
 		},
 		{
 			"a relative window on long retention isn't clipped",
 			Relative(30 * day), 31 * day,
-			Bounds{now.Add(-30 * day), now, time.Hour},
+			Bounds{now.Add(-30 * day), now, day},
 		},
 		{
 			"a fixed range is kept as given",
 			Fixed(now.Add(-2*day), now.Add(-day)), week,
-			Bounds{now.Add(-2 * day), now.Add(-day), time.Minute},
+			Bounds{now.Add(-2 * day), now.Add(-day), 5 * time.Minute},
 		},
 	}
 	for _, tc := range cases {

@@ -184,11 +184,11 @@ func TestWindowKeysCycleAndRefetchWithPeriod(t *testing.T) {
 		period time.Duration
 	}{
 		{"t", "3h", 3 * time.Hour, time.Minute},
-		{"t", "12h", 12 * time.Hour, time.Minute},
+		{"t", "12h", 12 * time.Hour, 5 * time.Minute},
 		{"t", "5m", 5 * time.Minute, time.Second}, // wraps around
-		{"t", "30m", 30 * time.Minute, time.Second},
+		{"t", "30m", 30 * time.Minute, time.Minute},
 		{"T", "5m", 5 * time.Minute, time.Second},
-		{"T", "12h", 12 * time.Hour, time.Minute}, // wraps around
+		{"T", "12h", 12 * time.Hour, 5 * time.Minute}, // wraps around
 	}
 	for n, s := range steps {
 		d.send(press(s.key))
@@ -638,8 +638,8 @@ func TestOpenByInstanceFlagUsesTheWindowFlag(t *testing.T) {
 		c.Range = timerange.Relative(15 * time.Minute)
 	})
 	d.settleAll()
-	if q := f.LastLoadQuery(); q.End.Sub(q.Start) != 15*time.Minute || q.Period != time.Second {
-		t.Errorf("load query %+v, want the 15m window at 1s", q)
+	if q := f.LastLoadQuery(); q.End.Sub(q.Start) != 15*time.Minute || q.Period != time.Minute {
+		t.Errorf("load query %+v, want the 15m window at 1m", q)
 	}
 }
 

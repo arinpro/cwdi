@@ -21,8 +21,11 @@ const (
 // Default is the window a view starts with (spec B1).
 const Default = 3 * time.Hour
 
-// maxPoints is the most data points per series a period may give (B5).
-const maxPoints = 2000
+// maxPoints is the most data points per series a period may give (B5):
+// Performance Insights returns at most 600 per series in one response,
+// the last ones, with no page token for the rest (found against real AWS
+// before v0.1.0), so a period giving more would lose the range's start.
+const maxPoints = 600
 
 // presets are the console's windows, in the order t cycles them (B1).
 var presets = [...]time.Duration{5 * time.Minute, 30 * time.Minute, 3 * time.Hour, 12 * time.Hour}
@@ -88,7 +91,7 @@ func Presets() []time.Duration {
 }
 
 // Period is the finest Performance Insights period that gives at most
-// 2,000 points over length, or a day when none does (spec B5). It depends
+// 600 points over length, or a day when none does (spec B5). It depends
 // on the range alone, never on the terminal's size.
 func Period(length time.Duration) time.Duration {
 	for _, p := range periods {
