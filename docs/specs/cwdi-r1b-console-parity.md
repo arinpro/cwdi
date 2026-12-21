@@ -81,7 +81,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   2 when only one is given, when combined with `--window`, when start
   isn't before end, when end is in the future, or when a local time
   doesn't exist (FB7).
-- [ ] **B4** `c` in the instance view opens a picker. `Tab` switches
+- [x] **B4** `c` in the instance view opens a picker. `Tab` switches
   Relative and Absolute. Relative: the console's grid (minutes 5, 10, 15,
   30, 45; hours 1, 2, 3, 6, 8, 12; days 1 to 6; weeks 1 to 4) with arrows
   and `Enter`, plus a typed duration and unit. Absolute: four typed fields
@@ -130,12 +130,11 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   year or spans more than 6 months, else `MM/DD`. The zone (`local` or
   `UTC`) is shown. Both fit at
   80×24.
-- [ ] **B9** `z` switches how times are shown, local or UTC: the axis and
+- [x] **B9** `z` switches how times are shown, local or UTC: the axis and
   the header's range. An applied range keeps the same instants and
   switching makes no call. The picker opens in the selected zone and its
   typed times are read in it; `z` isn't a picker key (B4). `--utc` starts in UTC. Tests inject the
-  zone. *M2 covers the axis, the header and `--utc`; the picker's part
-  comes with the picker (M3), which ticks B9.*
+  zone.
 
 ### Top SQL
 - [x] **B10** Each row's load is its average AAS over the window, with 2

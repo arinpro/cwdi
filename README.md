@@ -114,6 +114,7 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | List | `Enter` | Open the instance: its load by wait and top SQL |
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` / `T` | Next / previous preset window: `5m`, `30m`, `3h`, `12h`; from a fixed range, the nearest preset |
+| Instance | `c` | Pick a custom range (see below) |
 | Instance | `Tab` | Move focus between the chart and top SQL |
 | Instance | `↑`/`k`, `↓`/`j` | Move through top SQL (when it has focus) |
 | Instance | `Enter` | Open the statement's full text |
@@ -122,6 +123,15 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | SQL detail | `y` | Copy the full text (see below) |
 | SQL detail | `r` | Fetch again what's missing, such as text still loading |
 | SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
+
+`c` opens a range picker under the chart. `Tab` switches between
+Relative, a grid of windows from 5 minutes to 4 weeks (or type one, such
+as `90m`), and Absolute, a start and end typed as `YYYY/MM/DD` and
+`hh:mm:ss` in the zone shown. `Enter` applies; `Esc` closes it without
+changing anything. It says what's wrong as you type: a range ending in
+the future, one past the instance's retention, or a local time a
+daylight-saving change skips. An absolute range is fixed, as with
+`--from` and `--to`: `--refresh` pauses until you pick a window again.
 
 The load chart's y-axis is in average active sessions (AAS), from 0 to at
 least 1.00, or to the vCPU count when it's known. The x-axis labels times
