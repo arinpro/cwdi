@@ -57,13 +57,3 @@ func (k keyMap) ShortHelp() []key.Binding {
 func (k keyMap) narrowDrops() []key.Binding {
 	return []key.Binding{k.Zone, k.Back, k.Return, k.Refresh, k.PageUp, k.Copy, k.Filter, k.Window, k.Open, k.Up}
 }
-
-// FullHelp is what ? shows.
-func (k keyMap) FullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{k.Up, k.Down, k.Top, k.Open, k.Filter},
-		{k.Window, k.Zone, k.Return, k.Refresh},
-		{k.PageUp, k.PageDown, k.Copy},
-		{k.Back, k.Help, k.Quit},
-	}
-}

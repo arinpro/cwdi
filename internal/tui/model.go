@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
@@ -91,7 +90,6 @@ type Model struct {
 	width, height int
 	showHelp      bool
 	keys          keyMap
-	help          help.Model
 	// st are the styles of the theme in use (theme.go).
 	st      styles
 	spinner spinner.Model
@@ -130,7 +128,6 @@ func New(c Config) *Model {
 		cfg:     c,
 		st:      st,
 		keys:    newKeyMap(),
-		help:    help.Model{ShortSeparator: " • ", FullSeparator: "    ", Ellipsis: "…", Styles: st.help()},
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		fetches: map[int]context.CancelFunc{},
 		list:    listState{id: noListing},
@@ -169,7 +166,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.BackgroundColorMsg:
 		m.st = newStyles(newTheme(msg.IsDark()))
 		m.detail.repaint()
-		m.help.Styles = m.st.help()
 		return m, nil
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
@@ -207,6 +203,18 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if key.Matches(msg, m.keys.Quit) {
 			m.cancelAll()
 			return m, tea.Quit
+		}
+		return m, nil
+	}
+	// The ? help sits over the screen: only closing it, or Ctrl-C, acts,
+	// so a stray q or Esc can't quit or leave what's under it.
+	if m.showHelp {
+		switch {
+		case msg.String() == "ctrl+c":
+			m.cancelAll()
+			return m, tea.Quit
+		case key.Matches(msg, m.keys.Help), msg.String() == "esc":
+			m.showHelp = false
 		}
 		return m, nil
 	}
@@ -356,7 +364,13 @@ func (m *Model) render() string {
 	case screenSQL:
 		body = m.renderDetail(lines)
 	}
-	return top + "\n" + fitLines(body, lines) + "\n" + foot
+	out := top + "\n" + fitLines(body, lines) + "\n" + foot
+	if !m.showHelp {
+		return out
+	}
+	screen, box := strings.Split(out, "\n"), m.helpBox()
+	x, y := (m.width-lipgloss.Width(box[0]))/2, (len(screen)-len(box))/2
+	return strings.Join(overlay(screen, box, x, y), "\n")
 }
 
 // roomyHeight is the height from which a blank line sets the header off.
@@ -422,8 +436,6 @@ func (m *Model) keyBar() string {
 	switch {
 	case m.screen == screenInstance && m.view.picker != nil:
 		keys = m.st.dim.Render(pickerKeys)
-	case m.showHelp:
-		keys = m.help.FullHelpView(m.keys.FullHelp())
 	default:
 		keys = m.shortKeys(max(1, m.width-2))
 	}
