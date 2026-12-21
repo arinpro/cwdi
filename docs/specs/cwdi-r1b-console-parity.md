@@ -166,7 +166,8 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   detail pane always shows all three for its statement.
 
 ### Header and listing
-- [ ] **B13** The instance header shows role and engine version. Role:
+- [x] **B13** The instance header shows role and engine version, the
+  role right after the identifier so that 80 columns keep it. Role:
   Instance; Replica (from `ReadReplicaSourceDBInstanceIdentifier`); Writer
   or Reader (from `DBClusterMembers` in `rds:DescribeDBClusters`), one paged
   call sequence with each listing that has any instance with a
@@ -177,7 +178,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   Instance and Replica, known from the listing, are unaffected, and the
   listing still works. The operation joins
   the allow-list and the README's IAM policy; the policy test covers it.
-- [ ] **B14** A view makes the same calls as R1 (AC9), except FB2's single
+- [x] **B14** A view makes the same calls as R1 (AC9), except FB2's single
   retry per instance per session, and an absolute range makes no calls on
   refresh ticks. A listing with any cluster member adds exactly one paged
   `DescribeDBClusters` sequence, and a listing with none adds no call;
@@ -242,7 +243,7 @@ R1's F1 to F15 still apply.
 
 | # | Case | Behaviour |
 |---|---|---|
-| FB1 | `DescribeDBClusters` denied or failing | Cluster members' role shows `unknown` (Instance and Replica are unaffected) and the header names the denied action (as AC22). The listing and every view keep working. Retried only with the next listing, or the next open by `--instance` |
+| FB1 | `DescribeDBClusters` denied or failing | Cluster members' role shows `unknown` (Instance and Replica are unaffected) and a line under the header names the denied action (as AC22), so an 80-column header isn't cut. Members whose roles were read before a failure keep them. A member opened while the listing loads shows `role …`; if that listing is cancelled, the line says so. The listing and every view keep working. Retried only with the next listing, or the next open by `--instance` |
 | FB2 | Performance Insights rejects a statistic (any `InvalidArgumentException` on a request that asked for statistics: AWS doesn't document the wording) | The first such refusal marks the instance as having no statistics for the session, and that call is retried once without them; later calls skip them, and the columns show `-`. If the fault was really elsewhere, the retry reports it as usual and the instance still shows `-`, which never leaves top SQL broken. Whether statistics are accepted can depend on the instance (engine version, `pg_stat_statements`), so it's remembered per instance. At most one extra call per instance per session |
 | FB3 | A statistic missing for one row | That cell shows `-`; nothing else changes |
 | FB4 | Retention unknown or changed | 7 days when the listing has no value; a later listing picks up a change |

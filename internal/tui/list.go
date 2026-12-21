@@ -91,6 +91,12 @@ func (m *Model) updateList(msg tea.Msg) tea.Cmd {
 		m.finish(msg.id)
 		m.list.loading, m.list.done = false, true
 		m.list.skipped, m.list.err = msg.skipped, msg.err
+		// One paged DescribeDBClusters per listing, only when a listed
+		// instance is in a cluster (R1b B13, B14, ADR 0014).
+		if slices.ContainsFunc(m.list.rows, func(i aws.Instance) bool { return i.Cluster != "" }) {
+			return m.fetchRoles("")
+		}
+		m.cancelRoles()
 	}
 	return nil
 }
@@ -127,12 +133,23 @@ func (m *Model) listKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 
 // cancelInFlight cancels every call in flight, marking the listing
 // cancelled if it was one, and reports whether there were any (AC17).
+// The roles call isn't one: it runs in the background after a listing,
+// so Esc keeps its other meaning, clearing the filter, and cancelling it
+// would turn every member's role into an error.
 func (m *Model) cancelInFlight() bool {
-	if len(m.fetches) == 0 {
+	cancelled := false
+	for id, cancel := range m.fetches {
+		if id == m.roles.id {
+			continue
+		}
+		cancel()
+		delete(m.fetches, id)
+		cancelled = true
+	}
+	if !cancelled {
 		return false
 	}
 	wasListing := m.list.loading
-	m.cancelAll()
 	m.cancelListing() // nothing left to cancel: it resets the listing's state
 	m.list.cancelled = wasListing
 	return true

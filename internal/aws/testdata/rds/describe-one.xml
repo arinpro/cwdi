@@ -6,6 +6,7 @@
         <DBInstanceIdentifier>orders-writer</DBInstanceIdentifier>
         <DbiResourceId>db-ABCDEFGHIJKLMNOPQRSTUVWXYZ</DbiResourceId>
         <Engine>aurora-postgresql</Engine>
+        <EngineVersion>16.4</EngineVersion>
         <DBInstanceClass>db.r6g.2xlarge</DBInstanceClass>
         <DBInstanceStatus>available</DBInstanceStatus>
         <DBClusterIdentifier>orders</DBClusterIdentifier>

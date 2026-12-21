@@ -145,3 +145,8 @@ rejected because self-assuming a role fails for most SSO users, and
   - Any PR that touches the allow-list gets a security review.
   - The list growing past about 15 operations would suggest the interfaces
     are too broad.
+
+## Amendments
+- R1b (ADR 0014) adds `rds:DescribeDBClusters` to the allow-list and the
+  README's IAM policy, for cluster members' roles. It is a read, with the
+  security review this ADR requires.

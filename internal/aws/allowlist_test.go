@@ -34,8 +34,8 @@ var refusedCalls = []refusedCall{
 		})
 		return err
 	}},
-	{"unlisted RDS read", "rds:DescribeDBClusters", func(ctx context.Context, s *Session) error {
-		_, err := s.rds.DescribeDBClusters(ctx, &rds.DescribeDBClustersInput{})
+	{"unlisted RDS read", "rds:DescribeDBSnapshots", func(ctx context.Context, s *Session) error {
+		_, err := s.rds.DescribeDBSnapshots(ctx, &rds.DescribeDBSnapshotsInput{})
 		return err
 	}},
 	{"mutating EC2 operation", "ec2:TerminateInstances", func(ctx context.Context, s *Session) error {
@@ -85,6 +85,10 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 			_, err := s.rds.DescribeDBInstances(ctx, &rds.DescribeDBInstancesInput{})
 			return err
 		},
+		"DescribeDBClusters": func(ctx context.Context, s *Session) error {
+			_, err := s.rds.DescribeDBClusters(ctx, &rds.DescribeDBClustersInput{})
+			return err
+		},
 		"GetResourceMetrics": func(ctx context.Context, s *Session) error {
 			_, err := s.pi.GetResourceMetrics(ctx, window)
 			return err
@@ -132,7 +136,7 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 }
 
 func TestAllowListCoversExactlyTheReadsCwdiMakes(t *testing.T) {
-	want := []string{"EC2 DescribeInstanceTypes", "PI DescribeDimensionKeys", "PI GetDimensionKeyDetails", "PI GetResourceMetrics", "RDS DescribeDBInstances"}
+	want := []string{"EC2 DescribeInstanceTypes", "PI DescribeDimensionKeys", "PI GetDimensionKeyDetails", "PI GetResourceMetrics", "RDS DescribeDBClusters", "RDS DescribeDBInstances"}
 	var got []string
 	for svc, ops := range allowed {
 		for op := range ops {

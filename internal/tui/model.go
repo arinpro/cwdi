@@ -30,6 +30,7 @@ const (
 type Instances interface {
 	List(ctx context.Context, page func([]aws.Instance) error) (skipped int, err error)
 	Describe(ctx context.Context, id string) (aws.Instance, error)
+	ClusterRoles(ctx context.Context, cluster string) (map[string]bool, error)
 }
 
 // Insights is what the instance view and the SQL detail read from
@@ -98,6 +99,7 @@ type Model struct {
 	rng    timerange.Range // the view's time range; t and T step it
 	view   viewState
 	detail detailState
+	roles  rolesState
 	// examples and texts keep what the SQL detail fetched, in memory only
 	// and for the session (AC12): a digest's heaviest statement in a
 	// window, and a statement's text once Performance Insights has it.
@@ -123,6 +125,7 @@ func New(c Config) *Model {
 		rng:     c.Range,
 		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, sql: panel[aws.TopSQL]{id: noFetch}, vcpuID: noFetch},
 		detail:  detailState{id: noFetch, copyID: noFetch},
+		roles:   rolesState{id: noFetch},
 
 		examples: map[exampleKey]string{},
 		texts:    map[string]aws.SQLText{},

@@ -20,6 +20,9 @@ type Fake struct {
 	Skipped int
 	// Described answers Describe by identifier; a missing one is NotFound.
 	Described map[string]aws.Instance
+	// Clusters answers ClusterRoles by cluster ("" for all), as roles by
+	// instance identifier; a missing cluster has no members.
+	Clusters map[string]map[string]bool
 	// LoadResult and TopSQLResult answer Load and TopSQL.
 	LoadResult   aws.Load
 	TopSQLResult aws.TopSQL
@@ -37,13 +40,14 @@ type Fake struct {
 	// call's context is done.
 	Block chan struct{}
 
-	mu        sync.Mutex
-	calls     map[string]int
-	cancelled int
-	lastLoad  aws.LoadQuery
-	lastTop   aws.TopSQLQuery
-	lastText  aws.SQLTextQuery
-	lastEx    aws.ExampleQuery
+	mu           sync.Mutex
+	calls        map[string]int
+	cancelled    int
+	lastLoad     aws.LoadQuery
+	clusterCalls []string
+	lastTop      aws.TopSQLQuery
+	lastText     aws.SQLTextQuery
+	lastEx       aws.ExampleQuery
 }
 
 // LastExampleQuery returns the query of the latest ExampleSQL call.
@@ -133,6 +137,25 @@ func (f *Fake) Describe(ctx context.Context, id string) (aws.Instance, error) {
 		return aws.Instance{}, &aws.Error{Kind: aws.KindNotFound, Op: "rds:DescribeDBInstances", Code: "DBInstanceNotFound"}
 	}
 	return in, nil
+}
+
+// ClusterRoles implements aws.Instances. The clusters it was asked for
+// are in ClusterCalls.
+func (f *Fake) ClusterRoles(ctx context.Context, cluster string) (map[string]bool, error) {
+	f.mu.Lock()
+	f.clusterCalls = append(f.clusterCalls, cluster)
+	f.mu.Unlock()
+	// Like the real call, a failure may come with roles already read.
+	err := f.enter(ctx, "ClusterRoles")
+	return f.Clusters[cluster], err
+}
+
+// ClusterCalls returns the cluster each ClusterRoles call asked for, in
+// order ("" for all).
+func (f *Fake) ClusterCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.clusterCalls...)
 }
 
 // Load implements aws.Insights.

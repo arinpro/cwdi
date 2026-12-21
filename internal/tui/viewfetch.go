@@ -226,7 +226,17 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			m.setScreen(screenList)
 			return m.startListing()
 		}
+		// --instance runs before any listing, so a cluster member's role
+		// needs its own call, filtered to its cluster, once per open (B14).
+		if r.inst.Cluster != "" {
+			return tea.Batch(m.openView(r.inst), m.fetchRoles(r.inst.Cluster))
+		}
 		return m.openView(r.inst)
+	case rolesResult:
+		if id != m.roles.id {
+			return nil // from a listing or open since replaced
+		}
+		m.roles = rolesState{id: noFetch, writer: r.writer, err: r.err}
 	case exampleResult, textResult, copyResult:
 		return m.detailResult(id, r)
 	}

@@ -180,6 +180,9 @@ the fleet view; Windows.
   still work.
 - [x] **AC17** Leaving a view or pressing `Esc` (outside the filter) cancels its in-flight calls
   through context. A test checks the fake client sees the cancellation.
+  Amended by R1b: not the background `DescribeDBClusters` call for
+  cluster members' roles, which only the next listing or quitting
+  cancels.
 - [x] **AC18** `q` or `Ctrl-C` exits with code 0 and restores the terminal,
   even when calls are in flight.
 
@@ -204,7 +207,8 @@ the fleet view; Windows.
   EC2 `UnauthorizedOperation`), the view names the missing action when the
   error identifies it (`pi:GetResourceMetrics`, `pi:DescribeDimensionKeys`,
   `pi:GetDimensionKeyDetails`, `ec2:DescribeInstanceTypes` for the vCPU
-  line, or `kms:Decrypt` for a customer-managed key).
+  line, `kms:Decrypt` for a customer-managed key, or, amended by R1b,
+  `rds:DescribeDBClusters` for a cluster member's role).
   If the listing call itself is denied, cwdi shows
   `rds:DescribeDBInstances`. Otherwise it shows the raw error code.
   Fixtures use each service's real denial shape, since the emulator never

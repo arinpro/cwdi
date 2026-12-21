@@ -128,7 +128,7 @@ func classify(op string, err error) error {
 	case deniedCodes[e.Code]:
 		e.Kind = KindDenied
 		e.Action = deniedAction(apiErr.ErrorMessage())
-		if e.Action == "" && (op == opListInstances || op == opInstanceTypes) {
+		if e.Action == "" && (op == opListInstances || op == opClusters || op == opInstanceTypes) {
 			// AC22: a call that needs only its own permission names it
 			// even when AWS doesn't, as EC2's short denial doesn't.
 			e.Action = op

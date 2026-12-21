@@ -32,7 +32,7 @@ const readPolicy = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Acti
 // through plain SDK clients: cwdi itself can't make those calls.
 
 // cwdiReads are the only operations cwdi may send (ADR 0009).
-var cwdiReads = []string{"DescribeDBInstances", "GetResourceMetrics", "DescribeDimensionKeys", "GetDimensionKeyDetails", "DescribeInstanceTypes"}
+var cwdiReads = []string{"DescribeDBInstances", "DescribeDBClusters", "GetResourceMetrics", "DescribeDimensionKeys", "GetDimensionKeyDetails", "DescribeInstanceTypes"}
 
 const testPassword = "cwdi-test-password-1"
 
@@ -111,6 +111,7 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	_, _ = s.Insights().ExampleSQL(ctx, aws.ExampleQuery{ResourceID: in.ResourceID, TokenizedID: "UNKNOWN", Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
 	_, _ = s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, SQLID: "UNKNOWN"})
 	_, _ = s.VCPUs().ForClass(ctx, in.Class)
+	_, _ = s.Instances().ClusterRoles(ctx, "")
 
 	calls := rec.Calls()
 	if len(calls) < 7 {
@@ -327,4 +328,36 @@ func TestEmulatorTopSQLWithStatisticsAnswersTwice(t *testing.T) {
 		t.Errorf("DescribeDimensionKeys statuses %v; want two answers, after at most one refusal", statuses)
 	}
 	t.Logf("DescribeDimensionKeys statuses: %v", statuses)
+}
+
+// TestEmulatorClusterRolesNameTheWriter creates an Aurora PostgreSQL
+// cluster with one instance and reads its role the way a listing does,
+// then the way --instance does (R1b B13, ADR 0014).
+func TestEmulatorClusterRolesNameTheWriter(t *testing.T) {
+	ctx := context.Background()
+	e := emulator.Start(t)
+	r := rds.NewFromConfig(e.SetupConfig(t))
+	if _, err := r.CreateDBCluster(ctx, &rds.CreateDBClusterInput{
+		DBClusterIdentifier: awssdk.String("roles-c"), Engine: awssdk.String("aurora-postgresql"),
+		MasterUsername: awssdk.String("cwdi"), MasterUserPassword: awssdk.String(testPassword),
+	}); err != nil {
+		t.Fatalf("CreateDBCluster: %v", err)
+	}
+	if _, err := r.CreateDBInstance(ctx, &rds.CreateDBInstanceInput{
+		DBInstanceIdentifier: awssdk.String("roles-w"), DBClusterIdentifier: awssdk.String("roles-c"),
+		DBInstanceClass: awssdk.String("db.r6g.large"), Engine: awssdk.String("aurora-postgresql"),
+	}); err != nil {
+		t.Fatalf("CreateDBInstance in the cluster: %v", err)
+	}
+	e.UseFor(t, e.Endpoint, "")
+	s := openSession(t, "")
+	for _, cluster := range []string{"", "roles-c"} {
+		roles, err := s.Instances().ClusterRoles(ctx, cluster)
+		if err != nil {
+			t.Fatalf("ClusterRoles(%q) error = %v", cluster, err)
+		}
+		if w, ok := roles["roles-w"]; !ok || !w {
+			t.Errorf("ClusterRoles(%q) = %v, want roles-w as the writer", cluster, roles)
+		}
+	}
 }

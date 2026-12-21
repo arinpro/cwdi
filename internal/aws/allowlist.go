@@ -11,7 +11,7 @@ import (
 // operation name. All are reads. It is the single source of truth for
 // ADR 0009: adding to it needs a reason in the PR.
 var allowed = map[string]map[string]bool{
-	"RDS": {"DescribeDBInstances": true},
+	"RDS": {"DescribeDBInstances": true, "DescribeDBClusters": true},
 	"PI": {
 		"GetResourceMetrics":     true,
 		"DescribeDimensionKeys":  true,

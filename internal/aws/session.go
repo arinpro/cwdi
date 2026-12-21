@@ -31,6 +31,9 @@ const callTimeout = 15 * time.Second
 // listing carries no action.
 const opListInstances = "rds:DescribeDBInstances"
 
+// opClusters is the operation that reads cluster members' roles.
+const opClusters = "rds:DescribeDBClusters"
+
 // ErrNoRegion means no region came from --region, the environment or the
 // profile. The CLI maps it to exit code 2 (spec AC1).
 var ErrNoRegion = errors.New("no AWS region: set --region or AWS_REGION")
