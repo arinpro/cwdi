@@ -173,8 +173,8 @@ func (m *Model) renderInstance(lines int) string {
 	case v.rangeErr != nil:
 		out = append(out, errStyle.Render(truncate(v.rangeErr.Error(), m.width)))
 	default:
-		avail := lines - len(out) // the header, and the role note if any
-		loadLines := max(5, avail*2/5)
+		avail := lines - len(out)      // the header, and the role note if any
+		loadLines := max(7, avail*2/5) // 3 chart rows for the y-axis's 3 labels
 		colours := waitColours(v)
 		out = append(out, m.loadPanel(loadLines, colours)...)
 		out = append(out, "")
@@ -200,25 +200,54 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		return out
 	}
 	series, labels := loadSeries(p.data)
-	spec := chart.Spec{Width: m.width, Series: series, Line: float64(v.vcpus)}
-	// The caption names the top of the chart as drawn: a narrow chart
-	// averages points, so the raw peak would overstate it.
-	caption := fmt.Sprintf("load · max %.2f AAS · %s", chart.Scale(spec), m.vcpuLabel())
+	// All-zero or tiny load keeps a readable scale: the vCPU count, else
+	// one session (FB8).
+	spec := chart.Spec{Series: series, Line: float64(v.vcpus), Min: 1}
+	// The y-axis's labels take a gutter as wide as the widest, which
+	// depends on the scale, which depends on the chart's width: two
+	// passes settle it, since only a power of ten changes the width.
+	gutter := 0
+	var top, mid, zero string
+	for range 2 {
+		spec.Width = max(1, m.width-gutter-1)
+		top, mid, zero = yLabels(chart.Scale(spec))
+		gutter = max(len(top), len(mid), len(zero))
+	}
+	spec.Width = max(1, m.width-gutter-1)
+	zone := "local"
+	if m.utc {
+		zone = "UTC"
+	}
+	caption := fmt.Sprintf("load (AAS) · %s · %s", zone, m.vcpuLabel())
 	out := []string{dimStyle.Render(truncate(caption, m.width))}
 	if status != "" {
 		out = append(out, truncate(status, m.width))
 	}
-	if !anyPoint(p.data.Total) {
-		return append(out, noLoadText) // F5: not a flat zero line
-	}
-	spec.Height = max(1, n-len(out)-1) // the legend takes the last line
+	// Under the chart: the tick line, the time labels and the legend.
+	spec.Height = max(1, n-len(out)-3)
 	lines, owners := chart.Plot(spec)
 	styles := make([]lipgloss.Style, len(labels))
 	for k, l := range labels {
 		styles[k] = colours[l]
 	}
 	for r, l := range lines {
-		out = append(out, colourCells(l, owners[r], styles))
+		label := ""
+		switch {
+		case r == 0:
+			label = top
+		case r == len(lines)-1:
+			label = zero
+		case r == (len(lines)-1)/2:
+			label = mid
+		}
+		out = append(out, dimStyle.Render(fmt.Sprintf("%*s ", gutter, label))+colourCells(l, owners[r], styles))
+	}
+	b := v.loadBounds
+	ticks, times := xAxis(b.Start, b.End, spec.Width, m.location())
+	pad := strings.Repeat(" ", gutter+1)
+	out = append(out, dimStyle.Render(pad+ticks), dimStyle.Render(pad+times))
+	if !anyPoint(p.data.Total) {
+		return append(out, noLoadText) // F5: gaps, not a flat zero line (FB5)
 	}
 	return append(out, legend(labels, colours, m.width))
 }

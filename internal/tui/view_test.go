@@ -270,12 +270,22 @@ func TestVCPULineFromEachSource(t *testing.T) {
 func TestVCPULineDrawnOnlyWhenKnown(t *testing.T) {
 	i := viewInst()
 	i.ProcessorVCPUs = 0
+	// The x-axis's tick line is drawn with ─ too; only chart rows count.
+	chartRows := func(v string) string {
+		var keep []string
+		for l := range strings.SplitSeq(v, "\n") {
+			if !strings.Contains(l, "┬") {
+				keep = append(keep, l)
+			}
+		}
+		return strings.Join(keep, "\n")
+	}
 	d := open(t, fakeWith(i)) // EC2 doesn't know the class
-	if strings.Contains(d.view(), "─") {
+	if strings.Contains(chartRows(d.view()), "─") {
 		t.Errorf("an unknown count drew a line (AC8):\n%s", d.view())
 	}
 	d = open(t, fakeWith(viewInst()))
-	if !strings.Contains(d.view(), "─") {
+	if !strings.Contains(chartRows(d.view()), "─") {
 		t.Errorf("a known count drew no line (AC8):\n%s", d.view())
 	}
 }
