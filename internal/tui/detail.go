@@ -430,14 +430,14 @@ func (m *Model) loadByWait() string {
 		return parts[0]
 	}
 	type share struct {
-		name string
+		name string // as AWS gave it: styleFor sanitises it
 		v    float64
 	}
 	var shares []share
 	rest := d.row.Total
 	for k, v := range d.row.ByWait {
 		if k < len(d.waits) && v > 0 {
-			shares = append(shares, share{sanitize.String(d.waits[k]), v})
+			shares = append(shares, share{d.waits[k], v})
 			rest -= v
 		}
 	}
@@ -446,7 +446,7 @@ func (m *Model) loadByWait() string {
 		shares = append(shares, share{"other", rest})
 	}
 	for _, sh := range shares {
-		parts = append(parts, m.st.styleFor(colours, sh.name).Render("■")+" "+sh.name+
+		parts = append(parts, m.st.styleFor(colours, sh.name).Render("■")+" "+sanitize.String(sh.name)+
 			fmt.Sprintf(" %.0f%%", 100*sh.v/d.row.Total))
 	}
 	return strings.Join(parts, "  ")

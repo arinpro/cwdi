@@ -111,3 +111,15 @@ func TestDetailBarMatchesTopSQLWhenRowsArriveUnsorted(t *testing.T) {
 		t.Errorf("load row %q, want Top SQL's bar %q, scaled to the heaviest row", l, want)
 	}
 }
+
+func TestDetailColoursAWaitWithABackslash(t *testing.T) {
+	f := fakeDetail()
+	f.TopSQLResult.Waits[0] = `Lock:a\b`
+	f.LoadResult.ByWait[0].Wait = `Lock:a\b`
+	d := openDetail(t, f, func(*Config) {})
+	colours := d.m.st.waitColours(&d.m.view)
+	want := d.m.st.styleFor(colours, `Lock:a\b`).Render("■")
+	if raw := rawLine(d.view(), "load "); !strings.Contains(raw, want+` Lock:a\\b`) {
+		t.Errorf("load row %q, want the wait's own colour, %q", raw, want)
+	}
+}
