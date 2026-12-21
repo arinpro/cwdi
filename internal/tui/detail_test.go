@@ -305,8 +305,8 @@ func TestDetailScrollsLongText(t *testing.T) {
 
 // hasLine reports whether a line of v ends with the word w.
 func hasLine(v, w string) bool {
-	for _, l := range strings.Split(v, "\n") {
-		if strings.HasSuffix(strings.TrimRight(l, " "), w) {
+	for _, l := range strings.Split(plain(v), "\n") {
+		if strings.HasSuffix(strings.TrimRight(unframe(l), " "), w) {
 			return true
 		}
 	}

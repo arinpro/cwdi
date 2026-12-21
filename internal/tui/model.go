@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,6 +58,8 @@ type Config struct {
 	VCPUs    VCPUs
 	// Now is the clock that stamps fetched data (spec F1, F2).
 	Now func() time.Time
+	// Version is cwdi's version, which the header's badge shows.
+	Version string
 	// Region and Profile name where cwdi is looking; Profile is "" for the
 	// SDK default chain.
 	Region, Profile string
@@ -158,7 +161,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Only a redraw: resizing never refetches (F10).
 		m.width, m.height = msg.Width, msg.Height
 		if m.screen == screenSQL {
-			m.detail.wrap(m.width)
+			m.detail.wrap(m.inner())
 		}
 		return m, nil
 	case tea.BackgroundColorMsg:
@@ -289,10 +292,11 @@ func (m *Model) syncKeys() {
 	set(live, &m.keys.Custom)
 }
 
-// profileName is how the UI names the profile: "default chain" without one.
+// profileName is how the UI names the profile: "default (SDK)" without
+// one.
 func (m *Model) profileName() string {
 	if m.cfg.Profile == "" {
-		return "default chain"
+		return "default (SDK)"
 	}
 	return m.cfg.Profile
 }
@@ -315,62 +319,155 @@ func (m *Model) View() tea.View {
 func (m *Model) render() string {
 	// Before the first size message the size is unknown, not small.
 	if m.width > 0 && (m.width < minWidth || m.height < minHeight) {
-		return fmt.Sprintf("terminal too small (need %d×%d)", minWidth, minHeight)
+		return m.tooSmall()
 	}
-	head := m.header()
-	var foot string
-	switch {
-	case m.screen == screenInstance && m.view.picker != nil:
-		foot = m.st.dim.Render(truncate(pickerKeys, m.width))
-	case m.showHelp:
-		foot = m.help.FullHelpView(m.keys.FullHelp())
-	default:
-		foot = m.help.ShortHelpView(m.keys.ShortHelp())
+	top := m.header()
+	if m.height >= roomyHeight {
+		top += "\n"
 	}
-	// The lines left for the body once the header, the footer (as tall as
-	// it is drawn now) and the two blank lines are placed.
-	lines := m.height - lipgloss.Height(head) - lipgloss.Height(foot) - 2
+	if c := m.crumb(); c != "" {
+		top += "\n" + c
+	}
+	foot := m.keyBar()
+	// The lines left for the body once the header, the breadcrumb and
+	// the key bar (as tall as it is drawn now) are placed.
+	lines := m.height - lipgloss.Height(top) - lipgloss.Height(foot)
 	var body string
 	switch m.screen {
 	case screenList:
 		if m.notice != "" {
-			body = m.st.err.Render(truncate(sanitize.String(m.notice), m.width)) + "\n"
-			lines--
+			body = m.st.err.Render(truncate(sanitize.String(m.notice), m.width)) + "\n" + m.renderList(lines-1)
+		} else {
+			body = m.renderList(lines)
 		}
-		body += m.renderList(lines)
 	case screenInstance:
 		body = m.renderInstance(lines)
 	case screenSQL:
 		body = m.renderDetail(lines)
 	}
-	return head + "\n\n" + body + "\n\n" + foot
+	return top + "\n" + fitLines(body, lines) + "\n" + foot
 }
 
-// header names where cwdi is looking: region, profile, the time range, and
-// the endpoint when it isn't AWS's own (AC24), plus a spinner while calls
-// are in flight (AC16). The values come from configuration, which can hold
-// anything, so they are sanitised like AWS strings. It's a bar: a badge and
-// where cwdi looks on the left, the range and the spinner at the right
-// edge. A fixed range says so, and its bounds take a line of their own so
-// they fit at 80 columns (R1b B7).
+// roomyHeight is the height from which a blank line sets the header off.
+const roomyHeight = 30
+
+// fitLines pads or cuts s to exactly n lines, so what follows it sits at
+// the same row whatever s holds. With n <= 0 (no size yet) s is kept.
+func fitLines(s string, n int) string {
+	if n <= 0 {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	for len(lines) < n {
+		lines = append(lines, "")
+	}
+	return strings.Join(lines[:n], "\n")
+}
+
+// inner is the width inside a panel's box: its borders and padding take
+// 4 cells. 0 while the size is unknown, as m.width is.
+func (m *Model) inner() int {
+	if m.width <= 0 {
+		return 0
+	}
+	return max(1, m.width-4)
+}
+
+// tooSmall is the screen shown below 80×24 (F10): the spec's words in a
+// box, the size now and the way out. A terminal too small for the box
+// gets the words alone.
+func (m *Model) tooSmall() string {
+	need := fmt.Sprintf("terminal too small (need %d×%d)", minWidth, minHeight)
+	if m.width < len(need)+4 || m.height < 7 {
+		return need
+	}
+	msg := []string{
+		lipgloss.NewStyle().Bold(true).Render(need),
+		"",
+		m.st.warn.Render(fmt.Sprintf("now %d×%d", m.width, m.height)),
+		m.st.dim.Render("resize the window, or press q to quit"),
+	}
+	body := make([]string, 0, m.height-2)
+	for range (m.height - 2 - len(msg)) / 2 {
+		body = append(body, "")
+	}
+	for _, l := range msg {
+		pad := max(0, (m.width-4-lipgloss.Width(l))/2)
+		body = append(body, strings.Repeat(" ", pad)+l)
+	}
+	return strings.Join(m.st.box(m.width, m.height, "cwdi", "", body, false), "\n")
+}
+
+// keyBar is the bottom line: the keys that act on the screen, or all of
+// them with ?, on the bar's fill across the width.
+func (m *Model) keyBar() string {
+	var keys string
+	switch {
+	case m.screen == screenInstance && m.view.picker != nil:
+		keys = m.st.dim.Render(pickerKeys)
+	case m.showHelp:
+		keys = m.help.FullHelpView(m.keys.FullHelp())
+	default:
+		keys = m.help.ShortHelpView(m.keys.ShortHelp())
+	}
+	lines := strings.Split(keys, "\n")
+	for k, l := range lines {
+		lines[k] = m.st.onFill(" "+truncate(l, max(1, m.width-2)), m.width)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// header is the bar at the top: cwdi's badge, then where it's looking
+// (region and profile), and the time range at the right edge with a
+// spinner while calls are in flight (AC16). The endpoint, when it isn't
+// AWS's own (AC24), and a fixed range's bounds (R1b B7) take lines of
+// their own. The values come from configuration, which can hold
+// anything, so they're sanitised like AWS strings.
 func (m *Model) header() string {
-	region, profile := sanitize.String(m.cfg.Region), sanitize.String(m.profileName())
-	right := "window " + m.rng.Name()
+	region, profile := sanitize.String(m.cfg.Region), sanitize.String(m.cfg.Profile)
+	label := func(l string) string { return m.st.dim.Render(l) }
+	value := func(v string) string { return lipgloss.NewStyle().Bold(true).Render(v) }
+	right := m.st.accent.Render("last " + m.rng.Name())
 	if m.rng.IsFixed() {
-		right = "fixed range"
+		right = m.st.accent.Render("fixed range")
 	}
 	if len(m.fetches) > 0 {
-		right += " " + m.spinner.View()
+		right += " " + m.st.accent.Render(m.spinner.View())
 	}
-	const badge = " cwdi "
-	// Cut from the right, a long profile gives way first, then the
-	// region, so the range and the spinner stay drawn.
-	l := fmt.Sprintf(" %s │ profile %s", region, profile)
+	right += " "
+	badge := " cwdi "
+	if v := sanitize.String(m.cfg.Version); v != "" {
+		badge = " cwdi " + v + " "
+	}
+	badge = m.st.badge.Render(badge)
+	// Where cwdi looks, from the most to the least said: the labels give
+	// way first, then the profile, so the region and range stay drawn.
+	withProfile := value(profile)
+	if profile == "" {
+		withProfile = value("default") + label(" (SDK)")
+	}
+	short := profile
+	if short == "" {
+		short = "default"
+	}
+	options := []string{
+		label("  region ") + value(region) + label("   profile ") + withProfile,
+		"  " + value(region) + label(" · ") + value(short),
+		"  " + value(region),
+	}
+	room := m.width - lipgloss.Width(badge) - lipgloss.Width(right) - 1
+	left := options[len(options)-1]
+	for _, o := range options {
+		if m.width <= 0 || lipgloss.Width(o) <= room {
+			left = o
+			break
+		}
+	}
 	if m.width > 0 {
-		l = truncate(l, max(1, m.width-len(badge)-lipgloss.Width(right)-1))
+		left = truncate(left, max(1, room))
 	}
-	pad := max(1, m.width-len(badge)-lipgloss.Width(l)-lipgloss.Width(right))
-	out := m.st.sel.Render(badge) + m.st.accent.Render(l) + strings.Repeat(" ", pad) + m.st.accent.Render(right)
+	pad := max(1, m.width-lipgloss.Width(badge)-lipgloss.Width(left)-lipgloss.Width(right))
+	out := badge + m.st.onFill(left+strings.Repeat(" ", pad)+right, max(0, m.width-lipgloss.Width(badge)))
 	if m.rng.IsFixed() {
 		out += "\n" + m.st.dim.Render(truncate(m.rangeText(), m.width))
 	}
@@ -378,6 +475,51 @@ func (m *Model) header() string {
 		out += "\n" + m.st.dim.Render(truncate("endpoint: "+sanitize.String(m.cfg.Endpoint), m.width))
 	}
 	return out
+}
+
+// crumb is the line under the header on an instance's screens: where you
+// are, then the instance's role, engine, class and status.
+func (m *Model) crumb() string {
+	if m.screen == screenList {
+		return ""
+	}
+	i := m.view.inst
+	// Not ›, which marks the selection.
+	sep := m.st.dim.Render(" / ")
+	path := m.st.dim.Render("instances") + sep + m.st.accent.Render(sanitize.String(i.ID))
+	if m.screen == screenSQL {
+		path += sep + m.st.accent.Render(fmt.Sprintf("SQL %d of %d", m.view.cursor+1, len(m.view.sql.data.Rows)))
+	}
+	dot := m.st.dim.Render(" · ")
+	engine := strings.TrimSpace(sanitize.String(i.Engine) + " " + sanitize.String(i.EngineVersion))
+	var rest []string
+	if role := m.roleText(i); role != "" {
+		rest = append(rest, m.st.role(role).Render(role))
+	}
+	if engine != "" {
+		rest = append(rest, engine)
+	}
+	class := sanitize.String(i.Class)
+	var status string
+	if s := sanitize.String(i.Status); s != "" {
+		status = m.st.status(s).Render("●") + " " + m.st.status(s).Render(s)
+	}
+	join := func(withClass bool) string {
+		parts := slices.Clone(rest)
+		if withClass && class != "" {
+			parts = append(parts, class)
+		}
+		if status != "" {
+			parts = append(parts, status)
+		}
+		return " " + strings.Join(append([]string{path}, parts...), dot)
+	}
+	// The class gives way first: the role and status say more.
+	line := join(true)
+	if m.width > 0 && lipgloss.Width(line) > m.width {
+		line = join(false)
+	}
+	return truncate(line, m.width)
 }
 
 // rangeText is a fixed range as the header shows it, in the selected zone:

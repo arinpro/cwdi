@@ -63,49 +63,52 @@ func TestListColoursStatusAndHeadings(t *testing.T) {
 	}
 }
 
-func TestTabMovesTheHeavyRule(t *testing.T) {
+func TestTabMovesTheAccentBorder(t *testing.T) {
 	d := open(t, hourFake())
-	sql, load := rawLine(d.view(), "top SQL"), rawLine(d.view(), "load (AAS)")
-	if !strings.HasPrefix(plain(sql), "━") || !strings.HasPrefix(plain(load), "─") {
-		t.Fatalf("with top SQL focused: rules %q and %q", plain(sql), plain(load))
+	sql, load := rawLine(d.view(), "Top SQL"), rawLine(d.view(), "Database load")
+	if !strings.HasPrefix(sql, opening(ts.edgeOn)) || !strings.HasPrefix(load, opening(ts.edge)) {
+		t.Fatalf("with top SQL focused: borders %q and %q", sql, load)
 	}
 	d.send(press("tab"))
-	sql, load = rawLine(d.view(), "top SQL"), rawLine(d.view(), "load (AAS)")
-	if !strings.HasPrefix(plain(sql), "─") || !strings.HasPrefix(plain(load), "━") {
-		t.Errorf("after Tab: rules %q and %q, want the heavy one on the chart", plain(sql), plain(load))
+	sql, load = rawLine(d.view(), "Top SQL"), rawLine(d.view(), "Database load")
+	if !strings.HasPrefix(sql, opening(ts.edge)) || !strings.HasPrefix(load, opening(ts.edgeOn)) {
+		t.Errorf("after Tab: borders %q and %q, want the accent on the chart", sql, load)
 	}
 }
 
 func TestSQLRowBarOnlyWithFocus(t *testing.T) {
 	d := open(t, hourFake())
-	reverse := opening(ts.sel)
-	if l := rawLine(d.view(), "SELECT * FROM orders"); !strings.Contains(l, reverse) || !strings.Contains(plain(l), "›") {
+	sel := opening(ts.sel)
+	l := rawLine(d.view(), "SELECT * FROM orders")
+	if !strings.Contains(l, sel) || !strings.Contains(plain(l), "›") {
 		t.Errorf("focused cursor row %q, want › and the bar", l)
 	}
-	l := rawLine(d.view(), "SELECT * FROM orders")
 	if lipgloss.Width(l) != d.m.width {
 		t.Errorf("cursor row is %d wide, want the full %d", lipgloss.Width(l), d.m.width)
 	}
-	// The wait bar sits between the two reversed spans, not inside one:
-	// reverse would invert its coloured blocks.
-	if parts := strings.Split(l, reverse); len(parts) != 3 || !strings.Contains(parts[1], "█") {
-		t.Errorf("cursor row %q, want the reverse to skip the wait bar", l)
+	// The selection runs behind the wait bar too: it's opened again
+	// after the bar's colours, and the row ends inside it.
+	if _, after, _ := strings.Cut(l, sel); !strings.Contains(after, "█") || strings.Count(l, sel) < 3 {
+		t.Errorf("cursor row %q, want the selection behind the wait bar", l)
 	}
-	if l := rawLine(d.view(), "UPDATE stock"); strings.Contains(l, reverse) {
+	if l := rawLine(d.view(), "UPDATE stock"); strings.Contains(l, sel) {
 		t.Errorf("another row %q has the bar", l)
 	}
 	d.send(press("tab"))
-	if l := rawLine(d.view(), "SELECT * FROM orders"); strings.Contains(l, reverse) {
+	if l := rawLine(d.view(), "SELECT * FROM orders"); strings.Contains(l, sel) {
 		t.Errorf("unfocused cursor row %q still has the bar", l)
 	}
 }
 
-func TestStatsLabelsSitInTheRuleWhenWide(t *testing.T) {
+func TestStatsHeadersWhenWide(t *testing.T) {
 	d := open(t, hourFake())
 	d.send(tea.WindowSizeMsg{Width: 120, Height: 30})
-	r := plain(rawLine(d.view(), "top SQL"))
-	if !strings.Contains(r, "calls/s") || !strings.Contains(r, "ms/call") || lipgloss.Width(r) != 120 {
-		t.Errorf("rule %q (%d wide), want the stats labels in it at 120 columns", r, lipgloss.Width(r))
+	h := rawLine(d.view(), "STATEMENT")
+	if p := plain(h); !strings.Contains(p, "CALLS/S") || !strings.Contains(p, "MS/CALL") || lipgloss.Width(h) != 120 {
+		t.Errorf("headings %q (%d wide), want the stats headings at 120 columns", p, lipgloss.Width(h))
+	}
+	if !strings.Contains(h, opening(ts.head)) {
+		t.Errorf("headings %q, want them bold", h)
 	}
 }
 
@@ -113,11 +116,11 @@ func TestHeaderBarRightAlignsTheRange(t *testing.T) {
 	d := drive(t, twoInstances())
 	d.settleAll()
 	h := strings.Split(d.view(), "\n")[0]
-	if p := plain(h); !strings.HasPrefix(p, " cwdi ") || !strings.HasSuffix(p, "window 1h") || lipgloss.Width(h) != d.m.width {
+	if p := plain(h); !strings.HasPrefix(p, " cwdi ") || !strings.HasSuffix(strings.TrimRight(p, " "), "last 1h") || lipgloss.Width(h) != d.m.width {
 		t.Errorf("header %q (%d wide), want the badge left and the range at the right edge of %d", p, lipgloss.Width(h), d.m.width)
 	}
-	if !strings.HasPrefix(h, opening(ts.sel)) {
-		t.Errorf("header %q doesn't start with the reverse badge", h)
+	if !strings.HasPrefix(h, opening(ts.badge)) {
+		t.Errorf("header %q doesn't start with the badge", h)
 	}
 }
 
@@ -136,7 +139,7 @@ func TestInstanceHeaderColoursRoleAndStatus(t *testing.T) {
 func TestCuesSurviveWithoutColour(t *testing.T) {
 	d := open(t, hourFake())
 	v := plain(d.view())
-	for _, want := range []string{"━ top SQL", "─ load (AAS)", "› ", "available"} {
+	for _, want := range []string{"╭─  Top SQL  ─", "╭─ Database load", "› ", "available"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("without colour the view lacks %q:\n%s", want, v)
 		}
@@ -208,23 +211,23 @@ func TestListStatesAreDim(t *testing.T) {
 			if tc.fake.Block == nil {
 				d.settleAll()
 			}
-			if l := rawLine(d.view(), tc.text); !strings.HasPrefix(l, opening(ts.dim)) {
+			if l := rawLine(d.view(), tc.text); !strings.Contains(l, opening(ts.dim)+tc.text) {
 				t.Errorf("%s line %q, want it dim", tc.name, l)
 			}
 		})
 	}
 }
 
-func TestPickerAndDetailTitlesAreRules(t *testing.T) {
+func TestPickerAndDetailAreBoxed(t *testing.T) {
 	d := open(t, hourFake())
 	d.send(press("c"))
-	if l := line(d.view(), "custom range"); !strings.HasPrefix(l, "━ custom range") {
-		t.Errorf("picker title %q, want a heavy rule", l)
+	if l := rawLine(d.view(), "custom range"); !strings.HasPrefix(plain(l), "╭─ custom range") || !strings.HasPrefix(l, opening(ts.edgeOn)) {
+		t.Errorf("picker title %q, want a box with the accent", l)
 	}
 	d.send(press("esc"))
 	d.send(press("enter"))
 	d.settleAll()
-	if l := line(d.view(), "SQL ·"); !strings.HasPrefix(l, "━ SQL ·") {
-		t.Errorf("detail title %q, want a heavy rule", l)
+	if l := rawLine(d.view(), "SQL ·"); !strings.HasPrefix(plain(l), "╭─ SQL ·") || !strings.HasPrefix(l, opening(ts.edgeOn)) {
+		t.Errorf("detail title %q, want a box with the accent", l)
 	}
 }

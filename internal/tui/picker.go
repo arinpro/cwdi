@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/arinpro/cwdi/internal/timerange"
 )
@@ -262,7 +263,8 @@ func pickerRange(p pickerState, loc *time.Location, now time.Time, retention tim
 // pickerKeys is the picker's key line, which replaces the footer.
 const pickerKeys = "tab relative/absolute • arrows move • enter apply • esc cancel"
 
-// renderPicker draws the picker in n lines at most, where top SQL was.
+// renderPicker draws the picker's box in n lines at most, where top SQL
+// was.
 func (m *Model) renderPicker(n int) []string {
 	p := m.view.picker
 	// The brackets mark the tab shown, in the rule's one colour.
@@ -271,7 +273,9 @@ func (m *Model) renderPicker(n int) []string {
 	if p.tab == tabAbsolute {
 		tabs = abs
 	}
-	out := []string{m.st.rule(fmt.Sprintf("custom range · %s · %s", tabs, m.zoneName()), m.width, true)}
+	title := lipgloss.NewStyle().Bold(true).Render("custom range · " + tabs)
+	right := m.st.dim.Render(m.zoneName())
+	var out []string
 	if p.tab == tabRelative {
 		for r, row := range grid {
 			var b strings.Builder
@@ -300,11 +304,9 @@ func (m *Model) renderPicker(n int) []string {
 	if p.err != "" {
 		out = append(out, m.st.err.Render(p.err))
 	}
-	for i, l := range out {
-		out[i] = truncate(l, m.width)
+	box := m.st.box(m.width, 0, title, right, out, true)
+	if len(box) > n {
+		box = m.st.box(m.width, max(2, n), title, right, out, true)
 	}
-	if len(out) > n {
-		out = out[:max(0, n)]
-	}
-	return out
+	return box
 }

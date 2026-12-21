@@ -101,6 +101,7 @@ func runWith(args []string, stdout, stderr io.Writer, d deps) int {
 		Insights:  session.Insights(),
 		VCPUs:     session.VCPUs(),
 		Now:       time.Now, // main is where the real clock is injected
+		Version:   version.Get().Version,
 		Region:    session.Region(),
 		Profile:   session.Profile(),
 		Endpoint:  session.Endpoint(),

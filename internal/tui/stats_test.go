@@ -28,7 +28,7 @@ func TestStatisticsShownAt110Columns(t *testing.T) {
 	d := open(t, withStats())
 	d.send(tea.WindowSizeMsg{Width: 110, Height: 30})
 	v := d.view()
-	if h := line(v, "top SQL"); !strings.Contains(h, "calls/s") || !strings.Contains(h, "rows/s") || !strings.Contains(h, "ms/call") {
+	if h := line(v, "CALLS/S"); !strings.Contains(h, "CALLS/S") || !strings.Contains(h, "ROWS/S") || !strings.Contains(h, "MS/CALL") {
 		t.Errorf("heading %q lacks the statistics' labels", h)
 	}
 	l := line(v, "SELECT * FROM orders")
@@ -36,8 +36,8 @@ func TestStatisticsShownAt110Columns(t *testing.T) {
 		t.Errorf("row %q lacks calls 12.50, rows 40.00 and 0.75 ms (B11)", l)
 	}
 	// Each label ends in the column its cells end in.
-	h := line(v, "top SQL")
-	for label, cell := range map[string]string{"calls/s": "12.50", "rows/s": "40.00", "ms/call": "0.75"} {
+	h := line(v, "CALLS/S")
+	for label, cell := range map[string]string{"CALLS/S": "12.50", "ROWS/S": "40.00", "MS/CALL": "0.75"} {
 		lc := lipgloss.Width(h[:strings.Index(h, label)+len(label)])
 		cc := lipgloss.Width(l[:strings.Index(l, cell)+len(cell)])
 		if lc != cc {
@@ -59,7 +59,7 @@ func TestStatisticsHiddenBelow110Columns(t *testing.T) {
 		d := open(t, withStats())
 		d.send(tea.WindowSizeMsg{Width: width, Height: 24})
 		v := d.view()
-		if strings.Contains(v, "calls/s") || strings.Contains(v, "12.50") {
+		if strings.Contains(v, "CALLS/S") || strings.Contains(v, "12.50") {
 			t.Errorf("at %d columns the statistics show (B12, FB11):\n%s", width, v)
 		}
 		if !strings.Contains(line(v, "SELECT * FROM orders"), "3.00") {
@@ -118,11 +118,11 @@ func TestLargeLoadKeepsColumnsAligned(t *testing.T) {
 	d := open(t, f)
 	d.send(tea.WindowSizeMsg{Width: 110, Height: 30})
 	v := d.view()
-	h, l := line(v, "top SQL"), line(v, "SELECT * FROM orders")
+	h, l := line(v, "CALLS/S"), line(v, "SELECT * FROM orders")
 	if !strings.Contains(l, "  1.2k ") {
 		t.Errorf("row %q: want the load compacted to 1.2k", l)
 	}
-	lc := lipgloss.Width(h[:strings.Index(h, "calls/s")+len("calls/s")])
+	lc := lipgloss.Width(h[:strings.Index(h, "CALLS/S")+len("CALLS/S")])
 	cc := lipgloss.Width(l[:strings.Index(l, "12.50")+len("12.50")])
 	if lc != cc {
 		t.Errorf("label ends at column %d, its cell at %d: a large load shifted the row", lc, cc)

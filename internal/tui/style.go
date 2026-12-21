@@ -14,8 +14,14 @@ import (
 // the heavy rule of the focused panel, the status word.
 type styles struct {
 	accent, dim, err, ok, warn, info lipgloss.Style
-	// sel is the selection bar, and bar the header and key bars' fill.
+	// sel is the selection bar, and fill the header and key bars'.
 	sel, fill lipgloss.Style
+	// badge is cwdi's name and version at the header's left, and tab a
+	// panel's title drawn as a tab, such as Top SQL's.
+	badge, tab lipgloss.Style
+	// edge is a panel's border, and edgeOn the border of the panel with
+	// focus.
+	edge, edgeOn lipgloss.Style
 	// head is a table's column headings. Not underlined: lipgloss
 	// underlines cell by cell, splitting the words.
 	head lipgloss.Style
@@ -35,6 +41,10 @@ func newStyles(t theme) styles {
 		info:   lipgloss.NewStyle().Foreground(t.info),
 		sel:    lipgloss.NewStyle().Background(t.selection),
 		fill:   lipgloss.NewStyle().Background(t.surface),
+		badge:  lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
+		tab:    lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
+		edge:   lipgloss.NewStyle().Foreground(t.dim),
+		edgeOn: lipgloss.NewStyle().Foreground(t.accent),
 		head:   lipgloss.NewStyle().Bold(true),
 		other:  lipgloss.NewStyle().Foreground(t.other),
 		line:   lipgloss.NewStyle().Foreground(t.line),
@@ -84,29 +94,6 @@ func (s styles) role(role string) lipgloss.Style {
 	return lipgloss.NewStyle()
 }
 
-// rule is a panel's title line, filling width: heavy and in the accent
-// when the panel has focus, light and dim when it hasn't.
-func (s styles) rule(title string, width int, focused bool) string {
-	return s.ruleInset(title, width, focused, 0, "")
-}
-
-// ruleInset is a rule with inset over it from column at, such as column
-// labels sitting in the line over their columns. An inset that doesn't
-// fit after the title is left out.
-func (s styles) ruleInset(title string, width int, focused bool, at int, inset string) string {
-	line, style := "─", s.dim
-	if focused {
-		line, style = "━", s.accent
-	}
-	head := line + " " + truncate(title, max(1, width-4)) + " "
-	cells := []rune(head + strings.Repeat(line, max(0, width-lipgloss.Width(head))))
-	// Every cell is one rune: the lines, and titles of narrow text.
-	if in := []rune(inset); len(in) > 0 && at > lipgloss.Width(head) && at+len(in) <= len(cells) {
-		copy(cells[at:], in)
-	}
-	return style.Render(string(cells))
-}
-
 // panelStatus is a panel's status line: the failure, and, when older data
 // is still shown, that it's stale and since when (F1, F2). "" if fine.
 func (s styles) panelStatus(err error, have bool, fetched, text string) string {
@@ -119,3 +106,84 @@ func (s styles) panelStatus(err error, have bool, fetched, text string) string {
 	}
 	return out
 }
+
+// box frames body in a rounded border width cells wide: title and right
+// sit in the top border, each body line is padded or cut to the inside
+// with a cell of space either side, and the border takes the accent when
+// the panel has focus. With height > 0 the box is exactly that tall,
+// padded with blank lines or cut; else it's as tall as body. title and
+// right may carry their own styles; right is cut before title.
+func (s styles) box(width, height int, title, right string, body []string, focused bool) []string {
+	return s.frame(width, height, title, right, body, focused, 1)
+}
+
+// frame is box with pad cells of space inside each side: 1 for most
+// panels, 0 for a table whose rows start with a marker column of their
+// own.
+func (s styles) frame(width, height int, title, right string, body []string, focused bool, pad int) []string {
+	edge := s.edge
+	if focused {
+		edge = s.edgeOn
+	}
+	inner := max(1, width-2-2*pad)
+	// The top: "╭─ title ─…─ right ─╮", or "╭─ title ─…─╮" without right.
+	const frame = 6           // the cells of "╭─ " and " ─╮"
+	room := width - frame - 1 // at least one ─ between the parts
+	if right != "" {
+		right = truncate(right, max(0, room-lipgloss.Width(title)-2))
+		if lipgloss.Width(right) <= 1 {
+			right = ""
+		}
+	}
+	extra := 0
+	if right != "" {
+		extra = lipgloss.Width(right) + 2
+	}
+	title = truncate(title, max(1, room-extra))
+	fill := max(1, width-frame-lipgloss.Width(title)-extra)
+	top := edge.Render("╭─ ") + title + edge.Render(" "+strings.Repeat("─", fill))
+	if right != "" {
+		top += " " + right + " "
+	}
+	top += edge.Render("─╮")
+
+	if height > 0 {
+		body = body[:min(len(body), max(0, height-2))]
+	}
+	out := make([]string, 0, len(body)+2)
+	out = append(out, top)
+	side := edge.Render("│")
+	space := strings.Repeat(" ", pad)
+	line := func(l string) string {
+		l = truncate(l, inner)
+		return side + space + l + strings.Repeat(" ", max(0, inner-lipgloss.Width(l))) + space + side
+	}
+	for _, l := range body {
+		out = append(out, line(l))
+	}
+	for height > 0 && len(out) < height-1 {
+		out = append(out, line(""))
+	}
+	return append(out, edge.Render("╰"+strings.Repeat("─", max(0, width-2))+"╯"))
+}
+
+// onFill puts line on the bar fill, padded to width: the header and key
+// bars. Styles inside line end with a reset, which would end the fill
+// too, so the fill is opened again after each.
+func (s styles) onFill(line string, width int) string {
+	return s.on(s.fill, line, width)
+}
+
+// on puts line on bg's background, padded to width, keeping the colours
+// of what's inside it: bg is opened again after each reset in line.
+func (s styles) on(bg lipgloss.Style, line string, width int) string {
+	open, _, _ := strings.Cut(bg.Render("x"), "x")
+	if open == "" { // no colour: nothing to keep open
+		return line + strings.Repeat(" ", max(0, width-lipgloss.Width(line)))
+	}
+	line += strings.Repeat(" ", max(0, width-lipgloss.Width(line)))
+	return open + strings.ReplaceAll(line, reset, reset+open) + reset
+}
+
+// reset is the sequence lipgloss ends a styled run with.
+const reset = "\x1b[m"

@@ -145,29 +145,13 @@ func (m *Model) keepCursorOn(id string) {
 	m.view.cursor = max(0, min(m.view.cursor, len(rows)-1))
 }
 
-// renderInstance draws the instance view in lines lines: a title, the
-// load panel and the top-SQL panel below it (AC5).
+// renderInstance draws the instance view in lines lines, under the
+// breadcrumb: the load panel, and the top-SQL panel or the range picker
+// below it (AC5).
 func (m *Model) renderInstance(lines int) string {
 	v := &m.view
 	i := v.inst
-	engine := strings.TrimSpace(sanitize.String(i.Engine) + " " + sanitize.String(i.EngineVersion))
-	// The role comes right after the identifier, so a narrow terminal cuts
-	// the class and status before it (B13).
-	// The identifier in the accent, the role and status in their colours;
-	// the separators stay unstyled, so the colours never split a word.
-	parts := []string{m.st.accent.Render(sanitize.String(i.ID))}
-	if role := m.roleText(i); role != "" {
-		parts = append(parts, m.st.role(role).Render(role))
-	}
-	for _, s := range []string{engine, sanitize.String(i.Class)} {
-		if s != "" {
-			parts = append(parts, s)
-		}
-	}
-	if s := sanitize.String(i.Status); s != "" {
-		parts = append(parts, m.st.status(s).Render(s))
-	}
-	out := []string{truncate(strings.Join(parts, " · "), m.width)}
+	var out []string
 	if note := m.roleNote(i); note != "" {
 		out = append(out, m.st.dim.Render(truncate(note, m.width)))
 	}
@@ -180,21 +164,20 @@ func (m *Model) renderInstance(lines int) string {
 	case v.rangeErr != nil:
 		out = append(out, m.st.err.Render(truncate(v.rangeErr.Error(), m.width)))
 		if v.picker != nil { // the way out of a refused range (B4)
-			out = append(out, "")
 			out = append(out, m.renderPicker(lines-len(out))...)
 		}
 	default:
-		avail := lines - len(out) // the header, and the role note if any
-		// 3 chart rows for the y-axis's 3 labels, with a status line too.
-		loadLines := max(8, avail*2/5)
+		avail := lines - len(out) // less the role note if any
 		colours := m.st.waitColours(v)
-		out = append(out, m.loadPanel(loadLines, colours)...)
-		out = append(out, "")
+		var below []string
 		if v.picker != nil {
-			out = append(out, m.renderPicker(avail-loadLines-1)...)
+			below = m.renderPicker(avail - minChartLines)
 		} else {
-			out = append(out, m.sqlPanel(avail-loadLines-1, colours)...)
+			below = m.sqlPanel(avail-minChartLines, colours)
 		}
+		// The chart takes what the panel below doesn't need.
+		out = append(out, m.loadPanel(max(minChartLines, avail-len(below)), colours)...)
+		out = append(out, below...)
 	}
 	if lines > 0 && len(out) > lines {
 		out = out[:lines]
@@ -202,18 +185,33 @@ func (m *Model) renderInstance(lines int) string {
 	return strings.Join(out, "\n")
 }
 
-// loadPanel draws the chart in n lines: a caption, a status line when the
-// last fetch failed, the chart and its legend (AC6, AC8).
+// minChartLines is the least the load panel takes, borders included: 5
+// chart rows (the y-axis's 3 labels need 3), the 2 time-axis lines and
+// the legend.
+const minChartLines = 2 + 5 + 3
+
+// loadPanel draws the chart's box in n lines: a status line when the
+// last fetch failed, the chart, its time axis and its legend, under a
+// caption naming the zone and the vCPU count (AC6, AC8).
 func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	v := &m.view
 	p := &v.load
+	w := m.inner()
+	focused := v.focus == focusChart
+	title := lipgloss.NewStyle().Bold(true).Render("Database load")
+	if m.width >= statsWidth {
+		title += m.st.dim.Render(" · average active sessions by wait")
+	} else {
+		title += m.st.dim.Render(" · AAS")
+	}
+	right := m.st.dim.Render(m.zoneName() + " · " + m.vcpuLabel())
 	status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), errorText(p.err))
+	var out []string
+	if status != "" {
+		out = append(out, status)
+	}
 	if !p.have {
-		out := []string{m.st.rule("load", m.width, v.focus == focusChart)}
-		if status != "" {
-			out = append(out, truncate(status, m.width))
-		}
-		return out
+		return m.st.box(m.width, 0, title, right, out, focused)
 	}
 	series, labels := loadSeries(p.data)
 	// All-zero or tiny load keeps a readable scale: the vCPU count, else
@@ -227,22 +225,18 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	var scale float64
 	var top, mid, zero string
 	for {
-		spec.Width = max(1, m.width-gutter-1)
+		spec.Width = max(1, w-gutter-1)
 		scale = chart.Scale(spec)
 		top, mid, zero = yLabels(scale)
-		if w := max(len(top), len(mid)); w > gutter {
-			gutter = w
+		if lw := max(len(top), len(mid)); lw > gutter {
+			gutter = lw
 			continue
 		}
 		break
 	}
-	caption := fmt.Sprintf("load (AAS) · %s · %s", m.zoneName(), m.vcpuLabel())
-	out := []string{m.st.rule(caption, m.width, v.focus == focusChart)}
-	if status != "" {
-		out = append(out, truncate(status, m.width))
-	}
-	// Under the chart: the tick line, the time labels and the legend.
-	spec.Height = max(1, n-len(out)-3)
+	// Under the chart: the tick line, the time labels and the legend,
+	// all inside the box's borders.
+	spec.Height = max(1, n-2-len(out)-3)
 	lines, owners := chart.Plot(spec)
 	styles := make([]lipgloss.Style, len(labels))
 	for k, l := range labels {
@@ -266,9 +260,11 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	pad := strings.Repeat(" ", gutter+1)
 	out = append(out, m.st.dim.Render(pad+ticks), m.st.dim.Render(pad+times))
 	if !anyPoint(p.data.Total) {
-		return append(out, noLoadText) // F5: gaps, not a flat zero line (FB5)
+		out = append(out, noLoadText) // F5: gaps, not a flat zero line (FB5)
+	} else {
+		out = append(out, m.st.legend(labels, colours, w))
 	}
-	return append(out, m.st.legend(labels, colours, m.width))
+	return m.st.box(m.width, n, title, right, out, focused)
 }
 
 // vcpuLabel names the chart's line: the count, or unknown with why when a
@@ -293,8 +289,12 @@ func shortError(err error) string {
 	return sanitize.String(err.Error())
 }
 
-// sqlPanel draws top SQL in n lines: a heading, a status line when the
-// last fetch failed, and a row per statement (AC10).
+// maxSQLRows is the most top-SQL rows the panel shows.
+const maxSQLRows = 25
+
+// sqlPanel draws top SQL's box in at most n lines, and only as many as
+// it needs: a status line when the last fetch failed, the column
+// headings and a row per statement (AC10).
 func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	v := &m.view
 	p := &v.sql
@@ -308,32 +308,36 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	// call alone, so the panel needs nothing from the chart (F4).
 	wide := m.width >= statsWidth
 	focused := v.focus == focusSQL
-	var labels string
-	if wide {
-		// The labels sit in the rule over their cells: after the marker,
-		// load and bar.
-		labels = fmt.Sprintf("%8s %8s %8s ", "calls/s", "rows/s", "ms/call")
-	}
-	out := []string{m.st.ruleInset("top SQL · load (AAS)", m.width, focused, 2+7+barWidth+1, labels)}
+	w := m.inner()
+	title := m.st.tab.Render(" Top SQL ")
+	var right string
+	var out []string
 	if status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
-		out = append(out, truncate(status, m.width))
-	}
-	if !p.have {
-		return out
+		out = append(out, status)
 	}
 	rows := sortedRows(p.data)
-	if len(rows) == 0 {
-		return append(out, noSQLText)
+	switch {
+	case !p.have:
+		return m.st.box(m.width, 0, title, right, out, focused)
+	case len(rows) == 0:
+		return m.st.box(m.width, 0, title, right, append(out, noSQLText), focused)
 	}
+	right = m.st.dim.Render("load in AAS · " + plural(len(rows), "statement", "statements"))
+	// The headings sit over their cells: after the marker, load and bar.
+	head := fmt.Sprintf("  %6s %-*s ", "LOAD", barWidth, "WAITS")
+	if wide {
+		head += fmt.Sprintf("%8s %8s %8s ", "CALLS/S", "ROWS/S", "MS/CALL")
+	}
+	out = append(out, m.st.head.Render(head+"STATEMENT"))
 	top := rows[0].Total
-	rows = rows[:min(len(rows), 25)]
-	room := n - len(out)
+	rows = rows[:min(len(rows), maxSQLRows)]
+	room := min(len(rows), n-2-len(out))
 	if room <= 0 {
-		return out // no room, as before the first size message
+		return m.st.box(m.width, 0, title, right, out, focused)
 	}
 	// The rows shown keep the cursor in view.
 	start := max(0, min(v.cursor-room+1, len(rows)-room))
-	for k, r := range rows[start:min(len(rows), start+room)] {
+	for k, r := range rows[start : start+room] {
 		selected := focused && start+k == v.cursor
 		marker := "  "
 		if selected {
@@ -344,16 +348,15 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		if wide {
 			rest += statCells(r)
 		}
-		rest += truncate(oneLine(sanitize.String(r.Text)), m.width-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
+		rest += truncate(oneLine(sanitize.String(r.Text)), w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
+		row := lead + m.st.bar(r, p.data.Waits, top, colours) + rest
 		if selected {
-			// The bar covers all but the wait bar, whose coloured blocks
-			// reverse would invert.
-			rest += strings.Repeat(" ", max(0, m.width-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest)))
-			lead, rest = m.st.sel.Render(lead), m.st.sel.Render(rest)
+			// The selection fills the row, behind the wait bar's colours.
+			row = m.st.on(m.st.sel, row, w)
 		}
-		out = append(out, lead+m.st.bar(r, p.data.Waits, top, colours)+rest)
+		out = append(out, row)
 	}
-	return out
+	return m.st.box(m.width, 0, title, right, out, focused)
 }
 
 func cmpDesc(a, b float64) int {

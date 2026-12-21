@@ -227,8 +227,17 @@ func cells(i aws.Instance) []string {
 	return out
 }
 
-// renderList draws the list screen in the given number of lines.
+// renderList draws the list screen's box in the given number of lines.
 func (m *Model) renderList(lines int) string {
+	title := lipgloss.NewStyle().Bold(true).Render("Instances") + m.st.dim.Render(" · "+sanitize.String(m.cfg.Region))
+	// The borders take 2 of the lines.
+	return strings.Join(m.st.frame(m.width, max(0, lines), title, "", strings.Split(m.listBody(lines-2), "\n"), true, 0), "\n")
+}
+
+// listBody is what the list's box holds in lines lines: the table and
+// the status line under it, or why there's no table.
+func (m *Model) listBody(lines int) string {
+	w := m.listWidth()
 	l := &m.list
 	var b strings.Builder
 	rows := l.visible()
@@ -242,7 +251,7 @@ func (m *Model) renderList(lines int) string {
 		b.WriteString(m.st.dim.Render("listing cancelled · press r to reload") + "\n")
 	case len(l.rows) == 0 && l.done:
 		line := fmt.Sprintf("no RDS/Aurora instances in %s (profile %s)", sanitize.String(m.cfg.Region), sanitize.String(m.profileName())) // F8
-		b.WriteString(m.st.dim.Render(truncate(line, m.width)) + "\n")
+		b.WriteString(m.st.dim.Render(truncate(line, w)) + "\n")
 	case len(l.rows) > 0 && l.err != nil:
 		// The status line says it failed; the cause takes one line below.
 		b.WriteString(m.table(rows, lines-3))
@@ -262,15 +271,16 @@ const retryHint = "listing failed · press r to retry"
 // listErrorCause is the failed listing's error, sanitised and wrapped to the
 // terminal's width in at most n lines, the last cut short with … if need be.
 func (m *Model) listErrorCause(n int) string {
+	w := m.listWidth()
 	cause := sanitize.String(m.list.err.Error())
-	if m.width <= 1 {
+	if w <= 1 {
 		return cause
 	}
-	lines := strings.Split(lipgloss.NewStyle().Width(m.width).Render(cause), "\n")
+	lines := strings.Split(lipgloss.NewStyle().Width(w).Render(cause), "\n")
 	if len(lines) > n {
 		lines = lines[:n]
 		last := strings.TrimRight(lines[n-1], " ")
-		lines[n-1] = truncate(last+" …", m.width) // marks the cut even when last fits
+		lines[n-1] = truncate(last+" …", w) // marks the cut even when last fits
 	}
 	return strings.Join(lines, "\n")
 }
@@ -278,6 +288,7 @@ func (m *Model) listErrorCause(n int) string {
 // table draws rows under column headings, at most height rows, keeping the
 // cursor in view.
 func (m *Model) table(rows []aws.Instance, height int) string {
+	w := m.listWidth()
 	all := make([][]string, len(rows))
 	widths := make([]int, len(columns))
 	for c, h := range columns {
@@ -295,10 +306,10 @@ func (m *Model) table(rows []aws.Instance, height int) string {
 	for _, w := range widths {
 		natural += w
 	}
-	if natural+2+len(sep)*(len(widths)-1) > m.width {
+	if natural+2+len(sep)*(len(widths)-1) > w {
 		sep = " "
 	}
-	fit(widths, m.width-2-len(sep)*(len(widths)-1)) // less the cursor marker and the gaps
+	fit(widths, w-2-len(sep)*(len(widths)-1)) // less the cursor marker and the gaps
 
 	var b strings.Builder
 	b.WriteString("  " + m.st.head.Render(joinCells(columns, widths, sep)))
@@ -310,7 +321,7 @@ func (m *Model) table(rows []aws.Instance, height int) string {
 			// The bar spans the width; its cells take no colours of
 			// their own, which would end the reverse early.
 			row := "› " + joinCells(all[r], widths, sep)
-			b.WriteString(m.st.sel.Render(row+strings.Repeat(" ", max(0, m.width-lipgloss.Width(row)))) + "\n")
+			b.WriteString(m.st.on(m.st.sel, row, w) + "\n")
 			continue
 		}
 		cells := padCells(all[r], widths)
@@ -371,6 +382,7 @@ func padCells(cells []string, widths []int) []string {
 // listStatus is the line under the list: the filter, the count, what is
 // hidden, and whether the listing is still loading or was cancelled.
 func (m *Model) listStatus(shown int) string {
+	w := m.listWidth()
 	l := &m.list
 	var filter, count, hidden, state string
 	text, caret := sanitize.String(l.filter), ""
@@ -398,10 +410,10 @@ func (m *Model) listStatus(shown int) string {
 	join := func() string { return joinNonEmpty(" · ", filter, count, hidden, state) }
 	// Too wide for the terminal: the hidden-engine count goes first, then
 	// the filter gives way, keeping its end, where the user is typing.
-	if m.width > 0 && lipgloss.Width(join()) > m.width {
+	if w > 0 && lipgloss.Width(join()) > w {
 		hidden = ""
 	}
-	if over := lipgloss.Width(join()) - m.width; m.width > 0 && over > 0 && filter != "" {
+	if over := lipgloss.Width(join()) - w; w > 0 && over > 0 && filter != "" {
 		filter = "/…" + tail(text, max(0, lipgloss.Width(text)-over-1)) + caret
 	}
 	// The rest fits in the 80 cells cwdi needs (F10): the count takes
@@ -420,6 +432,16 @@ func joinNonEmpty(sep string, parts ...string) string {
 		}
 	}
 	return strings.Join(kept, sep)
+}
+
+// listWidth is the width inside the list's box, which has no padding:
+// its rows start with the cursor's marker column. 0 while the size is
+// unknown.
+func (m *Model) listWidth() int {
+	if m.width <= 0 {
+		return 0
+	}
+	return max(1, m.width-2)
 }
 
 // plural is n followed by one or many, as n requires.

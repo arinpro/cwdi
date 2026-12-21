@@ -187,11 +187,11 @@ func TestHeaderShowsEndpointOnlyWhenOverridden(t *testing.T) {
 	}
 }
 
-func TestHeaderNamesTheDefaultChainWithoutAProfile(t *testing.T) {
+func TestHeaderNamesTheSDKDefaultWithoutAProfile(t *testing.T) {
 	c := testConfig(&awstest.Fake{})
 	c.Profile = ""
-	if got := sized(t, c).View().Content; !strings.Contains(got, "default chain") {
-		t.Errorf("View() without a profile =\n%s\nwant it to say \"default chain\"", got)
+	if got := plain(sized(t, c).View().Content); !strings.Contains(got, "default (SDK)") {
+		t.Errorf("View() without a profile =\n%s\nwant it to say \"default (SDK)\"", got)
 	}
 }
 

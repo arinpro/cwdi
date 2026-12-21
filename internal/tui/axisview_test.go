@@ -60,7 +60,7 @@ func TestChartShowsAxesAndZone(t *testing.T) {
 	if l := xLabels(t, v); !strings.Contains(l, "11:00") || !strings.Contains(l, "12:00") {
 		t.Errorf("x-axis %q, want 11:00 to 12:00 for the last hour (B8)", l)
 	}
-	if c := line(v, "load (AAS) ·"); !strings.Contains(c, "local") {
+	if c := line(v, "Database load"); !strings.Contains(c, "local") {
 		t.Errorf("caption %q, want the zone (B8)", c)
 	}
 }
@@ -77,7 +77,7 @@ func TestZSwitchesZoneWithoutACall(t *testing.T) {
 	if l := xLabels(t, v); !strings.Contains(l, "11:00") || !strings.Contains(l, "12:00") {
 		t.Errorf("x-axis %q after z, want 11:00 to 12:00 in UTC (B9)", l)
 	}
-	if c := line(v, "load (AAS) ·"); !strings.Contains(c, "UTC") {
+	if c := line(v, "Database load"); !strings.Contains(c, "UTC") {
 		t.Errorf("caption %q after z, want UTC", c)
 	}
 	d.send(press("z"))
