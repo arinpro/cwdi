@@ -58,8 +58,9 @@ type pickerState struct {
 }
 
 // openPicker opens the picker on the range shown, in the zone shown (B9):
-// a relative window on its grid cell, a fixed range on its fields. The
-// other tab starts from the same instants.
+// a relative window on its grid cell, or typed when the grid hasn't it, so
+// Enter keeps it; a fixed range on its fields. The other tab starts from
+// the same instants.
 func (m *Model) openPicker() {
 	p := &pickerState{}
 	loc := m.location()
@@ -67,10 +68,11 @@ func (m *Model) openPicker() {
 	if m.rng.IsFixed() {
 		p.tab = tabAbsolute
 	} else {
+		p.typed = m.rng.Name()
 		for r, row := range grid {
 			for c, d := range row {
 				if d == m.rng.Span {
-					p.row, p.col = r, c
+					p.row, p.col, p.typed = r, c, ""
 				}
 			}
 		}

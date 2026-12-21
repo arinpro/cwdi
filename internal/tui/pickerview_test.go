@@ -369,3 +369,48 @@ func TestTypedWindowTakesOnlyDigitsAndUnits(t *testing.T) {
 		t.Errorf("typed %q, want only digits and units, up to 5 (B4)", got)
 	}
 }
+
+func TestPickerShowsUnderARangeError(t *testing.T) {
+	fk := hourFake()
+	d := openConfig(t, fk, func(c *Config) { c.Range = timerange.Relative(30 * 24 * time.Hour) }) // past 7 days' retention
+	if d.m.view.rangeErr == nil {
+		t.Fatal("no range error to start from")
+	}
+	d.send(press("c"))
+	if v := d.view(); !strings.Contains(v, "custom range") || !strings.Contains(v, "retention") {
+		t.Fatalf("the picker or the error isn't drawn:\n%s", v)
+	}
+	loads := fk.Calls("Load")
+	for range len("30d") { // it opens on the window shown, typed
+		d.send(backspace)
+	}
+	d.typeText("1h")
+	d.send(press("enter"))
+	d.settleAll()
+	if d.m.view.rangeErr != nil || fk.Calls("Load") != loads+1 {
+		t.Errorf("picking 1h left error %v and made %d calls, want a fetch (B4)", d.m.view.rangeErr, fk.Calls("Load")-loads)
+	}
+}
+
+func TestPickerOpensOnTheRangeShownNotTheOneBefore(t *testing.T) {
+	fk := hourFake()
+	from, to := testNow.Add(-2*time.Hour), testNow.Add(-time.Hour)
+	d := openConfig(t, fk, func(c *Config) { c.Range = timerange.Fixed(from, to) })
+	fk.Block = make(chan struct{})
+	defer close(fk.Block)
+	d.send(press("t")) // a window; its load hasn't answered
+	d.send(press("c"))
+	if got := d.m.view.picker.fields[3]; got != "12:00:00" {
+		t.Errorf("end time %q, want now (12:00:00), not the fixed range's end (B4)", got)
+	}
+}
+
+func TestPickerOpensAWindowOffTheGridAsTyped(t *testing.T) {
+	d := openConfig(t, hourFake(), func(c *Config) { c.Range = timerange.Relative(90 * time.Minute) })
+	d.send(press("c"))
+	d.send(press("enter"))
+	d.settleAll()
+	if d.m.rng.IsFixed() || d.m.rng.Span != 90*time.Minute {
+		t.Errorf("Enter on opening changed 90m to %v, want it kept (B4)", d.m.rng)
+	}
+}

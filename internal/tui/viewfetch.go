@@ -329,6 +329,7 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	// marked stale, so the panels start empty.
 	m.cancelPanels()
 	m.view.load = panel[aws.Load]{id: noFetch}
+	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
 	m.view.sql = panel[aws.TopSQL]{id: noFetch}
 	m.view.cursor = 0
 	if wasFixed && !r.IsFixed() {

@@ -174,6 +174,10 @@ func (m *Model) renderInstance(lines int) string {
 		out = append(out, piOffText)
 	case v.rangeErr != nil:
 		out = append(out, errStyle.Render(truncate(v.rangeErr.Error(), m.width)))
+		if v.picker != nil { // the way out of a refused range (B4)
+			out = append(out, "")
+			out = append(out, m.renderPicker(lines-len(out))...)
+		}
 	default:
 		avail := lines - len(out) // the header, and the role note if any
 		// 3 chart rows for the y-axis's 3 labels, with a status line too.
