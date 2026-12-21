@@ -15,6 +15,8 @@ type theme struct {
 	text, muted, dim color.Color
 	// accent marks what has focus; onAccent is text on an accent fill.
 	accent, onAccent color.Color
+	// surface fills the header and key bars; selection the selected row.
+	surface, selection color.Color
 	// ok, warn, err and info colour statuses and roles.
 	ok, warn, err, info color.Color
 	// line is the chart's vCPU line; other is the "other" wait.
@@ -23,14 +25,35 @@ type theme struct {
 	waits []color.Color
 }
 
-// newTheme is the UI's theme: the terminal's own 16 colours.
-func newTheme() theme {
+// newTheme is the theme for a dark background, or a light one. Colours
+// are full 24-bit: Bubble Tea's renderer lowers them to what the terminal
+// shows, 256 or 16 colours, and NO_COLOR drops them. Ordinary text keeps
+// the terminal's own colour, so it reads even if the background guess is
+// wrong.
+func newTheme(dark bool) theme {
 	c := lipgloss.Color
+	if dark {
+		return theme{
+			text: lipgloss.NoColor{}, muted: c("#8d96a0"), dim: c("#4c5561"),
+			accent: c("#79aef8"), onAccent: c("#0d1117"),
+			surface: c("#171c24"), selection: c("#1d2a3f"),
+			ok: c("#5fc27e"), warn: c("#d9a53f"), err: c("#f2777a"), info: c("#6fc3df"),
+			line: c("#f2777a"), other: c("#7b8591"),
+			waits: []color.Color{
+				c("#5b9cf6"), c("#b28cf1"), c("#e0b44c"), c("#5fc27e"), c("#ef8354"),
+				c("#6fc3df"), c("#e86fa8"), c("#a3c76b"), c("#c9a26b"), c("#8fa8ff"),
+			},
+		}
+	}
 	return theme{
-		text: lipgloss.NoColor{}, muted: c("8"), dim: c("8"),
-		accent: c("12"), onAccent: lipgloss.NoColor{},
-		ok: c("2"), warn: c("3"), err: c("9"), info: c("6"),
-		line: c("9"), other: c("8"),
-		waits: []color.Color{c("2"), c("4"), c("3"), c("5"), c("6"), c("10"), c("12"), c("11"), c("13"), c("14")},
+		text: lipgloss.NoColor{}, muted: c("#59636e"), dim: c("#a3abb5"),
+		accent: c("#2563d4"), onAccent: c("#ffffff"),
+		surface: c("#eef1f5"), selection: c("#dce7fb"),
+		ok: c("#1a7f37"), warn: c("#9a6700"), err: c("#cf222e"), info: c("#0b6e99"),
+		line: c("#cf222e"), other: c("#8c959f"),
+		waits: []color.Color{
+			c("#2f6fde"), c("#8a63d2"), c("#bf8700"), c("#2da44e"), c("#d4622b"),
+			c("#0b6e99"), c("#bf3989"), c("#5a8a1f"), c("#8a6a2f"), c("#4a5fd0"),
+		},
 	}
 }

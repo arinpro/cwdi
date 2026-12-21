@@ -702,7 +702,7 @@ func TestTopSQLBarSplitsByWait(t *testing.T) {
 		return lipgloss.NewStyle().Transform(func(in string) string { return strings.Repeat(s, len([]rune(in))) })
 	}
 	colours := map[string]lipgloss.Style{"CPU": tag("C"), "IO": tag("I")}
-	s := newStyles(newTheme())
+	s := newStyles(newTheme(true))
 	s.other = tag("o")
 	waits := []string{"CPU", "IO"}
 	cases := []struct {

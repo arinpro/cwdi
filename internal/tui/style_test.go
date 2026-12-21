@@ -11,7 +11,7 @@ import (
 var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
 // ts are the styles a model starts with, for tests to compare against.
-var ts = newStyles(newTheme())
+var ts = newStyles(newTheme(true))
 
 // opening is the escape sequence style starts its text with.
 func opening(style lipgloss.Style) string {

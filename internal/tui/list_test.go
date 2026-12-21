@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,10 @@ type driver struct {
 	msgs chan tea.Msg
 	quit bool
 }
+
+// terminalQuery is the message tea.RequestBackgroundColor returns: Bubble
+// Tea's program asks the terminal and never hands it to the model.
+var terminalQuery = reflect.TypeOf(tea.RequestBackgroundColor())
 
 func drive(t *testing.T, f *awstest.Fake) *driver {
 	t.Helper()
@@ -47,6 +52,10 @@ func (d *driver) run(cmd tea.Cmd) {
 		case spinner.TickMsg:
 			// The spinner's own animation isn't under test here.
 		default:
+			if reflect.TypeOf(msg) == terminalQuery {
+				// The program answers it, not the model.
+				return
+			}
 			d.msgs <- msg
 		}
 	}()

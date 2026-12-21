@@ -123,9 +123,9 @@ type fetchDoneMsg struct {
 func New(c Config) *Model {
 	return &Model{
 		cfg:     c,
-		st:      newStyles(newTheme()),
+		st:      newStyles(newTheme(true)),
 		keys:    newKeyMap(),
-		help:    help.Model{ShortSeparator: " • ", FullSeparator: "    ", Ellipsis: "…", Styles: newStyles(newTheme()).help()},
+		help:    help.Model{ShortSeparator: " • ", FullSeparator: "    ", Ellipsis: "…", Styles: newStyles(newTheme(true)).help()},
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		fetches: map[int]context.CancelFunc{},
 		list:    listState{id: noListing},
@@ -143,10 +143,12 @@ func New(c Config) *Model {
 // Init implements tea.Model: it starts listing the region's instances, or
 // opens the instance --instance names.
 func (m *Model) Init() tea.Cmd {
+	// The theme follows the terminal's background once it answers;
+	// until then, and if it never does, it's the dark one.
 	if m.cfg.Instance != "" {
-		return m.openByID(m.cfg.Instance)
+		return tea.Batch(tea.RequestBackgroundColor, m.openByID(m.cfg.Instance))
 	}
-	return m.startListing()
+	return tea.Batch(tea.RequestBackgroundColor, m.startListing())
 }
 
 // Update implements tea.Model.
@@ -158,6 +160,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.screen == screenSQL {
 			m.detail.wrap(m.width)
 		}
+		return m, nil
+	case tea.BackgroundColorMsg:
+		m.st = newStyles(newTheme(msg.IsDark()))
+		m.help.Styles = m.st.help()
 		return m, nil
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)

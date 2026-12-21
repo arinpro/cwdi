@@ -176,11 +176,12 @@ func TestWideGapGivesWayBeforeAnyColumnIsCut(t *testing.T) {
 	}
 }
 
-func TestFooterUsesTheTerminalsColours(t *testing.T) {
+func TestFooterUsesTheThemesColours(t *testing.T) {
 	d := open(t, hourFake())
 	for _, v := range []string{d.view(), func() string { d.send(press("?")); return d.view() }()} {
-		if strings.Contains(v, "38;5;") || strings.Contains(v, "38;2;") {
-			t.Errorf("a colour outside the terminal's 16 is used:\n%q", v)
+		foot := rawLine(v, "quit")
+		if !strings.Contains(foot, opening(ts.dim)+"quit") {
+			t.Errorf("key bar %q, want its actions in the theme's muted colour", foot)
 		}
 	}
 }

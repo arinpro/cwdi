@@ -14,9 +14,8 @@ import (
 // the heavy rule of the focused panel, the status word.
 type styles struct {
 	accent, dim, err, ok, warn, info lipgloss.Style
-	// sel is the selection bar. Reverse reads on any theme, where a
-	// fixed background colour doesn't.
-	sel lipgloss.Style
+	// sel is the selection bar, and bar the header and key bars' fill.
+	sel, fill lipgloss.Style
 	// head is a table's column headings. Not underlined: lipgloss
 	// underlines cell by cell, splitting the words.
 	head lipgloss.Style
@@ -34,7 +33,8 @@ func newStyles(t theme) styles {
 		ok:     lipgloss.NewStyle().Foreground(t.ok),
 		warn:   lipgloss.NewStyle().Foreground(t.warn),
 		info:   lipgloss.NewStyle().Foreground(t.info),
-		sel:    lipgloss.NewStyle().Reverse(true),
+		sel:    lipgloss.NewStyle().Background(t.selection),
+		fill:   lipgloss.NewStyle().Background(t.surface),
 		head:   lipgloss.NewStyle().Bold(true),
 		other:  lipgloss.NewStyle().Foreground(t.other),
 		line:   lipgloss.NewStyle().Foreground(t.line),
