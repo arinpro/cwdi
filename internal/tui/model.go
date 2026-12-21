@@ -479,13 +479,14 @@ func (m *Model) tooSmall() string {
 func (m *Model) keyBar() string {
 	room := max(1, m.width-2)
 	// The right side says how fresh the data is; the keys get the rest.
-	right := m.freshness(m.width < narrowWidth)
+	short := m.width < narrowWidth
+	right := m.freshness(short, ago)
+	// The keys make room for the age at its widest, so they don't come
+	// and go as it gains a digit.
+	reserve := lipgloss.Width(m.freshness(short, func(time.Duration) string { return "00m" }))
 	if m.flashing() {
 		right = m.flashText()
-	}
-	keyRoom := room
-	if right != "" {
-		keyRoom = max(1, room-lipgloss.Width(right)-3)
+		reserve = lipgloss.Width(right)
 	}
 	var keys string
 	switch {
@@ -495,12 +496,20 @@ func (m *Model) keyBar() string {
 		// Typing takes every key but these.
 		hint := func(k, desc string) key.Binding { return key.NewBinding(key.WithHelp(k, desc)) }
 		keys = m.keyItems([]key.Binding{hint("enter", "keep"), hint("esc", "clear"), hint("ctrl+c", "quit")}, false)
-	default:
+	}
+	if keys != "" && lipgloss.Width(keys)+rightGap+reserve > room {
+		right, reserve = "", 0 // an input's hints come first
+	}
+	keyRoom := room
+	if right != "" {
+		keyRoom = max(1, room-max(reserve, lipgloss.Width(right))-rightGap)
+	}
+	if keys == "" {
 		keys = m.shortKeys(keyRoom)
 	}
 	keys = truncate(keys, keyRoom)
 	if right != "" {
-		keys += strings.Repeat(" ", max(3, room-lipgloss.Width(keys)-lipgloss.Width(right))) + right
+		keys += strings.Repeat(" ", max(rightGap, room-lipgloss.Width(keys)-lipgloss.Width(right))) + right
 	}
 	return m.st.onFill(" "+truncate(keys, room), m.width)
 }
@@ -541,6 +550,10 @@ func (m *Model) flashText() string {
 // clockMsg is the clock's tick: a repaint, so the key bar's ages count.
 type clockMsg struct{}
 
+// rightGap is the least space between the keys and the key bar's right
+// side: two cells, so that at 120 columns every key fits beside an age.
+const rightGap = 2
+
 // narrowWidth is the width below which the key bar's age is short.
 const narrowWidth = 100
 
@@ -573,8 +586,8 @@ func (m *Model) clockTick() tea.Cmd {
 // freshness is the key bar's right side on the instance view: how old
 // the data on screen is, the oldest panel's, and when auto-refresh comes
 // next; or, when a refresh failed and older data stays, that it did. With
-// short, just the age.
-func (m *Model) freshness(short bool) string {
+// short, just the age. ago says the durations.
+func (m *Model) freshness(short bool, ago func(time.Duration) string) string {
 	v := &m.view
 	if m.screen != screenInstance || !v.inst.PIEnabled {
 		return ""
@@ -605,7 +618,11 @@ func (m *Model) freshness(short bool) string {
 	case failed != nil && short:
 		return m.st.warn.Render("▲ " + age + " old")
 	case failed != nil:
-		return m.st.warn.Render("▲ refresh failed (" + shortReason(failed) + ") · data " + age + " old")
+		why := ""
+		if r := shortReason(failed); r != "" {
+			why = " (" + r + ")"
+		}
+		return m.st.warn.Render("▲ refresh failed" + why + " · data " + age + " old")
 	case short:
 		return m.st.ok.Render("●") + m.st.dim.Render(" "+age)
 	}
@@ -628,12 +645,12 @@ func ago(d time.Duration) string {
 	return fmt.Sprintf("%dh", int(d/time.Hour))
 }
 
-// shortReason is why a call failed, in a word or two for the key bar;
-// the panel shows the whole message.
+// shortReason is why a call failed, in a word or two for the key bar,
+// or "" when cwdi can't say; the panel shows the whole message.
 func shortReason(err error) string {
 	e, ok := errors.AsType[*aws.Error](err)
 	if !ok {
-		return "error"
+		return ""
 	}
 	switch e.Kind {
 	case aws.KindThrottled:
@@ -650,7 +667,7 @@ func shortReason(err error) string {
 		return "unsupported"
 	case aws.KindOther:
 	}
-	return "error"
+	return ""
 }
 
 // shortKeys is the key bar's keys within room cells: every enabled key
@@ -667,6 +684,9 @@ func (m *Model) shortKeys(room int) string {
 	for _, drop := range m.keys.narrowDrops() {
 		if lipgloss.Width(line) <= room {
 			break
+		}
+		if drop.Help() == m.keys.Return.Help() && m.screen == screenInstance && m.view.filter != "" {
+			continue // Esc clears the kept filter: the bar must say so
 		}
 		on = slices.DeleteFunc(on, func(b key.Binding) bool { return b.Help() == drop.Help() })
 		line = m.keyItems(on, true)

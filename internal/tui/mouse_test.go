@@ -169,3 +169,14 @@ func TestClickSelectsAListRowWhoseIDIsCut(t *testing.T) {
 		t.Errorf("a click on the second, cut row: cursor %d, want 1", l.m.list.cursor)
 	}
 }
+
+func TestClickOnTheSideBordersDoesNothing(t *testing.T) {
+	d := open(t, fakeDetail())
+	y := lineOf(d.view(), "UPDATE stock")
+	for _, x := range []int{0, d.m.width - 1} {
+		d.send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+		if d.m.view.cursor != 0 {
+			t.Errorf("a click on the border at x=%d moved the cursor to %d", x, d.m.view.cursor)
+		}
+	}
+}

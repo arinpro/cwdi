@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -145,5 +146,56 @@ func TestRefusedCopyShowsAsAFailure(t *testing.T) {
 	reason := d.m.detail.notice
 	if reason == "" || !strings.Contains(strings.Join(strings.Fields(plain(d.view())), " "), strings.Join(strings.Fields(sanitize.String(reason)), " ")) {
 		t.Errorf("a minute later the detail lacks the whole reason %q:\n%s", reason, plain(d.view()))
+	}
+}
+
+func TestKeptFilterKeepsItsEscInANarrowBar(t *testing.T) {
+	d := openConfig(t, sortFake(), func(c *Config) { c.Refresh = time.Minute })
+	d.resize(80, 24)
+	d.send(press("/"))
+	d.typeText("alpha")
+	d.send(press("enter"))
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc clear filter") {
+		t.Errorf("key bar %q, want esc clear filter kept while a filter is", bar)
+	}
+}
+
+func TestKeysHoldStillAsTheAgeGrows(t *testing.T) {
+	d := openConfig(t, hourFake(), func(c *Config) { c.Refresh = time.Minute })
+	d.resize(120, 40)
+	keys := func(after time.Duration) string {
+		d.clockAt(after)
+		d.send(clockMsg{})
+		keys, _, found := strings.Cut(plain(lastLine(d.view())), "●")
+		if !found {
+			t.Fatalf("after %v the key bar has no age", after)
+		}
+		return strings.TrimRight(keys, " ")
+	}
+	if a, b := keys(9*time.Second), keys(10*time.Second); a != b {
+		t.Errorf("the keys changed as the age grew a digit:\n%q\n%q", a, b)
+	}
+}
+
+func TestInputHintsWinOverAConfirmation(t *testing.T) {
+	d := open(t, hourFake())
+	d.resize(80, 24)
+	d.m.setFlash(copiedText, true) // the longest confirmation
+	d.send(press("t"))
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc cancel") {
+		t.Errorf("picker key bar %q, want its hints whole over the confirmation", bar)
+	}
+}
+
+func TestUnclassifiedFailureGivesNoReason(t *testing.T) {
+	f := hourFake()
+	d := open(t, f)
+	d.resize(120, 40)
+	f.Errs = map[string]error{"TopSQL": errors.New("dial tcp: connection reset")}
+	d.clockAt(2 * time.Minute)
+	d.send(press("r"))
+	d.settleAll()
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "▲ refresh failed · data 2m old") {
+		t.Errorf("key bar %q, want the failure without a made-up reason", bar)
 	}
 }

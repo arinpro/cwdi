@@ -42,7 +42,8 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		_, cmd := m.handleKey(tea.KeyPressMsg{Code: code})
 		return cmd
 	case tea.MouseClickMsg:
-		if msg.Button == tea.MouseLeft {
+		// The box's side borders aren't part of its rows.
+		if msg.Button == tea.MouseLeft && msg.X > 0 && msg.X < m.width-1 {
 			return m.click(msg.Y)
 		}
 	}
