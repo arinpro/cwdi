@@ -46,7 +46,13 @@ const (
 // sqlLexer splits SQL into tokens a line at a time, carrying strings and
 // block comments over line breaks. It's a highlighter, not a parser:
 // anything it doesn't know is plain, and it never changes the text.
-type sqlLexer struct{ state lexState }
+type sqlLexer struct {
+	state lexState
+	// named says the last word was one that a name follows (INTO, TABLE
+	// …): the next word is a table or such, not a function, even
+	// before "(".
+	named bool
+}
 
 // scan returns line's coloured tokens, in order. A token covers whole
 // grapheme clusters: a colour code inside one, between a digit and its
@@ -152,7 +158,12 @@ func (lx *sqlLexer) scan(line string) []sqlToken {
 			for j < len(line) && isWord(line[j]) {
 				j++
 			}
-			add(i, j, wordClass(line, i, j))
+			c := wordClass(line, i, j)
+			if lx.named && c == sqlFunction {
+				c = sqlPlain
+			}
+			lx.named = c == sqlKeyword && nameKeywords[strings.ToUpper(line[i:j])]
+			add(i, j, c)
 			i = j
 		default:
 			i++
@@ -220,11 +231,15 @@ var sqlKeywords = func() map[string]bool {
 		DROP TABLE INDEX VIEW BEGIN COMMIT ROLLBACK FOR LOCK SHARE NOWAIT
 		SKIP LOCKED TRUE FALSE INTERVAL CAST DEFAULT CONFLICT DO NOTHING
 		EXPLAIN ANALYZE VACUUM SHOW REPLACE DUPLICATE KEY PRIMARY FOREIGN
-		REFERENCES CALL`) {
+		REFERENCES CALL PREPARE`) {
 		m[w] = true
 	}
 	return m
 }()
+
+// nameKeywords are the keywords a name follows, which "(" may come
+// after without making it a function: INSERT INTO t (a, b).
+var nameKeywords = map[string]bool{"INTO": true, "TABLE": true, "PREPARE": true, "INDEX": true, "VIEW": true, "REFERENCES": true}
 
 // paint draws line[from:to] with the colours of toks, line's tokens. It
 // starts at the first token reaching past from, so a piece of a long

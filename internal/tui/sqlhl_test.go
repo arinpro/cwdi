@@ -85,3 +85,21 @@ func FuzzHighlight(f *testing.F) {
 		}
 	})
 }
+
+func TestHighlightKeepsTableNamesBeforeParensPlain(t *testing.T) {
+	s := newStyles(newTheme(true))
+	for _, sql := range []string{
+		"INSERT INTO orders (id, n) VALUES (1, count(2))",
+		"CREATE TABLE orders (id int)",
+		"PREPARE orders (int) AS SELECT 1",
+		"FOREIGN KEY (a) REFERENCES orders (id)",
+	} {
+		got := s.highlight([]string{sql})[0]
+		if strings.Contains(got, s.fn.Render("orders")) {
+			t.Errorf("highlight(%q) colours the table name as a function: %q", sql, got)
+		}
+	}
+	if got := s.highlight([]string{"INSERT INTO t (a) VALUES (count(2))"})[0]; !strings.Contains(got, s.fn.Render("count")) {
+		t.Errorf("a function after the table name lost its colour: %q", got)
+	}
+}
