@@ -211,7 +211,8 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 - [ ] **B16** `t` in the instance view opens the picker (B4) on the
   current range: its grid cell when the window is on the grid, the typed
   field otherwise, the Absolute tab for a fixed range. `T` and `c` do
-  nothing. The README's keys match.
+  nothing. While the picker is open, `t` types or does nothing, as in B4;
+  it doesn't reopen or reset the picker. The README's keys match.
 
 ## 4. Interfaces
 
@@ -364,5 +365,7 @@ ADR 0009), the README policy and AC22's action list. Depends on: none.
 B15 is ticked in each milestone for the parts it changes, and checked as a
 whole before v0.1.0.
 
-B16 (ADR 0015) lands with the UI work before v0.1.0 (#10), which also drops
-the superseded rows from the key table.
+B16 (ADR 0015) lands with the UI work before v0.1.0 (#10), after M3's
+picker. That change also drops the superseded rows from the key table and
+strikes B1's cycle text (the presets and default stay ticked), and v0.1.0
+isn't tagged before it: after the tag, removing `T` and `c` is breaking.
