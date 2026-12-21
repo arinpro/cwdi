@@ -372,11 +372,19 @@ func (m *Model) header() string {
 // Local times carry their offset, so a time a daylight-saving change
 // repeats says which of its two instants it is (FB7).
 func (m *Model) rangeText() string {
-	loc, zone, layout := m.location(), "local", "2006/01/02 15:04:05 -07:00"
+	loc, zone, layout := m.location(), m.zoneName(), "2006/01/02 15:04:05 -07:00"
 	if m.utc {
-		zone, layout = "UTC", "2006/01/02 15:04:05"
+		layout = "2006/01/02 15:04:05"
 	}
 	return fmt.Sprintf("range %s – %s %s", m.rng.From.In(loc).Format(layout), m.rng.To.In(loc).Format(layout), zone)
+}
+
+// zoneName names the zone times are shown in, as captions say it.
+func (m *Model) zoneName() string {
+	if m.utc {
+		return "UTC"
+	}
+	return "local"
 }
 
 // location is the zone times are shown and read in: UTC once chosen,

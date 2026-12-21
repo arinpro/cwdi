@@ -10,8 +10,31 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/aws/awstest"
 	"github.com/arinpro/cwdi/internal/timerange"
 )
+
+// loadOver is a load of 61 points from start to end, both included,
+// steady at 1 with a peak of 3 in the middle.
+func loadOver(start, end time.Time) aws.Load {
+	n := 61
+	total := make([]aws.Point, n)
+	for i := range total {
+		v := 1.0
+		if i == n/2 {
+			v = 3
+		}
+		total[i] = aws.Point{Time: start.Add(end.Sub(start) * time.Duration(i) / time.Duration(n-1)), Value: v}
+	}
+	return aws.Load{Total: total, Other: total}
+}
+
+// hourFake is fakeWith(viewInst()) with load over the last hour.
+func hourFake() *awstest.Fake {
+	f := fakeWith(viewInst())
+	f.LoadResult = loadOver(testNow.Add(-time.Hour), testNow)
+	return f
+}
 
 // xLabels is the view's x-axis label line: the line under the ticks.
 func xLabels(t *testing.T, view string) string {
@@ -27,7 +50,7 @@ func xLabels(t *testing.T, view string) string {
 }
 
 func TestChartShowsAxesAndZone(t *testing.T) {
-	d := open(t, fakeWith(viewInst())) // load peaks at 3, vCPU 2
+	d := open(t, hourFake()) // load peaks at 3, vCPU 2
 	v := d.view()
 	for _, want := range []string{"3.00", "1.50", "0.00"} {
 		if !strings.Contains(v, want) {
@@ -43,7 +66,7 @@ func TestChartShowsAxesAndZone(t *testing.T) {
 }
 
 func TestZSwitchesZoneWithoutACall(t *testing.T) {
-	f := fakeWith(viewInst())
+	f := hourFake()
 	d := openConfig(t, f, func(c *Config) { c.Location = plus4 })
 	if l := xLabels(t, d.view()); !strings.Contains(l, "15:00") || !strings.Contains(l, "16:00") {
 		t.Fatalf("x-axis %q, want 15:00 to 16:00 at +04", l)
@@ -84,7 +107,7 @@ func TestZKeepsAFixedRangesInstants(t *testing.T) {
 }
 
 func TestUTCStartsInUTC(t *testing.T) {
-	d := openConfig(t, fakeWith(viewInst()), func(c *Config) { c.Location, c.UTC = plus4, true })
+	d := openConfig(t, hourFake(), func(c *Config) { c.Location, c.UTC = plus4, true })
 	if l := xLabels(t, d.view()); !strings.Contains(l, "11:00") {
 		t.Errorf("x-axis %q with --utc, want UTC times (B9)", l)
 	}
@@ -140,7 +163,7 @@ func TestZeroLoadKeepsMinimumScale(t *testing.T) {
 
 func TestAxisLabelsFollowTheDataDrawnNotAPendingRange(t *testing.T) {
 	now := testNow
-	f := fakeWith(viewInst())
+	f := hourFake()
 	d := openConfig(t, f, func(c *Config) { c.Now = func() time.Time { return now } })
 	now = now.Add(30 * time.Minute)
 	f.Block = make(chan struct{})
@@ -167,7 +190,13 @@ func TestAxesFitAt80x24(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			i := viewInst()
 			long(&i)
-			d := openConfig(t, fakeWith(i), func(c *Config) { c.Range = tc.rng })
+			f := fakeWith(i)
+			b, err := timerange.Resolve(tc.rng, testNow, i.Retention)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.LoadResult = loadOver(b.Start, b.End)
+			d := openConfig(t, f, func(c *Config) { c.Range = tc.rng })
 			d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 			v := d.view()
 			if n := strings.Count(v, "\n") + 1; n > 24 {
@@ -185,5 +214,66 @@ func TestAxesFitAt80x24(t *testing.T) {
 				t.Errorf("at 80×24 the y-axis or a top-SQL row is missing (FB11):\n%s", v)
 			}
 		})
+	}
+}
+
+func TestAxisSpansThePointsDrawn(t *testing.T) {
+	// The last hour's range, but data only for its second half: the
+	// columns hold 11:30 to 12:00, so the labels say so, in the range's
+	// layout.
+	f := fakeWith(viewInst())
+	f.LoadResult = loadOver(testNow.Add(-30*time.Minute), testNow)
+	l := xLabels(t, open(t, f).view())
+	if !strings.Contains(l, "     11:30") || !strings.Contains(l, "12:00") || strings.Contains(l, "11:00") {
+		t.Errorf("x-axis %q, want 11:30 to 12:00: the times the columns hold", l)
+	}
+}
+
+func TestAxisKeepsItsBoundsWhenARefreshFails(t *testing.T) {
+	now := testNow
+	f := fakeWith(viewInst())
+	f.LoadResult = aws.Load{} // no points: the axis labels the range asked for
+	d := openConfig(t, f, func(c *Config) { c.Now = func() time.Time { return now } })
+	now = now.Add(30 * time.Minute)
+	f.Errs = map[string]error{"Load": &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"}}
+	d.send(press("r"))
+	d.settleAll()
+	if l := xLabels(t, d.view()); !strings.Contains(l, "11:00") || strings.Contains(l, "12:30") {
+		t.Errorf("x-axis %q after a failed refresh, want the shown data's 11:00–12:00", l)
+	}
+}
+
+func TestChartKeepsThreeYLabelsWithAStatusLine(t *testing.T) {
+	f := hourFake()
+	d := open(t, f)
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	f.Errs = map[string]error{"Load": &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"}}
+	d.send(press("r"))
+	d.settleAll()
+	v := d.view()
+	for _, want := range []string{"3.00", "1.50", "0.00", "stale"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("at 80×24 with a status line, view lacks %q (B8):\n%s", want, v)
+		}
+	}
+}
+
+func TestMiddleLabelSitsOnItsValuesRow(t *testing.T) {
+	// Peak 4 with 2 vCPUs: the vCPU line is drawn at 2.00, the middle of
+	// the scale, so it's on the row the middle label names.
+	f := fakeWith(viewInst())
+	l := loadOver(testNow.Add(-time.Hour), testNow)
+	for i := range l.Total {
+		l.Total[i].Value = 0.1
+	}
+	l.Total[30].Value = 4
+	l.Other = l.Total
+	f.LoadResult = l
+	for _, height := range []int{24, 30, 31} {
+		d := open(t, f)
+		d.send(tea.WindowSizeMsg{Width: 80, Height: height})
+		if row := line(d.view(), "2.00"); !strings.Contains(row, "─") {
+			t.Errorf("height %d: the 2.00 label's row %q lacks the vCPU line drawn at 2.00", height, row)
+		}
 	}
 }

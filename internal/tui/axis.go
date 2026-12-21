@@ -32,25 +32,35 @@ func yLabels(scale float64) (top, mid, zero string) {
 }
 
 // xAxis draws the x-axis under a chart width cells wide covering start
-// to end: a line of ticks, and under it the times at those ticks, in loc
-// (B8). There are as many labels as fit, at least 3: the first at start,
-// the last at end, and the others evenly between. Column x stands for
+// to end: a line of ticks, and under it the times at those ticks in loc,
+// in layout (B8). There are as many labels as fit: the first at start,
+// the last at end, and the others evenly between. That is at least 3
+// from 2 slots wide, which every chart is at 80 columns; a narrower one
+// drops labels rather than overlap them. Column x stands for
 // start + (end-start)·x/(width-1).
-func xAxis(start, end time.Time, width int, loc *time.Location) (ticks, labels string) {
+func xAxis(start, end time.Time, width int, loc *time.Location, layout string) (ticks, labels string) {
 	if width <= 0 {
 		return "", ""
 	}
-	layout := timeLayout(start, end, loc)
 	lw := len(layout) // every layout is ASCII, and as wide as its labels
 	// A label is centred on its tick, except at the edges, where it's
 	// clamped inside; a slot of 1.5 labels and 2 cells keeps a clamped
 	// label 2 cells from its neighbour.
 	slot := lw + (lw+1)/2 + 2
-	n := max(3, (width-1)/slot+1)
+	n := (width-1)/slot + 1
+	if n < 3 {
+		n = 1 // just the start
+		if width >= 2*lw+2 {
+			n = 2 // start and end, each against its edge
+		}
+	}
 	tickRow := []rune(strings.Repeat("─", width))
 	labelRow := []rune(strings.Repeat(" ", width))
 	for i := range n {
-		x := (i*(width-1) + (n-1)/2) / (n - 1) // rounded
+		x := 0
+		if n > 1 {
+			x = (i*(width-1) + (n-1)/2) / (n - 1) // rounded
+		}
 		tickRow[x] = '┬'
 		at := start.Add(time.Duration(float64(end.Sub(start)) * float64(x) / float64(max(1, width-1))))
 		text := at.In(loc).Format(layout)
@@ -62,4 +72,17 @@ func xAxis(start, end time.Time, width int, loc *time.Location) (ticks, labels s
 		}
 	}
 	return string(tickRow), string(labelRow)
+}
+
+// xAxis is the load chart's x-axis, width cells wide, in the zone shown.
+// Its labels are laid out for the range asked for (B8), and placed at
+// the times the columns hold: from the first point drawn to the last.
+// With no points, there are no columns to place, so it spans the range.
+func (m *Model) xAxis(width int) (ticks, labels string) {
+	b := m.view.loadBounds
+	start, end := b.Start, b.End
+	if t := m.view.load.data.Total; len(t) > 1 {
+		start, end = t[0].Time, t[len(t)-1].Time
+	}
+	return xAxis(start, end, width, m.location(), timeLayout(b.Start, b.End, m.location()))
 }

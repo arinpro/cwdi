@@ -213,12 +213,29 @@ func fillColumn(grid [][]rune, owners [][]int, x int, cols [][]float64, perUnit 
 // line too small to round to an eighth sits in the bottom row, and the
 // scale is at least the level, so the row is never above the top.
 func drawLine(grid [][]rune, owners [][]int, level, perUnit float64) {
-	r := max(0, int(math.Round(level*perUnit))-1) / 8
+	r := lineRow(level, perUnit)
 	for x := range grid[r] {
 		if owners[r][x] == Empty {
 			grid[r][x], owners[r][x] = lineGlyph, LineCell
 		}
 	}
+}
+
+// lineRow is the row, counted from the bottom, holding level: the row of
+// the eighth that reaches it.
+func lineRow(level, perUnit float64) int {
+	return max(0, int(math.Round(level*perUnit))-1) / 8
+}
+
+// Row is the line, counted from the top, that Plot draws a level in on a
+// chart of the given scale and height, so an axis label can sit beside
+// it. A level beyond the scale is clamped to the chart.
+func Row(level, scale float64, height int) int {
+	if height <= 0 || !(scale > 0) {
+		return 0
+	}
+	r := min(height-1, lineRow(level, float64(height*8)/scale))
+	return height - 1 - r
 }
 
 // Resample fits values to width points: each point averages the values

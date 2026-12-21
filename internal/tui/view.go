@@ -173,8 +173,9 @@ func (m *Model) renderInstance(lines int) string {
 	case v.rangeErr != nil:
 		out = append(out, errStyle.Render(truncate(v.rangeErr.Error(), m.width)))
 	default:
-		avail := lines - len(out)      // the header, and the role note if any
-		loadLines := max(7, avail*2/5) // 3 chart rows for the y-axis's 3 labels
+		avail := lines - len(out) // the header, and the role note if any
+		// 3 chart rows for the y-axis's 3 labels, with a status line too.
+		loadLines := max(8, avail*2/5)
 		colours := waitColours(v)
 		out = append(out, m.loadPanel(loadLines, colours)...)
 		out = append(out, "")
@@ -204,21 +205,23 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	// one session (FB8).
 	spec := chart.Spec{Series: series, Line: float64(v.vcpus), Min: 1}
 	// The y-axis's labels take a gutter as wide as the widest, which
-	// depends on the scale, which depends on the chart's width: two
-	// passes settle it, since only a power of ten changes the width.
-	gutter := 0
+	// depends on the scale, which depends on the chart's width. The
+	// gutter only grows, so this settles, and the labels are those of the
+	// width drawn.
+	gutter := len("0.00")
+	var scale float64
 	var top, mid, zero string
-	for range 2 {
+	for range 4 {
 		spec.Width = max(1, m.width-gutter-1)
-		top, mid, zero = yLabels(chart.Scale(spec))
-		gutter = max(len(top), len(mid), len(zero))
+		scale = chart.Scale(spec)
+		top, mid, zero = yLabels(scale)
+		if w := max(len(top), len(mid)); w > gutter {
+			gutter = w
+			continue
+		}
+		break
 	}
-	spec.Width = max(1, m.width-gutter-1)
-	zone := "local"
-	if m.utc {
-		zone = "UTC"
-	}
-	caption := fmt.Sprintf("load (AAS) · %s · %s", zone, m.vcpuLabel())
+	caption := fmt.Sprintf("load (AAS) · %s · %s", m.zoneName(), m.vcpuLabel())
 	out := []string{dimStyle.Render(truncate(caption, m.width))}
 	if status != "" {
 		out = append(out, truncate(status, m.width))
@@ -230,20 +233,21 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	for k, l := range labels {
 		styles[k] = colours[l]
 	}
+	// The middle label sits on the row the chart draws its value in.
+	midRow := chart.Row(scale/2, scale, len(lines))
 	for r, l := range lines {
 		label := ""
-		switch {
-		case r == 0:
+		switch r {
+		case 0:
 			label = top
-		case r == len(lines)-1:
+		case len(lines) - 1:
 			label = zero
-		case r == (len(lines)-1)/2:
+		case midRow:
 			label = mid
 		}
 		out = append(out, dimStyle.Render(fmt.Sprintf("%*s ", gutter, label))+colourCells(l, owners[r], styles))
 	}
-	b := v.loadBounds
-	ticks, times := xAxis(b.Start, b.End, spec.Width, m.location())
+	ticks, times := m.xAxis(spec.Width)
 	pad := strings.Repeat(" ", gutter+1)
 	out = append(out, dimStyle.Render(pad+ticks), dimStyle.Render(pad+times))
 	if !anyPoint(p.data.Total) {

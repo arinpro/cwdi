@@ -347,3 +347,16 @@ func TestPlotWithMinDrawsZeroLoadFlat(t *testing.T) {
 		t.Errorf("Plot() = %q, want %q: 0.5 on a 1.00 scale fills half", lines, want)
 	}
 }
+
+func TestRowIsWhereTheLineIsDrawn(t *testing.T) {
+	for height := 1; height <= 12; height++ {
+		for _, level := range []float64{0.1, 1, 1.5, 2, 2.9, 3} {
+			// A zero series, so the column is no gap and the line is drawn.
+			lines, _ := Plot(Spec{Width: 1, Height: height, Line: level, Min: 3, Series: []Series{{Values: []float64{0}}}})
+			drawn := slices.IndexFunc(lines, func(l string) bool { return l == "─" })
+			if got := Row(level, 3, height); got != drawn {
+				t.Errorf("Row(%v, 3, %d) = %d, but Plot draws the line in row %d", level, height, got, drawn)
+			}
+		}
+	}
+}

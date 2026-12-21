@@ -103,7 +103,7 @@ func labelsUnderTicks(t *testing.T, ticks, labels string) []string {
 func TestXAxisHasAtLeastThreeLabelsUnderTicks(t *testing.T) {
 	start, end := at("2026-12-18T10:00:00Z"), at("2026-12-18T13:00:00Z")
 	for _, width := range []int{36, 74, 120} {
-		ticks, labels := xAxis(start, end, width, time.UTC)
+		ticks, labels := xAxis(start, end, width, time.UTC, timeLayout(start, end, time.UTC))
 		if utf8.RuneCountInString(ticks) != width || utf8.RuneCountInString(labels) != width {
 			t.Fatalf("width %d: axis lines are %d and %d cells", width, utf8.RuneCountInString(ticks), utf8.RuneCountInString(labels))
 		}
@@ -119,7 +119,7 @@ func TestXAxisHasAtLeastThreeLabelsUnderTicks(t *testing.T) {
 
 func TestXAxisLabelsInTheZone(t *testing.T) {
 	start, end := at("2026-12-18T10:00:00Z"), at("2026-12-18T13:00:00Z")
-	_, labels := xAxis(start, end, 74, plus4)
+	_, labels := xAxis(start, end, 74, plus4, timeLayout(start, end, plus4))
 	if !strings.HasPrefix(labels, "14:00") || !strings.HasSuffix(labels, "17:00") {
 		t.Errorf("labels %q, want 14:00 to 17:00 at +04", labels)
 	}
@@ -128,7 +128,7 @@ func TestXAxisLabelsInTheZone(t *testing.T) {
 func TestXAxisLabelsNeverOverlap(t *testing.T) {
 	start, end := at("2026-01-01T00:00:00Z"), at("2026-08-01T00:00:00Z") // 2006/01/02 labels
 	for _, width := range []int{40, 73, 74, 200} {
-		ticks, labels := xAxis(start, end, width, time.UTC)
+		ticks, labels := xAxis(start, end, width, time.UTC, timeLayout(start, end, time.UTC))
 		got := labelsUnderTicks(t, ticks, labels)
 		for _, l := range got {
 			if len(l) != len("2026/01/01") {
@@ -137,6 +137,22 @@ func TestXAxisLabelsNeverOverlap(t *testing.T) {
 		}
 		if len(got) < 3 {
 			t.Errorf("width %d: %d labels, want at least 3", width, len(got))
+		}
+	}
+}
+
+func TestXAxisDropsLabelsRatherThanOverlap(t *testing.T) {
+	start, end := at("2026-01-01T00:00:00Z"), at("2026-08-01T00:00:00Z") // 10-cell labels
+	for _, tc := range []struct{ width, want int }{{35, 3}, {34, 2}, {22, 2}, {21, 1}, {10, 1}} {
+		ticks, labels := xAxis(start, end, tc.width, time.UTC, "2006/01/02")
+		got := labelsUnderTicks(t, ticks, labels)
+		if len(got) != tc.want {
+			t.Errorf("width %d: labels %q, want %d (3 at least once they fit, B8)", tc.width, got, tc.want)
+		}
+		for _, l := range got {
+			if len(l) != len("2026/01/01") {
+				t.Errorf("width %d: label %q is cut or joined to another", tc.width, l)
+			}
 		}
 	}
 }
