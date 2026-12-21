@@ -241,8 +241,12 @@ func TestBreadcrumbKeepsRoleAndStatusWhenNarrow(t *testing.T) {
 		}
 		return l
 	}
-	// The class gives way first, then the "instances /" prefix: the role
-	// and the status word say more.
+	// The class gives way first: without it this one fits, prefix and all.
+	mid := strings.Repeat("m", 20)
+	if l := crumb(mid); !strings.Contains(l, "instances / "+mid) || !strings.Contains(l, "● available") || strings.Contains(l, "16xlarge") {
+		t.Errorf("breadcrumb %q, want the class dropped before the prefix", l)
+	}
+	// Then the "instances /" prefix: the role and the status word say more.
 	l := crumb(strings.Repeat("a", 30))
 	if !strings.Contains(l, "● available") || strings.Contains(l, "16xlarge") {
 		t.Errorf("breadcrumb %q, want the status kept and the class dropped", l)
