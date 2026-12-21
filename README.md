@@ -130,6 +130,10 @@ statistics; the SQL detail always shows them. A statistic the engine
 doesn't report shows `-`. On MySQL, MariaDB and Aurora MySQL, rows per
 second counts rows examined.
 
+The instance view's header shows the instance's engine version and its
+role: `Instance`, `Replica` for a read replica, or `Writer` or `Reader`
+for a member of an Aurora or Multi-AZ DB cluster.
+
 A top-SQL row is a digest: its literals are replaced by placeholders.
 `Enter` shows the heaviest statement of that digest in the window, as
 Performance Insights stored it, literals included. cwdi keeps fetched
@@ -162,6 +166,7 @@ can't drift apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
       "Effect": "Allow",
       "Action": [
         "rds:DescribeDBInstances",
+        "rds:DescribeDBClusters",
         "pi:GetResourceMetrics",
         "pi:DescribeDimensionKeys",
         "pi:GetDimensionKeyDetails",
@@ -179,6 +184,10 @@ can't drift apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
 }
 ```
 
+- `rds:DescribeDBClusters` gives a cluster member's role (Writer or
+  Reader), once per listing that has any cluster member, or once when
+  `--instance` opens one. Without it, the role says `unknown` and names
+  the missing permission; everything else works.
 - `ec2:DescribeInstanceTypes` is the last place cwdi looks for an
   instance's vCPU count; without it the vCPU line may say `unknown`.
 - `kms:Decrypt` is needed only when a customer-managed KMS key encrypts

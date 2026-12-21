@@ -166,7 +166,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   detail pane always shows all three for its statement.
 
 ### Header and listing
-- [ ] **B13** The instance header shows role and engine version. Role:
+- [x] **B13** The instance header shows role and engine version. Role:
   Instance; Replica (from `ReadReplicaSourceDBInstanceIdentifier`); Writer
   or Reader (from `DBClusterMembers` in `rds:DescribeDBClusters`), one paged
   call sequence with each listing that has any instance with a
@@ -177,7 +177,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   Instance and Replica, known from the listing, are unaffected, and the
   listing still works. The operation joins
   the allow-list and the README's IAM policy; the policy test covers it.
-- [ ] **B14** A view makes the same calls as R1 (AC9), except FB2's single
+- [x] **B14** A view makes the same calls as R1 (AC9), except FB2's single
   retry per instance per session, and an absolute range makes no calls on
   refresh ticks. A listing with any cluster member adds exactly one paged
   `DescribeDBClusters` sequence, and a listing with none adds no call;
