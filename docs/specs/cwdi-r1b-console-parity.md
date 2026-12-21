@@ -48,7 +48,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
    where the engine has them; hidden below 110 columns, always in
    the detail pane.
 8. The header shows role and engine version.
-9. No more calls per refresh than R1, except FB2's single retry per engine
+9. No more calls per refresh than R1, except FB2's single retry per instance
    per session. A listing with any cluster member adds one paged
    `rds:DescribeDBClusters` sequence, and opening a cluster member by
    `--instance` at most one filtered call. An absolute range isn't
@@ -178,7 +178,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   listing still works. The operation joins
   the allow-list and the README's IAM policy; the policy test covers it.
 - [ ] **B14** A view makes the same calls as R1 (AC9), except FB2's single
-  retry per engine per session, and an absolute range makes no calls on
+  retry per instance per session, and an absolute range makes no calls on
   refresh ticks. A listing with any cluster member adds exactly one paged
   `DescribeDBClusters` sequence, and a listing with none adds no call;
   opening a cluster member by `--instance` adds exactly one filtered
@@ -243,7 +243,7 @@ R1's F1 to F15 still apply.
 | # | Case | Behaviour |
 |---|---|---|
 | FB1 | `DescribeDBClusters` denied or failing | Cluster members' role shows `unknown` (Instance and Replica are unaffected) and the header names the denied action (as AC22). The listing and every view keep working. Retried only with the next listing, or the next open by `--instance` |
-| FB2 | Performance Insights rejects a statistic (`InvalidArgumentException` naming an `AdditionalMetrics` entry) | Top SQL is retried once without statistics, and the engine is remembered for the session so later calls skip them; the columns show `-`. At most one extra call per engine per session |
+| FB2 | Performance Insights rejects a statistic (an `InvalidArgumentException` on a request that asked for statistics, while it isn't yet known whether that instance takes them; AWS doesn't document the wording) | Top SQL is retried once without statistics. If the retry succeeds, the instance is remembered for the session so later calls skip them, and the columns show `-`; if it fails too, the fault is elsewhere and is reported as usual, and later calls ask with no retry. Whether statistics are accepted can depend on the instance (engine version, `pg_stat_statements`), so it's remembered per instance. At most one extra call per instance per session |
 | FB3 | A statistic missing for one row | That cell shows `-`; nothing else changes |
 | FB4 | Retention unknown or changed | 7 days when the listing has no value; a later listing picks up a change |
 | FB5 | A range with no data | The chart draws gaps and shows R1's F5 message; no error |
@@ -272,7 +272,7 @@ unchanged.
 |---|---|
 | Terminal tampering (information disclosure, elevation): role, engine version or cluster names carrying escape sequences | They pass through R1's sanitiser (AC23); a test feeds escape sequences through each new field |
 | Denial of service from input: `9999w`, year 0001, overflowing durations, very long pasted text | Parsers reject out-of-range values before any arithmetic, and fields cap their length. Fuzz tests cover the `--window`, `--from`/`--to` and picker parsers. Retention bounds every range before a call (B6) |
-| Denial of service on cost or quota: custom ranges fetching too much, or stuck retries | One call per fetch (B14); resolution caps points at 2,000 per series (B5); the statistics retry is at most once per engine per session (FB2); `DescribeDBClusters` once per listing or `--instance` open, never per refresh (B13) |
+| Denial of service on cost or quota: custom ranges fetching too much, or stuck retries | One call per fetch (B14); resolution caps points at 2,000 per series (B5); the statistics retry is at most once per instance per session (FB2); `DescribeDBClusters` once per listing or `--instance` open, never per refresh (B13) |
 | Tampering with numbers: an endpoint override returning absurd retention or statistics | Clamped or shown as `-` (FB12) |
 | Elevation: the new operation widens what cwdi can do | `DescribeDBClusters` is read-only and joins the allow-list (ADR 0009) by name; the mutation-refusal test still covers everything else; the README policy test keeps the policy equal to the allow-list |
 | Information disclosure: statistics or role reaching logs or disk | Nothing new is written anywhere (AC20) |

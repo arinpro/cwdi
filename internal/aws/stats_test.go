@@ -10,14 +10,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/encoding/cbor"
 )
 
 func topSQLCall(t *testing.T, s *Session, engine string) (TopSQL, error) {
 	t.Helper()
+	return topSQLOf(t, s, "db-X", engine)
+}
+
+func topSQLOf(t *testing.T, s *Session, resourceID, engine string) (TopSQL, error) {
+	t.Helper()
 	return s.Insights().TopSQL(context.Background(), TopSQLQuery{
-		ResourceID: "db-X", Engine: engine, Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute,
+		ResourceID: resourceID, Engine: engine, Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute,
 	})
 }
 
@@ -127,12 +131,13 @@ func rejectStats(t *testing.T, msg string) *fixtureTransport {
 	}}
 }
 
-func TestRejectedStatisticRetriesOnceThenSkipsForSession(t *testing.T) {
+func TestRefusedStatisticsRetryOnceThenSkipForTheInstance(t *testing.T) {
+	// AWS's wording isn't documented: any refusal counts, since the retry
+	// without statistics succeeding is what shows they were the problem.
 	for _, msg := range []string{
 		"AdditionalMetrics contains an invalid metric",
 		"Invalid metric: db.sql_tokenized.stats.rows_per_sec.avg",
-		"Invalid additional metric: calls_per_sec.avg",
-		"invalid ADDITIONALMETRICS value",
+		"The requested metric is not valid",
 	} {
 		t.Run(msg, func(t *testing.T) {
 			rt := rejectStats(t, msg)
@@ -153,22 +158,41 @@ func TestRejectedStatisticRetriesOnceThenSkipsForSession(t *testing.T) {
 			if n := rt.count("DescribeDimensionKeys"); n != 3 || askedStats(t, rt.reqs[2]) != nil {
 				t.Errorf("%d calls; want 3, the next one without statistics and no retry (FB2)", n)
 			}
-			_, _ = topSQLCall(t, s, "mysql") // only what it asks for matters here
+			_, _ = topSQLOf(t, s, "db-OTHER", "postgres") // only what it asks for matters here
 			if askedStats(t, rt.reqs[3]) == nil {
-				t.Error("another engine stopped asking for statistics; FB2 remembers per engine")
+				t.Error("another instance of the engine stopped asking for statistics; FB2 remembers per instance")
 			}
 		})
 	}
 }
 
-func TestOtherInvalidArgumentIsNotRetried(t *testing.T) {
-	rt := rejectStats(t, "StartTime must be before EndTime")
-	_, err := topSQLCall(t, newTestSession(t, rt), "postgres")
-	if e, ok := errors.AsType[*Error](err); !ok || e.Code != "InvalidArgumentException" {
-		t.Fatalf("error = %v, want InvalidArgumentException", err)
+func TestFaultBesidesStatisticsRetriesOnceThenStops(t *testing.T) {
+	// Every request fails, with statistics or without: the fault is
+	// elsewhere. It's reported, and the instance isn't marked as refusing.
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piError(t, http.StatusBadRequest, "InvalidArgumentException", "StartTime must be before EndTime")
+	}}
+	s := newTestSession(t, rt)
+	for range 2 {
+		_, err := topSQLCall(t, s, "postgres")
+		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "InvalidArgumentException" {
+			t.Fatalf("error = %v, want InvalidArgumentException", err)
+		}
+	}
+	if n := rt.count("DescribeDimensionKeys"); n != 3 || askedStats(t, rt.reqs[2]) == nil {
+		t.Errorf("%d calls; want 3: one retry for the instance, then statistics asked for with no retry", n)
+	}
+}
+
+func TestOtherErrorsAreNotRetried(t *testing.T) {
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piError(t, http.StatusNotFound, "NotFoundException", "no such resource")
+	}}
+	if _, err := topSQLCall(t, newTestSession(t, rt), "postgres"); err == nil {
+		t.Fatal("TopSQL() succeeded; want the error")
 	}
 	if n := rt.count("DescribeDimensionKeys"); n != 1 {
-		t.Errorf("%d calls, want 1: only a rejected statistic is retried", n)
+		t.Errorf("%d calls, want 1: only an invalid argument may be the statistics", n)
 	}
 }
 
@@ -205,11 +229,28 @@ func TestConcurrentRefusalsRetryOnceInAll(t *testing.T) {
 	}
 }
 
-func TestStatisticNamedOnlyOutsideAWSMessageIsNotRetried(t *testing.T) {
-	// The SDK's wrapping text isn't AWS's message: only the message counts.
-	err := &Error{Kind: KindOther, Op: "pi:AdditionalMetrics calls_per_sec", Code: "InvalidArgumentException",
-		err: &smithy.GenericAPIError{Code: "InvalidArgumentException", Message: "StartTime must be before EndTime"}}
-	if statRejected(err, statNames(postgresStats)) {
-		t.Error("statRejected matched text outside AWS's message")
+func TestUnrelatedFailureLeavesTheVerdictOpen(t *testing.T) {
+	var mu sync.Mutex
+	failing := true
+	refuse := rejectStats(t, "The requested metric is not valid")
+	rt := &fixtureTransport{respond: func(op string, req *http.Request) *http.Response {
+		mu.Lock()
+		f := failing
+		mu.Unlock()
+		if f {
+			return piError(t, http.StatusNotFound, "NotFoundException", "no such resource")
+		}
+		return refuse.respond(op, req)
+	}}
+	s := newTestSession(t, rt)
+	_, _ = topSQLCall(t, s, "postgres")
+	mu.Lock()
+	failing = false
+	mu.Unlock()
+	if _, err := topSQLCall(t, s, "postgres"); err != nil {
+		t.Fatalf("TopSQL() error = %v; want the next call free to find out, and retry", err)
+	}
+	if n := rt.count("DescribeDimensionKeys"); n != 3 {
+		t.Errorf("%d calls; want 3: the failure, then a refusal and its retry", n)
 	}
 }
