@@ -35,7 +35,9 @@ func driveConfig(t *testing.T, f *awstest.Fake, change func(*Config)) *driver {
 // settleAll hands the model messages until no call is in flight.
 func (d *driver) settleAll() {
 	d.t.Helper()
-	for len(d.m.fetches) > 0 {
+	// A listing's call can end, leaving fetches, before the UI has taken
+	// its last message, which may start the roles call: wait for both.
+	for len(d.m.fetches) > 0 || d.m.list.loading {
 		d.next()
 	}
 }
