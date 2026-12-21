@@ -34,6 +34,7 @@ func TestPeriodIsFinestWithAtMost600Points(t *testing.T) {
 		{"one second past 25d", 25*day + time.Second, day},
 		{"4w", 4 * week, day},
 		{"15 months", 456 * day, day},
+		{"over 600 days still uses 1d (more than 600 points; FB10)", 700 * day, day},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

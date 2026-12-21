@@ -100,8 +100,8 @@ further starts at that limit; a fixed range starting before it is refused
 in the view, with no call made. The data's resolution follows the range's
 length: the finest of 1 second, 1 minute, 5 minutes, 1 hour or 1 day that
 gives at most 600 points, the most Performance Insights returns in one
-response. So windows up to 10 minutes are drawn per second, and 15m or 30m
-per minute.
+response. So windows up to 10 minutes are drawn per second, 15m or 30m
+per minute, 12h per 5 minutes and 30d per day.
 
 Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 

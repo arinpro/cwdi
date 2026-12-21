@@ -45,7 +45,9 @@ retention, a margin inside it as in R1 (one period, at least a minute).
   `--window` values keep working as durations.
 - Cons: the default changes from 1h to 3h. The jump from 1s to 1m leaves
   spans from just over 10 minutes up to roughly the chart's width in
-  minutes with one bar per minute, fewer bars than the chart has columns.
+  minutes with one bar per minute, fewer bars than the chart has columns,
+  and each coarser step does the same: 12h draws 144 five-minute bars and
+  30d 30 daily ones.
 - Cost to change later: the cap is one constant; the presets and default
   are public after v0.1.0.
 
@@ -118,7 +120,8 @@ the console, which R1b exists to fix.
   real-AWS check before v0.1.0; spec open question 1).
 - Spans from just over 10 minutes up to roughly the chart's width in
   minutes get one bar per minute, fewer than the chart has columns: 15m
-  and 30m show 15 and 30 bars.
+  and 30m show 15 and 30 bars. Each coarser step has the same gap: 12h
+  draws 144 five-minute bars, 30d 30 daily ones.
 - A range over 600 days (possible with 2 years' retention) still gives
   more than 600 points at 1d, and AWS returns its last 600.
 - The retention limit is the instance's own, so Advanced instances can look
