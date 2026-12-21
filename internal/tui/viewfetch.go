@@ -311,15 +311,8 @@ func (m *Model) cancelView() {
 	m.view.gen++
 }
 
-// shiftWindow moves to the next preset (by > 0, t) or the previous one (T)
-// and refetches the view for it (R1b B1). Leaving a fixed range resumes
-// auto-refresh, which it paused.
-func (m *Model) shiftWindow(by int) tea.Cmd {
-	return m.applyRange(timerange.Step(m.rng, by))
-}
-
 // applyRange shows r and refetches the view for it, cancelling any fetch
-// in flight (F6, R1b FB9): t, T and the picker's Enter all make the same
+// in flight (F6, R1b FB9): the picker's Enter makes the same
 // calls (B4). Auto-refresh pauses on a fixed range and resumes on a
 // window (B7).
 func (m *Model) applyRange(r timerange.Range) tea.Cmd {

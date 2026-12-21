@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -81,7 +82,7 @@ func TestRefreshNeverCallsClusterRoles(t *testing.T) {
 		d.send(press("r"))
 		d.settleAll()
 	}
-	d.send(press("t"))
+	pick(d, 3*time.Hour)
 	d.settleAll()
 	if c := f.ClusterCalls(); len(c) != 1 {
 		t.Errorf("ClusterRoles calls %q, want the listing's one only: never per refresh (B14)", c)

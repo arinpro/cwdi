@@ -220,7 +220,7 @@ func TestListStatesAreDim(t *testing.T) {
 
 func TestPickerAndDetailAreBoxed(t *testing.T) {
 	d := open(t, hourFake())
-	d.send(press("c"))
+	d.send(press("t"))
 	if l := rawLine(d.view(), "custom range"); !strings.HasPrefix(plain(l), "╭─ custom range") || !strings.HasPrefix(l, opening(ts.edgeOn)) {
 		t.Errorf("picker title %q, want a box with the accent", l)
 	}

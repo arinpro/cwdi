@@ -30,7 +30,7 @@ func screens(t *testing.T, f func() *awstest.Fake, w, h int) map[string]*driver 
 		d.send(tea.WindowSizeMsg{Width: w, Height: h})
 		switch name {
 		case "picker":
-			d.send(press("c"))
+			d.send(press("t"))
 		case "detail":
 			d.send(press("enter"))
 			d.settleAll()
@@ -267,7 +267,7 @@ func TestTooSmallScreenQuitsOnQ(t *testing.T) {
 	filtering.settleAll()
 	filtering.send(press("/"))
 	picking := open(t, hourFake())
-	picking.send(press("c"))
+	picking.send(press("t"))
 	for name, d := range map[string]*driver{"filtering": filtering, "picker open": picking} {
 		d.m.Update(small)
 		if _, cmd := d.m.Update(press("q")); !isQuit(cmd) {

@@ -105,7 +105,7 @@ func TestFixedRangeAgedPastRetentionRShowsMessageNoCall(t *testing.T) {
 	}
 }
 
-func TestRefreshPausedOnFixedRangeResumesOnT(t *testing.T) {
+func TestRefreshPausedOnFixedRangeResumesOnAWindow(t *testing.T) {
 	f := fakeWith(viewInst())
 	d := openConfig(t, f, func(c *Config) {
 		c.Refresh = 10 * time.Millisecond
@@ -115,7 +115,7 @@ func TestRefreshPausedOnFixedRangeResumesOnT(t *testing.T) {
 	if l := f.Calls("Load"); l != 1 {
 		t.Fatalf("Calls(Load) = %d with a fixed range, want 1: no ticks (B7, B14)", l)
 	}
-	d.send(press("t"))
+	pick(d, 30*time.Minute)
 	waitFor(t, func() bool {
 		select {
 		case msg := <-d.msgs:
@@ -125,7 +125,7 @@ func TestRefreshPausedOnFixedRangeResumesOnT(t *testing.T) {
 		return f.Calls("Load") >= 4
 	})
 	if d.m.rng.IsFixed() {
-		t.Error("t left the range fixed")
+		t.Error("picking a window left the range fixed")
 	}
 }
 

@@ -574,9 +574,9 @@ func TestInstanceScreenHelpOffersOnlyItsKeys(t *testing.T) {
 		if !strings.Contains(v, "open") || !strings.Contains(v, "focus") {
 			t.Errorf("help %v on the instance screen lacks open or focus:\n%s", help, v)
 		}
-		// r refreshes the view too (AC15), and t/T change its window (AC7).
-		if !strings.Contains(v, "refresh") || !strings.Contains(v, "window") {
-			t.Errorf("help %v on the instance screen lacks refresh or window:\n%s", help, v)
+		// r refreshes the view too (AC15), and t picks its range (B16).
+		if !strings.Contains(v, "refresh") || !strings.Contains(v, "range") {
+			t.Errorf("help %v on the instance screen lacks refresh or range:\n%s", help, v)
 		}
 		if strings.Contains(v, "cancelling calls") {
 			t.Errorf("help %v on the instance screen offers the list's esc:\n%s", help, v)

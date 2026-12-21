@@ -298,11 +298,10 @@ func (m *Model) syncKeys() {
 	set(onList || sqlFocus || onSQL, &m.keys.Up, &m.keys.Down)
 	set(onList || sqlFocus, &m.keys.Open)
 	set(!onList, &m.keys.Return)
-	set(live, &m.keys.Window, &m.keys.WindowBack, &m.keys.Focus)
+	set(live, &m.keys.Window, &m.keys.Focus)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
-	set(live, &m.keys.Custom)
 }
 
 // profileName is how the UI names the profile: "default (SDK)" without

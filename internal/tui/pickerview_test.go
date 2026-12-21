@@ -27,6 +27,39 @@ func setField(d *driver, s string) {
 	d.typeText(s)
 }
 
+// pick opens the picker with t and applies the relative window span
+// from the grid, moving to its cell with the arrows as a user would.
+func pick(d *driver, span time.Duration) {
+	d.t.Helper()
+	d.send(press("t"))
+	if d.m.view.picker.tab != tabRelative {
+		d.send(press("tab"))
+	}
+	for r, row := range grid {
+		for c, g := range row {
+			if g != span {
+				continue
+			}
+			p := d.m.view.picker
+			for p.row < r {
+				d.send(press("down"))
+			}
+			for p.row > r {
+				d.send(press("up"))
+			}
+			for p.col < c {
+				d.send(right)
+			}
+			for p.col > c {
+				d.send(left)
+			}
+			d.send(press("enter"))
+			return
+		}
+	}
+	d.t.Fatalf("%v isn't on the picker's grid", span)
+}
+
 // fillAbsolute switches to Absolute and types a range into its fields.
 func fillAbsolute(d *driver, startDate, startTime, endDate, endTime string) {
 	if d.m.view.picker.tab != tabAbsolute {
@@ -41,16 +74,24 @@ func fillAbsolute(d *driver, startDate, startTime, endDate, endTime string) {
 	}
 }
 
-func TestCOpensThePickerOnTheCurrentRange(t *testing.T) {
-	d := openConfig(t, hourFake(), func(c *Config) { c.Range = timerange.Relative(3 * time.Hour) })
-	d.send(press("c"))
+func TestTOpensThePickerOnTheCurrentRange(t *testing.T) {
+	fk := hourFake()
+	d := openConfig(t, fk, func(c *Config) { c.Range = timerange.Relative(3 * time.Hour) })
+	for _, k := range []string{"T", "c"} {
+		d.send(press(k))
+		d.settleAll()
+		if d.m.view.picker != nil || d.m.rng.Span != 3*time.Hour || fk.Calls("Load") != 1 {
+			t.Fatalf("%s opened a picker or changed the range; it's gone (B16)", k)
+		}
+	}
+	d.send(press("t"))
 	p := d.m.view.picker
 	if p == nil || p.tab != tabRelative || grid[p.row][p.col] != 3*time.Hour {
-		t.Fatalf("picker %+v, want Relative on 3h (B4)", p)
+		t.Fatalf("picker %+v, want Relative on 3h (B16)", p)
 	}
 	from, to := testNow.Add(-2*time.Hour), testNow.Add(-time.Hour)
 	d = openConfig(t, hourFake(), func(c *Config) { c.Range = timerange.Fixed(from, to) })
-	d.send(press("c"))
+	d.send(press("t"))
 	p = d.m.view.picker
 	if want := [4]string{"2026/12/19", "10:00:00", "2026/12/19", "11:00:00"}; p == nil || p.tab != tabAbsolute || p.fields != want {
 		t.Errorf("picker %+v, want Absolute with %q (B4)", p, want)
@@ -60,13 +101,13 @@ func TestCOpensThePickerOnTheCurrentRange(t *testing.T) {
 func TestPickerOpensInTheSelectedZone(t *testing.T) {
 	from, to := testNow.Add(-2*time.Hour), testNow.Add(-time.Hour)
 	d := openConfig(t, hourFake(), func(c *Config) { c.Location, c.Range = plus4, timerange.Fixed(from, to) })
-	d.send(press("c"))
+	d.send(press("t"))
 	if got := d.m.view.picker.fields[1]; got != "14:00:00" {
 		t.Errorf("start time %q at +04, want 14:00:00 (B9)", got)
 	}
 	d.send(press("esc"))
 	d.send(press("z"))
-	d.send(press("c"))
+	d.send(press("t"))
 	if got := d.m.view.picker.fields[1]; got != "10:00:00" {
 		t.Errorf("start time %q after z, want 10:00:00 in UTC (B9)", got)
 	}
@@ -107,7 +148,7 @@ func TestPickerEnterAppliesWithOneLoadAndOneTopSQLCall(t *testing.T) {
 			fk := hourFake()
 			d := open(t, fk)
 			loads, sqls := fk.Calls("Load"), fk.Calls("TopSQL")
-			d.send(press("c"))
+			d.send(press("t"))
 			tc.enter(d)
 			d.send(press("enter"))
 			d.settleAll()
@@ -131,7 +172,7 @@ func TestPickerEscMakesNoCallAndKeepsTheFetch(t *testing.T) {
 	d.send(press("r")) // a fetch in flight
 	waitFor(t, func() bool { return fk.Calls("Load") == before+1 })
 	rng, loads := d.m.rng, fk.Calls("Load")
-	d.send(press("c"))
+	d.send(press("t"))
 	d.typeText("90m")
 	d.send(press("esc"))
 	if d.m.view.picker != nil || d.m.screen != screenInstance || d.m.rng != rng {
@@ -146,7 +187,7 @@ func TestPickerTakesOnlyItsKeys(t *testing.T) {
 	fk := hourFake()
 	d := open(t, fk)
 	loads, rng := fk.Calls("Load"), d.m.rng
-	d.send(press("c"))
+	d.send(press("t"))
 	for _, k := range []string{"q", "?", "r", "t", "T", "z"} {
 		d.send(press(k))
 	}
@@ -165,7 +206,7 @@ func TestPickerTakesOnlyItsKeys(t *testing.T) {
 
 func TestCtrlCQuitsFromThePicker(t *testing.T) {
 	d := open(t, hourFake())
-	d.send(press("c"))
+	d.send(press("t"))
 	d.send(press("ctrl+c"))
 	if !d.quit {
 		t.Error("Ctrl-C in the picker didn't quit (B4)")
@@ -174,7 +215,7 @@ func TestCtrlCQuitsFromThePicker(t *testing.T) {
 
 func TestAbsoluteFieldsTakeOnlyTheirCharacters(t *testing.T) {
 	d := open(t, hourFake())
-	d.send(press("c"))
+	d.send(press("t"))
 	d.send(press("tab"))
 	setField(d, "2026/12/19:ab-x99")
 	if got := d.m.view.picker.fields[0]; got != "2026/12/19" {
@@ -194,7 +235,7 @@ func TestAbsoluteFieldsTakeOnlyTheirCharacters(t *testing.T) {
 
 func TestGridArrowsMoveAndStopAtEdges(t *testing.T) {
 	d := open(t, hourFake())
-	d.send(press("c"))
+	d.send(press("t"))
 	for range 5 {
 		d.send(press("up"))
 		d.send(left)
@@ -238,7 +279,7 @@ func TestInvalidEnterMakesNoCallAndSaysWhy(t *testing.T) {
 			fk.LoadResult = hourFake().LoadResult
 			d := openConfig(t, fk, func(c *Config) { c.Location = ny })
 			loads := fk.Calls("Load")
-			d.send(press("c"))
+			d.send(press("t"))
 			fillAbsolute(d, tc.fields[0], tc.fields[1], tc.fields[2], tc.fields[3])
 			d.send(press("enter"))
 			d.settleAll()
@@ -255,7 +296,7 @@ func TestInvalidEnterMakesNoCallAndSaysWhy(t *testing.T) {
 func TestRefreshTickWhilePickerOpenRefreshesTheView(t *testing.T) {
 	fk := hourFake()
 	d := openConfig(t, fk, func(c *Config) { c.Refresh = time.Minute })
-	d.send(press("c"))
+	d.send(press("t"))
 	loads := fk.Calls("Load")
 	d.send(refreshTickMsg{gen: d.m.view.gen})
 	d.settleAll()
@@ -270,7 +311,7 @@ func TestApplyingCancelsAFetchInFlight(t *testing.T) {
 	fk.Block = make(chan struct{})
 	defer close(fk.Block)
 	d.send(press("r"))
-	d.send(press("c"))
+	d.send(press("t"))
 	d.typeText("90m")
 	d.send(press("enter"))
 	waitFor(t, func() bool { return fk.Cancelled() >= 2 }) // the refresh's load and top SQL (FB9, F6)
@@ -279,7 +320,7 @@ func TestApplyingCancelsAFetchInFlight(t *testing.T) {
 func TestApplyingAbsolutePausesAutoRefreshAndRelativeResumesIt(t *testing.T) {
 	fk := hourFake()
 	d := openConfig(t, fk, func(c *Config) { c.Refresh = time.Minute })
-	d.send(press("c"))
+	d.send(press("t"))
 	fillAbsolute(d, "2026/12/19", "09:00:00", "2026/12/19", "10:00:00")
 	d.send(press("enter"))
 	d.settleAll()
@@ -289,7 +330,7 @@ func TestApplyingAbsolutePausesAutoRefreshAndRelativeResumesIt(t *testing.T) {
 	if fk.Calls("Load") != loads {
 		t.Errorf("a tick on a fixed range made %d calls, want auto-refresh paused (B7)", fk.Calls("Load")-loads)
 	}
-	d.send(press("c"))
+	d.send(press("t"))
 	d.send(press("tab"))
 	d.send(press("enter")) // the grid cell under the cursor
 	d.settleAll()
@@ -305,7 +346,7 @@ func TestPickerFitsAt80x24(t *testing.T) {
 	for _, tab := range []int{tabRelative, tabAbsolute} {
 		d := open(t, hourFake())
 		d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
-		d.send(press("c"))
+		d.send(press("t"))
 		if tab == tabAbsolute {
 			d.send(press("tab"))
 			setField(d, "2026/12/1") // a message too
@@ -327,18 +368,18 @@ func TestPickerFitsAt80x24(t *testing.T) {
 	}
 }
 
-func TestCIsOnlyAViewKey(t *testing.T) {
+func TestTIsOnlyAViewKey(t *testing.T) {
 	d := drive(t, hourFake())
 	d.settle()
-	if d.m.keys.Custom.Enabled() {
-		t.Error("c is offered on the list")
+	if d.m.keys.Window.Enabled() {
+		t.Error("t is offered on the list")
 	}
 	off := viewInst()
 	off.PIEnabled = false
 	d = open(t, fakeWith(off))
-	d.send(press("c"))
+	d.send(press("t"))
 	if d.m.view.picker != nil {
-		t.Error("c on a view with Performance Insights off opened a picker")
+		t.Error("t on a view with Performance Insights off opened a picker")
 	}
 }
 
@@ -346,11 +387,11 @@ func TestATickFromBeforeAFixedRangeDoesNotJoinTheResumedRefresh(t *testing.T) {
 	fk := hourFake()
 	d := openConfig(t, fk, func(c *Config) { c.Refresh = time.Minute })
 	old := d.m.view.gen // a tick of this chain is still due
-	d.send(press("c"))
+	d.send(press("t"))
 	fillAbsolute(d, "2026/12/19", "09:00:00", "2026/12/19", "10:00:00")
 	d.send(press("enter"))
 	d.settleAll()
-	d.send(press("c"))
+	d.send(press("t"))
 	d.send(press("tab"))
 	d.send(press("enter")) // a window again: auto-refresh resumes
 	d.settleAll()
@@ -364,7 +405,7 @@ func TestATickFromBeforeAFixedRangeDoesNotJoinTheResumedRefresh(t *testing.T) {
 
 func TestTypedWindowTakesOnlyDigitsAndUnits(t *testing.T) {
 	d := open(t, hourFake())
-	d.send(press("c"))
+	d.send(press("t"))
 	d.typeText("1x2-34 56m7")
 	if got := d.m.view.picker.typed; got != "12345" {
 		t.Errorf("typed %q, want only digits and units, up to 5 (B4)", got)
@@ -377,7 +418,7 @@ func TestPickerShowsUnderARangeError(t *testing.T) {
 	if d.m.view.rangeErr == nil {
 		t.Fatal("no range error to start from")
 	}
-	d.send(press("c"))
+	d.send(press("t"))
 	if v := d.view(); !strings.Contains(v, "custom range") || !strings.Contains(v, "retention") {
 		t.Fatalf("the picker or the error isn't drawn:\n%s", v)
 	}
@@ -399,8 +440,8 @@ func TestPickerOpensOnTheRangeShownNotTheOneBefore(t *testing.T) {
 	d := openConfig(t, fk, func(c *Config) { c.Range = timerange.Fixed(from, to) })
 	fk.Block = make(chan struct{})
 	defer close(fk.Block)
-	d.send(press("t")) // a window; its load hasn't answered
-	d.send(press("c"))
+	pick(d, 5*time.Minute) // a window; its load hasn't answered
+	d.send(press("t"))
 	if got := d.m.view.picker.fields[3]; got != "12:00:00" {
 		t.Errorf("end time %q, want now (12:00:00), not the fixed range's end (B4)", got)
 	}
@@ -408,7 +449,7 @@ func TestPickerOpensOnTheRangeShownNotTheOneBefore(t *testing.T) {
 
 func TestPickerOpensAWindowOffTheGridAsTyped(t *testing.T) {
 	d := openConfig(t, hourFake(), func(c *Config) { c.Range = timerange.Relative(90 * time.Minute) })
-	d.send(press("c"))
+	d.send(press("t"))
 	d.send(press("enter"))
 	d.settleAll()
 	if d.m.rng.IsFixed() || d.m.rng.Span != 90*time.Minute {
@@ -418,7 +459,7 @@ func TestPickerOpensAWindowOffTheGridAsTyped(t *testing.T) {
 
 func TestArrowsTakeOverFromATypedWindow(t *testing.T) {
 	d := openConfig(t, hourFake(), func(c *Config) { c.Range = timerange.Relative(90 * time.Minute) })
-	d.send(press("c"))
+	d.send(press("t"))
 	d.send(press("down")) // to the hours row, 1h
 	d.send(press("enter"))
 	d.settleAll()
@@ -433,7 +474,7 @@ func TestAbsoluteFromAWindowAtTheRetentionLimitApplies(t *testing.T) {
 	fk := hourFake()
 	d := openConfig(t, fk, func(c *Config) { c.Range, c.Now = timerange.Relative(week7), now })
 	loads := fk.Calls("Load")
-	d.send(press("c"))
+	d.send(press("t"))
 	d.send(press("tab"))
 	d.send(press("enter"))
 	d.settleAll()
@@ -452,10 +493,10 @@ func TestAbsoluteFromAWindowPast600DaysApplies(t *testing.T) {
 	d := open(t, fk)
 	fk.Block = make(chan struct{})
 	defer close(fk.Block)
-	d.send(press("c"))
+	d.send(press("t"))
 	d.typeText("100w")
 	d.send(press("enter")) // its load hasn't answered: the fields come from the window
-	d.send(press("c"))
+	d.send(press("t"))
 	d.send(press("tab"))
 	if p := d.m.view.picker; p.err != "" {
 		t.Errorf("the picker refuses what it filled in: %q (FB10)", p.err)
@@ -466,7 +507,7 @@ func TestAbsoluteFromAWindowPastTheRetentionApplies(t *testing.T) {
 	long := viewInst()
 	long.Retention = 731 * 24 * time.Hour
 	d := openConfig(t, fakeWith(long), func(c *Config) { c.Range = timerange.Relative(105 * week7) }) // refused: past retention
-	d.send(press("c"))
+	d.send(press("t"))
 	d.send(press("tab"))
 	if p := d.m.view.picker; p.err != "" {
 		t.Errorf("the picker refuses what it filled in: %q (FB10)", p.err)

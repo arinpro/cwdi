@@ -529,14 +529,14 @@ func TestDetailOffersItsOwnKeys(t *testing.T) {
 			t.Errorf("footer %q lacks %q", foot, want)
 		}
 	}
-	for _, not := range []string{"window", "open", "focus"} {
+	for _, not := range []string{"range", "open", "focus"} {
 		if strings.Contains(foot, not) {
 			t.Errorf("footer %q offers %q, which doesn't act in the detail", foot, not)
 		}
 	}
 	d.send(press("esc"))
-	if foot := line(d.view(), "quit"); !strings.Contains(foot, "focus") || !strings.Contains(foot, "window") {
-		t.Errorf("instance footer %q lacks focus and window", foot)
+	if foot := line(d.view(), "quit"); !strings.Contains(foot, "focus") || !strings.Contains(foot, "range") {
+		t.Errorf("instance footer %q lacks focus and range", foot)
 	}
 }
 

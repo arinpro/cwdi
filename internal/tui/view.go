@@ -51,10 +51,6 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, m.keys.Refresh):
 		return m.refreshView()
 	case key.Matches(msg, m.keys.Window):
-		return m.shiftWindow(1)
-	case key.Matches(msg, m.keys.WindowBack):
-		return m.shiftWindow(-1)
-	case key.Matches(msg, m.keys.Custom):
 		m.openPicker()
 	case key.Matches(msg, m.keys.Focus):
 		m.view.focus = 1 - m.view.focus // two panels
