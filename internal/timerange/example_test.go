@@ -13,7 +13,7 @@ func ExamplePeriod() {
 		fmt.Println(d, "→", timerange.Period(d))
 	}
 	// Output:
-	// 30m0s → 1s
+	// 30m0s → 1m0s
 	// 3h0m0s → 1m0s
 	// 48h0m0s → 5m0s
 	// 168h0m0s → 1h0m0s

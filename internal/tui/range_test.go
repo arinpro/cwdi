@@ -145,8 +145,8 @@ func TestRelativeWindowUsesInstanceRetention(t *testing.T) {
 	month.Retention = 31 * day
 	f := fakeWith(month)
 	openConfig(t, f, func(c *Config) { c.Range = timerange.Relative(30 * day) })
-	if q := f.LastLoadQuery(); f.Calls("Load") != 1 || q.End.Sub(q.Start) != 30*day || q.Period != time.Hour {
-		t.Errorf("31-day retention: %d Load calls, last %+v; want 1, the last 30 days at 1h", f.Calls("Load"), q)
+	if q := f.LastLoadQuery(); f.Calls("Load") != 1 || q.End.Sub(q.Start) != 30*day || q.Period != day {
+		t.Errorf("31-day retention: %d Load calls, last %+v; want 1, the last 30 days at 1d", f.Calls("Load"), q)
 	}
 
 	week := viewInst()
@@ -251,7 +251,7 @@ func TestDetailUsesTheInstancesRetention(t *testing.T) {
 	c.now = testNow.Add(2 * day) // the rows' start has aged past 31 days
 	d.send(press("enter"))
 	d.settleAll()
-	if want, q := c.now.Add(-31*day+time.Hour), f.LastExampleQuery(); !q.Start.Equal(want) {
+	if want, q := c.now.Add(-31*day+day), f.LastExampleQuery(); !q.Start.Equal(want) {
 		t.Errorf("ExampleSQL start %v, want %v: one period inside the instance's 31 days", q.Start, want)
 	}
 }

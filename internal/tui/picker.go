@@ -78,8 +78,11 @@ func (m *Model) openPicker() {
 		}
 		now := m.cfg.Now()
 		from, to = m.view.loadBounds.Start, m.view.loadBounds.End
-		if to.IsZero() {
+		if to.IsZero() { // no load yet: the bounds the view would fetch
 			from, to = now.Add(-m.rng.Span), now
+			if b, err := timerange.Resolve(m.rng, now, m.retention()); err == nil {
+				from, to = b.Start, b.End // inside the retention and 600 days
+			}
 		}
 		// A window reaching the retention limit starts at it, which moves
 		// on with the clock: a minute inside it, in whole seconds, leaves
@@ -88,6 +91,7 @@ func (m *Model) openPicker() {
 		if from.Before(limit) {
 			from = limit.Truncate(time.Second).Add(time.Second)
 		}
+		from = latestOf(from, to.Add(-timerange.MaxLength)) // a window the view refuses is longer still
 	}
 	from, to = from.In(loc), to.In(loc)
 	p.fields = [4]string{from.Format("2006/01/02"), from.Format("15:04:05"), to.Format("2006/01/02"), to.Format("15:04:05")}
@@ -192,6 +196,13 @@ func (p *pickerState) absoluteKey(k, text string) {
 	}
 }
 
+func latestOf(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
 func dropLast(s string) string {
 	if s == "" {
 		return s
@@ -240,6 +251,10 @@ func pickerRange(p pickerState, loc *time.Location, now time.Time, retention tim
 		return timerange.Range{}, errors.New("the range ends in the future")
 	case from.Before(timerange.Earliest(r, now, retention)):
 		return timerange.Range{}, refused
+	}
+	// Anything else the view would refuse, such as over 600 days (FB10).
+	if _, err := timerange.Resolve(r, now, retention); err != nil {
+		return timerange.Range{}, err
 	}
 	return r, nil
 }

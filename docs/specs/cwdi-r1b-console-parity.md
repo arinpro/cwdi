@@ -41,7 +41,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 4. Custom absolute ranges: typed start and end, in the app and with
    `--from`/`--to`, read in the selected zone.
 5. Resolution follows the span: the finest Performance Insights period
-   that gives at most 2,000 points per series.
+   that gives at most 600 points per series.
 6. Ranges past the instance's actual retention (7 days to 24 months) are
    refused with the limit stated, keeping R1's margin (one period, at least a minute).
 7. Top SQL in AAS, with Calls/sec, Rows/sec and average latency per call
@@ -93,13 +93,18 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   nothing, and `Esc` closes the picker without cancelling the view's
   fetch or leaving the view.
 - [x] **B5** The period is the finest of 1s, 1m, 5m, 1h and 1d that gives
-  at most 2,000 points per series: spans up to 33m20s use 1s, up to 33h20m
-  1m, up to 6d22h40m 5m, up to 83d8h 1h, and longer 1d. Table test,
-  boundaries included: 5m → 1s (300); 30m → 1s (1,800); 33m20s → 1s
-  (2,000); 34m → 1m (34); 1h → 1m (60); 3h → 1m; 12h → 1m (720); 1d → 1m
-  (1,440); 33h20m → 1m (2,000); 2d → 5m (576); 7d → 1h (168); 4w → 1h
-  (672); 83d → 1h (1,992); 84d → 1d (84); 15 months → 1d. Resizing never
-  changes it; the chart still resamples to the terminal width (R1 AC7).
+  at most 600 points per series, the most Performance Insights returns in
+  one response (open question 1): spans up to 10m use 1s, up to 10h 1m,
+  up to 50h 5m, up to 25d 1h, and longer 1d. Table test, boundaries
+  included: 5m → 1s (300); 10m → 1s (600); 10m1s → 1m; 15m → 1m (15);
+  30m → 1m (30); 3h → 1m (180); 10h → 1m (600); 12h → 5m (144); 1d → 5m
+  (288); 2d → 5m (576); 50h → 5m (600); 7d → 1h (168); 25d → 1h (600);
+  4w → 1d (28); 15 months → 1d (456). Resizing never changes it; the
+  chart still resamples to the terminal width (R1 AC7). A range that
+  starts inside a bucket touches one more than its length gives, so one
+  that would touch more than 600 starts on the next boundary instead,
+  losing under a period. *Lowered from 2,000 after the real-AWS check
+  before v0.1.0.*
 - [x] **B6** The retention limit is the instance's
   `PerformanceInsightsRetentionPeriod` from the listing, 7 days when
   absent. As in R1, the earliest start is a margin inside that limit, one
@@ -112,7 +117,11 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   5m; a test covers that case). An absolute range
   starting before it shows `range starts before this instance's retention
   (N days)` and makes no Performance Insights call; so does a relative
-  window longer than the retention itself.
+  window longer than the retention itself. With B5's 600-point cap the
+  margin is a day for spans over 25d (1d period). A range also stops at
+  600 days, where even 1d passes 600 points: a window starts there, and a
+  longer fixed range shows `a range can be at most 600 days`, with no
+  call (FB10).
 - [x] **B7** An absolute range is fixed: the header always shows the range
   and `fixed range`, not a window name. `r` refetches the same range;
   `--refresh` is paused while a fixed range is shown (a past range barely
@@ -252,7 +261,7 @@ R1's F1 to F15 still apply.
 | FB7 | Local times around a daylight-saving change | A local time that doesn't exist is refused (inline in the picker, exit 2 from flags); one that happens twice takes the earlier occurrence and the header shows the offset. UTC has neither |
 | FB8 | All-zero or tiny load | The y-axis keeps a minimum scale (the vCPU count if known, else 1.00); labels never collapse or divide by zero |
 | FB9 | A refresh tick while the picker is open | The view behind keeps refreshing; applying a range cancels any fetch in flight (F6) |
-| FB10 | Many points (at most 2,000 per series, B5) | One call, as now; whether AWS returns all of them is verified before v0.1.0 (open question 1) |
+| FB10 | Many points (at most 600 per series, B5) | One call, as now; AWS returns at most 600 per series in one response (open question 1). A range stops at 600 days: a window starts there, a longer fixed range is refused (B6) |
 | FB11 | Narrow terminal (80 to 109 columns) | Statistics hidden (B12); axes still fit at 80×24 (B8); below 80×24, F10 applies |
 | FB12 | Odd numbers from AWS (retention 0, negative or huge; a statistic that's negative, NaN or infinite) | Retention is clamped to 7 to 731 days; a statistic that isn't a finite number ≥ 0 shows `-` |
 
@@ -273,7 +282,7 @@ unchanged.
 |---|---|
 | Terminal tampering (information disclosure, elevation): role, engine version or cluster names carrying escape sequences | They pass through R1's sanitiser (AC23); a test feeds escape sequences through each new field |
 | Denial of service from input: `9999w`, year 0001, overflowing durations, very long pasted text | Parsers reject out-of-range values before any arithmetic, and fields cap their length. Fuzz tests cover the `--window`, `--from`/`--to` and picker parsers. Retention bounds every range before a call (B6) |
-| Denial of service on cost or quota: custom ranges fetching too much, or stuck retries | One call per fetch (B14); resolution caps points at 2,000 per series (B5); the statistics retry is at most once per instance per session (FB2); `DescribeDBClusters` once per listing or `--instance` open, never per refresh (B13) |
+| Denial of service on cost or quota: custom ranges fetching too much, or stuck retries | One call per fetch (B14); resolution caps points at 600 per series (B5); the statistics retry is at most once per instance per session (FB2); `DescribeDBClusters` once per listing or `--instance` open, never per refresh (B13) |
 | Tampering with numbers: an endpoint override returning absurd retention or statistics | Clamped or shown as `-` (FB12) |
 | Elevation: the new operation widens what cwdi can do | `DescribeDBClusters` is read-only and joins the allow-list (ADR 0009) by name; the mutation-refusal test still covers everything else; the README policy test keeps the policy equal to the allow-list |
 | Information disclosure: statistics or role reaching logs or disk | Nothing new is written anywhere (AC20) |
@@ -285,7 +294,7 @@ times; `--utc` and `z` work around it, and the zone is always shown.
 
 ### Decisions that need an ADR
 - **ADR 0013, time ranges and resolution:** the preset set and default,
-  relative and absolute ranges, the period rule (finest with at most 2,000
+  relative and absolute ranges, the period rule (finest with at most 600
   points) and the retention limit. Options include following the terminal width and a
   fixed span-to-period table.
 - **ADR 0014, instance role through `rds:DescribeDBClusters`:** adding an
@@ -294,9 +303,11 @@ times; `--utc` and `z` work around it, and the zone is always shown.
 
 ### Open questions (settled during the milestones)
 1. Does AWS return all 2,000 points per series in one response with no
-   `MaxResults`? Verified in the real-AWS session before v0.1.0 with a
-   33m20s range at 1s; if it caps them lower, B5's 2,000 comes down to
-   the cap.
+   `MaxResults`? *No: in the real-AWS session before v0.1.0 (us-east-1,
+   PostgreSQL 18.7) a 33m20s or 15m range at 1s came back as its last 10
+   minutes, 600 points, with no `NextToken`. B5's cap is 600 for every
+   period (chosen by the author; only 1s could be checked, as 60s would
+   need over 10 hours of data).*
 2. The exact `AdditionalMetrics` names per engine (PostgreSQL, MySQL,
    MariaDB, Aurora, Oracle, SQL Server) and whether latency is in
    milliseconds. *Settled in M4 from AWS's per-engine pages: see the

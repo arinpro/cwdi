@@ -21,8 +21,16 @@ const (
 // Default is the window a view starts with (spec B1).
 const Default = 3 * time.Hour
 
-// maxPoints is the most data points per series a period may give (B5).
-const maxPoints = 2000
+// maxPoints is the most data points per series a period may give (B5):
+// Performance Insights returns at most 600 per series in one response,
+// the last ones, with no page token for the rest (found against real AWS
+// before v0.1.0), so a period giving more would lose the range's start.
+const maxPoints = 600
+
+// MaxLength is the longest range a call can return whole: past it even a
+// day's period gives more than 600 points, and AWS would drop the start
+// (FB10).
+const MaxLength = maxPoints * day
 
 // presets are the console's windows, in the order t cycles them (B1).
 var presets = [...]time.Duration{5 * time.Minute, 30 * time.Minute, 3 * time.Hour, 12 * time.Hour}
@@ -88,7 +96,7 @@ func Presets() []time.Duration {
 }
 
 // Period is the finest Performance Insights period that gives at most
-// 2,000 points over length, or a day when none does (spec B5). It depends
+// 600 points over length, or a day when none does (spec B5). It depends
 // on the range alone, never on the terminal's size.
 func Period(length time.Duration) time.Duration {
 	for _, p := range periods {
@@ -182,6 +190,9 @@ func (e *InvalidRangeError) Error() string { return e.Reason }
 // Resolve turns r into the bounds to fetch at now, for an instance that
 // keeps retention (spec B5, B6).
 //
+// A start that would make the request touch more than 600 buckets moves
+// up to its period's next boundary.
+//
 // The earliest start is a margin inside the retention, one period or a
 // minute, whichever is longer, because Performance Insights' clock runs a
 // little ahead of ours and it refuses a start at the limit. The period,
@@ -189,8 +200,9 @@ func (e *InvalidRangeError) Error() string { return e.Reason }
 // A relative window reaching past the margin starts there instead; one
 // longer than the retention itself, or a fixed range starting before the
 // margin, is refused with a *BeforeRetentionError. A fixed range is never
-// clipped (B7). A range no call can ask for is refused with an
-// *InvalidRangeError.
+// clipped (B7). A range no call can ask for, such as a fixed one over 600
+// days, is refused with an *InvalidRangeError; a window that long starts
+// 600 days back, as at the retention limit.
 func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 	if err := check(r, now); err != nil {
 		return Bounds{}, err
@@ -200,18 +212,19 @@ func Resolve(r Range, now time.Time, retention time.Duration) (Bounds, error) {
 	refused := &BeforeRetentionError{Days: int(retention / day)}
 	if r.IsFixed() {
 		if r.From.Before(earliest) {
-			return Bounds{}, refused
+			return Bounds{}, refused // says more than the length check after it
 		}
-		return Bounds{Start: r.From, End: r.To, Period: period}, nil
+		if r.Length() > MaxLength {
+			return Bounds{}, &InvalidRangeError{Reason: fmt.Sprintf("a range can be at most %d days", MaxLength/day)}
+		}
+		return Bounds{Start: fitPoints(r.From, r.To, period), End: r.To, Period: period}, nil
 	}
 	if r.Span > retention {
 		return Bounds{}, refused
 	}
 	start := now.Add(-r.Span)
-	if start.Before(earliest) {
-		start = earliest
-	}
-	return Bounds{Start: start, End: now, Period: period}, nil
+	start = latest(start, earliest, now.Add(-MaxLength))
+	return Bounds{Start: fitPoints(start, now, period), End: now, Period: period}, nil
 }
 
 // Earliest is the first instant r may start at, for an instance that keeps
@@ -233,6 +246,32 @@ func check(r Range, now time.Time) error {
 		return &InvalidRangeError{Reason: "the range ends in the future"}
 	}
 	return nil
+}
+
+// fitPoints is start, or when [start, end) would touch more than
+// maxPoints buckets of period, the first boundary after it. A start inside
+// a bucket makes AWS count that bucket too, so a range of 600 periods
+// starting off a boundary touches 601 and would lose its oldest point
+// (B5, FB10); starting on the next boundary loses less than a period
+// instead, and only that partial bucket's data. Buckets are whole periods
+// since the zero time, which for every period up to a day are also Unix's.
+func fitPoints(start, end time.Time, period time.Duration) time.Time {
+	down := start.Truncate(period)
+	if end.Sub(down) <= maxPoints*period {
+		return start
+	}
+	return down.Add(period)
+}
+
+// latest is the latest of ts.
+func latest(ts ...time.Time) time.Time {
+	l := ts[0]
+	for _, t := range ts[1:] {
+		if t.After(l) {
+			l = t
+		}
+	}
+	return l
 }
 
 // ClampRetention turns PerformanceInsightsRetentionPeriod into the limit

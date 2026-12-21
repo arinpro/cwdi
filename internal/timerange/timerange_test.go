@@ -6,30 +6,35 @@ import (
 	"time"
 )
 
-func TestPeriodIsFinestWithAtMost2000Points(t *testing.T) {
+// Performance Insights returns at most 600 points per series in one
+// response, keeping the last ones (found against real AWS before v0.1.0:
+// a 15-minute range at 1s came back as its last 10 minutes), so the period
+// gives at most 600 (spec B5, open question 1).
+func TestPeriodIsFinestWithAtMost600Points(t *testing.T) {
 	cases := []struct {
 		name   string
 		length time.Duration
 		want   time.Duration
 	}{
 		{"5m", 5 * time.Minute, time.Second},
-		{"30m", 30 * time.Minute, time.Second},
-		{"33m20s is exactly 2,000 seconds", 33*time.Minute + 20*time.Second, time.Second},
-		{"one second past 33m20s", 33*time.Minute + 21*time.Second, time.Minute},
-		{"34m", 34 * time.Minute, time.Minute},
-		{"1h", time.Hour, time.Minute},
+		{"10m is exactly 600 seconds", 10 * time.Minute, time.Second},
+		{"one second past 10m", 10*time.Minute + time.Second, time.Minute},
+		{"15m", 15 * time.Minute, time.Minute},
+		{"30m", 30 * time.Minute, time.Minute},
 		{"3h", 3 * time.Hour, time.Minute},
-		{"12h", 12 * time.Hour, time.Minute},
-		{"1d", day, time.Minute},
-		{"33h20m is exactly 2,000 minutes", 33*time.Hour + 20*time.Minute, time.Minute},
+		{"10h is exactly 600 minutes", 10 * time.Hour, time.Minute},
+		{"one second past 10h", 10*time.Hour + time.Second, 5 * time.Minute},
+		{"12h", 12 * time.Hour, 5 * time.Minute},
+		{"1d", day, 5 * time.Minute},
 		{"2d", 2 * day, 5 * time.Minute},
-		{"6d22h40m is exactly 2,000 five-minute points", 6*day + 22*time.Hour + 40*time.Minute, 5 * time.Minute},
+		{"50h is exactly 600 five-minute points", 50 * time.Hour, 5 * time.Minute},
+		{"one second past 50h", 50*time.Hour + time.Second, time.Hour},
 		{"7d", week, time.Hour},
-		{"4w", 4 * week, time.Hour},
-		{"83d", 83 * day, time.Hour},
-		{"83d8h is exactly 2,000 hours", 83*day + 8*time.Hour, time.Hour},
-		{"84d", 84 * day, day},
+		{"25d is exactly 600 hours", 25 * day, time.Hour},
+		{"one second past 25d", 25*day + time.Second, day},
+		{"4w", 4 * week, day},
 		{"15 months", 456 * day, day},
+		{"over 600 days still uses 1d (more than 600 points; FB10)", 700 * day, day},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -172,18 +177,18 @@ func TestResolve(t *testing.T) {
 		},
 		{
 			"a 1s-period window's margin is a minute",
-			Relative(30 * time.Minute), 30*time.Minute + 30*time.Second,
-			Bounds{now.Add(-(29*time.Minute + 30*time.Second)), now, time.Second},
+			Relative(10 * time.Minute), 10*time.Minute + 30*time.Second,
+			Bounds{now.Add(-(9*time.Minute + 30*time.Second)), now, time.Second},
 		},
 		{
 			"a relative window on long retention isn't clipped",
 			Relative(30 * day), 31 * day,
-			Bounds{now.Add(-30 * day), now, time.Hour},
+			Bounds{now.Add(-30 * day), now, day},
 		},
 		{
 			"a fixed range is kept as given",
 			Fixed(now.Add(-2*day), now.Add(-day)), week,
-			Bounds{now.Add(-2 * day), now.Add(-day), time.Minute},
+			Bounds{now.Add(-2 * day), now.Add(-day), 5 * time.Minute},
 		},
 	}
 	for _, tc := range cases {
@@ -306,6 +311,63 @@ func TestEarliestIsAMarginInsideRetention(t *testing.T) {
 	for _, tc := range cases {
 		if got := Earliest(tc.r, now, week); !got.Equal(tc.want) {
 			t.Errorf("%s: Earliest() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Past 600 days even 1d gives more than 600 points, and AWS would return
+// only the last 600, dropping the range's start without saying so (FB10).
+// Like the retention limit (B6), a window starts at it and a fixed range
+// past it is refused.
+func TestRangesStopAt600Days(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	long := 731 * day
+	b, err := Resolve(Relative(100*week), now, long)
+	// From noon, 600 days touch 601 daily buckets: the start moves up to
+	// the next midnight.
+	if want := now.Add(-600 * day).Truncate(day).Add(day); err != nil || !b.Start.Equal(want) || b.Period != day {
+		t.Errorf("Resolve(100w) = %+v, %v, want from %v, the last 600 daily buckets, at 1d", b, err, want)
+	}
+	if _, err := Resolve(Fixed(now.Add(-600*day), now), now, long); err != nil {
+		t.Errorf("Resolve(exactly 600 days) error = %v, want none", err)
+	}
+	_, err = Resolve(Fixed(now.Add(-700*day), now.Add(-time.Hour)), now, long)
+	var ie *InvalidRangeError
+	if !errors.As(err, &ie) || err.Error() != "a range can be at most 600 days" {
+		t.Errorf("Resolve(700 days fixed) error = %v, want an *InvalidRangeError saying at most 600 days", err)
+	}
+}
+
+// buckets is how many of period's buckets [start, end) touches: AWS
+// counts the one start falls in, though start is inside it.
+func buckets(start, end time.Time, period time.Duration) int {
+	first := start.Truncate(period)
+	return int((end.Sub(first) + period - 1) / period)
+}
+
+// A range ending now, off a period's boundary, would touch one bucket
+// more than its length gives; AWS would drop the oldest without saying so.
+// Resolve starts it on the next boundary, so a request never asks for more
+// than 600 points (B5, FB10).
+func TestResolveNeverAsksForMoreThan600Points(t *testing.T) {
+	base := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	lengths := []time.Duration{10 * time.Minute, 10 * time.Hour, 50 * time.Hour, 25 * day, 600 * day, 30 * time.Minute, 7 * day}
+	offsets := []time.Duration{0, 400 * time.Millisecond, 30 * time.Second, 7 * time.Hour}
+	for _, length := range lengths {
+		for _, off := range offsets {
+			now := base.Add(off)
+			for _, r := range []Range{Relative(length), Fixed(now.Add(-length).Add(-time.Hour), now.Add(-time.Hour))} {
+				b, err := Resolve(r, now, 731*day)
+				if err != nil {
+					t.Fatalf("Resolve(%v at %v) error = %v", r, now, err)
+				}
+				if n := buckets(b.Start, b.End, b.Period); n > maxPoints {
+					t.Errorf("Resolve(%v) at %v = %v–%v at %v: %d buckets, want at most %d", length, now, b.Start, b.End, b.Period, n, maxPoints)
+				}
+				if lost := b.Start.Sub(now.Add(-length)); !r.IsFixed() && (lost < 0 || lost >= b.Period) {
+					t.Errorf("Resolve(%v) at %v starts %v after the window, want under one period (%v)", length, now, lost, b.Period)
+				}
+			}
 		}
 	}
 }
