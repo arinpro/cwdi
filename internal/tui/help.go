@@ -24,7 +24,7 @@ func (m *Model) helpGroups() []helpGroup {
 		{"Find", []key.Binding{k.Sort, k.Filter}},
 		{"Chart", []key.Binding{k.Left, k.Wait}},
 		{"Statement", []key.Binding{k.Copy}},
-		{"Time", []key.Binding{k.Window, k.Zone, k.Refresh}},
+		{"Time", []key.Binding{k.Window, k.Zone, k.Refresh, k.Auto}},
 		{"App", []key.Binding{k.Help, k.Quit}},
 	}
 	out := all[:0]

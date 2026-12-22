@@ -1,0 +1,214 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/arinpro/cwdi/internal/aws"
+)
+
+// tickDue sends the auto-refresh tick of the view's current chain, as
+// tea.Tick would once its interval passed, and lets the fetch settle.
+func tickDue(d *driver) {
+	d.send(refreshTickMsg{gen: d.m.view.gen})
+	d.settleAll()
+}
+
+func TestAutoKeyTurnsRefreshOnAtOneMinute(t *testing.T) {
+	f := hourFake()
+	d := open(t, f)
+	d.send(press("a"))
+	if d.m.refresh != time.Minute || !d.m.view.nextAt.Equal(testNow.Add(time.Minute)) {
+		t.Errorf("after a: interval %v, next at %v; want 1m, due a minute from now", d.m.refresh, d.m.view.nextAt)
+	}
+	loads := f.Calls("Load")
+	tickDue(d)
+	if n := f.Calls("Load") - loads; n != 1 {
+		t.Errorf("the tick a minute later made %d load calls, want 1", n)
+	}
+}
+
+func TestAutoOnDoesNotFetchAtOnce(t *testing.T) {
+	f := hourFake()
+	d := open(t, f)
+	loads := f.Calls("Load")
+	d.send(press("a"))
+	d.settleAll()
+	if n := f.Calls("Load") - loads; n != 0 {
+		t.Errorf("turning auto refresh on made %d load calls, want none until the interval passes (r refreshes now)", n)
+	}
+}
+
+func TestAutoKeyUsesTheRefreshFlagsInterval(t *testing.T) {
+	d := openConfig(t, hourFake(), func(c *Config) { c.Refresh = 45 * time.Second })
+	if d.m.refresh != 45*time.Second {
+		t.Fatalf("--refresh 45s starts with interval %v, want 45s", d.m.refresh)
+	}
+	d.send(press("a"))
+	if d.m.refresh != 0 {
+		t.Errorf("a with --refresh on: interval %v, want off", d.m.refresh)
+	}
+	d.send(press("a"))
+	if d.m.refresh != 45*time.Second || !d.m.view.nextAt.Equal(testNow.Add(45*time.Second)) {
+		t.Errorf("a again: interval %v, next at %v; want --refresh's 45s", d.m.refresh, d.m.view.nextAt)
+	}
+}
+
+func TestAutoOffVoidsThePendingTick(t *testing.T) {
+	f := hourFake()
+	d := openConfig(t, f, func(c *Config) { c.Refresh = time.Minute })
+	due := d.m.view.gen // its tick is scheduled
+	d.send(press("a"))
+	loads := f.Calls("Load")
+	d.send(refreshTickMsg{gen: due})
+	d.settleAll()
+	if n := f.Calls("Load") - loads; n != 0 {
+		t.Errorf("the tick scheduled before a turned it off made %d load calls, want none", n)
+	}
+	if !d.m.view.nextAt.IsZero() {
+		t.Errorf("next refresh at %v after turning it off, want none", d.m.view.nextAt)
+	}
+}
+
+// AC15's idle bound holds with the key: on and off again, a view left
+// for 10 minutes makes no call.
+func TestAutoOffMakesNoCalls(t *testing.T) {
+	f := hourFake()
+	d := open(t, f)
+	d.send(press("a"))
+	d.send(press("a"))
+	before := f.Calls("Load") + f.Calls("TopSQL")
+	d.clockAt(10 * time.Minute)
+	d.send(clockMsg{})
+	tickDue(d) // even a tick of the current chain, should one arrive
+	if n := f.Calls("Load") + f.Calls("TopSQL") - before; n != 0 {
+		t.Errorf("10 minutes with auto refresh off made %d calls, want 0 (AC15)", n)
+	}
+}
+
+func TestAutoOnAFixedRangeWaitsForAWindow(t *testing.T) {
+	f := hourFake()
+	d := open(t, f)
+	d.send(press("t"))
+	fillAbsolute(d, "2026/12/19", "09:00:00", "2026/12/19", "10:00:00")
+	d.send(press("enter"))
+	d.settleAll()
+	d.send(press("a"))
+	if d.m.refresh != time.Minute || !strings.Contains(d.m.flash.text, "paused for a fixed range") {
+		t.Errorf("a on a fixed range: interval %v, flash %q; want on, and paused for a fixed range", d.m.refresh, d.m.flash.text)
+	}
+	loads := f.Calls("Load")
+	tickDue(d)
+	if n := f.Calls("Load") - loads; n != 0 {
+		t.Errorf("a tick on a fixed range made %d load calls, want auto refresh paused (B7)", n)
+	}
+	d.send(press("t"))
+	d.send(press("tab"))
+	d.send(press("enter")) // a window again
+	d.settleAll()
+	if d.m.view.nextAt.IsZero() {
+		t.Error("back on a window, no refresh is due: want auto refresh resumed")
+	}
+	loads = f.Calls("Load")
+	tickDue(d)
+	if n := f.Calls("Load") - loads; n != 1 {
+		t.Errorf("a tick back on a window made %d load calls, want 1", n)
+	}
+}
+
+func TestAutoCarriesToTheNextInstance(t *testing.T) {
+	second := viewInst()
+	second.ID = "db-2"
+	f := fakeWith(viewInst())
+	f.Pages = [][]aws.Instance{{viewInst(), second}}
+	d := open(t, f)
+	d.send(press("a"))
+	d.send(press("esc"))
+	d.settleAll()
+	d.send(press("down"))
+	d.send(press("enter"))
+	d.settleAll()
+	if d.m.view.inst.ID != "db-2" {
+		t.Fatalf("opened %q, want db-2", d.m.view.inst.ID)
+	}
+	if d.m.view.nextAt.IsZero() {
+		t.Error("the next instance has no refresh due: want auto refresh kept for the session")
+	}
+	loads := f.Calls("Load")
+	tickDue(d)
+	if n := f.Calls("Load") - loads; n != 1 {
+		t.Errorf("a tick on the next instance made %d load calls, want 1", n)
+	}
+}
+
+func TestFreshnessCountsDownWhileAutoIsOn(t *testing.T) {
+	d := open(t, hourFake())
+	d.resize(170, 40)
+	d.send(press("a"))
+	d.clockAt(12 * time.Second)
+	d.send(clockMsg{})
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "● 12s ago · next in 48s") || !strings.Contains(bar, "a auto off") {
+		t.Errorf("auto refresh on: key bar %q, want 12s ago · next in 48s, and a auto off", bar)
+	}
+	d.send(press("a"))
+	d.send(clockMsg{})
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "next in") {
+		t.Errorf("auto refresh off: key bar %q, want no next refresh", bar)
+	}
+}
+
+func TestAutoKeyLabelSaysWhatItWillDo(t *testing.T) {
+	d := drive(t, hourFake())
+	d.settle()
+	if offered(d.m.keys.Auto) {
+		t.Error("a is offered on the list: auto refresh is the instance view's")
+	}
+	d.send(press("enter"))
+	d.settleAll()
+	d.resize(160, 45)
+	if l := plain(lastLine(d.view())); !strings.Contains(l, "a auto ") || strings.Contains(l, "auto off") {
+		t.Errorf("key bar %q with auto refresh off, want a auto", l)
+	}
+	d.send(press("a"))
+	if l := plain(lastLine(d.view())); !strings.Contains(l, "a auto off") {
+		t.Errorf("key bar %q with auto refresh on, want a auto off", l)
+	}
+	d.send(press("?"))
+	v := d.view()
+	top, bottom, _ := boxRows(t, v)
+	box := strings.Join(strings.Split(plain(v), "\n")[top:bottom+1], "\n")
+	if !strings.Contains(box, "auto off") || strings.Index(box, "Time") > strings.Index(box, "auto off") {
+		t.Errorf("help lacks a under Time:\n%s", box)
+	}
+}
+
+// In the filter, a is text, as z is.
+func TestAIsTextInTheFilter(t *testing.T) {
+	d := open(t, hourFake())
+	d.send(press("/"))
+	d.typeText("a")
+	if d.m.view.filter != "a" || d.m.refresh != 0 {
+		t.Errorf("filter %q, interval %v after typing a, want a as text and auto refresh off", d.m.view.filter, d.m.refresh)
+	}
+}
+
+// Off and on again within an interval leaves one chain of ticks: the one
+// from before doesn't refresh too, which would double the calls.
+func TestAutoOffAndOnKeepsOneChainOfTicks(t *testing.T) {
+	f := hourFake()
+	d := openConfig(t, f, func(c *Config) { c.Refresh = time.Minute })
+	old := d.m.view.gen
+	d.send(press("a"))
+	d.send(press("a"))
+	loads := f.Calls("Load")
+	d.send(refreshTickMsg{gen: old})
+	d.settleAll()
+	if n := f.Calls("Load") - loads; n != 0 {
+		t.Errorf("the old chain's tick made %d load calls, want none", n)
+	}
+	tickDue(d)
+	if n := f.Calls("Load") - loads; n != 1 {
+		t.Errorf("the new chain's tick made %d load calls, want 1", n)
+	}
+}

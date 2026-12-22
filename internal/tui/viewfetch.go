@@ -295,19 +295,49 @@ func lastVCPUs(points []aws.Point) int {
 // idle view without it makes no calls (AC15). A fixed range pauses it: a
 // past range barely changes, so ticks would only spend calls (R1b B7).
 func (m *Model) tick() tea.Cmd {
-	if m.cfg.Refresh <= 0 || m.rng.IsFixed() {
+	if m.refresh <= 0 || m.rng.IsFixed() {
 		return nil
 	}
 	gen := m.view.gen
-	m.view.nextAt = m.cfg.Now().Add(m.cfg.Refresh)
-	return tea.Tick(m.cfg.Refresh, func(time.Time) tea.Msg { return refreshTickMsg{gen: gen} })
+	m.view.nextAt = m.cfg.Now().Add(m.refresh)
+	return tea.Tick(m.refresh, func(time.Time) tea.Msg { return refreshTickMsg{gen: gen} })
+}
+
+// defaultAutoRefresh is the interval a turns auto refresh on at without
+// --refresh: twice the floor, so a view left on costs no more than the
+// flag would (B20).
+const defaultAutoRefresh = time.Minute
+
+// toggleAuto turns auto refresh on, at --refresh's interval or the
+// default, or off (B20). On, the first refresh comes an interval from
+// now (r refreshes at once), on a new chain of ticks: one from before
+// an off and on again would double the calls. Off, autoRefresh ignores
+// the tick on its way.
+func (m *Model) toggleAuto() tea.Cmd {
+	if m.refresh > 0 {
+		m.refresh = 0
+		m.view.nextAt = time.Time{}
+		m.setFlash("auto refresh off", true)
+		return nil
+	}
+	m.refresh = m.cfg.Refresh
+	if m.refresh <= 0 {
+		m.refresh = defaultAutoRefresh
+	}
+	if m.rng.IsFixed() {
+		m.setFlash("auto refresh on · paused for a fixed range", true)
+		return nil // applyRange starts it on a window (B7)
+	}
+	m.setFlash("auto refresh every "+ago(m.refresh), true)
+	m.view.gen++ // one chain of ticks, however often a is pressed
+	return m.tick()
 }
 
 // autoRefresh handles a tick: it refetches unless a fetch is still in
 // flight, which it leaves alone (F6), and schedules the next tick. A tick
 // from a view since left ends that view's ticking.
 func (m *Model) autoRefresh(t refreshTickMsg) tea.Cmd {
-	if t.gen != m.view.gen || m.rng.IsFixed() { // leaving or reopening a view changes gen
+	if t.gen != m.view.gen || m.rng.IsFixed() || m.refresh <= 0 { // leaving or reopening a view changes gen
 		return nil // a fixed range pauses auto-refresh (B7)
 	}
 	// While a statement's detail covers the view, or calls are in flight,

@@ -7,7 +7,9 @@ import "charm.land/bubbles/v2/key"
 // it acts, so neither offers a key that does nothing.
 type keyMap struct {
 	Quit, Help, Back, Refresh key.Binding
-	Up, Down, Filter, Open    key.Binding
+	// Auto turns auto refresh on and off (B20); its help says which.
+	Auto                   key.Binding
+	Up, Down, Filter, Open key.Binding
 	// Sort moves top SQL's sort to the next column and SortBack reverses
 	// it; Sort's help names both keys.
 	Sort, SortBack key.Binding
@@ -33,6 +35,7 @@ func newKeyMap() keyMap {
 		Help:     key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
 		Back:     key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
 		Refresh:  key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
+		Auto:     key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "auto"), key.WithDisabled()),
 		Up:       key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑↓", "move")),
 		Down:     key.NewBinding(key.WithKeys("down", "j")),
 		Sort:     key.NewBinding(key.WithKeys("s"), key.WithHelp("s/S", "sort"), key.WithDisabled()),
@@ -61,12 +64,12 @@ func newKeyMap() keyMap {
 func (k keyMap) ShortHelp() []key.Binding {
 	return []key.Binding{
 		k.Up, k.Open, k.Left, k.Wait, k.Sort, k.Filter, k.Window, k.Zone, k.Copy,
-		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
+		k.Refresh, k.Auto, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
 
 // narrowDrops are the bar's keys in the order a narrow terminal drops
 // them, until the rest fits beside "? more": each stays in the ? help.
 func (k keyMap) narrowDrops() []key.Binding {
-	return []key.Binding{k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Zone, k.Auto, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }
