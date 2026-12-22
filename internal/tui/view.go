@@ -41,6 +41,14 @@ const (
 // viewKey handles a key on the instance screen.
 func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
+	case key.Matches(msg, m.keys.Return) && m.view.cursorOn:
+		// The chart's cursor goes first, then a kept filter (B18).
+		m.view.cursorOn = false
+		m.syncKeys()
+	case key.Matches(msg, m.keys.Left):
+		m.moveCursor(-1)
+	case key.Matches(msg, m.keys.Right):
+		m.moveCursor(1)
 	case key.Matches(msg, m.keys.Return) && m.view.filter != "":
 		// A kept filter goes first; the next Esc leaves.
 		m.view.filter, m.view.cursor = "", 0
@@ -297,26 +305,12 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	if !p.have {
 		return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
 	}
-	series, labels := loadSeries(p.data)
-	// All-zero or tiny load keeps a readable scale: the vCPU count, else
-	// one session (FB8).
-	spec := chart.Spec{Series: series, Line: float64(v.vcpus), Min: 1}
-	// The y-axis's labels take a gutter as wide as the widest, which
-	// depends on the scale, which depends on the chart's width. It starts
-	// at the zero label's width and only grows, bounded by the widest
-	// label, so this ends, and the labels are those of the width drawn.
-	gutter := len("0.00")
-	var scale float64
-	var top, mid, zero string
-	for {
-		spec.Width = max(1, w-gutter-1)
-		scale = chart.Scale(spec)
-		top, mid, zero = yLabels(scale)
-		if lw := max(len(top), len(mid)); lw > gutter {
-			gutter = lw
-			continue
-		}
-		break
+	g := m.chartGeometry()
+	spec, labels, gutter, scale := g.spec, g.labels, g.gutter, g.scale
+	top, mid, zero := g.top, g.mid, g.zero
+	cursor := -1
+	if v.cursorOn {
+		cursor = g.column(v.cursorAt)
 	}
 	// Under the chart: the tick line, the time labels and the legend,
 	// all inside the box's borders.
@@ -338,14 +332,18 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		case midRow:
 			label = mid
 		}
-		out = append(out, m.st.dim.Render(fmt.Sprintf("%*s ", gutter, label))+m.st.colourCells(l, owners[r], styles))
+		out = append(out, m.st.dim.Render(fmt.Sprintf("%*s ", gutter, label))+m.st.colourCells(l, owners[r], styles, cursor))
 	}
 	ticks, times := m.xAxis(spec.Width)
 	pad := strings.Repeat(" ", gutter+1)
 	out = append(out, m.st.dim.Render(pad+ticks), m.st.dim.Render(pad+times))
-	if !anyPoint(p.data.Total) {
+	switch {
+	case !anyPoint(p.data.Total):
 		out = append(out, noLoadText) // F5: gaps, not a flat zero line (FB5)
-	} else {
+	case cursor >= 0:
+		when := g.read(cursor).at.In(m.location()).Format(timeLayout(g.start, g.end, m.location()))
+		out = append(out, m.st.readout(when, labels, g.read(cursor), colours, w))
+	default:
 		out = append(out, m.st.legend(labels, colours, w))
 	}
 	return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
@@ -664,24 +662,36 @@ func (s styles) styleFor(c map[string]lipgloss.Style, wait string) lipgloss.Styl
 }
 
 // colourCells colours a chart line by its cells' owners, a run at a time.
-func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style) string {
+func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, cursor int) string {
 	cells := []rune(line)
 	var b strings.Builder
 	for start := 0; start < len(cells); {
+		// The cursor's column is a run of its own, so it alone is tinted.
 		end := start + 1
-		for end < len(cells) && owners[end] == owners[start] {
+		for end < len(cells) && owners[end] == owners[start] && start != cursor && end != cursor {
 			end++
 		}
 		run := string(cells[start:end])
+		var st lipgloss.Style
+		plainRun := false
 		switch o := owners[start]; {
 		case o >= 0 && o < len(styles):
-			b.WriteString(styles[o].Render(run))
+			st = styles[o]
 		case o == chart.LineCell:
-			b.WriteString(s.line.Render(run))
+			st = s.line
 		case o == chart.Gap:
-			b.WriteString(s.dim.Render(run))
+			st = s.dim
 		default:
+			plainRun = true
+		}
+		switch {
+		case start == cursor:
+			// The tint goes under the cell's own colour: the bar stays.
+			b.WriteString(st.Background(s.cursor.GetBackground()).Render(run))
+		case plainRun:
 			b.WriteString(run)
+		default:
+			b.WriteString(st.Render(run))
 		}
 		start = end
 	}

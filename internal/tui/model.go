@@ -345,14 +345,20 @@ func (m *Model) syncKeys() {
 	set(onList, &m.keys.Back)
 	set(onList || live, &m.keys.Filter)
 	// Esc clears a kept filter before it leaves the view.
+	// Esc hides the chart's cursor first, then clears a kept filter,
+	// before it leaves the view.
 	m.keys.Return.SetHelp("esc", "back")
-	if onView && m.view.filter != "" {
+	switch {
+	case onView && m.view.cursorOn:
+		m.keys.Return.SetHelp("esc", "hide cursor")
+	case onView && m.view.filter != "":
 		m.keys.Return.SetHelp("esc", "clear filter")
 	}
 	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
 	set(onList || live, &m.keys.Open)
 	set(!onList, &m.keys.Return)
 	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
+	set(live && m.view.load.have && anyPoint(m.view.load.data.Total), &m.keys.Left, &m.keys.Right)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)

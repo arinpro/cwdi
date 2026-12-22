@@ -76,6 +76,11 @@ type viewState struct {
 	// rangeErr is why the range can't be fetched (R1b B6): the view says
 	// so instead of making calls.
 	rangeErr error
+	// cursorOn says the chart's cursor is shown, at cursorAt: a time, not
+	// a column, so a refresh or a resize keeps it on the same moment
+	// (B18).
+	cursorOn bool
+	cursorAt time.Time
 }
 
 // Results of the view's calls, delivered inside fetchDoneMsg.
@@ -200,6 +205,7 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		if r.err == nil {
 			v.loadBounds = r.bounds
 		}
+		m.syncKeys() // the chart's keys need its data
 		if !v.askedLoad {
 			return nil
 		}
@@ -336,6 +342,8 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
 	m.view.sql = panel[aws.TopSQL]{id: noFetch}
 	m.view.cursor = 0
+	m.view.cursorOn = false
+	m.syncKeys()
 	if wasFixed && !r.IsFixed() {
 		m.view.gen++ // a tick still due from before the fixed range is void
 		return tea.Batch(m.refreshView(), m.tick())

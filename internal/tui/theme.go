@@ -17,8 +17,10 @@ type theme struct {
 	text, muted, dim color.Color
 	// accent marks what has focus; onAccent is text on an accent fill.
 	accent, onAccent color.Color
-	// surface fills the header and key bars; selection the selected row.
-	surface, selection color.Color
+	// surface fills the header and key bars; selection the selected row;
+	// cursor the chart's selected column, a step brighter than selection
+	// so a single column still shows.
+	surface, selection, cursor color.Color
 	// ok, warn, err and info colour statuses and roles.
 	ok, warn, err, info color.Color
 	// line is the chart's vCPU line; other is the "other" wait.
@@ -43,7 +45,7 @@ func newTheme(dark bool) theme {
 			// so 16-colour terminals get it grey, not blue, on any machine.
 			text: c("#d5dae1"), muted: c("#8d939a"), dim: c("#4c5561"),
 			accent: c("#79aef8"), onAccent: c("#0d1117"),
-			surface: c("#171c24"), selection: c("#1d2a3f"),
+			surface: c("#171c24"), selection: c("#1d2a3f"), cursor: c("#2a3a55"),
 			ok: c("#5fc27e"), warn: c("#d9a53f"), err: c("#f2777a"), info: c("#6fc3df"),
 			line: c("#f2777a"), other: c("#7b8591"),
 			kw: c("#c39af5"), fn: c("#79aef8"), str: c("#8fc98f"), num: c("#e0a96b"),
@@ -56,7 +58,7 @@ func newTheme(dark bool) theme {
 	return theme{
 		text: c("#1f2328"), muted: c("#59636e"), dim: c("#a3abb5"),
 		accent: c("#2563d4"), onAccent: c("#ffffff"),
-		surface: c("#eef1f5"), selection: c("#dce7fb"),
+		surface: c("#eef1f5"), selection: c("#dce7fb"), cursor: c("#c3d5f7"),
 		ok: c("#1a7f37"), warn: c("#9a6700"), err: c("#cf222e"), info: c("#0b6e99"),
 		line: c("#cf222e"), other: c("#8c959f"),
 		kw: c("#8250df"), fn: c("#0550ae"), str: c("#116329"), num: c("#953800"),

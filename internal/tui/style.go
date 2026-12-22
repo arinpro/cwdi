@@ -14,8 +14,9 @@ import (
 // drawn only in the panel with focus, and the status word.
 type styles struct {
 	accent, dim, err, ok, warn, info lipgloss.Style
-	// sel is the selection bar, and fill the header and key bars'.
-	sel, fill lipgloss.Style
+	// sel is the selection bar, and fill the header and key bars'. cursor
+	// tints the chart's selected column, under the bars' own colours.
+	sel, fill, cursor lipgloss.Style
 	// pill is text on an accent fill: cwdi's badge at the header's left,
 	// and a panel's title drawn as a tab, such as Top SQL's.
 	pill lipgloss.Style
@@ -43,6 +44,7 @@ func newStyles(t theme) styles {
 		info:    lipgloss.NewStyle().Foreground(t.info),
 		sel:     lipgloss.NewStyle().Foreground(t.text).Background(t.selection),
 		fill:    lipgloss.NewStyle().Foreground(t.text).Background(t.surface),
+		cursor:  lipgloss.NewStyle().Background(t.cursor),
 		pill:    lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
 		edge:    lipgloss.NewStyle().Foreground(t.dim),
 		edgeOn:  lipgloss.NewStyle().Foreground(t.accent),

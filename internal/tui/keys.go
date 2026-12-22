@@ -21,6 +21,9 @@ type keyMap struct {
 	PageUp, PageDown, Copy key.Binding
 	// Zone switches times between the local zone and UTC (R1b B9).
 	Zone key.Binding
+	// Left and Right move the chart's cursor (B18); Left's help names
+	// both.
+	Left, Right key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -43,6 +46,8 @@ func newKeyMap() keyMap {
 		PageDown: key.NewBinding(key.WithKeys("pgdown"), key.WithDisabled()),
 		Copy:     key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy"), key.WithDisabled()),
 		Zone:     key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "local/UTC")),
+		Left:     key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("←→", "cursor"), key.WithDisabled()),
+		Right:    key.NewBinding(key.WithKeys("right", "l"), key.WithDisabled()),
 	}
 }
 
@@ -52,7 +57,7 @@ func newKeyMap() keyMap {
 // the ? help.
 func (k keyMap) ShortHelp() []key.Binding {
 	return []key.Binding{
-		k.Up, k.Open, k.Sort, k.Filter, k.Window, k.Zone, k.PageUp, k.Copy,
+		k.Up, k.Open, k.Left, k.Sort, k.Filter, k.Window, k.Zone, k.PageUp, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
@@ -60,5 +65,5 @@ func (k keyMap) ShortHelp() []key.Binding {
 // narrowDrops are the bar's keys in the order a narrow terminal drops
 // them, until the rest fits beside "? more": each stays in the ? help.
 func (k keyMap) narrowDrops() []key.Binding {
-	return []key.Binding{k.Zone, k.Back, k.Return, k.Refresh, k.PageUp, k.Copy, k.Sort, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Zone, k.Back, k.Refresh, k.Return, k.PageUp, k.Copy, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }

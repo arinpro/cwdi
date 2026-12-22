@@ -1,0 +1,239 @@
+package tui
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/arinpro/cwdi/internal/tui/chart"
+)
+
+// chartGeom is the load chart's layout at the terminal's width: what
+// loadPanel draws, and what the cursor's keys and a click on the chart
+// map through, so they can't disagree about which column is which.
+type chartGeom struct {
+	spec   chart.Spec
+	labels []string
+	// gutter is the y-axis labels' width; the plot starts one cell after.
+	gutter           int
+	scale            float64
+	top, mid, zero   string
+	start, end       time.Time // the first and last columns' instants
+	points           int       // the values on the time axis
+	firstAt          []time.Time
+	totalAtEachPoint []float64 // NaN where Total is missing
+}
+
+// chartGeometry lays the chart out for the current width. The y-axis's
+// labels take a gutter as wide as the widest, which depends on the
+// scale, which depends on the chart's width. It starts at the zero
+// label's width and only grows, bounded by the widest label, so this
+// ends, and the labels are those of the width drawn.
+func (m *Model) chartGeometry() chartGeom {
+	v := &m.view
+	series, labels := loadSeries(v.load.data)
+	// All-zero or tiny load keeps a readable scale: the vCPU count, else
+	// one session (FB8).
+	g := chartGeom{spec: chart.Spec{Series: series, Line: float64(v.vcpus), Min: 1}, labels: labels, gutter: len("0.00")}
+	w := m.inner()
+	for {
+		g.spec.Width = max(1, w-g.gutter-1)
+		g.scale = chart.Scale(g.spec)
+		g.top, g.mid, g.zero = yLabels(g.scale)
+		if lw := max(len(g.top), len(g.mid)); lw > g.gutter {
+			g.gutter = lw
+			continue
+		}
+		break
+	}
+	total := v.load.data.Total
+	g.points = len(total)
+	g.firstAt = make([]time.Time, len(total))
+	g.totalAtEachPoint = make([]float64, len(total))
+	for i, p := range total {
+		g.firstAt[i] = p.Time
+		g.totalAtEachPoint[i] = math.NaN()
+		if !p.Missing {
+			g.totalAtEachPoint[i] = p.Value
+		}
+	}
+	// The same instants the x-axis labels (xAxis).
+	g.start, g.end = v.loadBounds.Start, v.loadBounds.End
+	if len(total) > 1 {
+		g.start, g.end = total[0].Time, total[len(total)-1].Time
+	}
+	return g
+}
+
+// column is the plot column standing for instant t, as the x-axis maps
+// them: column x stands for start + (end-start)·x/(width-1). An instant
+// outside the chart takes the nearer end's column.
+func (g chartGeom) column(t time.Time) int {
+	w := g.spec.Width
+	if w <= 1 || !g.end.After(g.start) {
+		return max(0, w-1)
+	}
+	f := float64(t.Sub(g.start)) / float64(g.end.Sub(g.start)) * float64(w-1)
+	return min(w-1, max(0, int(math.Round(f))))
+}
+
+// timeAt is the instant column x stands for: column's inverse.
+func (g chartGeom) timeAt(x int) time.Time {
+	w := g.spec.Width
+	if w <= 1 {
+		return g.end
+	}
+	return g.start.Add(time.Duration(float64(g.end.Sub(g.start)) * float64(x) / float64(w-1)))
+}
+
+// reading is what the cursor's column holds: its first point's instant,
+// each band's average over the column's points as Plot drew it (NaN for
+// none), and the total's; gap says no band has a value there.
+type reading struct {
+	at     time.Time
+	values []float64
+	total  float64
+	gap    bool
+}
+
+// read reads column x through chart.Span, the rule Resample averages
+// by, so the readout is what the bars show.
+func (g chartGeom) read(x int) reading {
+	lo, hi := chart.Span(x, g.points, g.spec.Width)
+	r := reading{values: make([]float64, len(g.spec.Series)), gap: true}
+	if lo < len(g.firstAt) {
+		r.at = g.firstAt[lo]
+	}
+	avg := func(vals []float64) float64 {
+		sum, n := 0.0, 0
+		for _, v := range vals[min(lo, len(vals)):min(hi, len(vals))] {
+			if !math.IsNaN(v) && !math.IsInf(v, 0) {
+				sum += max(v, 0)
+				n++
+			}
+		}
+		if n == 0 {
+			return math.NaN()
+		}
+		return sum / float64(n)
+	}
+	for k, s := range g.spec.Series {
+		r.values[k] = avg(s.Values)
+		r.gap = r.gap && math.IsNaN(r.values[k])
+	}
+	r.total = avg(g.totalAtEachPoint)
+	return r
+}
+
+// moveCursor moves the chart's cursor by one column, or shows it on the
+// newest column (B18). It does nothing without load to read.
+func (m *Model) moveCursor(by int) {
+	v := &m.view
+	if !v.load.have || !anyPoint(v.load.data.Total) {
+		return
+	}
+	g := m.chartGeometry()
+	if !v.cursorOn {
+		v.cursorOn, v.cursorAt = true, g.timeAt(g.spec.Width-1)
+	} else {
+		v.cursorAt = g.timeAt(min(g.spec.Width-1, max(0, g.column(v.cursorAt)+by)))
+	}
+	m.syncKeys()
+}
+
+// chartClick puts the cursor on the plot column under a click at x, y,
+// and reports whether the click was on the plot. It reads the screen
+// render draws, as click does: a plot line sits between the chart's
+// title and its tick line, and starts with the y-axis's label or blanks.
+func (m *Model) chartClick(x, y int) bool {
+	v := &m.view
+	if m.screen != screenInstance || !v.inst.PIEnabled || !v.load.have || !anyPoint(v.load.data.Total) {
+		return false
+	}
+	lines := strings.Split(ansi.Strip(m.render()), "\n")
+	title, ticks := -1, -1
+	for i, l := range lines {
+		switch {
+		case title < 0 && strings.Contains(l, "Database load"):
+			title = i
+		case title >= 0 && strings.Contains(l, "┬"):
+			ticks = i
+		}
+		if ticks >= 0 {
+			break
+		}
+	}
+	if title < 0 || ticks < 0 || y <= title || y >= ticks {
+		return false
+	}
+	g := m.chartGeometry()
+	// The box's border and padding, the gutter, then a space.
+	x0 := 2 + g.gutter + 1
+	row := []rune(lines[y])
+	if len(row) < x0 {
+		return false
+	}
+	if label := strings.TrimSpace(string(row[2 : 2+g.gutter])); label != "" && label != g.top && label != g.mid && label != g.zero {
+		return false // a status line, not the plot
+	}
+	col := x - x0
+	if col < 0 || col >= g.spec.Width {
+		return false
+	}
+	v.cursorOn, v.cursorAt = true, g.timeAt(col)
+	m.syncKeys()
+	return true
+}
+
+// readout is the legend line while the cursor is on (B18): the column's
+// instant, then each band with load there and its value, and the total.
+// Bands at zero are left out, so those with load fit. It narrows as the
+// legend does, to the event names and then by dropping waits from the
+// end for a "+n", keeping other and the total.
+func (s styles) readout(when string, labels []string, r reading, colours map[string]lipgloss.Style, width int) string {
+	head := s.accent.Render(when)
+	if r.gap {
+		return head + "  " + s.dim.Render("no data")
+	}
+	var shown []int
+	for k, v := range r.values {
+		if !math.IsNaN(v) && v > 0 {
+			shown = append(shown, k)
+		}
+	}
+	tail := s.dim.Render("total ") + loadText(r.total)
+	draw := func(names []string, keep []int, dropped int) string {
+		items := []string{head}
+		for _, k := range keep {
+			items = append(items, colours[labels[k]].Render("■")+" "+names[k]+" "+loadText(r.values[k]))
+		}
+		if dropped > 0 {
+			items = append(items, s.dim.Render(fmt.Sprintf("+%d", dropped)))
+		}
+		return strings.Join(append(items, tail), "  ")
+	}
+	fits := func(l string) bool { return width <= 0 || lipgloss.Width(l) <= width }
+	if l := draw(labels, shown, 0); fits(l) {
+		return l
+	}
+	names := eventNames(labels)
+	if l := draw(names, shown, 0); fits(l) {
+		return l
+	}
+	// The waits are all but a last "other", which stays, as in the legend.
+	waits, other := shown, []int(nil)
+	if n := len(shown); n > 0 && labels[shown[n-1]] == "other" {
+		waits, other = shown[:n-1], shown[n-1:]
+	}
+	for keep := len(waits) - 1; keep >= 0; keep-- {
+		if l := draw(names, append(slices.Clone(waits[:keep]), other...), len(waits)-keep); fits(l) {
+			return l
+		}
+	}
+	return truncate(draw(names, other, len(waits)), width)
+}
