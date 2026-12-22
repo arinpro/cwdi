@@ -94,11 +94,13 @@ func TestDetailShowsStatisticsAtAnyWidth(t *testing.T) {
 	d := openDetail(t, withStats(), func(*Config) {})
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	v := d.view()
-	if l := line(v, "load "); !strings.Contains(l, "3.00 AAS") {
-		t.Errorf("detail load row %q lacks the load in AAS (B10)", l)
+	if !strings.HasPrefix(detailTop(t, v)[3], "3.00 AAS") {
+		t.Errorf("detail lacks the load in AAS under LOAD (B10):\n%s", plain(v))
 	}
-	if !strings.Contains(v, "calls/s 12.50 · rows/s 40.00 · ms/call 0.75") {
-		t.Errorf("detail lacks the statistics at 80 columns (B12):\n%s", v)
+	for head, want := range map[string]string{"CALLS/S": "12.50", "ROWS/S": "40.00", "MS/CALL": "0.75"} {
+		if got := cellUnder(t, v, head); got != want {
+			t.Errorf("at 80 columns, under %s: %q, want %q (B12)", head, got, want)
+		}
 	}
 }
 
@@ -107,8 +109,11 @@ func TestDetailUnknownStatisticShowsDash(t *testing.T) {
 	d.send(press("down"))
 	d.send(press("enter"))
 	d.settleAll()
-	if v := d.view(); !strings.Contains(v, "calls/s 3.00 · rows/s - · ms/call -") {
-		t.Errorf("detail lacks dashes for the missing statistics (FB3):\n%s", v)
+	v := d.view()
+	for head, want := range map[string]string{"CALLS/S": "3.00", "ROWS/S": "-", "MS/CALL": "-"} {
+		if got := cellUnder(t, v, head); got != want {
+			t.Errorf("under %s: %q, want %q: a dash for a missing statistic (FB3)", head, got, want)
+		}
 	}
 }
 

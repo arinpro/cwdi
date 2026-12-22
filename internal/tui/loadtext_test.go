@@ -39,7 +39,7 @@ func TestDetailMarksALoadUnderAHundredth(t *testing.T) {
 	}
 	f.TopSQLResult.Rows = rows
 	d := openDetail(t, f, func(*Config) {})
-	if l := line(d.view(), "load "); !strings.Contains(l, "<0.01 AAS") {
-		t.Errorf("detail load row %q lacks <0.01 AAS", l)
+	if l := detailTop(t, d.view())[3]; !strings.HasPrefix(l, "<0.01 AAS") {
+		t.Errorf("detail's load %q, want <0.01 AAS", l)
 	}
 }

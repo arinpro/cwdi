@@ -419,7 +419,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	w := m.inner()
 	title := lipgloss.NewStyle().Bold(true).Render("Database load")
 	if m.width >= statsWidth {
-		title += m.st.dim.Render(" · average active sessions by wait")
+		title += m.st.dim.Render(" · average active sessions (AAS) by wait")
 	} else {
 		title += m.st.dim.Render(" · AAS")
 	}
@@ -583,6 +583,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	}
 	// The rows shown keep the cursor in view.
 	start := max(0, min(v.cursor-room+1, len(rows)-room))
+	from := len(out) // the rows' first line
 	for k, r := range rows[start : start+room] {
 		selected := start+k == v.cursor
 		marker := "  "
@@ -602,7 +603,8 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		out = append(out, row)
 	}
-	return m.st.box(m.width, n, title, right, out, true) // the view's keys act here
+	box := m.st.box(m.width, n, title, right, out, true) // the view's keys act here
+	return m.st.scrollbar(box, from, room, start, len(rows))
 }
 
 func cmpDesc(a, b float64) int {
@@ -615,11 +617,11 @@ func cmpDesc(a, b float64) int {
 	return 0
 }
 
-// bar draws r's load as barWidth cells scaled to top, in eighths of a
-// cell, split by wait in the legend's colours; load beyond the listed
-// waits is grey. A cell takes the colour of the wait at the middle of its
-// filled part. Any load at all shows as at least one eighth, and none as
-// a dim dot.
+// bar draws r's load as barWidth cells scaled to top, split by wait in
+// the legend's colours; load beyond the listed waits is grey. It's
+// measured in eighths of a cell and drawn in half cells (half). A cell
+// takes the colour of the wait at the middle of its filled eighths. Any
+// load at all shows as at least half a cell, and none as a dim dot.
 func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[string]lipgloss.Style) string {
 	if r.Total <= 0 || top <= 0 {
 		return s.dim.Render("·") + strings.Repeat(" ", barWidth-1)
@@ -674,7 +676,7 @@ func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[strin
 			flush()
 			cur = k
 		}
-		run.WriteString(partial[filled])
+		run.WriteString(half[filled])
 	}
 	flush()
 	return b.String() + strings.Repeat(" ", barWidth-cells)
@@ -682,6 +684,14 @@ func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[strin
 
 // partial is a cell filled n eighths from the left.
 var partial = [...]string{"", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"}
+
+// half is how Top SQL draws a cell filled n eighths: half a line high,
+// so the bars of neighbouring rows don't touch and merge into one shape
+// (a full block fills its cell top to bottom, and terminal rows have no
+// space between them). No glyph is both half high and an eighth wide, so
+// the end rounds to the nearest half cell, and any load shows at least
+// half of one.
+var half = [...]string{"", "▖", "▖", "▖", "▖", "▖", "▄", "▄", "▄"}
 
 // noTopSQL reports whether a top-SQL failure means the engine doesn't
 // report the dimension (F12), rather than that the instance is gone (F7):

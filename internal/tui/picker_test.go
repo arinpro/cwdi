@@ -48,7 +48,7 @@ func TestPickerRangeRelative(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			p := pickerState{typed: tc.typed}
+			p := pickerState{typed: tc.typed, custom: tc.typed != ""} // a typed window is on the custom row
 			if tc.typed == "" {
 				p.row, p.col = 3, 1 // 2w
 			}
@@ -122,7 +122,7 @@ func FuzzPickerRange(f *testing.F) {
 	f.Add(uint8(1), uint8(0), uint8(0), "", "9999/12/31", "23:59:59", "0000/01/01", "00:00:00")
 	week := 7 * 24 * time.Hour
 	f.Fuzz(func(t *testing.T, tab, row, col uint8, typed, d1, t1, d2, t2 string) {
-		p := pickerState{tab: int(tab % 2), row: int(row) % len(grid), typed: typed, fields: [4]string{d1, t1, d2, t2}}
+		p := pickerState{tab: int(tab % 2), row: int(row) % len(grid), typed: typed, custom: typed != "", fields: [4]string{d1, t1, d2, t2}}
 		p.col = int(col) % len(grid[p.row])
 		r, err := pickerRange(p, time.UTC, testNow, week)
 		if err != nil {

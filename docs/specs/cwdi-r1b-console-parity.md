@@ -88,7 +88,9 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 - [x] **B4** `t` in the instance view (`c` before B16) opens a picker. `Tab` switches
   Relative and Absolute. Relative: the console's grid (minutes 5, 10, 15,
   30, 45; hours 1, 2, 3, 6, 8, 12; days 1 to 6; weeks 1 to 4) with arrows
-  and `Enter`, plus a typed duration and unit. Absolute: four typed fields
+  and `Enter`, plus a typed duration and unit on a custom row under the
+  grid (amended: `↓` from the last row or typing reaches it, `↑` leaves
+  it, and it reads the window back before `Enter`). Absolute: four typed fields
   (start date and time, end date and time) taking only `YYYY/MM/DD` and
   `hh:mm:ss`, validated as you type. `Enter`
   applies and makes the same calls as a window change; `Esc` cancels and

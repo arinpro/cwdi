@@ -47,11 +47,15 @@ var fieldForms = [4]struct {
 // (FB9).
 type pickerState struct {
 	tab int
-	// row and col are the grid cell under the cursor.
+	// row and col are the grid cell under the cursor, unless custom: the
+	// custom row below the grid has it.
 	row, col int
-	// typed is a relative window being typed, which Enter takes over the
-	// grid cell when there is one.
+	custom   bool
+	// typed is the window typed on the custom row; typing from the grid
+	// moves there. fresh marks the window shown when the picker opened:
+	// typing replaces it, ⌫ edits it.
 	typed string
+	fresh bool
 	// fields are the absolute range's inputs, and field the focused one.
 	fields [4]string
 	field  int
@@ -70,11 +74,12 @@ func (m *Model) openPicker() {
 	if m.rng.IsFixed() {
 		p.tab = tabAbsolute
 	} else {
-		p.typed = m.rng.Name()
+		// Off the grid: on the custom row, with ↑ going to its last row.
+		p.typed, p.custom, p.fresh, p.row = m.rng.Name(), true, true, len(grid)-1
 		for r, row := range grid {
 			for c, d := range row {
 				if d == m.rng.Span {
-					p.row, p.col, p.typed = r, c, ""
+					p.row, p.col, p.typed, p.custom, p.fresh = r, c, "", false, false
 				}
 			}
 		}
@@ -107,14 +112,18 @@ func (m *Model) closePicker() {
 }
 
 // check validates what's entered, so the picker says what's wrong as it's
-// typed (B4, FB6, FB7).
+// typed (B4, FB6, FB7). An empty custom row isn't wrong until Enter.
 func (m *Model) check() {
 	p := m.view.picker
 	p.err = ""
-	if _, err := pickerRange(*p, m.location(), m.cfg.Now(), m.retention()); err != nil {
+	if _, err := pickerRange(*p, m.location(), m.cfg.Now(), m.retention()); err != nil && !errors.Is(err, errNothingTyped) {
 		p.err = err.Error()
 	}
 }
+
+// errNothingTyped is Enter on the custom row before a window is typed:
+// the grid's cell isn't selected, so it isn't applied.
+var errNothingTyped = errors.New("type a window, such as 90m")
 
 // pickerKey handles a key while the picker is open. Only its own keys and
 // Ctrl-C act: q, ?, r, t, T and z type or do nothing (B4, B9).
@@ -139,7 +148,7 @@ func (m *Model) pickerKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.applyRange(r)
 	case "backspace":
 		if p.tab == tabRelative {
-			p.typed = dropLast(p.typed)
+			p.typed, p.fresh = dropLast(p.typed), false
 		} else {
 			p.fields[p.field] = dropLast(p.fields[p.field])
 		}
@@ -154,28 +163,51 @@ func (m *Model) pickerKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// relativeKey moves the grid cursor, or types a window: digits, then a
-// unit. An arrow hands Enter back to the grid, clearing what's typed.
+// relativeKey moves the grid cursor, ↓ from its last row to the custom
+// row and ↑ back, or types a window there: digits, then a unit. Typing
+// from the grid moves to the custom row; going back clears what's typed.
 func (p *pickerState) relativeKey(k, text string) {
-	switch k {
-	case "up", "down", "left", "right":
-		p.typed = ""
+	if p.custom {
+		switch k {
+		case "up":
+			p.custom, p.typed, p.fresh = false, "", false
+		case "down", "left", "right":
+		default:
+			p.typeKey(text)
+		}
+		return
 	}
 	switch k {
 	case "up":
 		p.row = max(0, p.row-1)
 	case "down":
+		if p.row == len(grid)-1 {
+			p.custom = true
+		}
 		p.row = min(len(grid)-1, p.row+1)
 	case "left":
 		p.col = max(0, p.col-1)
 	case "right":
 		p.col++
 	default:
-		if len(text) == 1 && strings.ContainsAny(text, "0123456789mhdw") && len(p.typed) < len("9999m") {
-			p.typed += text
-		}
+		p.typeKey(text)
 	}
 	p.col = min(p.col, len(grid[p.row])-1) // rows differ in length
+}
+
+// typeKey types text into the custom row, selecting it, if it's a digit
+// or a unit and the window has room.
+func (p *pickerState) typeKey(text string) {
+	if len(text) != 1 || !strings.ContainsAny(text, "0123456789mhdw") {
+		return
+	}
+	if p.fresh {
+		p.typed, p.fresh = "", false
+	}
+	if len(p.typed) < len("9999m") {
+		p.typed += text
+		p.custom = true
+	}
 }
 
 // absoluteKey moves between the fields, or types into the focused one
@@ -221,7 +253,10 @@ func pickerRange(p pickerState, loc *time.Location, now time.Time, retention tim
 	refused := &timerange.BeforeRetentionError{Days: int(retention / (24 * time.Hour))}
 	if p.tab == tabRelative {
 		span := grid[p.row][p.col]
-		if p.typed != "" {
+		if p.custom {
+			if p.typed == "" {
+				return timerange.Range{}, errNothingTyped
+			}
 			var err error
 			if span, err = timerange.ParseWindow(p.typed); err != nil {
 				return timerange.Range{}, err
@@ -263,15 +298,34 @@ func pickerRange(p pickerState, loc *time.Location, now time.Time, retention tim
 
 // pickerKeys are the picker's hints for the key bar: its arrows move in
 // the grid or between the fields, and Tab names the tab it goes to.
+// On the custom row they offer typing, or deleting once something's
+// typed, and ↑ back to the grid.
 func (m *Model) pickerKeys() string {
-	move, other := "move", "absolute"
-	if m.view.picker.tab == tabAbsolute {
-		move, other = "field", "relative"
-	}
+	p := m.view.picker
 	hint := func(k, desc string) key.Binding { return key.NewBinding(key.WithHelp(k, desc)) }
-	return m.keyItems([]key.Binding{
-		hint("←↑↓→", move), hint("enter", "apply"), hint("tab", other), hint("esc", "cancel"),
-	}, false)
+	keys := make([]key.Binding, 0, 5)
+	other := "absolute"
+	switch {
+	case p.tab == tabAbsolute:
+		keys, other = append(keys, hint("←↑↓→", "field")), "relative"
+	case p.custom && p.typed == "":
+		keys = append(keys, hint("0-9 m h d w", "type"), hint("↑", "grid"))
+	case p.custom:
+		keys = append(keys, hint("⌫", "delete"), hint("↑", "grid"))
+	default:
+		keys = append(keys, hint("←↑↓→", "move"))
+	}
+	return m.keyItems(append(keys, hint("enter", "apply"), hint("tab", other), hint("esc", "cancel")), false)
+}
+
+// spellWindow is a typed window in words, 90m as 90 minutes; it's only
+// called on one ParseWindow accepted, digits then a unit.
+func spellWindow(typed string) string {
+	n, unit := typed[:len(typed)-1], map[byte]string{'m': "minute", 'h': "hour", 'd': "day", 'w': "week"}[typed[len(typed)-1]]
+	if n != "1" {
+		unit += "s"
+	}
+	return n + " " + unit
 }
 
 // gridRows name the picker's rows of relative windows.
@@ -295,19 +349,31 @@ func (m *Model) renderPicker(n int) []string {
 			b.WriteString(m.st.dim.Render(fmt.Sprintf("%-9s", gridRows[r])))
 			for c, d := range row {
 				cell := fmt.Sprintf(" %4s ", timerange.Relative(d).Name())
-				if r == p.row && c == p.col && p.typed == "" {
+				if r == p.row && c == p.col && !p.custom {
 					cell = m.st.accent.Render(fmt.Sprintf("[%4s]", timerange.Relative(d).Name()))
 				}
 				b.WriteString(cell)
 			}
 			out = append(out, b.String())
 		}
-		typed := p.typed + "▏"
-		if p.typed == "" {
-			typed += m.st.dim.Render("e.g. 90m, 36h, 2w")
+		// Bracketed with the caret, as a grid cell, only while selected.
+		typed := m.st.dim.Render(" e.g. 90m, 36h, 2w")
+		if p.custom {
+			typed = p.typed + "▏"
+			if p.typed == "" {
+				typed += m.st.dim.Render("e.g. 90m, 36h, 2w")
+			}
+			typed = m.st.accent.Render("[") + typed + m.st.accent.Render("]")
 		}
-		out = append(out, m.st.dim.Render(fmt.Sprintf("%-9s", "custom"))+" "+typed,
-			m.st.dim.Render(fmt.Sprintf("%-9s 1–9999 followed by m, h, d or w", "")))
+		// Under it, why Enter won't apply it, or what it will apply.
+		under := m.st.dim.Render("1–9999 followed by m, h, d or w")
+		switch {
+		case p.err != "":
+			under = m.st.err.Render(p.err)
+		case p.custom && p.typed != "":
+			under = spellWindow(p.typed) + m.st.dim.Render(" · enter applies it")
+		}
+		out = append(out, m.st.dim.Render(fmt.Sprintf("%-9s", "custom"))+" "+typed, strings.Repeat(" ", 10)+under)
 	} else {
 		field := func(i int) string {
 			if i == p.field {
@@ -320,7 +386,7 @@ func (m *Model) renderPicker(n int) []string {
 			fmt.Sprintf("end    %-11s %s", field(2), field(3)),
 			m.st.dim.Render("YYYY/MM/DD hh:mm:ss"))
 	}
-	if p.err != "" {
+	if p.err != "" && p.tab == tabAbsolute {
 		out = append(out, m.st.err.Render(p.err))
 	}
 	box := m.st.box(m.width, 0, title, right, out, true)

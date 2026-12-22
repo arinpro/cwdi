@@ -88,7 +88,7 @@ func TestSQLRowCarriesTheSelectionBar(t *testing.T) {
 	}
 	// The selection runs behind the wait bar too: it's opened again
 	// after the bar's colours, and the row ends inside it.
-	if _, after, _ := strings.Cut(l, sel); !strings.Contains(after, "█") || strings.Count(l, sel) < 3 {
+	if _, after, _ := strings.Cut(l, sel); !strings.Contains(after, "▄") || strings.Count(l, sel) < 3 {
 		t.Errorf("cursor row %q, want the selection behind the wait bar", l)
 	}
 	if l := rawLine(d.view(), "UPDATE stock"); strings.Contains(l, sel) {

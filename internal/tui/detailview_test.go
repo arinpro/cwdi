@@ -13,34 +13,39 @@ import (
 
 func TestDetailShowsLoadByWait(t *testing.T) {
 	d := openDetail(t, fakeDetail(), func(*Config) {})
+	d.send(tea.WindowSizeMsg{Width: 120, Height: 40}) // full wait names
 	v := d.view()
-	// s1: 3 AAS, 2 on CPU and 1 on IO:DataFileRead; the heaviest row, so
-	// its bar is full, as in Top SQL.
-	l := line(plain(v), "load ")
-	for _, want := range []string{strings.Repeat("█", barWidth), "■ CPU 67%", "■ IO:DataFileRead 33%"} {
-		if !strings.Contains(l, want) {
-			t.Errorf("load row %q lacks %q", l, want)
-		}
+	// s1: 3 AAS, 2 on CPU and 1 on IO:DataFileRead.
+	w := waitLines(t, v)
+	if len(w) != 2 || !strings.Contains(w[0], "■ CPU") || !strings.Contains(w[0], "67%") ||
+		!strings.Contains(w[1], "■ IO:DataFileRead") || !strings.Contains(w[1], "33%") {
+		t.Errorf("waits %q, want ■ CPU 67%% and ■ IO:DataFileRead 33%%", w)
 	}
 	// The swatches have the waits' colours in the view.
 	colours := d.m.st.waitColours(&d.m.view)
-	if raw := rawLine(v, "load "); !strings.Contains(raw, colours["CPU"].Render("■")+" CPU") {
-		t.Errorf("load row %q, want CPU's swatch in CPU's colour", raw)
+	if raw := rawLine(v, "■ CPU"); !strings.Contains(raw, colours["CPU"].Render("■")+" CPU") {
+		t.Errorf("wait line %q, want CPU's swatch in CPU's colour", raw)
 	}
-	if !strings.Contains(l, "3.00 AAS") {
-		t.Errorf("load row %q lacks the statement's load, 3.00 AAS", l)
+	if !strings.Contains(strings.Join(detailTop(t, v), "\n"), "3.00 AAS") {
+		t.Errorf("detail lacks the statement's load, 3.00 AAS:\n%s", plain(v))
 	}
 	if b := line(plain(v), "SQL detail"); !strings.Contains(b, "1 of 2") || strings.Contains(b, "AAS") {
-		t.Errorf("border %q, want only its place, 1 of 2: the load is on the load row", b)
+		t.Errorf("border %q, want only its place, 1 of 2: the load is under LOAD", b)
 	}
 }
 
 func TestDetailLabelsItsRows(t *testing.T) {
 	d := openDetail(t, fakeDetail(), func(*Config) {})
 	p := plain(d.view())
-	for _, want := range []string{"digest", "load ", "rates", "── statement with values"} {
+	for _, want := range []string{"LOAD", "WAITS", "CALLS/S", "── statement with values"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("detail lacks %q:\n%s", want, p)
+		}
+	}
+	// Headings over the groups, not labels beside each row.
+	for _, label := range []string{"digest ", "load ", "rates "} {
+		if strings.Contains(p, label) {
+			t.Errorf("detail still has the label %q:\n%s", label, p)
 		}
 	}
 }
@@ -55,8 +60,8 @@ func TestDetailHighlightsTheStatement(t *testing.T) {
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	v := d.view()
 	st := d.m.st
-	if !strings.Contains(rawLine(v, "digest"), st.kw.Render("SELECT")) {
-		t.Errorf("digest %q, want SELECT highlighted", rawLine(v, "digest"))
+	if !strings.Contains(rawLine(v, "SELECT * FROM orders"), st.kw.Render("SELECT")) {
+		t.Errorf("digest %q, want SELECT highlighted", rawLine(v, "SELECT * FROM orders"))
 	}
 	// The string wraps over the box's width: its second piece is still a
 	// string, and FROM after it a keyword.
@@ -96,24 +101,30 @@ func TestDetailSharesHeaviestFirst(t *testing.T) {
 	f := fakeDetail()
 	f.TopSQLResult.Rows[0].ByWait = []float64{1, 2} // IO outweighs CPU
 	d := openDetail(t, f, func(*Config) {})
-	l := line(plain(d.view()), "load ")
-	io, cpu := strings.Index(l, "IO:DataFileRead 67%"), strings.Index(l, "CPU 33%")
-	if io < 0 || cpu < 0 || io > cpu {
-		t.Errorf("load row %q, want IO:DataFileRead 67%% before CPU 33%%", l)
+	d.send(tea.WindowSizeMsg{Width: 120, Height: 40}) // full wait names
+	w := waitLines(t, d.view())
+	if len(w) != 2 || !strings.Contains(w[0], "IO:DataFileRead") || !strings.Contains(w[0], "67%") ||
+		!strings.Contains(w[1], "CPU") || !strings.Contains(w[1], "33%") {
+		t.Errorf("waits %q, want IO:DataFileRead 67%% before CPU 33%%", w)
 	}
 }
 
-func TestDetailBarMatchesTopSQLWhenRowsArriveUnsorted(t *testing.T) {
+// The detail's bar splits its own row's load, whatever the other rows
+// weigh, so it's full for the lighter row too.
+func TestDetailBarIsItsOwnRowsWhenRowsArriveUnsorted(t *testing.T) {
 	f := fakeDetail()
 	slices.Reverse(f.TopSQLResult.Rows) // lightest first, as PI may answer
 	d := openConfig(t, f, func(*Config) {})
-	d.send(press("down")) // s2, 1 AAS of the heaviest 3
+	d.send(press("down")) // s2, 1 AAS of the heaviest 3, all on IO
 	d.send(press("enter"))
 	d.settleAll()
-	s2 := f.TopSQLResult.Rows[0]
-	want := plain(d.m.st.bar(s2, f.TopSQLResult.Waits, 3, d.m.st.waitColours(&d.m.view)))
-	if l := line(plain(d.view()), "load "); !strings.Contains(l, want) {
-		t.Errorf("load row %q, want Top SQL's bar %q, scaled to the heaviest row", l, want)
+	d.send(tea.WindowSizeMsg{Width: 120, Height: 40}) // full wait names
+	top := detailTop(t, d.view())
+	if !strings.HasPrefix(top[3], "1.00 AAS") || top[4] != strings.Repeat("█", 20) {
+		t.Errorf("s2's load %q and bar %q, want 1.00 AAS and a full bar of 20", top[3], top[4])
+	}
+	if w := waitLines(t, d.view()); len(w) != 1 || !strings.Contains(w[0], "IO:DataFileRead") || !strings.Contains(w[0], "100%") {
+		t.Errorf("s2's waits %q, want IO:DataFileRead 100%% alone", w)
 	}
 }
 
@@ -122,10 +133,11 @@ func TestDetailColoursAWaitWithABackslash(t *testing.T) {
 	f.TopSQLResult.Waits[0] = `Lock:a\b`
 	f.LoadResult.ByWait[0].Wait = `Lock:a\b`
 	d := openDetail(t, f, func(*Config) {})
+	d.send(tea.WindowSizeMsg{Width: 120, Height: 40}) // full wait names
 	colours := d.m.st.waitColours(&d.m.view)
 	want := d.m.st.styleFor(colours, `Lock:a\b`).Render("■")
-	if raw := rawLine(d.view(), "load "); !strings.Contains(raw, want+` Lock:a\\b`) {
-		t.Errorf("load row %q, want the wait's own colour, %q", raw, want)
+	if raw := rawLine(d.view(), `Lock:a\\b`); !strings.Contains(raw, want+` Lock:a\\b`) {
+		t.Errorf("wait line %q, want the wait's own colour, %q", raw, want)
 	}
 }
 
@@ -141,13 +153,17 @@ func TestDetailSharesShowOtherLast(t *testing.T) {
 			f := fakeDetail()
 			f.TopSQLResult.Rows[0].ByWait = tc.byWait // of a Total of 3
 			d := openDetail(t, f, func(*Config) {})
-			l := line(plain(d.view()), "load ")
-			other := strings.Index(l, "■ other 17%")
-			if tc.wantOther && (other < 0 || other < strings.Index(l, "IO:DataFileRead")) {
-				t.Errorf("load row %q, want ■ other 17%% last", l)
+			d.send(tea.WindowSizeMsg{Width: 120, Height: 40}) // full wait names
+			w := waitLines(t, d.view())
+			last := ""
+			if len(w) > 0 {
+				last = w[len(w)-1]
 			}
-			if !tc.wantOther && strings.Contains(l, "other") {
-				t.Errorf("load row %q, want no other for a rounding rest", l)
+			if tc.wantOther && (!strings.HasPrefix(last, "■ other ") || !strings.HasSuffix(last, "17%")) {
+				t.Errorf("waits %q, want ■ other 17%% last", w)
+			}
+			if !tc.wantOther && strings.Contains(strings.Join(w, "\n"), "other") {
+				t.Errorf("waits %q, want no other for a rounding rest", w)
 			}
 		})
 	}
@@ -178,8 +194,8 @@ func TestDetailKeepsItsPlaceAndColoursWhenTopSQLChanges(t *testing.T) {
 	if crumb := line(plain(v), "instances /"); !strings.Contains(crumb, "SQL 1 of 2") || !strings.Contains(line(plain(v), "SQL detail"), "1 of 2") {
 		t.Errorf("breadcrumb %q and the border disagree, or moved with the new rows; want SQL 1 of 2 in both", crumb)
 	}
-	if raw := rawLine(v, "load "); strings.Contains(raw, d.m.st.other.Render("■")+" CPU") {
-		t.Errorf("load row %q: CPU lost its colour when the new rows stopped naming it", raw)
+	if strings.Contains(v, d.m.st.other.Render("■")+" CPU") {
+		t.Errorf("CPU lost its colour when the new rows stopped naming it:\n%q", v)
 	}
 }
 
@@ -214,10 +230,10 @@ func TestCopyKeySaysCopySQL(t *testing.T) {
 
 func TestDetailLoadRowShowsAAS(t *testing.T) {
 	d := openDetail(t, fakeDetail(), func(*Config) {})
-	l := line(d.view(), "load ")
-	// The number leads, before the bar and the waits' shares.
-	if !strings.Contains(l, "load    3.00 AAS █") {
-		t.Errorf("load row %q, want it to start with 3.00 AAS before the bar", l)
+	top := detailTop(t, d.view())
+	// The number under LOAD, the bar under it.
+	if len(top) < 5 || !strings.HasPrefix(top[3], "3.00 AAS ") || !strings.HasPrefix(top[4], "█") {
+		t.Errorf("detail's top %q, want 3.00 AAS under LOAD and the bar under it", top)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -43,12 +44,11 @@ type exampleKey struct {
 // stands for it and that statement's text (AC12, AC13).
 type detailState struct {
 	row aws.SQLRow
-	// waits name row's ByWait, top is the heaviest row's load, palette
-	// the order waits take colours in, and k of n the row's place, all as
-	// the view had them when the detail opened: its bar and colours match
-	// Top SQL's, and a refresh landing later doesn't move them.
+	// waits name row's ByWait, palette the order waits take colours in,
+	// and k of n the row's place, all as the view had them when the
+	// detail opened: its colours match Top SQL's, and a refresh landing
+	// later doesn't move them.
 	waits   []string
-	top     float64
 	palette []string
 	k, n    int
 	key     exampleKey
@@ -110,7 +110,6 @@ func (m *Model) openDetail(row aws.SQLRow) tea.Cmd {
 			Start: top.Start, End: top.End, Period: timerange.Period(m.rng.Length()),
 		},
 	}
-	m.detail.top = heaviest(top.Rows) // Top SQL's scale: PI's order isn't by load
 	m.setScreen(screenSQL)
 	return m.loadDetail()
 }
@@ -379,23 +378,14 @@ func (m *Model) copyText() tea.Cmd {
 }
 
 // renderDetail draws the SQL detail's box in lines lines: the digest,
-// its statistics, a status, the text in view, its truncation mark and
-// the copy notice.
+// its load, waits and rates, a status, the text in view, its truncation
+// mark and the copy notice.
 func (m *Model) renderDetail(lines int) string {
 	d := &m.detail
 	w := m.inner()
 	title := lipgloss.NewStyle().Bold(true).Render("SQL detail")
-	right := fmt.Sprintf("%d of %d", d.k, d.n) // its load is on the load row
-	field := func(label, value string) string {
-		return truncate(m.st.dim.Render(fmt.Sprintf("%-*s", labelWidth, label))+value, w)
-	}
-	out := []string{
-		field("digest", m.st.highlight([]string{oneLine(sanitize.String(d.row.Text))})[0]),
-		field("load", m.loadByWait()),
-		// At any width (R1b B12): the panel hides these below 110 columns.
-		field("rates", m.st.dim.Render(fmt.Sprintf("calls/s %s · rows/s %s · ms/call %s",
-			statText(d.row.Calls), statText(d.row.Rows), statText(d.row.LatencyMS)))),
-	}
+	right := fmt.Sprintf("%d of %d", d.k, d.n) // its load is under LOAD
+	out := m.detailHead(w)
 	switch {
 	case d.err != nil:
 		out = append(out, m.st.err.Render(truncate(errorText(d.err), w)))
@@ -416,6 +406,7 @@ func (m *Model) renderDetail(lines int) string {
 		tail = append(tail, m.st.err.Render(truncate(sanitize.String(d.notice), w)))
 	}
 	inside := lines - 2 // the box's borders
+	from := -1          // the statement's first line, once it has one
 	if d.have {
 		// The run with the most load in the range, with its literal values.
 		divider := "── statement with values "
@@ -426,46 +417,189 @@ func (m *Model) renderDetail(lines int) string {
 		}
 		d.room = max(1, room)
 		d.scroll = max(0, min(d.scroll, len(d.lines)-d.room))
+		from = len(out)
 		for k := d.scroll; k < min(len(d.lines), d.scroll+d.room); k++ {
 			out = append(out, m.st.draw(&d.lines[k]))
 		}
 	}
 	out = append(out, tail...)
-	return strings.Join(m.st.box(m.width, max(0, lines), title, right, out, true), "\n")
+	box := m.st.box(m.width, max(0, lines), title, right, out, true)
+	if from >= 0 {
+		box = m.st.scrollbar(box, from, d.room, d.scroll, len(d.lines))
+	}
+	return strings.Join(box, "\n")
 }
 
-// labelWidth is the detail's label column, "digest" and a gap.
-const labelWidth = 8
+// The detail's groups: the load and its bar, the waits and the rates,
+// each column as wide as the mock agreed, narrower below statsWidth.
+const (
+	maxDetailWaits = 4 // lines; past it the lightest waits fold into other
+	rateWidth      = 9 // a rate's column, as Top SQL's
+)
 
-// loadByWait is the detail's load row: the row's bar as Top SQL draws it,
-// then each wait's share of the load in its colour, heaviest first, and
-// what the listed waits don't cover as other.
-func (m *Model) loadByWait() string {
+// detailHead is the detail's top: the digest alone, a blank line, then
+// headings as Top SQL's over the load, its bar under it, one wait a line
+// and the rates on the first, and a blank line.
+func (m *Model) detailHead(w int) []string {
 	d := &m.detail
+	narrow := m.width < statsWidth
+	barW, loadW, waitW := 20, 24, 30
+	if narrow {
+		barW, loadW, waitW = 14, 18, 25
+	}
+	rates := 3 * rateWidth
+	shares := d.shares()
+	nameW := 0
+	for _, sh := range shares {
+		nameW = max(nameW, lipgloss.Width(waitName(sh.name, narrow)))
+	}
+	// The column fits the longest name, but the rates stay on screen
+	// (B12): past that, names are cut.
+	const around = 2 + 2 + 4 + 2 // "■ ", a gap, "100%", a gap
+	waitW = max(waitW, min(around+nameW, w-loadW-rates))
+	nameW = max(1, min(nameW, waitW-around))
+	name := func(wait string) string { return truncate(waitName(wait, narrow), nameW) }
 	colours := m.st.coloursFor(d.palette) // in the theme now in use
-	parts := []string{loadText(d.row.Total) + " AAS " + m.st.bar(d.row, d.waits, d.top, colours)}
-	if d.row.Total <= 0 {
-		return parts[0]
+	waits := make([]string, len(shares))
+	for k, sh := range shares {
+		waits[k] = m.st.styleFor(colours, sh.name).Render("■") + " " + pad(name(sh.name), nameW+2) +
+			fmt.Sprintf("%4s", fmt.Sprintf("%.0f%%", 100*sh.v/d.row.Total))
 	}
-	type share struct {
-		name string // as AWS gave it: styleFor sanitises it
-		v    float64
+	out := []string{
+		truncate(m.st.highlight([]string{oneLine(sanitize.String(d.row.Text))})[0], w),
+		"",
+		truncate(m.st.head.Render(pad(sortHeads[sortLoad], loadW)+pad("WAITS", waitW)+
+			fmt.Sprintf("%*s%*s%*s", rateWidth, sortHeads[sortCalls], rateWidth, sortHeads[sortRows], rateWidth, sortHeads[sortLatency])), w),
 	}
-	var shares []share
+	for k := range max(2, len(waits)) {
+		var left, wait string
+		switch k {
+		case 0:
+			left = loadText(d.row.Total) + " AAS"
+		case 1:
+			left = m.st.splitBar(shares, colours, barW)
+		}
+		if k < len(waits) {
+			wait = waits[k]
+		}
+		l := pad(left, loadW) + pad(wait, waitW)
+		if k == 0 {
+			// At any width (R1b B12): the panel hides these below 110 columns.
+			l += fmt.Sprintf("%*s%*s%*s", rateWidth, statText(d.row.Calls), rateWidth, statText(d.row.Rows), rateWidth, statText(d.row.LatencyMS))
+		}
+		out = append(out, truncate(strings.TrimRight(l, " "), w))
+	}
+	return append(out, "")
+}
+
+// waitName is a wait as the detail names it: below statsWidth without
+// its class, the part before the last : or /, so IO:WalSync is WalSync
+// and synch/sxlock/innodb/hash_table_locks is hash_table_locks.
+func waitName(wait string, narrow bool) string {
+	wait = sanitize.String(wait)
+	if i := strings.LastIndexAny(wait, ":/"); narrow && i >= 0 && i < len(wait)-1 {
+		wait = wait[i+1:]
+	}
+	return wait
+}
+
+// finite reports whether v is a load to draw: a number, not ±Inf.
+func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
+// pad is s padded with spaces to n cells.
+func pad(s string, n int) string { return s + strings.Repeat(" ", max(0, n-lipgloss.Width(s))) }
+
+// share is a wait's part of a statement's load.
+type share struct {
+	name string // as AWS gave it: styleFor and the detail sanitise it
+	v    float64
+}
+
+// shares are the row's waits by their part of its load, heaviest first,
+// then what the listed waits don't cover as other. Past maxDetailWaits
+// the lightest fold into other, so the statement keeps its room.
+func (d *detailState) shares() []share {
+	if !finite(d.row.Total) || d.row.Total <= 0 {
+		return nil
+	}
+	var out []share
 	rest := d.row.Total
 	for k, v := range d.row.ByWait {
-		if k < len(d.waits) && v > 0 {
-			shares = append(shares, share{d.waits[k], v})
+		if k < len(d.waits) && v > 0 && finite(v) {
+			out = append(out, share{d.waits[k], v})
 			rest -= v
 		}
 	}
-	slices.SortStableFunc(shares, func(a, b share) int { return cmp.Compare(b.v, a.v) })
+	slices.SortStableFunc(out, func(a, b share) int { return cmp.Compare(b.v, a.v) })
+	if len(out) >= maxDetailWaits {
+		for _, sh := range out[maxDetailWaits-1:] {
+			rest += sh.v
+		}
+		out = out[:maxDetailWaits-1]
+	}
 	if rest > d.row.Total/200 { // half a percent: rounding, not load
-		shares = append(shares, share{"other", rest})
+		out = append(out, share{"other", rest})
 	}
+	return out
+}
+
+// splitBar is a load split by wait across width cells, always full: each
+// share is as many eighths as its part, by largest remainder so they add
+// up, and a cell a boundary falls in is split, its left part in the left
+// wait's colour on the right one's. Without colour the split still shows
+// as the partial glyph.
+func (s styles) splitBar(shares []share, colours map[string]lipgloss.Style, width int) string {
+	// Only finite, positive shares, scaled so their sum is too: AWS's
+	// numbers are drawn, never trusted to add up.
+	shares = slices.DeleteFunc(slices.Clone(shares), func(sh share) bool { return !finite(sh.v) || sh.v <= 0 })
+	most := 0.0
 	for _, sh := range shares {
-		parts = append(parts, m.st.styleFor(colours, sh.name).Render("■")+" "+sanitize.String(sh.name)+
-			fmt.Sprintf(" %.0f%%", 100*sh.v/d.row.Total))
+		most = max(most, sh.v)
 	}
-	return strings.Join(parts, "  ")
+	var total float64
+	for _, sh := range shares {
+		total += sh.v / most
+	}
+	if len(shares) == 0 || width <= 0 {
+		return s.dim.Render("·")
+	}
+	const eighths = 8
+	units := width * eighths
+	ends := make([]int, len(shares)) // where each share's eighths end
+	parts := make([]float64, len(shares))
+	given := 0
+	for k, sh := range shares {
+		parts[k] = sh.v / most / total * float64(units)
+		ends[k] = int(parts[k])
+		given += ends[k]
+	}
+	order := make([]int, len(shares))
+	for k := range order {
+		order[k] = k
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		return cmp.Compare(parts[b]-float64(ends[b]), parts[a]-float64(ends[a]))
+	})
+	for _, k := range order[:min(len(order), units-given)] {
+		ends[k]++
+	}
+	for k := 1; k < len(ends); k++ {
+		ends[k] += ends[k-1]
+	}
+	at := func(u int) int { // the share that eighth u is in
+		k, _ := slices.BinarySearch(ends, u+1)
+		return min(k, len(ends)-1)
+	}
+	var b strings.Builder
+	for c := range width {
+		lo := c * eighths
+		left := s.styleFor(colours, shares[at(lo)].name)
+		if end := ends[at(lo)]; end < lo+eighths {
+			right := s.styleFor(colours, shares[at(lo+eighths-1)].name)
+			b.WriteString(left.Background(right.GetForeground()).Render(partial[end-lo]))
+			continue
+		}
+		b.WriteString(left.Render("█"))
+	}
+	return b.String()
 }

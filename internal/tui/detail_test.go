@@ -275,7 +275,7 @@ func TestDetailScrollsLongText(t *testing.T) {
 	if hasLine(d.view(), "line_1") {
 		t.Error("↓ didn't scroll past line 1")
 	}
-	for range 10 {
+	for range 20 { // pages of the room under the detail's groups
 		d.send(press("pgdown"))
 	}
 	if !hasLine(d.view(), "line_200") {
