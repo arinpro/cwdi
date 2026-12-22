@@ -739,7 +739,7 @@ func (m *Model) shortKeys(room int) string {
 		if drop.Help() == m.keys.Return.Help() && m.screen == screenInstance && (m.view.filter != "" || m.view.cursorOn) {
 			continue // Esc hides the cursor or clears the filter: the bar must say so
 		}
-		if drop.Help().Key == "r/a" {
+		if drop.Help() == m.keys.Refresh.Help() && m.keys.Auto.Enabled() {
 			// r/a narrows to r before r goes: r is the more used, and ?
 			// still names a (B20).
 			short := key.NewBinding(key.WithHelp("r", "refresh"))

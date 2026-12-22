@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -201,6 +202,15 @@ func TestRefreshItemPairsRAndA(t *testing.T) {
 	if dd.m.keys.Auto.Enabled() || strings.Contains(plain(lastLine(dd.view())), "r/a") {
 		t.Error("a works on the SQL detail, which doesn't refresh on its own")
 	}
+	// Where the detail's text failed, r retries it: r refresh, not the
+	// view's pair, though the view was shown first.
+	f := fakeDetail()
+	f.Errs = map[string]error{"SQLText": errors.New("boom"), "ExampleSQL": errors.New("boom")}
+	dd = openDetail(t, f, func(*Config) {})
+	dd.resize(160, 40)
+	if l := plain(lastLine(dd.view())); !strings.Contains(l, "r refresh") || strings.Contains(l, "r/a") {
+		t.Errorf("detail without its text: key bar %q, want r refresh alone", l)
+	}
 	off := viewInst()
 	off.PIEnabled = false
 	if dd := open(t, fakeWith(off)); dd.m.keys.Auto.Enabled() {
@@ -279,5 +289,19 @@ func TestTightBarKeepsRBeforeA(t *testing.T) {
 	}
 	if !d.m.keys.Auto.Enabled() {
 		t.Error("a doesn't work at 100 columns: narrowing only hides its label")
+	}
+	// Narrower still, r goes too, before esc.
+	d.resize(90, 40)
+	if l := plain(lastLine(d.view())); strings.Contains(l, "refresh") || !strings.Contains(l, "esc back") {
+		t.Errorf("90-column key bar %q, want r dropped and esc kept", l)
+	}
+}
+
+// z goes before the pair narrows.
+func TestNarrowBarDropsZBeforeNarrowingRA(t *testing.T) {
+	d := openChart(t)
+	d.resize(141, 40)
+	if l := plain(lastLine(d.view())); strings.Contains(l, "z local/UTC") || !strings.Contains(l, "r/a refresh/auto") {
+		t.Errorf("141-column key bar %q, want z dropped and r/a kept", l)
 	}
 }

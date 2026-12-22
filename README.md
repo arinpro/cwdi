@@ -135,8 +135,9 @@ SQL says so rather than list a wrong share. The SQL detail still
 shows the whole statement. A new range shows all waits again.
 
 The key bar shows every key from 160 columns, a few more while auto
-refresh counts down; a narrower terminal drops `z` first, shortens
-`r/a refresh/auto` to `r refresh`, and `?` lists them all.
+refresh counts down; a narrower terminal drops the least used keys
+first, `z` among them, shortening `r/a refresh/auto` to `r refresh`
+before dropping it, and `?` lists them all.
 
 Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 
