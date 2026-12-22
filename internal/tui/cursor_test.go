@@ -204,6 +204,15 @@ func TestCursorTintsItsColumnAndKeepsTheBars(t *testing.T) {
 			t.Errorf("row %d has %d tinted runs, want the cursor's one column", r, strings.Count(after[r], tint))
 		}
 	}
+	// The newest column's foot is CPU: under the tint it keeps CPU's
+	// colour, in the same sequence as the tint.
+	cpu := strings.TrimSuffix(strings.TrimPrefix(strings.SplitN(d.m.st.waitColours(&d.m.view)["CPU"].Render("x"), "x", 2)[0], "\x1b["), "m")
+	foot := after[len(after)-1]
+	seq, _, _ := strings.Cut(foot, tint)
+	seq = seq[max(0, strings.LastIndex(seq, "\x1b[")):] + tint
+	if cpu == "" || !strings.Contains(seq, cpu) {
+		t.Errorf("the cursor's foot is drawn %q, want CPU's colour %q under the tint", seq, cpu)
+	}
 }
 
 func TestCursorLeavesTheAxisAlone(t *testing.T) {
