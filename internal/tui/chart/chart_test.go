@@ -360,3 +360,38 @@ func TestRowIsWhereTheLineIsDrawn(t *testing.T) {
 		}
 	}
 }
+
+// The cursor reads a column through Span, so Span must cover exactly the
+// values Resample averaged into that column, and every value must fall
+// in some column.
+func TestSpanMatchesResample(t *testing.T) {
+	for n := 1; n <= 40; n++ {
+		for width := 1; width <= 50; width++ {
+			values := make([]float64, n)
+			for i := range values {
+				values[i] = float64(i*i%7) + 0.25
+			}
+			got := Resample(values, width)
+			covered := make([]bool, n)
+			for j := range width {
+				lo, hi := Span(j, n, width)
+				if lo < 0 || hi > n || lo >= hi {
+					t.Fatalf("Span(%d, %d, %d) = %d, %d, want a non-empty range in [0, %d)", j, n, width, lo, hi, n)
+				}
+				sum := 0.0
+				for i := lo; i < hi; i++ {
+					sum += values[i]
+					covered[i] = true
+				}
+				if want := sum / float64(hi-lo); math.Abs(got[j]-want) > 1e-9 {
+					t.Fatalf("n=%d width=%d column %d: Resample %v, Span's average %v", n, width, j, got[j], want)
+				}
+			}
+			for i, c := range covered {
+				if !c {
+					t.Fatalf("n=%d width=%d: value %d is in no column", n, width, i)
+				}
+			}
+		}
+	}
+}

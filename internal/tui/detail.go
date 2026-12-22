@@ -110,7 +110,7 @@ func (m *Model) openDetail(row aws.SQLRow) tea.Cmd {
 			Start: top.Start, End: top.End, Period: timerange.Period(m.rng.Length()),
 		},
 	}
-	m.detail.top = heaviest(top) // Top SQL's scale: PI's order isn't by load
+	m.detail.top = heaviest(top.Rows) // Top SQL's scale: PI's order isn't by load
 	m.setScreen(screenSQL)
 	return m.loadDetail()
 }

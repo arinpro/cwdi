@@ -44,6 +44,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	case tea.MouseClickMsg:
 		// The box's side borders aren't part of its rows.
 		if msg.Button == tea.MouseLeft && msg.X > 0 && msg.X < m.width-1 {
+			if m.chartClick(msg.X, msg.Y) {
+				return nil
+			}
 			return m.click(msg.Y)
 		}
 	}

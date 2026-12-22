@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"math"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -76,6 +77,14 @@ type viewState struct {
 	// rangeErr is why the range can't be fetched (R1b B6): the view says
 	// so instead of making calls.
 	rangeErr error
+	// cursorOn says the chart's cursor is shown, at cursorAt: a time, not
+	// a column, so a refresh or a resize keeps it on the same moment
+	// (B18).
+	cursorOn bool
+	cursorAt time.Time
+	// only is the wait the chart shows alone, by its label, or "" for
+	// all of them (B19): a name, so a refresh keeps it.
+	only string
 }
 
 // Results of the view's calls, delivered inside fetchDoneMsg.
@@ -200,6 +209,21 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		if r.err == nil {
 			v.loadBounds = r.bounds
 		}
+		if _, labels := loadSeries(v.load.data); v.only != "" && !slices.Contains(labels, v.only) {
+			// The refresh no longer names it: all again, the row cursor
+			// kept on its statement as w/W keep it.
+			id := m.cursorRow()
+			v.only = ""
+			m.keepCursorOn(id)
+		}
+		if !anyPoint(v.load.data.Total) && (v.cursorOn || v.only != "") {
+			// Nothing drawn: the cursor has nowhere to stand, and w/W are
+			// off, so a wait kept alone would have no way back.
+			id := m.cursorRow()
+			v.cursorOn, v.only = false, ""
+			m.keepCursorOn(id)
+		}
+		m.syncKeys() // the chart's keys need its data
 		if !v.askedLoad {
 			return nil
 		}
@@ -336,6 +360,10 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
 	m.view.sql = panel[aws.TopSQL]{id: noFetch}
 	m.view.cursor = 0
+	// A new range starts on the whole chart: its waits, and so what
+	// other means, are the new range's.
+	m.view.cursorOn, m.view.only = false, ""
+	m.syncKeys()
 	if wasFixed && !r.IsFixed() {
 		m.view.gen++ // a tick still due from before the fixed range is void
 		return tea.Batch(m.refreshView(), m.tick())

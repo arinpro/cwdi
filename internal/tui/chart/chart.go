@@ -261,6 +261,12 @@ func Resample(values []float64, width int) []float64 {
 	return out
 }
 
+// Span is the range [lo, hi) of n values on a time axis that column j of
+// a chart width columns wide draws: the values Resample averages into
+// it. A caller reading a column, such as a cursor, uses it so what it
+// reads is what Plot drew. With no values it is empty.
+func Span(j, n, width int) (lo, hi int) { return bucket(j, n, width) }
+
 // bucket is the range of n input values that output point j of width
 // covers: at least one value when there are any.
 func bucket(j, n, width int) (lo, hi int) {

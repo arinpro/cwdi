@@ -286,7 +286,13 @@ func other(total []Point, waits []Series) []Point {
 	for i, p := range total {
 		out[i] = Point{Time: p.Time, Missing: p.Missing}
 		if !p.Missing {
-			out[i].Value = max(p.Value-sums[p.Time], 0)
+			// A difference of floats: what's left when the waits make up
+			// the total is round-off (about 1e-16), not load. The least
+			// real load is one sampled session-second in a period, 1.2e-5
+			// AAS even over a day, so a millionth is far below any.
+			if v := p.Value - sums[p.Time]; v > 1e-6 {
+				out[i].Value = v
+			}
 		}
 	}
 	return out

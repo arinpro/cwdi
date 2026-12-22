@@ -123,8 +123,8 @@ func TestEscClearsTheFilterBeforeLeaving(t *testing.T) {
 	d.send(press("/"))
 	d.typeText("alpha")
 	d.send(press("enter"))
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc clear filter") {
-		t.Errorf("key bar %q, want esc clear filter while one is kept", bar)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc clear") {
+		t.Errorf("key bar %q, want esc clear while one is kept", bar)
 	}
 	d.send(press("esc"))
 	if d.m.screen != screenInstance || order(d.view()) != "alpha beta gamma" {

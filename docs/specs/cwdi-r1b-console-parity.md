@@ -9,6 +9,8 @@
 - Amended by ADR 0015 (2026-12-22): B16 replaces B1's cycle and B4's `c`
   with `t` opening the picker (goal 2, B1, B4, B16 and the key table)
 - Amended by ADR 0016 (2026-12-22): B17 adds the account to the header
+- Amended 2026-12-22: B18 (a cursor on the chart) and B19 (one wait, and
+  top SQL by it), from the UI review; the wait filter moves here from R2
 - ADRs: ADR 0013, ADR 0014
 
 ## 1. Problem and users
@@ -146,6 +148,32 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   switching makes no call. The picker opens in the selected zone and its
   typed times are read in it; `z` isn't a picker key (B4). `--utc` starts in UTC. Tests inject the
   zone.
+- [x] **B18** `←`/`h` and `→`/`l` show a cursor on the chart's newest
+  column, then move it a column, stopping at either end; a click on the
+  plot puts it on that column. Its column is tinted under the bars; the
+  axis is unchanged. The legend line becomes its time (to the second on a
+  chart drawn per second) and each wait with
+  load there, then `total`, the column's averages by the rule the chart
+  resamples by; waits at zero are left out, a column with no points reads
+  `no data`, and it narrows like the legend, keeping the total. It's kept
+  as a time, so a refresh keeps it; a time outside the chart goes to the
+  nearer end. `Esc` hides it before anything else `Esc` does. A new range
+  or instance hides it. No call.
+- [x] **B19** `w` shows the next wait alone, in the legend's order with
+  `other` last, then all again; `W` steps back. The chart draws it on its
+  own scale without the vCPU line (the title says `vCPU line hidden`),
+  the legend dims the others, and the cursor's readout is that wait's.
+  It's kept by name across a refresh, and becomes all when a refresh
+  doesn't name it or a new range is applied; the row cursor stays on its
+  statement. Top SQL then lists the statements with load in that wait
+  from the rows it has (no call), each row's load being that wait's part,
+  its title `Top SQL · <wait>` and its filter count out of them; `other`
+  is a row's load outside the chart's named waits, less round-off. When
+  the chart names a wait top SQL doesn't split out, that wait shown
+  alone, and `other`, list none and say they can't be told apart.
+  Statistics stay the statement's, the bars scale to the heaviest part,
+  `/` and `s` apply on top, and the SQL detail shows the whole statement.
+  With no statement, it says so and that `w`/`W` return to all.
 
 ### Top SQL
 - [x] **B10** Each row's load is its average AAS over the window, with 2
@@ -255,6 +283,9 @@ cwdi --help
 |---|---|---|
 | Instance | `t` | Open the range picker on the current range (B16, ADR 0015) |
 | Instance | `z` | Show times in local time or UTC (new); no call |
+| Instance | `←`/`h`, `→`/`l` | The chart's cursor (B18); no call |
+| Instance | `w`, `W` | One wait alone, and top SQL by it (B19); no call |
+| Instance | `Esc` | Hides the chart's cursor first (B18) |
 | Picker | `Tab` | Switch Relative and Absolute |
 | Picker | `↑↓←→` | Move in the relative grid or between fields |
 | Picker | typing | Duration (digits and a unit letter), date (`YYYY/MM/DD`) or time (`hh:mm:ss`) |
