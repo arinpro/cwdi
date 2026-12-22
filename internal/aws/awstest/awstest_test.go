@@ -3,6 +3,7 @@ package awstest_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,8 +36,8 @@ func TestFakeListsInPagesAndCountsCalls(t *testing.T) {
 		Skipped: 1,
 	}
 	var got []string
-	skipped, err := f.List(context.Background(), func(page []aws.Instance) error {
-		for _, in := range page {
+	skipped, err := f.List(context.Background(), func(page aws.Page) error {
+		for _, in := range page.Instances {
 			got = append(got, in.ID)
 		}
 		return nil
@@ -120,5 +121,17 @@ func TestFakeRecordsTheLatestQueries(t *testing.T) {
 	}
 	if q := f.LastTopSQLQuery(); q.ResourceID != "db-B" || q.Engine != "mysql" {
 		t.Errorf("LastTopSQLQuery() = %+v, want db-B on mysql", q)
+	}
+}
+
+func TestFakePagesCarryTheirAccount(t *testing.T) {
+	f := &awstest.Fake{
+		Pages:        [][]aws.Instance{nil, {{ID: "a"}, {ID: "b", Account: "123456789012"}}},
+		PageAccounts: []string{"210987654321"},
+	}
+	var got []string
+	_, err := f.List(context.Background(), func(p aws.Page) error { got = append(got, p.Account); return nil })
+	if err != nil || strings.Join(got, " ") != "210987654321 123456789012" {
+		t.Errorf("page accounts %q, %v; want the override, then the first instance's", got, err)
 	}
 }

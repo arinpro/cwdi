@@ -13,7 +13,9 @@ import (
 type pageMsg struct {
 	id   int
 	rows []aws.Instance
-	ch   <-chan tea.Msg
+	// account is the page's account, or "" (B17).
+	account string
+	ch      <-chan tea.Msg
 }
 
 // listDoneMsg ends the listing id: how many instances of unsupported
@@ -52,8 +54,8 @@ func (m *Model) startListing() tea.Cmd {
 				return ctx.Err()
 			}
 		}
-		skipped, err := instances.List(ctx, func(rows []aws.Instance) error {
-			return send(pageMsg{id: id, rows: rows, ch: ch})
+		skipped, err := instances.List(ctx, func(p aws.Page) error {
+			return send(pageMsg{id: id, rows: p.Instances, account: p.Account, ch: ch})
 		})
 		_ = send(listDoneMsg{id: id, skipped: skipped, err: err}) // fails only once cancelled, when nobody's waiting
 		return nil

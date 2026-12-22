@@ -95,12 +95,17 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	e.UseFor(t, rec.URL, "")
 	s := openSession(t, "")
 
-	if _, err := s.Instances().List(ctx, func([]aws.Instance) error { return nil }); err != nil {
+	var account string
+	if _, err := s.Instances().List(ctx, func(p aws.Page) error { account = p.Account; return nil }); err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
 	in, err := s.Instances().Describe(ctx, "reads-1")
 	if err != nil {
 		t.Fatalf("Describe() error = %v", err)
+	}
+	// The emulator's ARNs name an account like AWS's (ADR 0016).
+	if account == "" || in.Account != account {
+		t.Errorf("listing account %q, Describe account %q: want the same twelve digits", account, in.Account)
 	}
 	if _, err := s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute}); err != nil {
 		t.Fatalf("TopSQL() error = %v", err)
@@ -159,7 +164,7 @@ func TestEmulatorEndpointOverrideIsReported(t *testing.T) {
 	if got := s.Endpoint(); got != e.Endpoint {
 		t.Errorf("Endpoint() = %q, want %q (AC24)", got, e.Endpoint)
 	}
-	if _, err := s.Instances().List(context.Background(), func([]aws.Instance) error { return nil }); err != nil {
+	if _, err := s.Instances().List(context.Background(), func(aws.Page) error { return nil }); err != nil {
 		t.Fatalf("List() through the override = %v, want it to reach the emulator over its TLS", err)
 	}
 }
@@ -274,7 +279,7 @@ func TestEmulatorAssumeRoleProfileSignsWithTheRoleSession(t *testing.T) {
 	e.UseFor(t, rec.URL, "[profile cwdi-role]\nrole_arn = arn:aws:iam::000000000000:role/cwdi-test\nsource_profile = default\nregion = us-east-1\n")
 	t.Setenv("AWS_ENDPOINT_URL_STS", rec.URL)
 
-	if _, err := openSession(t, "cwdi-role").Instances().List(ctx, func([]aws.Instance) error { return nil }); err != nil {
+	if _, err := openSession(t, "cwdi-role").Instances().List(ctx, func(aws.Page) error { return nil }); err != nil {
 		t.Fatalf("List() with an assume-role profile = %v", err)
 	}
 	var assumed, listed bool

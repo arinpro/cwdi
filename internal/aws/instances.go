@@ -6,6 +6,7 @@ import (
 	"time"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 	rdstypes "github.com/aws/aws-sdk-go-v2/service/rds/types"
 
@@ -46,19 +47,34 @@ type Instance struct {
 	// ProcessorVCPUs is coreCount × threadsPerCore from ProcessorFeatures,
 	// or 0 when they aren't set (ADR 0010).
 	ProcessorVCPUs int
+	// Account is the AWS account the instance belongs to, from its ARN, or
+	// "" when the ARN doesn't hold twelve digits there (ADR 0016).
+	Account string
 	// Retention is how far back Performance Insights keeps this instance's
 	// data: PerformanceInsightsRetentionPeriod, 7 days when absent and
 	// kept within 7 to 731 days (R1b spec B6, FB4, FB12).
 	Retention time.Duration
 }
 
+// Page is one page of a listing.
+type Page struct {
+	// Instances are the page's instances of supported engines.
+	Instances []Instance
+	// Account is the first account any instance on the page names,
+	// unsupported engines included, or "" (ADR 0016, R1b B17).
+	Account string
+}
+
 // Instances lists and describes DB instances. Every method is a read.
 type Instances interface {
 	// List pages through DescribeDBInstances 100 at a time (AC4), calling
-	// page for each page of supported instances as it arrives (F9). It
-	// returns how many instances had unsupported engines (AC3).
-	List(ctx context.Context, page func([]Instance) error) (skipped int, err error)
+	// page for each page as it arrives (F9). It returns how many instances
+	// had unsupported engines (AC3).
+	List(ctx context.Context, page func(Page) error) (skipped int, err error)
 	// Describe fetches one instance by identifier in a single call (AC9).
+	// For an unsupported engine it returns an Instance holding only the
+	// Account with its KindUnsupported error, so the header can still
+	// name the account (B17).
 	Describe(ctx context.Context, id string) (Instance, error)
 	// ClusterRoles reads cluster members' roles, by instance identifier:
 	// true for the writer, false for a reader. With cluster "" it pages
@@ -73,7 +89,7 @@ func (s *Session) Instances() Instances { return instances{s} }
 
 type instances struct{ s *Session }
 
-func (in instances) List(ctx context.Context, page func([]Instance) error) (int, error) {
+func (in instances) List(ctx context.Context, page func(Page) error) (int, error) {
 	skipped := 0
 	var marker *string
 	for {
@@ -88,13 +104,18 @@ func (in instances) List(ctx context.Context, page func([]Instance) error) (int,
 		if err != nil {
 			return skipped, err
 		}
-		var got []Instance
+		var got Page
 		for _, d := range out.DBInstances {
+			// The account comes before the engine filter: a page of
+			// skipped engines still names it.
+			if got.Account == "" {
+				got.Account = accountFromARN(awssdk.ToString(d.DBInstanceArn))
+			}
 			if _, ok := EngineFor(awssdk.ToString(d.Engine)); !ok {
 				skipped++
 				continue
 			}
-			got = append(got, toInstance(d))
+			got.Instances = append(got.Instances, toInstance(d))
 		}
 		if err := page(got); err != nil {
 			return skipped, err
@@ -122,7 +143,7 @@ func (in instances) Describe(ctx context.Context, id string) (Instance, error) {
 	found := toInstance(out.DBInstances[0])
 	// --instance must refuse what the list skips (spec AC3).
 	if _, ok := EngineFor(found.Engine); !ok {
-		return Instance{}, &Error{Kind: KindUnsupported, Op: opListInstances, Code: found.Engine}
+		return Instance{Account: found.Account}, &Error{Kind: KindUnsupported, Op: opListInstances, Code: found.Engine}
 	}
 	return found, nil
 }
@@ -159,6 +180,7 @@ func (in instances) ClusterRoles(ctx context.Context, cluster string) (map[strin
 func toInstance(d rdstypes.DBInstance) Instance {
 	return Instance{
 		ID:                 awssdk.ToString(d.DBInstanceIdentifier),
+		Account:            accountFromARN(awssdk.ToString(d.DBInstanceArn)),
 		ResourceID:         awssdk.ToString(d.DbiResourceId),
 		Engine:             awssdk.ToString(d.Engine),
 		EngineVersion:      awssdk.ToString(d.EngineVersion),
@@ -200,4 +222,20 @@ func replicaSource(d rdstypes.DBInstance) string {
 		return src
 	}
 	return awssdk.ToString(d.ReadReplicaSourceDBClusterIdentifier)
+}
+
+// accountFromARN is the account in an ARN, in any partition, or "" unless
+// it's twelve ASCII digits. The check also keeps whatever else an
+// endpoint override might put there off the screen (ADR 0016).
+func accountFromARN(s string) string {
+	a, err := arn.Parse(s)
+	if err != nil || len(a.AccountID) != 12 {
+		return ""
+	}
+	for _, c := range []byte(a.AccountID) {
+		if c < '0' || c > '9' {
+			return ""
+		}
+	}
+	return a.AccountID
 }

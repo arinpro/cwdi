@@ -74,6 +74,9 @@ func (m *Model) updateList(msg tea.Msg) tea.Cmd {
 		}
 		// Keep the cursor on its instance, not its index: a later page can
 		// sort in above it, and Enter must open what the user picked.
+		if m.account == "" {
+			m.account = msg.account // the first one known stays (B17)
+		}
 		at, hadOne := m.list.current()
 		m.list.rows = append(m.list.rows, msg.rows...)
 		slices.SortStableFunc(m.list.rows, func(a, b aws.Instance) int { return cmp.Compare(a.ID, b.ID) })
@@ -90,6 +93,7 @@ func (m *Model) updateList(msg tea.Msg) tea.Cmd {
 		// returns a moment later, so the spinner stops with it.
 		m.finish(msg.id)
 		m.list.loading, m.list.done = false, true
+		m.accountDone = true
 		m.list.skipped, m.list.err = msg.skipped, msg.err
 		// One paged DescribeDBClusters per listing, only when a listed
 		// instance is in a cluster (R1b B13, B14, ADR 0014).
