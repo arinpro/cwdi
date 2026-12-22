@@ -9,7 +9,10 @@ import (
 	"github.com/arinpro/cwdi/internal/aws"
 )
 
-func TestBarEighths(t *testing.T) {
+// Top SQL's bars are half a line high (▄, ▖ for half a cell), so the bars
+// of neighbouring rows don't touch and merge into one shape; their ends
+// round to the nearest half cell, a load too small for one to half.
+func TestBarHalves(t *testing.T) {
 	s := newStyles(newTheme(true))
 	waits := []string{"CPU", "IO"}
 	colours := map[string]lipgloss.Style{"CPU": s.waits[0], "IO": s.waits[1]}
@@ -19,10 +22,12 @@ func TestBarEighths(t *testing.T) {
 		want string
 	}{
 		{"no load is a dot", aws.SQLRow{Total: 0}, "·" + strings.Repeat(" ", 15)},
-		{"a tiny load still shows", aws.SQLRow{Total: 0.001, ByWait: []float64{0.001, 0}}, "▏" + strings.Repeat(" ", 15)},
-		{"a full load fills the bar", aws.SQLRow{Total: 3, ByWait: []float64{3, 0}}, strings.Repeat("█", 16)},
-		{"a cell and a half", aws.SQLRow{Total: 0.28125, ByWait: []float64{0.28125, 0}}, "█▌" + strings.Repeat(" ", 14)},
-		{"three eighths", aws.SQLRow{Total: 0.0703125, ByWait: []float64{0, 0.0703125}}, "▍" + strings.Repeat(" ", 15)},
+		{"a tiny load still shows", aws.SQLRow{Total: 0.001, ByWait: []float64{0.001, 0}}, "▖" + strings.Repeat(" ", 15)},
+		{"a full load fills the bar", aws.SQLRow{Total: 3, ByWait: []float64{3, 0}}, strings.Repeat("▄", 16)},
+		{"a cell and a half", aws.SQLRow{Total: 0.28125, ByWait: []float64{0.28125, 0}}, "▄▖" + strings.Repeat(" ", 14)},
+		{"three eighths: half a cell", aws.SQLRow{Total: 0.0703125, ByWait: []float64{0, 0.0703125}}, "▖" + strings.Repeat(" ", 15)},
+		{"five eighths: half a cell", aws.SQLRow{Total: 0.1171875, ByWait: []float64{0.1171875, 0}}, "▖" + strings.Repeat(" ", 15)},
+		{"six eighths: a whole cell", aws.SQLRow{Total: 0.140625, ByWait: []float64{0.140625, 0}}, "▄" + strings.Repeat(" ", 15)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -98,7 +103,7 @@ func TestTinyBarTakesItsHeaviestWaitsColour(t *testing.T) {
 	// Far under an eighth of the heaviest row: every span rounds to none,
 	// but the one eighth drawn is IO's, not other's grey.
 	got := s.bar(aws.SQLRow{Total: 0.001, ByWait: []float64{0.0002, 0.0008}}, []string{"CPU", "IO"}, 3, colours)
-	if !strings.HasPrefix(got, s.waits[1].Render("▏")) {
-		t.Errorf("tiny bar %q, want ▏ in IO's colour", got)
+	if !strings.HasPrefix(got, s.waits[1].Render("▖")) {
+		t.Errorf("tiny bar %q, want ▖ in IO's colour", got)
 	}
 }

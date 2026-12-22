@@ -676,7 +676,7 @@ func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[strin
 			flush()
 			cur = k
 		}
-		run.WriteString(partial[filled])
+		run.WriteString(half[filled])
 	}
 	flush()
 	return b.String() + strings.Repeat(" ", barWidth-cells)
@@ -684,6 +684,14 @@ func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[strin
 
 // partial is a cell filled n eighths from the left.
 var partial = [...]string{"", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"}
+
+// half is how Top SQL draws a cell filled n eighths: half a line high,
+// so the bars of neighbouring rows don't touch and merge into one shape
+// (a full block fills its cell top to bottom, and terminal rows have no
+// space between them). No glyph is both half high and an eighth wide, so
+// the end rounds to the nearest half cell, and any load shows at least
+// half of one.
+var half = [...]string{"", "▖", "▖", "▖", "▖", "▖", "▄", "▄", "▄"}
 
 // noTopSQL reports whether a top-SQL failure means the engine doesn't
 // report the dimension (F12), rather than that the instance is gone (F7):

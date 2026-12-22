@@ -345,8 +345,14 @@ func TestTopSQLRowsShowAASAndWaitSplit(t *testing.T) {
 		t.Errorf("rows aren't sorted by load:\n%s", v)
 	}
 	// The bar of a row split between two waits holds both waits' cells.
-	if !strings.Contains(first, "█") {
+	if !strings.Contains(first, "▄") {
 		t.Errorf("row %q has no bar", first)
+	}
+	// Half a line high, so bars on neighbouring rows don't touch.
+	for _, row := range []string{first, second} {
+		if strings.ContainsAny(row, "█▏▎▍▌▋▊▉") {
+			t.Errorf("row %q has a full-height bar cell, which would merge with the next row's", row)
+		}
 	}
 }
 

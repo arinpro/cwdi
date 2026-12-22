@@ -201,8 +201,9 @@ ones, with the year when the range crosses one or spans more than 6
 months.
 
 Each top-SQL row shows its load in average active sessions (AAS) over the
-window, with a bar split by wait event in eighths of a cell, so even a
-light statement shows; a dot means none. From 110 columns wide it also
+window, with a bar split by wait event. The bars are half a line high,
+so neighbouring rows stay apart, and step in half cells; even a light
+statement shows half a cell, and a dot means none. From 110 columns wide it also
 shows the statement's calls per second, rows per second and average
 latency per call in milliseconds, from Performance Insights' SQL
 statistics; the SQL detail always shows them. A statistic the engine

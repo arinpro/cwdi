@@ -173,8 +173,8 @@ func TestDetailFromAFilteredRowShowsTheWholeStatement(t *testing.T) {
 	}
 }
 
-// barCells counts a drawn row's bar cells.
-func barCells(row string) int { return strings.Count(row, "█") }
+// barCells counts a drawn row's whole bar cells.
+func barCells(row string) int { return strings.Count(row, "▄") }
 
 func TestOneWaitScalesTheBarsToItsHeaviestPart(t *testing.T) {
 	d := openWaitSQL(t)
