@@ -168,7 +168,9 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   statement. Top SQL then lists the statements with load in that wait
   from the rows it has (no call), each row's load being that wait's part,
   its title `Top SQL · <wait>` and its filter count out of them; `other`
-  is a row's load outside the chart's named waits, less round-off.
+  is a row's load outside the chart's named waits, less round-off; when
+  the chart names a wait top SQL doesn't split out, `other` lists none
+  and says it can't be told apart.
   Statistics stay the statement's, the bars scale to the heaviest part,
   `/` and `s` apply on top, and the SQL detail shows the whole statement.
   With no statement, it says so and that `w`/`W` return to all.

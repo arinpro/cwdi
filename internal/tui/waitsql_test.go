@@ -226,3 +226,26 @@ func TestFallingBackToAllKeepsTheRowCursor(t *testing.T) {
 		t.Errorf("after the fallback: showing %q, rows %q; want all, the cursor on s2, last", d.m.view.only, r)
 	}
 }
+
+// The chart names a wait top SQL doesn't split out: a statement's load
+// in it can't be told apart from other, so other lists nothing and says
+// why.
+func TestOtherSaysWhenTopSQLCantSplitIt(t *testing.T) {
+	f := fakeWith(viewInst())
+	l := someLoad()
+	l.ByWait = append(l.ByWait, aws.Series{Wait: "IO:XactSync", Points: pts(0.1, 0.1, 0.1, 0.1)})
+	f.LoadResult = l
+	f.TopSQLResult = waitSQL()
+	d := open(t, f)
+	d.resize(120, 40)
+	presses(d, "w", 4) // other
+	if d.m.view.only != "other" {
+		t.Fatalf("showing %q, want other", d.m.view.only)
+	}
+	if n := len(sqlRows(d)); n != 0 {
+		t.Errorf("other lists %d rows, want none: their other can't be told apart", n)
+	}
+	if !strings.Contains(plain(d.view()), "top SQL doesn't split out IO:XactSync") {
+		t.Errorf("view lacks why other is empty:\n%s", plain(d.view()))
+	}
+}

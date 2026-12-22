@@ -113,7 +113,8 @@ per minute, 12h per 5 minutes and 30d per day.
 The chart's cursor reads one moment: the legend line becomes its time,
 each wait with load then, and the total, as the column's average, so it
 matches the bars, to the second on a chart drawn per second. Waits at
-zero are left out. It keeps its time across a
+zero are left out. Without colour (`NO_COLOR`) the column isn't marked:
+the readout's time says which it is. It keeps its time across a
 refresh, and a new range or instance hides it.
 
 `w` shows one wait alone on its own scale, without the vCPU line, as the
@@ -122,7 +123,9 @@ then lists only statements with load in that wait, with that wait's part
 as their load; `other` is load outside the chart's named waits. It reads
 the per-wait split the Top SQL call already returns, so it makes no
 call, and can only list statements that call returned: a wait the chart
-names but top SQL doesn't shows no statements. The SQL detail still
+names but top SQL doesn't shows no statements. The two calls each take
+their own top waits, so when the chart names a wait top SQL doesn't
+split out, `other` can't be told apart and says so. The SQL detail still
 shows the whole statement. A new range shows all waits again.
 
 The key bar shows every key from 150 columns; a narrower terminal drops
