@@ -92,7 +92,7 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		if !m.view.sql.have || m.view.cursor >= len(rows) {
 			return nil
 		}
-		return m.openDetail(rows[m.view.cursor])
+		return m.openDetail(m.whole(rows[m.view.cursor]))
 	}
 	return nil
 }
@@ -142,7 +142,7 @@ func sortedRows(top aws.TopSQL) []aws.SQLRow {
 // reversing puts the least first, not the unknown. Ties keep load order.
 func (m *Model) rows() []aws.SQLRow {
 	v := &m.view
-	rows := sortedRows(v.sql.data)
+	rows := m.loadRows()
 	if v.filter != "" {
 		f := strings.ToLower(v.filter)
 		rows = slices.DeleteFunc(rows, func(r aws.SQLRow) bool { return !strings.Contains(strings.ToLower(r.Text), f) })
@@ -164,14 +164,78 @@ func (m *Model) rows() []aws.SQLRow {
 	return rows
 }
 
-// heaviest is the most load any statement has: the bars' scale, whatever
+// heaviest is the most load any of rows has: the bars' scale, whatever
 // the rows are sorted by.
-func heaviest(top aws.TopSQL) float64 {
+func heaviest(rows []aws.SQLRow) float64 {
 	h := 0.0
-	for _, r := range top.Rows {
+	for _, r := range rows {
 		h = max(h, r.Total)
 	}
 	return h
+}
+
+// loadRows is top SQL by load, heaviest first, before the text filter
+// and the sort. With one wait shown alone it is the statements with load
+// in that wait, each row's load being that wait's part, as the console
+// lists them (B19); other is the load outside the chart's named waits.
+// It reads the per-wait split the Top SQL call already has, so it makes
+// no call, and it can only list the statements that call returned.
+func (m *Model) loadRows() []aws.SQLRow {
+	v := &m.view
+	rows := sortedRows(v.sql.data)
+	if v.only == "" {
+		return rows
+	}
+	waits := v.sql.data.Waits
+	part := func(r aws.SQLRow) float64 {
+		at := func(k int) float64 {
+			if k < 0 || k >= len(r.ByWait) {
+				return 0
+			}
+			return r.ByWait[k]
+		}
+		if v.only != "other" {
+			return at(slices.Index(waits, v.only))
+		}
+		_, named := loadSeries(v.load.data)
+		rest := r.Total
+		for k, w := range waits {
+			if w != "other" && slices.Contains(named, w) {
+				rest -= at(k)
+			}
+		}
+		return max(rest, 0)
+	}
+	out := rows[:0]
+	for _, r := range rows {
+		// other is a difference of floats: 3 - 2.9 - 0.1 leaves about
+		// 1e-16, which is round-off, not load.
+		p := part(r)
+		if p < 1e-9 {
+			continue
+		}
+		// The bar draws the wait's part alone: in its colour, or in
+		// other's grey for other.
+		r.ByWait = make([]float64, len(r.ByWait))
+		if k := slices.Index(waits, v.only); k >= 0 && k < len(r.ByWait) {
+			r.ByWait[k] = p
+		}
+		r.Total = p
+		out = append(out, r)
+	}
+	return out // rows sorts it, by the part for the load sort
+}
+
+// whole is the statement r stands for in the Top SQL call's own rows: a
+// row shown under one wait carries only that wait's part, and the
+// detail shows the whole statement.
+func (m *Model) whole(r aws.SQLRow) aws.SQLRow {
+	for _, w := range m.view.sql.data.Rows {
+		if w.ID == r.ID {
+			return w
+		}
+	}
+	return r
 }
 
 // statsWidth is the narrowest terminal that shows the statistics
@@ -399,6 +463,9 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	wide := m.width >= statsWidth
 	w := m.inner()
 	title := m.st.pill.Render(" Top SQL ")
+	if v.only != "" {
+		title = m.st.pill.Render(" Top SQL · " + v.only + " ") // B19
+	}
 	var right string
 	var out []string
 	if status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
@@ -420,6 +487,8 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	switch {
 	case !p.have:
 		return m.st.box(m.width, n, title, right, out, true) // the view's keys act here
+	case len(rows) == 0 && v.only != "" && len(m.loadRows()) == 0:
+		return m.st.box(m.width, 0, title, right, append(out, "no statement has load in "+v.only+m.st.dim.Render(" · w/W for all waits")), true)
 	case len(rows) == 0 && filtered && len(v.sql.data.Rows) > 0:
 		return m.st.box(m.width, 0, title, m.st.dim.Render(about), append(out, noMatchText), true)
 	case len(rows) == 0:
@@ -440,7 +509,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		head += fmt.Sprintf("%8s %8s %8s ", h[sortCalls], h[sortRows], h[sortLatency])
 	}
 	out = append(out, m.st.head.Render(head+"STATEMENT"))
-	top := heaviest(p.data)
+	top := heaviest(m.loadRows())
 	rows = rows[:min(len(rows), maxSQLRows)]
 	room := min(len(rows), n-2-len(out))
 	if room <= 0 {
