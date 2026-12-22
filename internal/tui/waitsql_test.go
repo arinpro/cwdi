@@ -118,6 +118,14 @@ func TestTextFilterAppliesOnTopOfTheWait(t *testing.T) {
 	if r := sqlRows(d); len(r) != 1 || !strings.Contains(r[0], "UPDATE stock") {
 		t.Errorf("IO:DataFileRead filtered by stock: rows %q, want s2 alone", r)
 	}
+	presses(d, "W", 1)   // CPU: s1 and s3
+	d.send(press("esc")) // clears the kept filter
+	d.send(press("/"))
+	d.typeText("e")
+	d.send(press("enter"))
+	if l := line(d.view(), "Top SQL"); !strings.Contains(l, "of 2") {
+		t.Errorf("Top SQL's title %q, want the filter counted out of CPU's 2 statements", l)
+	}
 }
 
 func TestBackToAllRestoresTheList(t *testing.T) {
@@ -196,5 +204,25 @@ func TestANewRangeShowsAllWaitsAgain(t *testing.T) {
 	d.run(d.m.applyRange(d.m.rng))
 	if d.m.view.only != "" {
 		t.Errorf("after a new range: showing %q, want all", d.m.view.only)
+	}
+}
+
+// A refresh that no longer names the wait shows all statements again,
+// with the cursor still on its statement.
+func TestFallingBackToAllKeepsTheRowCursor(t *testing.T) {
+	f := fakeWith(viewInst())
+	f.TopSQLResult = waitSQL()
+	d := open(t, f)
+	d.resize(120, 40)
+	presses(d, "w", 2) // IO:DataFileRead: s2, s3, s1
+	d.send(press("g")) // s2
+	l := someLoad()
+	l.ByWait = l.ByWait[:1]
+	f.LoadResult = l
+	d.send(press("r"))
+	d.settleAll()
+	r := sqlRows(d)
+	if d.m.view.only != "" || len(r) != 3 || !strings.HasPrefix(r[2], "›") || !strings.Contains(r[2], "UPDATE stock") {
+		t.Errorf("after the fallback: showing %q, rows %q; want all, the cursor on s2, last", d.m.view.only, r)
 	}
 }

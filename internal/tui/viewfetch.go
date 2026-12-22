@@ -210,7 +210,11 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			v.loadBounds = r.bounds
 		}
 		if _, labels := loadSeries(v.load.data); v.only != "" && !slices.Contains(labels, v.only) {
-			v.only = "" // the refresh no longer names it: all again
+			// The refresh no longer names it: all again, the row cursor
+			// kept on its statement as w/W keep it.
+			id := m.cursorRow()
+			v.only = ""
+			m.keepCursorOn(id)
 		}
 		m.syncKeys() // the chart's keys need its data
 		if !v.askedLoad {

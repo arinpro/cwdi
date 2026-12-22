@@ -163,13 +163,14 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   own scale without the vCPU line (the title says `vCPU line hidden`),
   the legend dims the others, and the cursor's readout is that wait's.
   It's kept by name across a refresh, and becomes all when a refresh
-  doesn't name it or a new range is applied. Top SQL then lists the statements with load in that
-  wait from the rows it has (no call), each row's load being that wait's
-  part, its title `Top SQL · <wait>`; `other` is a row's load outside the
-  chart's named waits. Statistics stay the statement's, the bars scale to
-  the heaviest part, `/` and `s` apply on top, and the SQL detail shows
-  the whole statement. With no statement, it says so and that `w`/`W`
-  return to all.
+  doesn't name it or a new range is applied; the row cursor stays on its
+  statement. Top SQL then lists the statements with load in that wait
+  from the rows it has (no call), each row's load being that wait's part,
+  its title `Top SQL · <wait>` and its filter count out of them; `other`
+  is a row's load outside the chart's named waits, less round-off.
+  Statistics stay the statement's, the bars scale to the heaviest part,
+  `/` and `s` apply on top, and the SQL detail shows the whole statement.
+  With no statement, it says so and that `w`/`W` return to all.
 
 ### Top SQL
 - [x] **B10** Each row's load is its average AAS over the window, with 2

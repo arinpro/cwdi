@@ -488,7 +488,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		if v.filtering {
 			caret = "▏"
 		}
-		about = fmt.Sprintf("/ %s%s · %d of %d", sanitize.String(v.filter), caret, len(rows), len(v.sql.data.Rows))
+		about = fmt.Sprintf("/ %s%s · %d of %d", sanitize.String(v.filter), caret, len(rows), len(m.loadRows()))
 	}
 	if !wide && v.sortBy != sortLoad {
 		about += " · by " + sortNames[v.sortBy] // the column isn't drawn

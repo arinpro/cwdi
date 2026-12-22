@@ -482,3 +482,20 @@ func TestLoadDoesNotCapPointsWithMaxResults(t *testing.T) {
 		t.Errorf("MaxResults = %v, want unset: it caps points per series, so a window past 25 periods loses data", m)
 	}
 }
+
+// Total less the waits is a difference of floats: 0.78 - (0.217 +
+// 0.563) leaves about 1e-16, which is round-off, not load in other.
+func TestOtherIgnoresRoundOff(t *testing.T) {
+	at := time.Date(2026, 12, 22, 8, 2, 0, 0, time.UTC)
+	total := []Point{{Time: at, Value: 0.78}}
+	waits := []Series{
+		{Wait: "a", Points: []Point{{Time: at, Value: 0.217}}},
+		{Wait: "b", Points: []Point{{Time: at, Value: 0.563}}},
+	}
+	if got := other(total, waits)[0].Value; got != 0 {
+		t.Errorf("other = %g, want 0: the waits sum to the total", got)
+	}
+	if got := other([]Point{{Time: at, Value: 0.79}}, waits)[0].Value; math.Abs(got-0.01) > 1e-12 {
+		t.Errorf("other = %g, want 0.01", got)
+	}
+}
