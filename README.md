@@ -175,7 +175,14 @@ shows the statement's calls per second, rows per second and average
 latency per call in milliseconds, from Performance Insights' SQL
 statistics; the SQL detail always shows them. A statistic the engine
 doesn't report shows `-`. On MySQL, MariaDB and Aurora MySQL, rows per
-second counts rows examined.
+second counts rows examined. A load under 0.01 AAS shows `<0.01`, as in
+the console.
+
+The same statement can appear twice, as it does in the console: once
+under the ID the database gave it, with its statistics, and once with
+none. Performance Insights files samples taken before the database had
+assigned the ID under an ID of its own (one starting `pi-`), and cwdi
+shows what Performance Insights returns.
 
 The header names the region, the profile and the AWS account. cwdi reads
 the account from the instance ARNs the listing already returns, so it
