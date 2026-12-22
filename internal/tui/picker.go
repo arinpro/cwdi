@@ -52,8 +52,10 @@ type pickerState struct {
 	row, col int
 	custom   bool
 	// typed is the window typed on the custom row; typing from the grid
-	// moves there.
+	// moves there. fresh marks the window shown when the picker opened:
+	// typing replaces it, ⌫ edits it.
 	typed string
+	fresh bool
 	// fields are the absolute range's inputs, and field the focused one.
 	fields [4]string
 	field  int
@@ -72,11 +74,12 @@ func (m *Model) openPicker() {
 	if m.rng.IsFixed() {
 		p.tab = tabAbsolute
 	} else {
-		p.typed, p.custom = m.rng.Name(), true
+		// Off the grid: on the custom row, with ↑ going to its last row.
+		p.typed, p.custom, p.fresh, p.row = m.rng.Name(), true, true, len(grid)-1
 		for r, row := range grid {
 			for c, d := range row {
 				if d == m.rng.Span {
-					p.row, p.col, p.typed, p.custom = r, c, "", false
+					p.row, p.col, p.typed, p.custom, p.fresh = r, c, "", false, false
 				}
 			}
 		}
@@ -145,7 +148,7 @@ func (m *Model) pickerKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.applyRange(r)
 	case "backspace":
 		if p.tab == tabRelative {
-			p.typed = dropLast(p.typed)
+			p.typed, p.fresh = dropLast(p.typed), false
 		} else {
 			p.fields[p.field] = dropLast(p.fields[p.field])
 		}
@@ -167,7 +170,7 @@ func (p *pickerState) relativeKey(k, text string) {
 	if p.custom {
 		switch k {
 		case "up":
-			p.custom, p.typed = false, ""
+			p.custom, p.typed, p.fresh = false, "", false
 		case "down", "left", "right":
 		default:
 			p.typeKey(text)
@@ -195,7 +198,13 @@ func (p *pickerState) relativeKey(k, text string) {
 // typeKey types text into the custom row, selecting it, if it's a digit
 // or a unit and the window has room.
 func (p *pickerState) typeKey(text string) {
-	if len(text) == 1 && strings.ContainsAny(text, "0123456789mhdw") && len(p.typed) < len("9999m") {
+	if len(text) != 1 || !strings.ContainsAny(text, "0123456789mhdw") {
+		return
+	}
+	if p.fresh {
+		p.typed, p.fresh = "", false
+	}
+	if len(p.typed) < len("9999m") {
 		p.typed += text
 		p.custom = true
 	}
@@ -244,10 +253,10 @@ func pickerRange(p pickerState, loc *time.Location, now time.Time, retention tim
 	refused := &timerange.BeforeRetentionError{Days: int(retention / (24 * time.Hour))}
 	if p.tab == tabRelative {
 		span := grid[p.row][p.col]
-		if p.custom && p.typed == "" {
-			return timerange.Range{}, errNothingTyped
-		}
-		if p.typed != "" {
+		if p.custom {
+			if p.typed == "" {
+				return timerange.Range{}, errNothingTyped
+			}
 			var err error
 			if span, err = timerange.ParseWindow(p.typed); err != nil {
 				return timerange.Range{}, err

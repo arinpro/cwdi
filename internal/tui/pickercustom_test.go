@@ -133,3 +133,30 @@ func TestPickerKeysOfferTypingOnCustom(t *testing.T) {
 		t.Errorf("key bar after typing %q, want ⌫ delete first, in place of type", bar)
 	}
 }
+
+// Reopened on a window typed before, the picker shows it, but typing
+// starts a new one rather than adding to it, and ↑ goes to the grid's
+// last row, as from a custom row reached with ↓.
+func TestReopenedCustomWindowIsReplacedByTyping(t *testing.T) {
+	d := openConfig(t, hourFake(), func(c *Config) { c.Range = timerange.Relative(90 * time.Minute) })
+	d.send(press("t"))
+	if l := line(d.view(), "custom "); !strings.Contains(l, "[90m▏]") {
+		t.Fatalf("custom row %q, want the window shown, 90m", l)
+	}
+	d.typeText("3h")
+	if got := d.m.view.picker.typed; got != "3h" {
+		t.Errorf("typed %q after typing 3h over 90m, want 3h", got)
+	}
+	d.send(press("up"))
+	if p := d.m.view.picker; p.custom || p.row != len(grid)-1 {
+		t.Errorf("↑ from custom: custom %v, row %d, want the weeks row", p.custom, p.row)
+	}
+	// Deleting edits what's shown instead.
+	d.send(press("esc"))
+	d.send(press("t"))
+	d.send(backspace)
+	d.typeText("h")
+	if got := d.m.view.picker.typed; got != "90h" {
+		t.Errorf("typed %q after ⌫ and h over 90m, want 90h", got)
+	}
+}
