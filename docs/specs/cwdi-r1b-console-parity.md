@@ -213,7 +213,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   it doesn't reopen or reset the picker. The README's keys match.
 
 ### The account (ADR 0016)
-- [ ] **B17** The header shows the account (`account 123456789012`),
+- [x] **B17** The header shows the account (`account 123456789012`),
   read from the `DBInstanceArn` of any instance in the
   `rds:DescribeDBInstances` responses cwdi already receives, before the
   engine filter (the listing's pages, or the `--instance` listing, which
