@@ -22,8 +22,8 @@ func ExampleOpen() {
 		return
 	}
 	fmt.Println(s.Region())
-	_, _ = s.Instances().List(context.Background(), func(page []aws.Instance) error {
-		for _, in := range page {
+	_, _ = s.Instances().List(context.Background(), func(page aws.Page) error {
+		for _, in := range page.Instances {
 			fmt.Println(in.ID, in.Engine)
 		}
 		return nil

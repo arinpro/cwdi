@@ -177,6 +177,12 @@ statistics; the SQL detail always shows them. A statistic the engine
 doesn't report shows `-`. On MySQL, MariaDB and Aurora MySQL, rows per
 second counts rows examined.
 
+The header names the region, the profile and the AWS account. cwdi reads
+the account from the instance ARNs the listing already returns, so it
+needs no extra call or permission; it shows `…` until the listing
+answers, and nothing in a region with no instances. A narrow terminal
+drops the labels, then the profile, before the account.
+
 The line under the header shows where you are (`instances / db-1 / SQL
 2 of 7`), then the instance's role, engine version, class and status.
 The role is `Instance`, `Replica` for a read replica, or `Writer` or

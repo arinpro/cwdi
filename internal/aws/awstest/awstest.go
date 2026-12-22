@@ -14,11 +14,17 @@ import (
 // Fake implements aws.Instances, aws.Insights and aws.VCPUs. Set its fields before
 // use; its methods are safe for concurrent use.
 type Fake struct {
-	// Pages are the instance pages List delivers, in order.
-	Pages [][]aws.Instance
+	// Pages are the instance pages List delivers, in order. A page's
+	// Account is its first instance's that has one, unless PageAccounts
+	// gives it: a page of only unsupported engines still has one.
+	Pages        [][]aws.Instance
+	PageAccounts []string
 	// Skipped is what List reports as unsupported engines.
 	Skipped int
 	// Described answers Describe by identifier; a missing one is NotFound.
+	// When Errs["Describe"] fails it, an Instance holding only the
+	// described one's Account comes with the error, as for an
+	// unsupported engine.
 	Described map[string]aws.Instance
 	// Clusters answers ClusterRoles by cluster ("" for all), as roles by
 	// instance identifier; a missing cluster has no members.
@@ -115,12 +121,22 @@ func (f *Fake) enter(ctx context.Context, method string) error {
 }
 
 // List implements aws.Instances.
-func (f *Fake) List(ctx context.Context, page func([]aws.Instance) error) (int, error) {
+func (f *Fake) List(ctx context.Context, page func(aws.Page) error) (int, error) {
 	if err := f.enter(ctx, "List"); err != nil {
 		return 0, err
 	}
-	for _, p := range f.Pages {
-		if err := page(p); err != nil {
+	for i, p := range f.Pages {
+		got := aws.Page{Instances: p}
+		if i < len(f.PageAccounts) {
+			got.Account = f.PageAccounts[i]
+		}
+		for _, in := range p {
+			if got.Account != "" {
+				break
+			}
+			got.Account = in.Account
+		}
+		if err := page(got); err != nil {
 			return f.Skipped, err
 		}
 	}
@@ -130,7 +146,7 @@ func (f *Fake) List(ctx context.Context, page func([]aws.Instance) error) (int, 
 // Describe implements aws.Instances.
 func (f *Fake) Describe(ctx context.Context, id string) (aws.Instance, error) {
 	if err := f.enter(ctx, "Describe"); err != nil {
-		return aws.Instance{}, err
+		return aws.Instance{Account: f.Described[id].Account}, err
 	}
 	in, ok := f.Described[id]
 	if !ok {

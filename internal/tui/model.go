@@ -30,7 +30,7 @@ const (
 // the one --instance names. The session from internal/aws and its test
 // fake both satisfy it, as they do Insights and VCPUs.
 type Instances interface {
-	List(ctx context.Context, page func([]aws.Instance) error) (skipped int, err error)
+	List(ctx context.Context, page func(aws.Page) error) (skipped int, err error)
 	Describe(ctx context.Context, id string) (aws.Instance, error)
 	ClusterRoles(ctx context.Context, cluster string) (map[string]bool, error)
 }
@@ -89,6 +89,11 @@ type Model struct {
 	cfg           Config
 	width, height int
 	showHelp      bool
+	// account is the AWS account the listing named, or "" (B17, ADR
+	// 0016). accountDone says a listing or --instance's lookup has ended,
+	// so a missing account is drawn as none rather than as pending.
+	account     string
+	accountDone bool
 	// flash is the key bar's confirmation, if one is up.
 	flash flash
 	// clockOn says a clock tick is on its way (startClock).
@@ -741,10 +746,23 @@ func (m *Model) header() string {
 	if short == "" {
 		short = "default"
 	}
-	options := []string{
-		label("  region ") + value(region) + label("   profile ") + withProfile,
-		"  " + value(region) + label(" · ") + value(short),
-		"  " + value(region),
+	// The account outlasts the profile: it's what says which account
+	// this is when the profile is "default" (B17). Pending, it's "…";
+	// once a listing ended without one, it's left out.
+	acct := sanitize.String(m.account) // twelve digits already (internal/aws)
+	if acct == "" && !m.accountDone {
+		acct = "…"
+	}
+	labelled := label("  region ") + value(region) + label("   profile ") + withProfile
+	compact := "  " + value(region) + label(" · ") + value(short)
+	options := []string{labelled, compact, "  " + value(region)}
+	if acct != "" {
+		options = []string{
+			labelled + label("   account ") + value(acct),
+			compact + label(" · ") + value(acct),
+			"  " + value(region) + label(" · ") + value(acct),
+			"  " + value(region),
+		}
 	}
 	room := m.width - lipgloss.Width(badge) - lipgloss.Width(right) - 1
 	left := options[len(options)-1]

@@ -230,12 +230,16 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			return nil
 		}
 		v.describeID = noFetch
+		if m.account == "" {
+			m.account = r.inst.Account // set alongside an unsupported engine's error too (B17)
+		}
 		if r.err != nil {
 			// An unknown ID lands on the list with the reason (F7).
 			m.notice = "can't open " + v.inst.ID + ": " + r.err.Error()
 			m.setScreen(screenList)
 			return m.startListing()
 		}
+		m.accountDone = true // no listing runs until Esc
 		// --instance runs before any listing, so a cluster member's role
 		// needs its own call, filtered to its cluster, once per open (B14).
 		if r.inst.Cluster != "" {

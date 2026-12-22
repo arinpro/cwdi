@@ -20,6 +20,20 @@ import (
 // honouring MaxRecords and Marker the way RDS does. Markers are offsets.
 func fleet(t *testing.T, engines []string) *fixtureTransport {
 	t.Helper()
+	return fleetWithARNs(t, engines, nil)
+}
+
+// fleetWithARNs is fleet with instance i's ARN replaced by arns[i], so a
+// test can give some instances an unreadable one; the rest are in
+// account 123456789012.
+func fleetWithARNs(t *testing.T, engines []string, arns map[int]string) *fixtureTransport {
+	t.Helper()
+	arnOf := func(i int) string {
+		if a, ok := arns[i]; ok {
+			return a
+		}
+		return fmt.Sprintf("arn:aws:rds:eu-west-1:123456789012:db:db-%03d", i)
+	}
 	return &fixtureTransport{respond: func(op string, req *http.Request) *http.Response {
 		if op != "DescribeDBInstances" {
 			t.Errorf("unexpected operation %s", op)
@@ -35,7 +49,7 @@ func fleet(t *testing.T, engines []string) *fixtureTransport {
 		var b strings.Builder
 		b.WriteString(`<DescribeDBInstancesResponse xmlns="http://rds.amazonaws.com/doc/2014-10-31/"><DescribeDBInstancesResult><DBInstances>`)
 		for i := start; i < end; i++ {
-			fmt.Fprintf(&b, `<DBInstance><DBInstanceIdentifier>db-%03d</DBInstanceIdentifier><DbiResourceId>db-RES%03d</DbiResourceId><Engine>%s</Engine><DBInstanceClass>db.r6g.large</DBInstanceClass><DBInstanceStatus>available</DBInstanceStatus><PerformanceInsightsEnabled>true</PerformanceInsightsEnabled></DBInstance>`, i, i, engines[i])
+			fmt.Fprintf(&b, `<DBInstance><DBInstanceArn>%s</DBInstanceArn><DBInstanceIdentifier>db-%03d</DBInstanceIdentifier><DbiResourceId>db-RES%03d</DbiResourceId><Engine>%s</Engine><DBInstanceClass>db.r6g.large</DBInstanceClass><DBInstanceStatus>available</DBInstanceStatus><PerformanceInsightsEnabled>true</PerformanceInsightsEnabled></DBInstance>`, arnOf(i), i, i, engines[i])
 		}
 		b.WriteString(`</DBInstances>`)
 		if end < len(engines) {
@@ -66,8 +80,8 @@ func repeat(engine string, n int) []string {
 func TestListPagesHundredAtATime(t *testing.T) {
 	rt := fleet(t, repeat("postgres", 250))
 	var got int
-	skipped, err := newTestSession(t, rt).Instances().List(context.Background(), func(page []Instance) error {
-		got += len(page)
+	skipped, err := newTestSession(t, rt).Instances().List(context.Background(), func(page Page) error {
+		got += len(page.Instances)
 		return nil
 	})
 	if err != nil {
@@ -89,8 +103,8 @@ func TestListPagesHundredAtATime(t *testing.T) {
 func TestListSkipsUnsupportedEnginesAndCountsThem(t *testing.T) {
 	rt := fleet(t, []string{"postgres", "docdb", "aurora-mysql", "neptune", "sqlserver-se"})
 	var engines []string
-	skipped, err := newTestSession(t, rt).Instances().List(context.Background(), func(page []Instance) error {
-		for _, in := range page {
+	skipped, err := newTestSession(t, rt).Instances().List(context.Background(), func(page Page) error {
+		for _, in := range page.Instances {
 			engines = append(engines, in.Engine)
 		}
 		return nil
@@ -109,7 +123,7 @@ func TestListSkipsUnsupportedEnginesAndCountsThem(t *testing.T) {
 func TestListDeliversFirstPageBeforeTheRest(t *testing.T) {
 	rt := fleet(t, repeat("mysql", 150))
 	var callsAtFirstPage int
-	_, err := newTestSession(t, rt).Instances().List(context.Background(), func([]Instance) error {
+	_, err := newTestSession(t, rt).Instances().List(context.Background(), func(Page) error {
 		if callsAtFirstPage == 0 {
 			callsAtFirstPage = rt.count("DescribeDBInstances")
 		}
@@ -126,7 +140,7 @@ func TestListDeliversFirstPageBeforeTheRest(t *testing.T) {
 func TestListStopsWhenThePageCallbackFails(t *testing.T) {
 	rt := fleet(t, repeat("mysql", 250))
 	stop := errors.New("stop")
-	_, err := newTestSession(t, rt).Instances().List(context.Background(), func([]Instance) error { return stop })
+	_, err := newTestSession(t, rt).Instances().List(context.Background(), func(Page) error { return stop })
 	if !errors.Is(err, stop) {
 		t.Fatalf("List() error = %v, want the callback's error", err)
 	}
@@ -146,7 +160,7 @@ func TestDescribeFiltersByIdentifierInOneCall(t *testing.T) {
 	want := Instance{
 		ID: "orders-writer", ResourceID: "db-ABCDEFGHIJKLMNOPQRSTUVWXYZ", Engine: "aurora-postgresql", EngineVersion: "16.4",
 		Class: "db.r6g.2xlarge", Status: "available", Cluster: "orders", InsightsMode: "advanced",
-		PIEnabled: true, MonitoringInterval: 60, ProcessorVCPUs: 8, Retention: 7 * 24 * time.Hour,
+		PIEnabled: true, MonitoringInterval: 60, ProcessorVCPUs: 8, Account: "123456789012", Retention: 7 * 24 * time.Hour,
 	}
 	if got != want {
 		t.Errorf("Describe() = %+v\nwant %+v", got, want)
@@ -234,5 +248,97 @@ func TestRetentionFromListingClamped(t *testing.T) {
 				t.Errorf("Retention = %v, want %v", got.Retention, tc.want)
 			}
 		})
+	}
+}
+
+func TestAccountFromARN(t *testing.T) {
+	tests := []struct{ name, arn, want string }{
+		{"aws", "arn:aws:rds:eu-west-1:123456789012:db:orders", "123456789012"},
+		{"China", "arn:aws-cn:rds:cn-north-1:210987654321:db:orders", "210987654321"},
+		{"GovCloud", "arn:aws-us-gov:rds:us-gov-west-1:000000000001:db:orders", "000000000001"},
+		{"eleven digits", "arn:aws:rds:eu-west-1:12345678901:db:orders", ""},
+		{"thirteen digits", "arn:aws:rds:eu-west-1:1234567890123:db:orders", ""},
+		{"letters", "arn:aws:rds:eu-west-1:12345678901a:db:orders", ""},
+		{"escape sequence", "arn:aws:rds:eu-west-1:\x1b]52;c;x\a:db:orders", ""},
+		{"non-ASCII digits", "arn:aws:rds:eu-west-1:١٢٣٤٥٦٧٨٩٠١٢:db:orders", ""},
+		{"empty", "", ""},
+		{"not an ARN", "orders-writer", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := accountFromARN(tc.arn); got != tc.want {
+				t.Errorf("accountFromARN(%q) = %q, want %q", tc.arn, got, tc.want)
+			}
+		})
+	}
+}
+
+func FuzzAccountFromARN(f *testing.F) {
+	for _, s := range []string{"arn:aws:rds:eu-west-1:123456789012:db:orders", "arn:aws:rds::12:db:x", "arn:::::", ""} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		got := accountFromARN(s)
+		if got == "" {
+			return
+		}
+		if len(got) != 12 || strings.Trim(got, "0123456789") != "" {
+			t.Errorf("accountFromARN(%q) = %q, want twelve ASCII digits or nothing", s, got)
+		}
+	})
+}
+
+func TestListReportsTheAccountEvenForUnsupportedPages(t *testing.T) {
+	// The first page holds only engines cwdi skips.
+	rt := fleet(t, append(repeat("docdb", 100), "postgres"))
+	var accounts []string
+	var listed int
+	_, err := newTestSession(t, rt).Instances().List(context.Background(), func(p Page) error {
+		accounts = append(accounts, p.Account)
+		listed += len(p.Instances)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(accounts) != 2 || accounts[0] != "123456789012" || accounts[1] != "123456789012" || listed != 1 {
+		t.Errorf("page accounts %q with %d instances, want the account on both pages, unsupported-only included", accounts, listed)
+	}
+}
+
+func TestListIgnoresUnreadableARNs(t *testing.T) {
+	rt := fleetWithARNs(t, []string{"postgres", "postgres", "postgres"}, map[int]string{
+		0: "arn:aws:rds:eu-west-1:not-an-account:db:db-000",
+		1: "arn:aws:rds:eu-west-1:210987654321:db:db-001",
+		// The third is the default account: the first readable one wins.
+	})
+	var page Page
+	_, err := newTestSession(t, rt).Instances().List(context.Background(), func(p Page) error { page = p; return nil })
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if page.Account != "210987654321" {
+		t.Errorf("page account %q, want the first readable one, not a later one", page.Account)
+	}
+	if page.Instances[0].Account != "" || page.Instances[1].Account != "210987654321" {
+		t.Errorf("instance accounts %q, %q, want none for the unreadable ARN", page.Instances[0].Account, page.Instances[1].Account)
+	}
+}
+
+func TestDescribeGivesTheAccountWithUnsupportedError(t *testing.T) {
+	body := bytes.Replace(readFixture(t, "rds/describe-one.xml"), []byte("<Engine>aurora-postgresql</Engine>"), []byte("<Engine>docdb</Engine>"), 1)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return rdsReply(http.StatusOK, body) }}
+	in, err := newTestSession(t, rt).Instances().Describe(context.Background(), "orders-writer")
+	if e, ok := errors.AsType[*Error](err); !ok || e.Kind != KindUnsupported {
+		t.Fatalf("Describe(docdb) error = %v, want KindUnsupported", err)
+	}
+	if in.Account != "123456789012" || in.ID != "" {
+		t.Errorf("Describe(docdb) = %+v, want only the account set alongside the error", in)
+	}
+	rt = &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return rdsReply(http.StatusOK, readFixture(t, "rds/describe-one.xml"))
+	}}
+	if in, err := newTestSession(t, rt).Instances().Describe(context.Background(), "orders-writer"); err != nil || in.Account != "123456789012" {
+		t.Errorf("Describe() = account %q, %v, want 123456789012", in.Account, err)
 	}
 }

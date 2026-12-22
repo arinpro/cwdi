@@ -276,8 +276,8 @@ type heldList struct {
 	release chan struct{}
 }
 
-func (h heldList) List(ctx context.Context, page func([]aws.Instance) error) (int, error) {
-	if err := page(h.Pages[0]); err != nil {
+func (h heldList) List(ctx context.Context, page func(aws.Page) error) (int, error) {
+	if err := page(aws.Page{Instances: h.Pages[0]}); err != nil {
 		return 0, err
 	}
 	select {
@@ -286,7 +286,7 @@ func (h heldList) List(ctx context.Context, page func([]aws.Instance) error) (in
 		return 0, ctx.Err()
 	}
 	for _, p := range h.Pages[1:] {
-		if err := page(p); err != nil {
+		if err := page(aws.Page{Instances: p}); err != nil {
 			return 0, err
 		}
 	}

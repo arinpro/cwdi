@@ -4,6 +4,7 @@
     <DBInstances>
       <DBInstance>
         <DBInstanceIdentifier>orders-writer</DBInstanceIdentifier>
+        <DBInstanceArn>arn:aws:rds:eu-west-1:123456789012:db:orders-writer</DBInstanceArn>
         <DbiResourceId>db-ABCDEFGHIJKLMNOPQRSTUVWXYZ</DbiResourceId>
         <Engine>aurora-postgresql</Engine>
         <EngineVersion>16.4</EngineVersion>

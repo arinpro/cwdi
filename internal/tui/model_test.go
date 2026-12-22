@@ -72,7 +72,7 @@ func isQuit(cmd tea.Cmd) bool {
 // cancelled, and returns the command that runs it.
 func blockedListing(m *Model, f *awstest.Fake) tea.Cmd {
 	_, cmd := m.startFetch(func(ctx context.Context) tea.Msg {
-		_, err := f.List(ctx, func([]aws.Instance) error { return nil })
+		_, err := f.List(ctx, func(aws.Page) error { return nil })
 		return err
 	})
 	return cmd
@@ -119,7 +119,7 @@ func TestSpinnerTicksOnlyWhileFetching(t *testing.T) {
 	f := &awstest.Fake{}
 	m := sized(t, testConfig(f))
 	list := func(ctx context.Context) tea.Msg {
-		_, err := f.List(ctx, func([]aws.Instance) error { return nil })
+		_, err := f.List(ctx, func(aws.Page) error { return nil })
 		return err
 	}
 
