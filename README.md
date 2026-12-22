@@ -166,7 +166,8 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 
 The mouse works too: the wheel moves through rows or scrolls the
 detail, a click selects a row, and a click on the selected row opens
-it. To select text on screen while cwdi has the mouse, hold `Shift`
+it. A box with more rows than it shows, such as a long top SQL, list or
+statement, has a scrollbar in its right border. To select text on screen while cwdi has the mouse, hold `Shift`
 (`Option` in iTerm2 and Terminal.app).
 
 The last line lists the keys that act on the screen, and a narrow
@@ -182,8 +183,9 @@ where the statistics aren't drawn, the box's title names the column.
 
 `t` opens a range picker under the chart, on the range shown. `Tab`
 switches between Relative, a grid of windows from 5 minutes to 4 weeks
-that holds the presets `5m`, `30m`, `3h` and `12h` (or type one, such as
-`90m`), and Absolute, a start and end typed as `YYYY/MM/DD` and
+that holds the presets `5m`, `30m`, `3h` and `12h`, with a custom row
+under it (`↓` from the last row, or just type) for any window such as
+`90m`, which it reads back before you apply it, and Absolute, a start and end typed as `YYYY/MM/DD` and
 `hh:mm:ss` in the zone shown. `Enter` applies; `Esc` closes it without
 changing anything. It says what's wrong as you type: a range ending in
 the future, one past the instance's retention, or a local time a
@@ -236,8 +238,10 @@ A top-SQL row is a digest: its literals are replaced by placeholders.
 `Enter` shows the statement of that digest with the most load in the
 range, under `statement with values`: as Performance Insights stored it,
 literals included, with SQL keywords, functions, strings, numbers and
-comments in colour. Above it, the detail shows the digest, the load in
-AAS split by wait with each wait's share, and the statistics. cwdi keeps fetched
+comments in colour. Above it, the detail shows the digest, then under
+headings its load in AAS with a bar split by wait, each wait's share on
+its own line (the three heaviest, the rest as `other`), and the
+statistics. cwdi keeps fetched
 text in memory for the session only, and never writes it to disk or to
 its error output.
 
