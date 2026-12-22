@@ -216,8 +216,12 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			v.only = ""
 			m.keepCursorOn(id)
 		}
-		if !anyPoint(v.load.data.Total) {
-			v.cursorOn = false // nothing drawn for it to stand on
+		if !anyPoint(v.load.data.Total) && (v.cursorOn || v.only != "") {
+			// Nothing drawn: the cursor has nowhere to stand, and w/W are
+			// off, so a wait kept alone would have no way back.
+			id := m.cursorRow()
+			v.cursorOn, v.only = false, ""
+			m.keepCursorOn(id)
 		}
 		m.syncKeys() // the chart's keys need its data
 		if !v.askedLoad {

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -151,5 +152,21 @@ func TestNarrowLegendKeepsTheShownWait(t *testing.T) {
 	presses(d, "w", 8) // Timeout:PgSleepLongName, the last named wait
 	if l := legendLine(d); !strings.Contains(l, "PgSleepLongName") {
 		t.Errorf("80-column legend %q, want the wait shown alone kept", l)
+	}
+}
+
+// A refresh that brings no load shows all waits again: w/W are off with
+// nothing to draw, so a wait kept alone would have no way back.
+func TestARefreshWithNoLoadShowsAllWaitsAgain(t *testing.T) {
+	f := fakeWith(viewInst())
+	d := open(t, f)
+	d.resize(120, 40)
+	presses(d, "w", 3) // other, which every load names
+	nan := pts(math.NaN(), math.NaN(), math.NaN(), math.NaN())
+	f.LoadResult = aws.Load{Total: nan, ByWait: []aws.Series{{Wait: "CPU", Points: nan}}, Other: nan}
+	d.send(press("r"))
+	d.settleAll()
+	if d.m.view.only != "" {
+		t.Errorf("after a refresh with no load: showing %q, want all", d.m.view.only)
 	}
 }
