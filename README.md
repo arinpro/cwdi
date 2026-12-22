@@ -112,7 +112,8 @@ per minute, 12h per 5 minutes and 30d per day.
 
 The chart's cursor reads one moment: the legend line becomes its time,
 each wait with load then, and the total, as the column's average, so it
-matches the bars. Waits at zero are left out. It keeps its time across a
+matches the bars, to the second on a chart drawn per second. Waits at
+zero are left out. It keeps its time across a
 refresh, and a new range or instance hides it.
 
 `w` shows one wait alone on its own scale, without the vCPU line, as the

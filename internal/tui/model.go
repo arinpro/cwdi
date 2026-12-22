@@ -351,7 +351,7 @@ func (m *Model) syncKeys() {
 	case onView && m.view.cursorOn:
 		m.keys.Return.SetHelp("esc", "hide cursor")
 	case onView && m.view.filter != "":
-		m.keys.Return.SetHelp("esc", "clear filter")
+		m.keys.Return.SetHelp("esc", "clear")
 	}
 	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
 	set(onList || live, &m.keys.Open)

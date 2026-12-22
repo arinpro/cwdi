@@ -151,7 +151,8 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 - [x] **B18** `←`/`h` and `→`/`l` show a cursor on the chart's newest
   column, then move it a column, stopping at either end; a click on the
   plot puts it on that column. Its column is tinted under the bars; the
-  axis is unchanged. The legend line becomes its time and each wait with
+  axis is unchanged. The legend line becomes its time (to the second on a
+  chart drawn per second) and each wait with
   load there, then `total`, the column's averages by the rule the chart
   resamples by; waits at zero are left out, a column with no points reads
   `no data`, and it narrows like the legend, keeping the total. It's kept

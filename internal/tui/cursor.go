@@ -275,3 +275,15 @@ func narrow(labels []string, shown []int, draw func(names []string, keep []int, 
 	}
 	return truncate(draw(names, other, len(waits)), width)
 }
+
+// readoutLayout is the x-axis's time layout, to the second when the
+// chart is drawn per second: ten minutes or less (ADR 0013), where a
+// minute spans several columns and the cursor would read the same time
+// at each.
+func (g chartGeom) readoutLayout(loc *time.Location) string {
+	layout := timeLayout(g.start, g.end, loc)
+	if len(g.firstAt) > 1 && g.firstAt[1].Sub(g.firstAt[0]) < time.Minute && strings.HasSuffix(layout, "15:04") {
+		layout += ":05"
+	}
+	return layout
+}

@@ -155,8 +155,8 @@ func TestKeptFilterKeepsItsEscInANarrowBar(t *testing.T) {
 	d.send(press("/"))
 	d.typeText("alpha")
 	d.send(press("enter"))
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc clear filter") {
-		t.Errorf("key bar %q, want esc clear filter kept while a filter is", bar)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc clear") {
+		t.Errorf("key bar %q, want esc clear kept while a filter is", bar)
 	}
 }
 

@@ -218,7 +218,8 @@ func (m *Model) loadRows() []aws.SQLRow {
 	out := rows[:0]
 	for _, r := range rows {
 		// other is a difference of floats: 3 - 2.9 - 0.1 leaves about
-		// 1e-16, which is round-off, not load.
+		// 1e-16, which is round-off, not load. The chart's other drops
+		// it the same way (aws.other).
 		p := part(r)
 		if p < 1e-9 {
 			continue
@@ -422,7 +423,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	case !anyPoint(p.data.Total):
 		out = append(out, noLoadText) // F5: gaps, not a flat zero line (FB5)
 	case cursor >= 0:
-		when := g.read(cursor).at.In(m.location()).Format(timeLayout(g.start, g.end, m.location()))
+		when := g.read(cursor).at.In(m.location()).Format(g.readoutLayout(m.location()))
 		out = append(out, m.st.readout(when, labels, g.read(cursor), colours, w, v.only == ""))
 	default:
 		out = append(out, m.st.legend(g.all, colours, w, v.only))

@@ -409,3 +409,46 @@ func TestNarrowKeyBarKeepsEscWhileTheCursorIsOn(t *testing.T) {
 		t.Errorf("80-column key bar %q with the cursor on, want esc hide cursor", bar)
 	}
 }
+
+// A window drawn per second reads to the second, so each step of the
+// cursor reads a different time.
+func TestReadoutOfAPerSecondChartShowsSeconds(t *testing.T) {
+	sec := func(n int) []aws.Point {
+		out := make([]aws.Point, n)
+		for i := range out {
+			out[i] = aws.Point{Time: testNow.Add(time.Duration(i-n) * time.Second), Value: 1}
+		}
+		return out
+	}
+	f := fakeWith(viewInst())
+	f.LoadResult = aws.Load{Total: sec(60), ByWait: []aws.Series{{Wait: "CPU", Points: sec(60)}}, Other: sec(60)}
+	d := open(t, f)
+	d.resize(120, 40)
+	d.send(press("left"))
+	first := strings.Fields(legendLine(d))[0]
+	presses(d, "left", 3)
+	second := strings.Fields(legendLine(d))[0]
+	if len(first) != len("15:04:05") || first == second {
+		t.Errorf("readout times %q then %q three columns back, want hh:mm:ss, each different", first, second)
+	}
+}
+
+// Every key fits at 150 columns whatever Esc says: back, hide cursor or
+// clear a kept filter.
+func TestKeyBarAt150FitsEveryKeyInEachEscState(t *testing.T) {
+	for _, state := range []string{"back", "cursor", "filter"} {
+		d := openChart(t)
+		d.resize(150, 40)
+		switch state {
+		case "cursor":
+			d.send(press("left"))
+		case "filter":
+			d.send(press("/"))
+			d.typeText("SEL")
+			d.send(press("enter"))
+		}
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "? help") {
+			t.Errorf("%s: 150-column key bar %q, want every key", state, bar)
+		}
+	}
+}
