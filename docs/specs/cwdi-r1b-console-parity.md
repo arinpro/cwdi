@@ -163,7 +163,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   own scale without the vCPU line (the title says `vCPU line hidden`),
   the legend dims the others, and the cursor's readout is that wait's.
   It's kept by name across a refresh, and becomes all when a refresh
-  doesn't name it. Top SQL then lists the statements with load in that
+  doesn't name it or a new range is applied. Top SQL then lists the statements with load in that
   wait from the rows it has (no call), each row's load being that wait's
   part, its title `Top SQL · <wait>`; `other` is a row's load outside the
   chart's named waits. Statistics stay the statement's, the bars scale to

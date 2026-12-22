@@ -122,7 +122,7 @@ as their load; `other` is load outside the chart's named waits. It reads
 the per-wait split the Top SQL call already returns, so it makes no
 call, and can only list statements that call returned: a wait the chart
 names but top SQL doesn't shows no statements. The SQL detail still
-shows the whole statement.
+shows the whole statement. A new range shows all waits again.
 
 The key bar shows every key from 150 columns; a narrower terminal drops
 `z`, then `r`, first, and `?` lists them all.
