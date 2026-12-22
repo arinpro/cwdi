@@ -178,7 +178,16 @@ func (s styles) scrollbar(box []string, from, room, first, total int) []string {
 		return box
 	}
 	size := max(1, (room*room+total/2)/total)
-	pos := (room - size) * first / (total - room) // at the bottom only at the end
+	// At the top only at the start and at the bottom only at the end, so
+	// the thumb leaves an edge as soon as there's more past it; the scroll
+	// in between is spread over the rows in between.
+	pos := 0
+	switch free, last := room-size, total-room; {
+	case first >= last:
+		pos = free
+	case first > 0 && free >= 2:
+		pos = 1 + (free-2)*(first-1)/max(1, last-2)
+	} // with one free row, it stays at the top: the bottom means the end
 	thumb := s.thumb.Render("┃")
 	for k := pos; k < pos+size; k++ {
 		i := 1 + from + k // under the top border
