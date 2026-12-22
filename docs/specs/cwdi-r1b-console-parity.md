@@ -218,7 +218,8 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   `rds:DescribeDBInstances` responses cwdi already receives, before the
   engine filter (the listing's pages, or the `--instance` listing): no new
   call or permission. The account is the ARN's fifth field, in any
-  partition, and must be twelve digits; otherwise it stays unknown.
+  partition, and must be twelve digits. The first ARN that passes gives
+  the account; if none does, it's treated as no account (below).
   - It shows `account …` while the first listing is in flight.
   - When a listing ends without one (an error, as AC22, or no instances),
     it shows no account; the next listing tries again.

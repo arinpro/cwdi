@@ -79,7 +79,8 @@ the header shows the account it names. With
 `--instance`, the filtered listing gives it the same way.
 - **Pros:**
   - No new call, client, permission or allow-list entry.
-  - Nothing new can fail: when the listing works, so does the account.
+  - Nothing new can fail except an ARN cwdi can't read, which shows no
+    account.
 - **Cons:**
   - Unknown until the listing's first page returns: the header shows
     `account …` until then.
@@ -103,7 +104,8 @@ Option C. The header shows the AWS account that owns the instances:
 `rds:DescribeDBInstances` responses it already receives: the listing's
 pages, or the filtered listing `--instance` makes, from any instance in
 them before the engine filter. The account is the ARN's fifth field and
-must be twelve digits; otherwise it stays unknown. No call, client,
+must be twelve digits. The first ARN that passes gives the account; if
+none does, the header shows no account, as for an empty listing. No call, client,
 permission or allow-list entry is added.
 
 The header shows `account …` while the first listing is in flight. When a
@@ -113,9 +115,10 @@ for the session: the region and credentials don't change. There is no
 alias.
 
 We rejected A and B because each adds a client and a call per start for
-something the listing already tells us. Against AWS both name the same
-account as the ARNs, so they'd add cost without information. A also adds
-`iam:ListAccountAliases`, a permission read-only roles often lack. D
+something the listing already tells us. Against AWS, STS names the same
+account as the ARNs, so B would add cost without information; A's only
+addition, the alias, costs `iam:ListAccountAliases`, a permission
+read-only roles often lack. D
 leaves the review's finding open.
 
 ## Consequences
