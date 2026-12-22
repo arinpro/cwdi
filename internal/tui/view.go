@@ -419,7 +419,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	w := m.inner()
 	title := lipgloss.NewStyle().Bold(true).Render("Database load")
 	if m.width >= statsWidth {
-		title += m.st.dim.Render(" · average active sessions by wait")
+		title += m.st.dim.Render(" · average active sessions (AAS) by wait")
 	} else {
 		title += m.st.dim.Render(" · AAS")
 	}

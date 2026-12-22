@@ -355,3 +355,17 @@ func TestSplitKeepsEachPanelsMinimum(t *testing.T) {
 		}
 	}
 }
+
+// The chart's title spells out AAS where there's room, so the
+// abbreviation the rest of the screen uses is named once.
+func TestChartTitleSpellsOutAAS(t *testing.T) {
+	d := open(t, hourFake())
+	d.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	if l := line(d.view(), "Database load"); !strings.Contains(l, "average active sessions (AAS) by wait") {
+		t.Errorf("chart title %q, want average active sessions (AAS) by wait", l)
+	}
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if l := line(d.view(), "Database load"); !strings.Contains(l, "Database load · AAS") {
+		t.Errorf("chart title at 80 columns %q, want Database load · AAS", l)
+	}
+}
