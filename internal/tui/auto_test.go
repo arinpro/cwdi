@@ -205,9 +205,13 @@ func TestAutoKeyLabelSaysWhatItWillDo(t *testing.T) {
 // Narrowing, the bar drops a right after z (both stay in ?).
 func TestNarrowBarDropsAAfterZ(t *testing.T) {
 	d := openChart(t)
-	d.resize(137, 40)
-	if bar := plain(lastLine(d.view())); strings.Contains(bar, "a auto") || strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "esc back") || !strings.Contains(bar, "r refresh") {
-		t.Errorf("137-column key bar %q, want z and a dropped first, esc and r kept", bar)
+	d.resize(145, 40)
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "a auto") {
+		t.Errorf("145-column key bar %q, want z dropped first and a kept", bar)
+	}
+	d.resize(133, 40)
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "a auto") || !strings.Contains(bar, "esc back") || !strings.Contains(bar, "r refresh") {
+		t.Errorf("133-column key bar %q, want a dropped next, esc and r kept", bar)
 	}
 }
 
@@ -226,6 +230,9 @@ func TestAutoOffDuringAFixedRangeStaysOffOnAWindow(t *testing.T) {
 	d.send(press("tab"))
 	d.send(press("enter"))
 	d.settleAll()
+	if d.m.rng.IsFixed() {
+		t.Fatal("still on the fixed range: want a window picked")
+	}
 	if !d.m.view.nextAt.IsZero() {
 		t.Errorf("next refresh at %v on a window after turning it off, want none", d.m.view.nextAt)
 	}
