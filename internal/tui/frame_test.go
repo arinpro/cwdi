@@ -108,8 +108,8 @@ func TestChartTakesAboutHalfTheScreen(t *testing.T) {
 		if share := chart * 100 / (chart + sql); share < 50 || share > 60 {
 			t.Errorf("with %d statements the chart is %d lines and top SQL %d: %d%%, want about 55%%", n, chart, sql, share)
 		}
-		if sql >= n+3 && n == 25 {
-			t.Errorf("top SQL with 25 rows takes %d lines, want it capped to its share", sql)
+		if want := chartLines(chart + sql); chart != want {
+			t.Errorf("with %d statements the chart is %d lines, want its share, %d, whatever top SQL holds", n, chart, want)
 		}
 	}
 }
@@ -330,5 +330,28 @@ func TestChartBoxFillsTheRestWithoutData(t *testing.T) {
 	// The header, its blank line and the breadcrumb on top; the key bar below.
 	if top, bar := 3, 1; chart+sql != len(lines)-top-bar {
 		t.Errorf("chart %d + Top SQL %d lines, want them to fill %d lines:\n%s", chart, sql, len(lines)-top-bar, plain(d.view()))
+	}
+}
+
+// The split keeps each panel's minimum where 55% would cut into it, and
+// gives the chart all it can when there's no room for both.
+func TestSplitKeepsEachPanelsMinimum(t *testing.T) {
+	for _, tc := range []struct{ avail, chart int }{
+		{40, 22},                           // 55%
+		{16, minChartLines},                // 55% is 8: the chart's minimum
+		{minChartLines + 2, minChartLines}, // both minimums don't fit: the chart's wins
+	} {
+		if got := chartLines(tc.avail); got != tc.chart {
+			t.Errorf("chartLines(%d) = %d, want %d", tc.avail, got, tc.chart)
+		}
+		if sql := tc.avail - chartLines(tc.avail); tc.avail >= minChartLines+minSQLLines && sql < minSQLLines {
+			t.Errorf("chartLines(%d) leaves top SQL %d lines, under its %d", tc.avail, sql, minSQLLines)
+		}
+	}
+	// Top SQL keeps its minimum at every height both minimums fit in.
+	for avail := minChartLines + minSQLLines; avail <= 200; avail++ {
+		if sql := avail - chartLines(avail); sql < minSQLLines {
+			t.Errorf("chartLines(%d) leaves top SQL %d lines, under its %d", avail, sql, minSQLLines)
+		}
 	}
 }

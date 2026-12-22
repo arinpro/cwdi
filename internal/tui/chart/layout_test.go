@@ -59,6 +59,9 @@ func checkLayout(t *testing.T, n, width int) {
 			t.Fatalf("Lay(%d, %d) bar %d starts at %d, touching bar %d ending at %d: no gap", n, width, k, clo, k-1, prevHi)
 		}
 		prevHi = chi
+		if chi-clo > maxBarWidth {
+			t.Fatalf("Lay(%d, %d) bar %d is %d columns, want at most %d", n, width, k, chi-clo, maxBarWidth)
+		}
 		// Each point owns width/n columns of the axis: point p starts at
 		// column p·width/n, as Col says, and so does its bar.
 		if want := plo * width / n; clo != want || l.Col(plo) != want {
@@ -192,4 +195,12 @@ func TestVCPULineCrossesTheGaps(t *testing.T) {
 	golden(t, "bars-line", Spec{Width: 12, Height: 2, Line: 1, Series: []Series{
 		{Label: "CPU", Values: []float64{0.25, 2, nan, 0.5, 0.25}},
 	}})
+}
+
+// A few points across a wide chart draw thin bars, not wide blocks.
+func TestLayoutCapsBarWidth(t *testing.T) {
+	l := Lay(4, 120)
+	if lo, hi := l.Cols(0); hi-lo != 3 {
+		t.Errorf("Lay(4, 120) bar 0 is %d columns, want 3: the cap", hi-lo)
+	}
 }

@@ -328,8 +328,8 @@ func TestKeysWorkWhileListingIsBlocked(t *testing.T) {
 	}
 	d.send(press("j"))
 	d.send(press("?"))
-	if v := d.view(); !strings.Contains(v, "esc") || !strings.Contains(v, "cancel") {
-		t.Errorf("? while listing didn't show help with esc cancel:\n%s", v)
+	if l := line(d.view(), "esc"); !strings.Contains(l, "cancel") || d.m.keys.Back.Help().Desc != "cancel" {
+		t.Errorf("? while listing: help line %q, want esc and cancel on it", l)
 	}
 	d.send(press("?"))
 	d.send(press("/"))
@@ -771,5 +771,24 @@ func TestListEscShowsOnlyWhenItDoesSomething(t *testing.T) {
 	d.send(press("esc"))
 	if bar := plain(lastLine(d.view())); strings.Contains(bar, "esc") || d.m.list.filter != "" {
 		t.Errorf("key bar %q, filter %q after esc, want the filter cleared and esc gone", bar, d.m.list.filter)
+	}
+}
+
+// The roles call goes on in the background after a listing, and Esc
+// doesn't cancel it: alone in flight, it doesn't make Esc "cancel".
+func TestRolesCallAloneDoesNotOfferEscCancel(t *testing.T) {
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{viewInst()}}})
+	d.resize(120, 30)
+	d.settleAll()
+	d.m.roles.id = 9999
+	d.m.fetches[9999] = func() {}
+	d.m.syncKeys()
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "esc") {
+		t.Errorf("key bar %q with only the roles call in flight, want no esc", bar)
+	}
+	d.m.fetches[9998] = func() {} // another call: Esc would cancel it
+	d.m.syncKeys()
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc cancel") {
+		t.Errorf("key bar %q with a listing call in flight too, want esc cancel", bar)
 	}
 }

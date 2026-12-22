@@ -380,7 +380,7 @@ func (m *Model) renderInstance(lines int) string {
 		}
 		// A fixed share each, so the layout holds still as a refresh
 		// brings more statements or fewer.
-		chartN := max(minChartLines, min(avail*chartShare/100, avail-minSQLLines))
+		chartN := chartLines(avail)
 		out = append(out, m.loadPanel(chartN, colours)...)
 		out = append(out, m.sqlPanel(avail-chartN, colours)...)
 	}
@@ -388,6 +388,13 @@ func (m *Model) renderInstance(lines int) string {
 		out = out[:lines]
 	}
 	return strings.Join(out, "\n")
+}
+
+// chartLines is the load panel's share of avail lines: chartShare of
+// them, but never under minChartLines. Top SQL's 45% is then at least
+// its minSQLLines whenever both minimums fit, so it needs no clamp.
+func chartLines(avail int) int {
+	return max(minChartLines, avail*chartShare/100)
 }
 
 // minChartLines is the least the load panel takes, borders included: 5

@@ -156,8 +156,6 @@ func New(c Config) *Model {
 func (m *Model) Init() tea.Cmd {
 	// The theme follows the terminal's background once it answers;
 	// until then, and if it never does, it's the dark one.
-	// The keys follow what Init starts, as they follow each Update.
-	defer m.syncKeys()
 	if m.cfg.Instance != "" {
 		return tea.Batch(tea.RequestBackgroundColor, m.openByID(m.cfg.Instance))
 	}
