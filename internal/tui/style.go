@@ -23,6 +23,8 @@ type styles struct {
 	// edge is a panel's border, and edgeOn the border of the panel with
 	// focus.
 	edge, edgeOn lipgloss.Style
+	// thumb is a scrollbar's thumb, in the text's colour on the border.
+	thumb lipgloss.Style
 	// head is a table's column headings. Not underlined: lipgloss
 	// underlines cell by cell, splitting the words.
 	head lipgloss.Style
@@ -48,6 +50,7 @@ func newStyles(t theme) styles {
 		pill:    lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
 		edge:    lipgloss.NewStyle().Foreground(t.dim),
 		edgeOn:  lipgloss.NewStyle().Foreground(t.accent),
+		thumb:   lipgloss.NewStyle().Foreground(t.text),
 		head:    lipgloss.NewStyle().Bold(true),
 		other:   lipgloss.NewStyle().Foreground(t.other),
 		line:    lipgloss.NewStyle().Foreground(t.line),
@@ -163,6 +166,30 @@ func (s styles) frame(width, height int, title, right string, body []string, foc
 		out = append(out, line(""))
 	}
 	return append(out, edge.Render("╰"+strings.Repeat("─", max(0, width-2))+"╯"))
+}
+
+// scrollbar marks a box's right border beside the rows it scrolls,
+// when they don't all show: box is a frame's lines, the rows are body
+// lines [from, from+room), and row first of total is the first shown.
+// The thumb is as long as the share in view, at least a line, and
+// reaches the bottom exactly when the last row shows.
+func (s styles) scrollbar(box []string, from, room, first, total int) []string {
+	if room <= 0 || total <= room {
+		return box
+	}
+	size := max(1, (room*room+total/2)/total)
+	pos := ((room-size)*first + (total-room)/2) / (total - room)
+	thumb := s.thumb.Render("┃")
+	for k := pos; k < pos+size; k++ {
+		i := 1 + from + k // under the top border
+		if i <= 0 || i >= len(box)-1 {
+			continue
+		}
+		if j := strings.LastIndex(box[i], "│"); j >= 0 {
+			box[i] = box[i][:j] + thumb + box[i][j+len("│"):]
+		}
+	}
+	return box
 }
 
 // onFill puts line on the bar fill, padded to width: the header and key

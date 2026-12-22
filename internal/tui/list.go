@@ -267,7 +267,18 @@ func cells(i aws.Instance) []string {
 func (m *Model) renderList(lines int) string {
 	title := lipgloss.NewStyle().Bold(true).Render("Instances") + m.st.dim.Render(" · "+sanitize.String(m.cfg.Region))
 	// The borders take 2 of the lines.
-	return strings.Join(m.st.frame(m.width, max(0, lines), title, "", strings.Split(m.listBody(lines-2), "\n"), true, 0), "\n")
+	box := m.st.frame(m.width, max(0, lines), title, "", strings.Split(m.listBody(lines-2), "\n"), true, 0)
+	if l := &m.list; len(l.rows) > 0 {
+		// The table's rows, under its headings, as table windows them:
+		// all but the headings and the status line, and the cause's line
+		// after an error.
+		room := max(1, lines-2-2)
+		if l.err != nil {
+			room = max(1, lines-2-3)
+		}
+		box = m.st.scrollbar(box, 1, room, max(0, l.cursor-room+1), len(l.visible()))
+	}
+	return strings.Join(box, "\n")
 }
 
 // listBody is what the list's box holds in lines lines: the table, or

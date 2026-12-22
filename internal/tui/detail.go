@@ -416,6 +416,7 @@ func (m *Model) renderDetail(lines int) string {
 		tail = append(tail, m.st.err.Render(truncate(sanitize.String(d.notice), w)))
 	}
 	inside := lines - 2 // the box's borders
+	from := -1          // the statement's first line, once it has one
 	if d.have {
 		// The run with the most load in the range, with its literal values.
 		divider := "── statement with values "
@@ -426,12 +427,17 @@ func (m *Model) renderDetail(lines int) string {
 		}
 		d.room = max(1, room)
 		d.scroll = max(0, min(d.scroll, len(d.lines)-d.room))
+		from = len(out)
 		for k := d.scroll; k < min(len(d.lines), d.scroll+d.room); k++ {
 			out = append(out, m.st.draw(&d.lines[k]))
 		}
 	}
 	out = append(out, tail...)
-	return strings.Join(m.st.box(m.width, max(0, lines), title, right, out, true), "\n")
+	box := m.st.box(m.width, max(0, lines), title, right, out, true)
+	if from >= 0 {
+		box = m.st.scrollbar(box, from, d.room, d.scroll, len(d.lines))
+	}
+	return strings.Join(box, "\n")
 }
 
 // labelWidth is the detail's label column, "digest" and a gap.

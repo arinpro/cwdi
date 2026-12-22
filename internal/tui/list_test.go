@@ -145,7 +145,8 @@ func unframe(l string) string {
 	if !ok {
 		return l
 	}
-	inner = strings.TrimSuffix(inner, "│")
+	// The right border, or a scrollbar's thumb in it.
+	inner = strings.TrimSuffix(strings.TrimSuffix(inner, "│"), "┃")
 	if strings.HasPrefix(inner, " ") && strings.HasSuffix(inner, " ") {
 		inner = inner[1 : len(inner)-1]
 	}

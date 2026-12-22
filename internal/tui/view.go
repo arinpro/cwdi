@@ -583,6 +583,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	}
 	// The rows shown keep the cursor in view.
 	start := max(0, min(v.cursor-room+1, len(rows)-room))
+	from := len(out) // the rows' first line
 	for k, r := range rows[start : start+room] {
 		selected := start+k == v.cursor
 		marker := "  "
@@ -602,7 +603,8 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		out = append(out, row)
 	}
-	return m.st.box(m.width, n, title, right, out, true) // the view's keys act here
+	box := m.st.box(m.width, n, title, right, out, true) // the view's keys act here
+	return m.st.scrollbar(box, from, room, start, len(rows))
 }
 
 func cmpDesc(a, b float64) int {
