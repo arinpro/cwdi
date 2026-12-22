@@ -562,7 +562,37 @@ func TestClickInAGapPicksTheNearestBar(t *testing.T) {
 }
 
 func TestBarsLineUpWithTheAxis(t *testing.T) {
-	d := openChart(t)
+	checkTicksOnBars(t, openChart(t))
+}
+
+// With more points than bars, a label's instant is often a point inside
+// a bar, or between points: its tick still sits where that bar starts.
+func TestTicksSitOnTheirBarWhenPointsAreGrouped(t *testing.T) {
+	f := fakeWith(viewInst())
+	f.LoadResult = loadOver(testNow.Add(-3*time.Hour), testNow)
+	f.LoadResult.Total = spread(testNow.Add(-3*time.Hour), testNow, 181)
+	f.LoadResult.Other = f.LoadResult.Total
+	d := open(t, f)
+	d.resize(120, 40)
+	if n := len(barStarts(d)); n >= 181 {
+		t.Fatalf("%d bars for 181 points: want them grouped", n)
+	}
+	checkTicksOnBars(t, d)
+}
+
+// spread is n points of load 1 from start to end.
+func spread(start, end time.Time, n int) []aws.Point {
+	p := make([]aws.Point, n)
+	for i := range p {
+		p[i] = aws.Point{Time: start.Add(end.Sub(start) * time.Duration(i) / time.Duration(n-1)), Value: 1}
+	}
+	return p
+}
+
+// checkTicksOnBars fails unless every tick on d's time axis sits where a
+// bar starts, and the last on the newest bar.
+func checkTicksOnBars(t *testing.T, d *driver) {
+	t.Helper()
 	starts := barStarts(d)
 	ticks := strings.TrimLeft(line(d.view(), "┬"), " ") // the plot's first column has a tick
 	var at []int

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 )
@@ -102,8 +101,8 @@ func placedAxis(start, end time.Time, width int, loc *time.Location, layout stri
 // xAxis is the load chart's x-axis, as wide as its plot, in the zone
 // shown. Its labels are laid out for the range asked for (B8). With
 // points, it runs from the first bar's instant at its column to the
-// last bar's at its column, so every tick sits on the bar of its instant
-// as the layout places it, and the cells after the last bar continue the
+// last bar's at its column, every tick sits at the start of the bar
+// that holds its instant, and the cells after the last bar continue the
 // line. With no points, there are no bars to place, so it spans the
 // range.
 func (m *Model) xAxis(g chartGeom) (ticks, labels string) {
@@ -115,13 +114,15 @@ func (m *Model) xAxis(g chartGeom) (ticks, labels string) {
 		return xAxis(b.Start, b.End, width, m.location(), layout)
 	}
 	at, _ := g.layout.Cols(last)
-	// A label at a point's instant is ticked at that point's column, as
-	// the bars are laid out, not where the even spread rounds it to.
+	// A label is ticked at the start of the bar holding its instant, as
+	// the bars are laid out, not where the even spread rounds it to: a
+	// point's own column can be a gap when points share a bar.
 	place := func(t time.Time, x int) int {
-		if p, ok := slices.BinarySearchFunc(g.firstAt, t, func(a, t time.Time) int { return a.Compare(t) }); ok {
-			return g.layout.Col(p)
+		if t.Before(g.firstAt[0]) {
+			return x
 		}
-		return x
+		lo, _ := g.layout.Cols(g.bar(t))
+		return lo
 	}
 	ticks, labels = placedAxis(g.barTime(0), g.barTime(last), at+1, m.location(), layout, place)
 	return ticks + strings.Repeat("─", width-at-1), labels + strings.Repeat(" ", width-at-1)
