@@ -180,7 +180,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   Statistics stay the statement's, the bars scale to the heaviest part,
   `/` and `s` apply on top, and the SQL detail shows the whole statement.
   With no statement, it says so and that `w`/`W` return to all.
-- [ ] **B20** `a` in the instance view turns auto refresh on, at
+- [x] **B20** `a` in the instance view turns auto refresh on, at
   `--refresh`'s interval or 1 minute without it, or off, for the rest of
   the session, other instances included. On, the first refresh comes an
   interval later (`r` refreshes now) and the key bar counts down to it;
