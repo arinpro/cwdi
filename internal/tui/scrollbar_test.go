@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -90,4 +91,82 @@ func TestListAndDetailHaveTheScrollbar(t *testing.T) {
 	if r := thumbRows(t, d.view(), "SQL detail"); len(r) != 0 {
 		t.Errorf("the statement fits, but the detail's thumb is on rows %v", r)
 	}
+}
+
+func TestScrollbarPlacesTheThumb(t *testing.T) {
+	for _, tc := range []struct {
+		room, first, total int
+		want               []int // the rows the thumb covers
+	}{
+		{4, 0, 4, nil},         // all in view: no thumb
+		{4, 0, 8, []int{0, 1}}, // half in view, at the top
+		{4, 4, 8, []int{2, 3}}, // at the end
+		{3, 1, 5, []int{0, 1}}, // not yet at the end: not at the bottom
+		{3, 2, 5, []int{1, 2}}, // the last row shows: at the bottom
+		{2, 10, 100, []int{0}}, // a short thumb, at least a row
+		{2, 98, 100, []int{1}}, // and at the bottom only at the end
+	} {
+		box := make([]string, tc.room+2)
+		for i := range box {
+			box[i] = "│x│"
+		}
+		var got []int
+		for k, l := range ts.scrollbar(box, 0, tc.room, tc.first, tc.total)[1 : tc.room+1] {
+			if strings.HasSuffix(plain(l), "┃") {
+				got = append(got, k)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("scrollbar(room %d, first %d, total %d) thumb on %v, want %v", tc.room, tc.first, tc.total, got, tc.want)
+		}
+	}
+}
+
+func TestListAndDetailThumbsFollowTheirScroll(t *testing.T) {
+	insts := make([]aws.Instance, 60)
+	for i := range insts {
+		insts[i] = inst(fmt.Sprintf("db-%02d", i), "postgres")
+	}
+	l := drive(t, &awstest.Fake{Pages: [][]aws.Instance{insts}})
+	l.settleAll()
+	l.resize(80, 24)
+	first := listRow(t, l.view(), "db-00")
+	if r := thumbRows(t, l.view(), "Instances"); len(r) == 0 || r[0] != first {
+		t.Errorf("list at the top: thumb on %v, want it from the first row, %d", r, first)
+	}
+	l.send(press("G"))
+	last := listRow(t, l.view(), "db-59")
+	if r := thumbRows(t, l.view(), "Instances"); len(r) == 0 || r[len(r)-1] != last {
+		t.Errorf("list at the end: thumb on %v, want it ending on the last row, %d", r, last)
+	}
+
+	f := fakeDetail()
+	f.SQLTexts["q1"] = aws.SQLText{Text: longText(200), Status: "AVAILABLE"}
+	d := openDetail(t, f, func(*Config) {})
+	start := listRow(t, d.view(), "line_1") // the statement's first line
+	if r := thumbRows(t, d.view(), "SQL detail"); len(r) == 0 || r[0] != start {
+		t.Errorf("detail at the top: thumb on %v, want it from the statement's first line, %d", r, start)
+	}
+	d.send(press("G"))
+	end := listRow(t, d.view(), "line_200")
+	if r := thumbRows(t, d.view(), "SQL detail"); len(r) == 0 || r[len(r)-1] != end {
+		t.Errorf("detail at the end: thumb on %v, want it ending on the last line, %d", r, end)
+	}
+}
+
+// listRow is the line of the first box in v, counted from its top
+// border, that ends with text s (inside the border).
+func listRow(t *testing.T, v, s string) int {
+	t.Helper()
+	top := -1
+	for i, l := range strings.Split(plain(v), "\n") {
+		if top < 0 && strings.HasPrefix(l, "╭") {
+			top = i
+		}
+		if top >= 0 && strings.Contains(strings.TrimRight(unframe(l), " "), s) && strings.HasSuffix(strings.TrimRight(unframe(l), " "), s) || top >= 0 && strings.Contains(l, " "+s+" ") {
+			return i - top
+		}
+	}
+	t.Fatalf("no line with %q in the view:\n%s", s, plain(v))
+	return 0
 }

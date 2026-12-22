@@ -178,7 +178,7 @@ func (s styles) scrollbar(box []string, from, room, first, total int) []string {
 		return box
 	}
 	size := max(1, (room*room+total/2)/total)
-	pos := ((room-size)*first + (total-room)/2) / (total - room)
+	pos := (room - size) * first / (total - room) // at the bottom only at the end
 	thumb := s.thumb.Render("┃")
 	for k := pos; k < pos+size; k++ {
 		i := 1 + from + k // under the top border
