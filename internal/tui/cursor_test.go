@@ -435,15 +435,15 @@ func TestReadoutOfAPerSecondChartShowsSeconds(t *testing.T) {
 }
 
 // Every key fits at 160 columns whatever Esc says (back, hide cursor or
-// clear a kept filter); with auto refresh on, its countdown and a's label
-// take 10 more.
+// clear a kept filter); with auto refresh on, its countdown takes a few
+// more.
 func TestKeyBarAt160FitsEveryKeyInEachState(t *testing.T) {
 	for _, state := range []string{"back", "cursor", "filter", "auto"} {
 		d := openChart(t)
 		d.resize(160, 40)
 		switch state {
 		case "auto":
-			d.resize(170, 40)
+			d.resize(165, 40)
 			d.send(press("a"))
 			d.clockAt(4 * time.Second) // past the flash: the freshness at its longest
 			d.send(clockMsg{})

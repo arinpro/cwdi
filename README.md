@@ -134,9 +134,9 @@ doesn't split out, that wait, and `other`, can't be told apart, and top
 SQL says so rather than list a wrong share. The SQL detail still
 shows the whole statement. A new range shows all waits again.
 
-The key bar shows every key from 160 columns (170 while auto refresh
-counts down); a narrower terminal drops `z`, then `a`, first, and `?`
-lists them all.
+The key bar shows every key from 160 columns, a few more while auto
+refresh counts down; a narrower terminal drops `z` first, shortens
+`r/a refresh/auto` to `r refresh`, and `?` lists them all.
 
 Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 
@@ -152,7 +152,7 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | List | `Enter` | Open the instance: its load by wait and top SQL |
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Pick the time range (see below) |
-| Instance | `a` | Turn auto refresh on, every minute or at `--refresh`'s interval, or off; it lasts for the session, and the first refresh comes an interval later |
+| Instance | `a` | Turn auto refresh on, every minute or at `--refresh`'s interval, or off; it lasts for the session, and the first refresh comes an interval later. The key bar pairs it with `r` (`r/a refresh/auto`) |
 | Instance | `↑`/`k`, `↓`/`j` | Move through top SQL |
 | Instance | `s`, `S` | Sort top SQL by the next column (load, calls/s, rows/s, ms/call), or reverse the sort |
 | Instance | `/` | Filter top SQL by text in the statement; `Esc` clears it, `Enter` keeps it |

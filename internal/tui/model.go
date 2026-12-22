@@ -390,10 +390,12 @@ func (m *Model) syncKeys() {
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
+	// a rides on r's item, as S does on s's: one refresh item, so a reads
+	// as the refresh it is (B20).
 	set(live, &m.keys.Auto)
-	m.keys.Auto.SetHelp("a", "auto")
-	if m.refresh > 0 {
-		m.keys.Auto.SetHelp("a", "auto off") // what a does next, as esc says
+	m.keys.Refresh.SetHelp("r", "refresh")
+	if live {
+		m.keys.Refresh.SetHelp("r/a", "refresh/auto")
 	}
 }
 
@@ -736,6 +738,20 @@ func (m *Model) shortKeys(room int) string {
 		}
 		if drop.Help() == m.keys.Return.Help() && m.screen == screenInstance && (m.view.filter != "" || m.view.cursorOn) {
 			continue // Esc hides the cursor or clears the filter: the bar must say so
+		}
+		if drop.Help().Key == "r/a" {
+			// r/a narrows to r before r goes: r is the more used, and ?
+			// still names a (B20).
+			short := key.NewBinding(key.WithHelp("r", "refresh"))
+			for i := range on {
+				if on[i].Help() == drop.Help() {
+					on[i] = short
+				}
+			}
+			if line = m.keyItems(on, true); lipgloss.Width(line) <= room {
+				break
+			}
+			drop = short
 		}
 		on = slices.DeleteFunc(on, func(b key.Binding) bool { return b.Help() == drop.Help() })
 		line = m.keyItems(on, true)

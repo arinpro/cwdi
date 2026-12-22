@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/aws/awstest"
 )
 
 // tickDue sends the auto-refresh tick of the view's current chain, as
@@ -151,12 +152,12 @@ func TestAutoCarriesToTheNextInstance(t *testing.T) {
 
 func TestFreshnessCountsDownWhileAutoIsOn(t *testing.T) {
 	d := open(t, hourFake())
-	d.resize(170, 40)
+	d.resize(165, 40)
 	d.send(press("a"))
 	d.clockAt(12 * time.Second)
 	d.send(clockMsg{})
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "● 12s ago · next in 48s") || !strings.Contains(bar, "a auto off") {
-		t.Errorf("auto refresh on: key bar %q, want 12s ago · next in 48s, and a auto off", bar)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "● 12s ago · next in 48s") {
+		t.Errorf("auto refresh on: key bar %q, want 12s ago · next in 48s", bar)
 	}
 	d.send(press("a"))
 	d.send(clockMsg{})
@@ -165,53 +166,45 @@ func TestFreshnessCountsDownWhileAutoIsOn(t *testing.T) {
 	}
 }
 
-func TestAutoKeyLabelSaysWhatItWillDo(t *testing.T) {
+// r and a share one item, as s/S and w/W do, so a reads as the refresh
+// it is: r/a refresh/auto wherever a works, r refresh elsewhere. The
+// item is the same on and off; the countdown beside it says which.
+func TestRefreshItemPairsRAndA(t *testing.T) {
 	d := drive(t, hourFake())
 	d.settle()
-	if offered(d.m.keys.Auto) {
-		t.Error("a is offered on the list: auto refresh is the instance view's")
+	if l := plain(lastLine(d.view())); d.m.keys.Auto.Enabled() || !strings.Contains(l, "r refresh") || strings.Contains(l, "r/a") {
+		t.Errorf("list key bar %q, a enabled %v; want r refresh alone: auto refresh is the instance view's", l, d.m.keys.Auto.Enabled())
 	}
 	d.send(press("enter"))
 	d.settleAll()
 	d.resize(160, 45)
-	if l := plain(lastLine(d.view())); !strings.Contains(l, "a auto ") || strings.Contains(l, "auto off") {
-		t.Errorf("key bar %q with auto refresh off, want a auto", l)
-	}
-	d.send(press("a"))
-	if l := plain(lastLine(d.view())); !strings.Contains(l, "a auto off") {
-		t.Errorf("key bar %q with auto refresh on, want a auto off", l)
+	for _, state := range []string{"off", "on"} {
+		if state == "on" {
+			d.send(press("a"))
+		}
+		if l := plain(lastLine(d.view())); !strings.Contains(l, "r/a refresh/auto") || strings.Contains(l, "a auto") {
+			t.Errorf("key bar %q with auto refresh %s, want one r/a refresh/auto item", l, state)
+		}
 	}
 	var group string
 	for _, g := range d.m.helpGroups() {
 		for _, k := range g.keys {
-			if k.Help().Key == "a" {
+			if k.Help().Key == "r/a" {
 				group = g.name
 			}
 		}
 	}
 	if group != "Time" {
-		t.Errorf("? lists a under %q, want Time", group)
+		t.Errorf("? lists r/a under %q, want Time", group)
 	}
-	if dd := openDetail(t, fakeDetail(), func(*Config) {}); offered(dd.m.keys.Auto) {
-		t.Error("a is offered on the SQL detail, which doesn't refresh on its own")
+	dd := openDetail(t, fakeDetail(), func(*Config) {})
+	if dd.m.keys.Auto.Enabled() || strings.Contains(plain(lastLine(dd.view())), "r/a") {
+		t.Error("a works on the SQL detail, which doesn't refresh on its own")
 	}
 	off := viewInst()
 	off.PIEnabled = false
-	if dd := open(t, fakeWith(off)); offered(dd.m.keys.Auto) {
-		t.Error("a is offered on a view with Performance Insights off, which has nothing to refresh")
-	}
-}
-
-// Narrowing, the bar drops a right after z (both stay in ?).
-func TestNarrowBarDropsAAfterZ(t *testing.T) {
-	d := openChart(t)
-	d.resize(145, 40)
-	if bar := plain(lastLine(d.view())); strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "a auto") {
-		t.Errorf("145-column key bar %q, want z dropped first and a kept", bar)
-	}
-	d.resize(133, 40)
-	if bar := plain(lastLine(d.view())); strings.Contains(bar, "a auto") || !strings.Contains(bar, "esc back") || !strings.Contains(bar, "r refresh") {
-		t.Errorf("133-column key bar %q, want a dropped next, esc and r kept", bar)
+	if dd := open(t, fakeWith(off)); dd.m.keys.Auto.Enabled() {
+		t.Error("a works on a view with Performance Insights off, which has nothing to refresh")
 	}
 }
 
@@ -270,5 +263,21 @@ func TestAutoOffAndOnKeepsOneChainOfTicks(t *testing.T) {
 	tickDue(d)
 	if n := f.Calls("Load") - loads; n != 1 {
 		t.Errorf("the new chain's tick made %d load calls, want 1", n)
+	}
+}
+
+// Where the bar is tight, the item narrows to r refresh before r is
+// dropped: a stays in ?, and r, the more used, stays on the bar.
+func TestTightBarKeepsRBeforeA(t *testing.T) {
+	// No chart keys, and no age on the right yet: room for r alone.
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{inst("a", "mysql")}}})
+	d.settle()
+	d.send(press("enter"))
+	d.resize(100, 40)
+	if l := plain(lastLine(d.view())); !strings.Contains(l, "r refresh") || strings.Contains(l, "r/a") {
+		t.Errorf("100-column key bar %q, want r refresh without a", l)
+	}
+	if !d.m.keys.Auto.Enabled() {
+		t.Error("a doesn't work at 100 columns: narrowing only hides its label")
 	}
 }

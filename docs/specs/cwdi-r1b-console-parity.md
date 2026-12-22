@@ -187,10 +187,11 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   off, nothing more is fetched, and a view left so for 10 minutes makes
   no call (AC15). A fixed range pauses it until a window is picked (B7).
   It confirms each change (`auto refresh every 1m`, `auto refresh off`,
-  `auto refresh on · paused for a fixed range`). The bar says what `a`
-  does next (`a auto`, `a auto off`); it holds every key from 160
-  columns, or 170 while auto refresh counts down. Turning it on or off
-  makes no call.
+  `auto refresh on · paused for a fixed range`). The bar pairs it with
+  `r` as one item, `r/a refresh/auto`, as `s/S` and `w/W` pair keys,
+  narrowing it to `r refresh` before dropping `r`; it holds every key
+  from 160 columns, a few more while auto refresh counts down. Turning
+  it on or off makes no call.
 
 ### Top SQL
 - [x] **B10** Each row's load is its average AAS over the window, with 2

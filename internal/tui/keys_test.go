@@ -73,7 +73,7 @@ func barKeys(k *keyMap) map[string]*key.Binding {
 		"Quit": &k.Quit, "Help": &k.Help, "Back": &k.Back, "Refresh": &k.Refresh,
 		"Up": &k.Up, "Filter": &k.Filter, "Open": &k.Open, "Return": &k.Return,
 		"Window": &k.Window, "Copy": &k.Copy, "Zone": &k.Zone,
-		"Left": &k.Left, "Wait": &k.Wait, "Auto": &k.Auto,
+		"Left": &k.Left, "Wait": &k.Wait,
 	}
 }
 
@@ -83,7 +83,7 @@ func TestKeyBarListsEveryOfferedKey(t *testing.T) {
 	screens := map[string]*driver{"list": d, "instance": open(t, fakeDetail()), "detail": openDetail(t, fakeDetail(), func(*Config) {})}
 	for name, d := range screens {
 		// Every key fits from 160 columns; the instance screen's chart
-		// keys take it past 120 (B18), and a past 150 (B20).
+		// keys take it past 120 (B18), and r/a past 150 (B20).
 		d.resize(160, 40)
 		bar := plain(lastLine(d.view()))
 		items := strings.Split(strings.TrimSpace(bar), "   ")
