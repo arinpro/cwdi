@@ -25,8 +25,8 @@ const (
 	unavailableText = "Performance Insights has no text for this statement"
 	nothingToCopy   = "nothing to copy yet"
 	copyFailed      = "copy failed"
-	copiedText      = "copied the example to the clipboard"
-	osc52Text       = "sent the example to the terminal's clipboard (OSC 52)"
+	copiedText      = "copied the SQL to the clipboard"
+	osc52Text       = "sent the SQL to the terminal's clipboard (OSC 52)"
 	truncatedFormat = "[truncated by Performance Insights at %d bytes]"
 	// tabWidth is how many spaces a tab in a statement is drawn as.
 	tabWidth = 4

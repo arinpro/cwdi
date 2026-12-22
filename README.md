@@ -110,10 +110,16 @@ gives at most 600 points, the most Performance Insights returns in one
 response. So windows up to 10 minutes are drawn per second, 15m or 30m
 per minute, 12h per 5 minutes and 30d per day.
 
+The chart draws a bar per point, stacked by wait, with a blank column
+between bars, as the console does. When the points don't fit, each bar
+averages an equal group of neighbouring points, so a short spike in a
+long range reads lower than its peak. The chart takes about half the
+screen and top SQL the rest, however many statements it lists.
+
 The chart's cursor reads one moment: the legend line becomes its time,
-each wait with load then, and the total, as the column's average, so it
-matches the bars, to the second on a chart drawn per second. Waits at
-zero are left out. Without colour (`NO_COLOR`) the column isn't marked:
+each wait with load then, and the total, as the bar's average, so it
+matches the bar, to the second on a chart drawn per second. Waits at
+zero are left out. Without colour (`NO_COLOR`) the bar isn't marked:
 the readout's time says which it is. It keeps its time across a
 refresh, and a new range or instance hides it.
 
@@ -149,10 +155,10 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | Instance | `s`, `S` | Sort top SQL by the next column (load, calls/s, rows/s, ms/call), or reverse the sort |
 | Instance | `/` | Filter top SQL by text in the statement; `Esc` clears it, `Enter` keeps it |
 | Instance | `Enter` | Open the statement's full text |
-| Instance | `←`/`h`, `→`/`l` | Put a cursor on the load chart and move it a column; a click on the chart puts it there (see below) |
+| Instance | `←`/`h`, `→`/`l` | Put a cursor on the load chart and move it a bar; a click on the chart puts it on the nearest bar (see below) |
 | Instance | `w`, `W` | Show the next or previous wait alone on the chart, and only its statements in top SQL; after the last, all again |
 | Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; otherwise back to the list, cancelling the view's calls |
-| SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll |
+| SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll; the key bar offers `↑↓ scroll` when the statement doesn't fit, and `?` lists the rest |
 | SQL detail | `g`/`Home`, `G`/`End` | First or last line |
 | SQL detail | `y` | Copy the full text (see below) |
 | SQL detail | `r` | Fetch again what's missing, such as text still loading |
@@ -215,8 +221,9 @@ drops the labels, then the profile, before the account.
 
 The line under the header shows where you are (`instances / db-1 / SQL
 2 of 7`), then the instance's role, engine version, class and status.
-The role is `Instance`, `Replica` for a read replica, or `Writer` or
-`Reader` for a member of an Aurora or Multi-AZ DB cluster. A narrow
+The role is `Replica` for a read replica, or `Writer` or `Reader` for a
+member of an Aurora or Multi-AZ DB cluster; a standalone instance shows
+none. A narrow
 terminal drops the class first, then `instances /`, so the role stays
 after any identifier. A member's role reads `role …` until the listing
 has read it.
@@ -226,17 +233,17 @@ event name (`IO:DataFileRead` is `DataFileRead`), then the lightest go,
 counted as `+N`; `other` always stays.
 
 A top-SQL row is a digest: its literals are replaced by placeholders.
-`Enter` shows the heaviest statement of that digest in the window, as
-Performance Insights stored it, literals included, with SQL keywords,
-functions, strings, numbers and comments in colour. Above it, the detail
-shows the digest, the load split by wait with each wait's share, and the
-statistics. cwdi keeps fetched
+`Enter` shows the statement of that digest with the most load in the
+range, under `statement with values`: as Performance Insights stored it,
+literals included, with SQL keywords, functions, strings, numbers and
+comments in colour. Above it, the detail shows the digest, the load in
+AAS split by wait with each wait's share, and the statistics. cwdi keeps fetched
 text in memory for the session only, and never writes it to disk or to
 its error output.
 
 **Where copied text goes.** On your own machine, `y` hands the text to
 the first clipboard tool found (`pbcopy`, `wl-copy`, `xclip` or `xsel`)
-on its standard input, and says `copied the example to the clipboard`
+on its standard input, and says `copied the SQL to the clipboard`
 only when that tool succeeds. Over SSH, or with no tool, it asks your
 terminal to set the clipboard (OSC 52) and says so: whether the terminal or
 tmux honours that is up to its settings. Terminal.app doesn't, and over
