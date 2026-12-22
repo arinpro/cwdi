@@ -1,6 +1,6 @@
 # 0016. The account in the header
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 - Deciders: @arinpro
 - Related: [ADR 0009](0009-read-only-enforcement.md) (the read-only allow-list), [ADR 0014](0014-instance-role-from-describe-db-clusters.md) (an optional permission that degrades)
@@ -93,8 +93,30 @@ Leave the header as it is.
 - **Cost to change later:** none.
 
 ## Decision
-<!-- The author's choice: written by them, or chosen from drafted options. -->
+<!-- Drafted with Claude; chosen by the author from presented options. -->
+Option C. The header shows the AWS account that owns the instances:
+`account 123456789012`. cwdi reads it from `DBInstanceArn` in the
+`rds:DescribeDBInstances` responses it already receives: the listing's
+first page, or the filtered listing `--instance` makes. No call, client,
+permission or allow-list entry is added. Until the first page returns,
+the header shows `account …`. In a region with no supported instances, it
+shows no account. There is no alias.
+
+We rejected A and B because each adds a client and a call per start for
+something the listing already tells us. A also adds
+`iam:ListAccountAliases`, a permission read-only roles often lack. Both
+would show the caller's account, which with cross-account access isn't
+the account that owns the data on screen. D leaves the review's finding
+open.
 
 ## Consequences
-<!-- The author's choice, with the Decision: what becomes easier, what
-     becomes harder, and what we'll watch to know if this was wrong. -->
+- ADR 0009's allow-list, the IAM policy and the call count stay the same.
+- The account shown is the one the data comes from, so "is this
+  production?" has a direct answer.
+- People read twelve digits instead of a name.
+- If users ask for the alias, A's IAM call can be added later as an
+  optional permission, which isn't breaking. If cwdi ever needs the
+  account to build a request (an ARN for R3's CloudWatch calls, say),
+  `sts:GetCallerIdentity` is the source for that, added then.
+- Watch for: an empty region where the missing account confuses people,
+  and requests for the alias.

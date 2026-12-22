@@ -8,6 +8,7 @@
   spec
 - Amended by ADR 0015 (2026-12-22): B16 replaces B1's cycle and B4's `c`
   with `t` opening the picker (goal 2, B1, B4, B16 and the key table)
+- Amended by ADR 0016 (2026-12-22): B17 adds the account to the header
 - ADRs: ADR 0013, ADR 0014
 
 ## 1. Problem and users
@@ -211,6 +212,15 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   nothing. While the picker is open, `t` types or does nothing, as in B4;
   it doesn't reopen or reset the picker. The README's keys match.
 
+### The account (ADR 0016)
+- [ ] **B17** The header shows the account that owns the instances
+  (`account 123456789012`), read from the `DBInstanceArn` of the
+  `rds:DescribeDBInstances` responses cwdi already receives: no new call
+  or permission. It shows `account …` until the listing's first page (or
+  the `--instance` listing) returns, and no account in a region with no
+  supported instances. An ARN cwdi can't parse leaves it unknown. A
+  narrow header drops the account before the region and profile.
+
 ## 4. Interfaces
 
 ### Command
@@ -362,3 +372,4 @@ whole before v0.1.0.
 
 B16 (ADR 0015) landed with the UI work before v0.1.0 (#10), after M3's
 picker, which also dropped the superseded key rows and struck B1's cycle.
+B17 (ADR 0016) lands with the same UI work.
