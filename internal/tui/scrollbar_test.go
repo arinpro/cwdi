@@ -98,17 +98,18 @@ func TestScrollbarPlacesTheThumb(t *testing.T) {
 		room, first, total int
 		want               []int // the rows the thumb covers
 	}{
-		{4, 0, 4, nil},          // all in view: no thumb
-		{4, 0, 8, []int{0, 1}},  // half in view, at the top
-		{4, 4, 8, []int{2, 3}},  // at the end
-		{3, 1, 5, []int{0, 1}},  // not yet at the end: not at the bottom
-		{3, 2, 5, []int{1, 2}},  // the last row shows: at the bottom
-		{2, 10, 100, []int{0}},  // a short thumb, at least a row
-		{2, 98, 100, []int{1}},  // and at the bottom only at the end
-		{10, 0, 100, []int{0}},  // at the top only at the start
-		{10, 1, 100, []int{1}},  // scrolled a row: off the top
-		{10, 89, 100, []int{8}}, // a row from the end: off the bottom
-		{10, 90, 100, []int{9}}, // at the end
+		{4, 0, 4, nil},                  // all in view: no thumb
+		{4, 0, 8, []int{0, 1}},          // half in view, at the top
+		{4, 4, 8, []int{2, 3}},          // at the end
+		{3, 1, 5, []int{0, 1}},          // not yet at the end: not at the bottom
+		{3, 2, 5, []int{1, 2}},          // the last row shows: at the bottom
+		{2, 10, 100, []int{0}},          // a short thumb, at least a row
+		{2, 98, 100, []int{1}},          // and at the bottom only at the end
+		{10, 0, 100, []int{0}},          // at the top only at the start
+		{10, 1, 100, []int{1}},          // scrolled a row: off the top
+		{10, 89, 100, []int{8}},         // a row from the end: off the bottom
+		{10, 90, 100, []int{9}},         // at the end
+		{7, 1, 9, []int{1, 2, 3, 4, 5}}, // a row from either end: off both
 	} {
 		box := make([]string, tc.room+2)
 		for i := range box {

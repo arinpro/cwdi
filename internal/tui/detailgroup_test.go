@@ -249,6 +249,7 @@ func TestDetailShowsNoNaNForALoadThatIsntFinite(t *testing.T) {
 	for _, row := range []aws.SQLRow{
 		{ID: "s1", Text: "SELECT 1", Total: math.Inf(1), ByWait: []float64{1, 1}},
 		{ID: "s1", Text: "SELECT 1", Total: 3, ByWait: []float64{math.Inf(1), 1}},
+		{ID: "s1", Text: "SELECT 1", Total: math.NaN(), ByWait: []float64{1, 1}},
 	} {
 		f := fakeDetail()
 		f.TopSQLResult.Rows[0] = row
