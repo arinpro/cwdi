@@ -307,9 +307,10 @@ func TestListReportsTheAccountEvenForUnsupportedPages(t *testing.T) {
 }
 
 func TestListIgnoresUnreadableARNs(t *testing.T) {
-	rt := fleetWithARNs(t, []string{"postgres", "postgres"}, map[int]string{
+	rt := fleetWithARNs(t, []string{"postgres", "postgres", "postgres"}, map[int]string{
 		0: "arn:aws:rds:eu-west-1:not-an-account:db:db-000",
 		1: "arn:aws:rds:eu-west-1:210987654321:db:db-001",
+		// The third is the default account: the first readable one wins.
 	})
 	var page Page
 	_, err := newTestSession(t, rt).Instances().List(context.Background(), func(p Page) error { page = p; return nil })
@@ -317,7 +318,7 @@ func TestListIgnoresUnreadableARNs(t *testing.T) {
 		t.Fatalf("List() error = %v", err)
 	}
 	if page.Account != "210987654321" {
-		t.Errorf("page account %q, want the first readable one", page.Account)
+		t.Errorf("page account %q, want the first readable one, not a later one", page.Account)
 	}
 	if page.Instances[0].Account != "" || page.Instances[1].Account != "210987654321" {
 		t.Errorf("instance accounts %q, %q, want none for the unreadable ARN", page.Instances[0].Account, page.Instances[1].Account)

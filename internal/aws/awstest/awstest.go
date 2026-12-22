@@ -22,10 +22,10 @@ type Fake struct {
 	// Skipped is what List reports as unsupported engines.
 	Skipped int
 	// Described answers Describe by identifier; a missing one is NotFound.
-	// When Errs["Describe"] fails it, the Instance holding only
-	// DescribeAccount comes with the error, as for an unsupported engine.
-	Described       map[string]aws.Instance
-	DescribeAccount string
+	// When Errs["Describe"] fails it, an Instance holding only the
+	// described one's Account comes with the error, as for an
+	// unsupported engine.
+	Described map[string]aws.Instance
 	// Clusters answers ClusterRoles by cluster ("" for all), as roles by
 	// instance identifier; a missing cluster has no members.
 	Clusters map[string]map[string]bool
@@ -131,9 +131,10 @@ func (f *Fake) List(ctx context.Context, page func(aws.Page) error) (int, error)
 			got.Account = f.PageAccounts[i]
 		}
 		for _, in := range p {
-			if got.Account == "" {
-				got.Account = in.Account
+			if got.Account != "" {
+				break
 			}
+			got.Account = in.Account
 		}
 		if err := page(got); err != nil {
 			return f.Skipped, err
@@ -145,7 +146,7 @@ func (f *Fake) List(ctx context.Context, page func(aws.Page) error) (int, error)
 // Describe implements aws.Instances.
 func (f *Fake) Describe(ctx context.Context, id string) (aws.Instance, error) {
 	if err := f.enter(ctx, "Describe"); err != nil {
-		return aws.Instance{Account: f.DescribeAccount}, err
+		return aws.Instance{Account: f.Described[id].Account}, err
 	}
 	in, ok := f.Described[id]
 	if !ok {

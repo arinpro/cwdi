@@ -88,12 +88,22 @@ func TestInstanceFlagGivesTheAccount(t *testing.T) {
 
 	// An unsupported engine: the account comes with the error, and the
 	// listing cwdi falls back to doesn't need to supply it.
-	f = &awstest.Fake{DescribeAccount: acct, Errs: map[string]error{"Describe": &aws.Error{Kind: aws.KindUnsupported, Code: "docdb"}}}
+	f = &awstest.Fake{Described: map[string]aws.Instance{"a": {Account: acct}}, Errs: map[string]error{"Describe": &aws.Error{Kind: aws.KindUnsupported, Code: "docdb"}}}
 	d = driveConfig(t, f, func(c *Config) { c.Instance = "a" })
 	d.settleAll()
 	d.resize(120, 40)
 	if h := headerLine(d); !strings.Contains(h, "account "+acct) {
 		t.Errorf("header %q after an unsupported --instance, want the account", h)
+	}
+
+	// A lookup that ended without a readable account shows none, rather
+	// than a pending one: no listing runs until Esc.
+	f = &awstest.Fake{Described: map[string]aws.Instance{"a": inst("a", "postgres")}}
+	d = driveConfig(t, f, func(c *Config) { c.Instance = "a" })
+	d.settleAll()
+	d.resize(120, 40)
+	if h := headerLine(d); strings.Contains(h, "account") {
+		t.Errorf("header %q after --instance without an account, want none", h)
 	}
 }
 
@@ -129,5 +139,14 @@ func TestAPageWithoutAnAccountKeepsIt(t *testing.T) {
 	d.resize(120, 40)
 	if h := headerLine(d); !strings.Contains(h, "account "+acct) {
 		t.Errorf("header %q, want the first page's account kept", h)
+	}
+}
+
+func TestCancelledListingShowsNoPendingAccount(t *testing.T) {
+	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{acctInst("a")}}, Block: make(chan struct{})})
+	d.resize(120, 40)
+	d.send(press("esc")) // cancels the listing in flight (AC17)
+	if h := headerLine(d); strings.Contains(h, "account") {
+		t.Errorf("header %q after Esc cancelled the listing, want no pending account", h)
 	}
 }

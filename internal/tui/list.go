@@ -160,6 +160,9 @@ func (m *Model) cancelInFlight() bool {
 	wasListing := m.list.loading
 	m.cancelListing() // nothing left to cancel: it resets the listing's state
 	m.list.cancelled = wasListing
+	if wasListing {
+		m.accountDone = true // nothing is coming: no pending account (B17)
+	}
 	return true
 }
 
