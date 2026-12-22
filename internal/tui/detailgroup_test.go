@@ -50,8 +50,8 @@ func waitLines(t *testing.T, v string) []string {
 	t.Helper()
 	var out []string
 	for _, l := range detailTop(t, v) {
-		if strings.Contains(l, "■ ") {
-			out = append(out, l[strings.Index(l, "■ "):])
+		if _, after, ok := strings.Cut(l, "■ "); ok {
+			out = append(out, "■ "+after)
 		}
 	}
 	return out
