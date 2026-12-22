@@ -464,7 +464,8 @@ func TestPickerOpensAWindowOffTheGridAsTyped(t *testing.T) {
 
 func TestArrowsTakeOverFromATypedWindow(t *testing.T) {
 	d := openConfig(t, hourFake(), func(c *Config) { c.Range = timerange.Relative(90 * time.Minute) })
-	d.send(press("t"))
+	d.send(press("t"))    // on the custom row, 90m typed
+	d.send(press("up"))   // back to the grid, at 5m
 	d.send(press("down")) // to the hours row, 1h
 	d.send(press("enter"))
 	d.settleAll()
