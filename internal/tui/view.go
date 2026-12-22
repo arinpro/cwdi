@@ -421,9 +421,10 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	g := m.chartGeometry()
 	spec, labels, gutter, scale := g.spec, g.labels, g.gutter, g.scale
 	top, mid, zero := g.top, g.mid, g.zero
-	cursor := -1
+	cursor, tintLo, tintHi := -1, -1, -1
 	if v.cursorOn {
-		cursor = g.column(v.cursorAt)
+		cursor = g.bar(v.cursorAt)
+		tintLo, tintHi = g.layout.Cols(cursor)
 	}
 	// Under the chart: the tick line, the time labels and the legend,
 	// all inside the box's borders.
@@ -445,9 +446,9 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		case midRow:
 			label = mid
 		}
-		out = append(out, m.st.dim.Render(fmt.Sprintf("%*s ", gutter, label))+m.st.colourCells(l, owners[r], styles, cursor))
+		out = append(out, m.st.dim.Render(fmt.Sprintf("%*s ", gutter, label))+m.st.colourCells(l, owners[r], styles, tintLo, tintHi))
 	}
-	ticks, times := m.xAxis(spec.Width)
+	ticks, times := m.xAxis(g)
 	pad := strings.Repeat(" ", gutter+1)
 	out = append(out, m.st.dim.Render(pad+ticks), m.st.dim.Render(pad+times))
 	switch {
@@ -785,14 +786,17 @@ func (s styles) styleFor(c map[string]lipgloss.Style, wait string) lipgloss.Styl
 	return s.other
 }
 
-// colourCells colours a chart line by its cells' owners, a run at a time.
-func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, cursor int) string {
+// colourCells colours a chart line by its cells' owners, a run at a
+// time, tinting the cursor's bar, the columns [lo, hi).
+func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, lo, hi int) string {
+	in := func(x int) bool { return x >= lo && x < hi }
 	cells := []rune(line)
 	var b strings.Builder
 	for start := 0; start < len(cells); {
-		// The cursor's column is a run of its own, so it alone is tinted.
+		// A run is all inside the cursor's bar or all outside it, so the
+		// bar alone is tinted.
 		end := start + 1
-		for end < len(cells) && owners[end] == owners[start] && start != cursor && end != cursor {
+		for end < len(cells) && owners[end] == owners[start] && in(end) == in(start) {
 			end++
 		}
 		run := string(cells[start:end])
@@ -809,7 +813,7 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 			plainRun = true
 		}
 		switch {
-		case start == cursor:
+		case in(start):
 			// The tint goes under the cell's own colour: the bar stays.
 			b.WriteString(st.Background(s.cursor.GetBackground()).Render(run))
 		case plainRun:

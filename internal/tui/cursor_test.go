@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -488,5 +489,97 @@ func TestCursorHidesWhenARefreshBringsNoLoad(t *testing.T) {
 	}
 	if bar := plain(lastLine(d.view())); strings.Contains(bar, "hide cursor") {
 		t.Errorf("key bar %q, want esc back", bar)
+	}
+}
+
+// bars are the first columns of someLoad's bars at 120×40, read from
+// the foot row: where a run of blocks starts after a blank.
+func barStarts(d *driver) []int {
+	rows := chartRows(d.view())
+	_, plot, _ := strings.Cut(unframe(plain(rows[len(rows)-1])), "0.00 ")
+	var starts []int
+	prev := ' '
+	for x, r := range []rune(plot) {
+		if r != ' ' && r != '─' && (prev == ' ' || prev == '─') {
+			starts = append(starts, x)
+		}
+		prev = r
+	}
+	return starts
+}
+
+func TestCursorStepsOneBar(t *testing.T) {
+	d := openChart(t)
+	d.send(press("left"))
+	d.send(press("left"))
+	if l := legendLine(d); !strings.Contains(l, minute(d, 2)) {
+		t.Errorf("readout %q after two presses, want the bar before the newest, %s", l, minute(d, 2))
+	}
+	d.send(press("right"))
+	if l := legendLine(d); !strings.Contains(l, minute(d, 3)) {
+		t.Errorf("readout %q after one press back, want the newest bar, %s", l, minute(d, 3))
+	}
+}
+
+func TestCursorTintsTheWholeBar(t *testing.T) {
+	d := openChart(t)
+	d.send(press("left"))
+	g := d.m.chartGeometry()
+	lo, hi := g.layout.Cols(g.layout.Count() - 1)
+	if hi-lo < 2 {
+		t.Fatalf("the newest bar is %d columns wide; the test needs a wider one", hi-lo)
+	}
+	tint := strings.TrimSuffix(strings.TrimPrefix(strings.SplitN(d.m.st.cursor.Render("x"), "x", 2)[0], "\x1b["), "m")
+	rows := chartRows(d.view())
+	foot := rows[len(rows)-1]
+	_, after, ok := strings.Cut(foot, tint)
+	if !ok {
+		t.Fatalf("foot row %q has no tint", foot)
+	}
+	_, run, _ := strings.Cut(after, "m")
+	run, _, _ = strings.Cut(run, "\x1b[")
+	if n := len([]rune(run)); n != hi-lo {
+		t.Errorf("the tinted run %q is %d cells, want the bar's %d", run, n, hi-lo)
+	}
+}
+
+func TestClickInAGapPicksTheNearestBar(t *testing.T) {
+	d := openChart(t)
+	starts := barStarts(d)
+	if len(starts) != 4 {
+		t.Fatalf("bar starts %v, want someLoad's four bars", starts)
+	}
+	g := d.m.chartGeometry()
+	_, hi := g.layout.Cols(1)
+	chartClick(d, hi) // the first blank column after bar 1: nearest it
+	if l := legendLine(d); !strings.Contains(l, minute(d, 1)) {
+		t.Errorf("readout %q after a click just right of bar 1, want %s", l, minute(d, 1))
+	}
+	chartClick(d, starts[2]-1) // just left of bar 2
+	if l := legendLine(d); !strings.Contains(l, minute(d, 2)) {
+		t.Errorf("readout %q after a click just left of bar 2, want %s", l, minute(d, 2))
+	}
+}
+
+func TestBarsLineUpWithTheAxis(t *testing.T) {
+	d := openChart(t)
+	starts := barStarts(d)
+	ticks := strings.TrimLeft(line(d.view(), "┬"), " ") // the plot's first column has a tick
+	var at []int
+	for x, r := range []rune(ticks) {
+		if r == '┬' {
+			at = append(at, x)
+		}
+	}
+	if len(at) == 0 {
+		t.Fatalf("tick line %q has no ticks", ticks)
+	}
+	for _, x := range at {
+		if !slices.Contains(starts, x) {
+			t.Errorf("a tick at column %d, but bars start at %v: each label must sit on its bar", x, starts)
+		}
+	}
+	if at[len(at)-1] != starts[len(starts)-1] {
+		t.Errorf("the last tick is at %d, want the newest bar's %d", at[len(at)-1], starts[len(starts)-1])
 	}
 }
