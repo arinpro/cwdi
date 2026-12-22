@@ -29,7 +29,7 @@ func (m *Model) helpGroups() []helpGroup {
 	}
 	out := all[:0]
 	for _, g := range all {
-		g.keys = slices.DeleteFunc(g.keys, func(b key.Binding) bool { return !b.Enabled() })
+		g.keys = slices.DeleteFunc(g.keys, func(b key.Binding) bool { return !offered(b) })
 		if len(g.keys) > 0 {
 			out = append(out, g)
 		}

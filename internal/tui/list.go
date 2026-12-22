@@ -139,6 +139,17 @@ func (m *Model) listKey(msg tea.KeyPressMsg) (cmd tea.Cmd, ok bool) {
 	return nil, true
 }
 
+// inFlight reports whether any call Esc would cancel is in flight: any
+// but the roles call (see cancelInFlight).
+func (m *Model) inFlight() bool {
+	for id := range m.fetches {
+		if id != m.roles.id {
+			return true
+		}
+	}
+	return false
+}
+
 // cancelInFlight cancels every call in flight, marking the listing
 // cancelled if it was one, and reports whether there were any (AC17).
 // The roles call isn't one: it runs in the background after a listing,

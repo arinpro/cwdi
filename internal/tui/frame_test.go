@@ -259,10 +259,12 @@ func TestListLinesSitUnderTheTableText(t *testing.T) {
 func TestBreadcrumbKeepsRoleAndStatusWhenNarrow(t *testing.T) {
 	crumb := func(id string) string {
 		i := viewInst()
-		i.ID, i.Class, i.EngineVersion = id, "db.r6g.16xlarge", "18.3"
+		// A replica, so there's a role to keep: a standalone instance
+		// has none (B13).
+		i.ID, i.Class, i.EngineVersion, i.ReplicaOf = id, "db.r6g.16xlarge", "18.3", "db-primary"
 		d := open(t, fakeWith(i))
 		d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
-		l := line(plain(d.view()), "Instance")
+		l := line(plain(d.view()), "Replica")
 		if w := lipgloss.Width(l); w > 80 {
 			t.Errorf("breadcrumb %q is %d wide, want at most 80", l, w)
 		}
@@ -280,7 +282,7 @@ func TestBreadcrumbKeepsRoleAndStatusWhenNarrow(t *testing.T) {
 	}
 	// RDS identifiers run to 63 characters: the role still fits.
 	long := strings.Repeat("b", 63)
-	if l := crumb(long); !strings.Contains(l, long+" · Instance") {
+	if l := crumb(long); !strings.Contains(l, long+" · Replica") {
 		t.Errorf("breadcrumb %q, want the role right after a 63-character identifier", l)
 	}
 }

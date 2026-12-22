@@ -156,6 +156,8 @@ func New(c Config) *Model {
 func (m *Model) Init() tea.Cmd {
 	// The theme follows the terminal's background once it answers;
 	// until then, and if it never does, it's the dark one.
+	// The keys follow what Init starts, as they follow each Update.
+	defer m.syncKeys()
 	if m.cfg.Instance != "" {
 		return tea.Batch(tea.RequestBackgroundColor, m.openByID(m.cfg.Instance))
 	}
@@ -165,6 +167,9 @@ func (m *Model) Init() tea.Cmd {
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
+	// Some keys' offers follow state a key press doesn't change, such as
+	// a listing ending, so they're brought up to date after every message.
+	m.syncKeys()
 	return model, tea.Batch(cmd, m.startClock())
 }
 
@@ -342,7 +347,18 @@ func (m *Model) syncKeys() {
 			b.SetEnabled(on)
 		}
 	}
+	// On the list, Esc cancels the calls in flight, else clears a kept
+	// filter; with neither it does nothing, so it isn't offered. It stays
+	// enabled: only its offer follows the state, never what it does.
 	set(onList, &m.keys.Back)
+	switch {
+	case m.inFlight():
+		m.keys.Back.SetHelp("esc", "cancel")
+	case m.list.filter != "":
+		m.keys.Back.SetHelp("esc", "clear")
+	default:
+		m.keys.Back.SetHelp("", "")
+	}
 	set(onList || live, &m.keys.Filter)
 	// Esc hides the chart's cursor first, then clears a kept filter,
 	// before it leaves the view.
@@ -686,7 +702,7 @@ func shortReason(err error) string {
 func (m *Model) shortKeys(room int) string {
 	var on []key.Binding
 	for _, b := range m.keys.ShortHelp() {
-		if b.Enabled() {
+		if offered(b) {
 			on = append(on, b)
 		}
 	}
@@ -703,6 +719,10 @@ func (m *Model) shortKeys(room int) string {
 	}
 	return line
 }
+
+// offered reports whether b is shown in the key bar and help: enabled,
+// with a key to name. A binding with no help acts but isn't offered.
+func offered(b key.Binding) bool { return b.Enabled() && b.Help().Key != "" }
 
 // keyItems draws bindings as the key bar does: the key in the accent, its
 // action muted, three cells apart. With more, ? reads "more".

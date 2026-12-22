@@ -31,7 +31,7 @@ func newKeyMap() keyMap {
 	return keyMap{
 		Quit:     key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
 		Help:     key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
-		Back:     key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back, cancelling calls")),
+		Back:     key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
 		Refresh:  key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
 		Up:       key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑↓", "move")),
 		Down:     key.NewBinding(key.WithKeys("down", "j")),
