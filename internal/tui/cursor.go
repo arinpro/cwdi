@@ -209,7 +209,9 @@ func (s styles) readout(when string, labels []string, r reading, colours map[str
 	}
 	var shown []int
 	for k, v := range r.values {
-		if !math.IsNaN(v) && v > 0 {
+		// One wait shown alone reads even at zero, so the line isn't
+		// left with a time alone.
+		if !math.IsNaN(v) && (v > 0 || len(r.values) == 1) {
 			shown = append(shown, k)
 		}
 	}
@@ -227,7 +229,7 @@ func (s styles) readout(when string, labels []string, r reading, colours map[str
 		}
 		return strings.Join(items, "  ")
 	}
-	return narrow(labels, shown, draw, width)
+	return narrow(labels, shown, "", draw, width)
 }
 
 // stepWait shows the next wait alone, in the legend's order with other
@@ -253,9 +255,10 @@ func (m *Model) stepWait(by int) {
 
 // narrow is the longest of draw's forms that fits width, as the legend
 // and the readout narrow: every label shown in full, then as event
-// names, then dropping waits from the end for a "+n", keeping a last
-// "other". shown indexes labels.
-func narrow(labels []string, shown []int, draw func(names []string, keep []int, dropped int) string, width int) string {
+// names, then dropping waits from the end for a "+n". A last "other"
+// and the label pin (the wait shown alone; "" for none) are never
+// dropped. shown indexes labels.
+func narrow(labels []string, shown []int, pin string, draw func(names []string, keep []int, dropped int) string, width int) string {
 	fits := func(l string) bool { return width <= 0 || lipgloss.Width(l) <= width }
 	if l := draw(labels, shown, 0); fits(l) {
 		return l
@@ -264,16 +267,29 @@ func narrow(labels []string, shown []int, draw func(names []string, keep []int, 
 	if l := draw(names, shown, 0); fits(l) {
 		return l
 	}
-	waits, other := shown, []int(nil)
-	if n := len(shown); n > 0 && labels[shown[n-1]] == "other" {
-		waits, other = shown[:n-1], shown[n-1:]
+	kept := func(k int) bool { return labels[k] == pin || (k == len(labels)-1 && labels[k] == "other") }
+	var waits []int
+	for _, k := range shown {
+		if !kept(k) {
+			waits = append(waits, k)
+		}
+	}
+	// The first keep droppable waits, and the kept ones, in shown order.
+	pick := func(keep int) []int {
+		out := make([]int, 0, len(shown))
+		for _, k := range shown {
+			if kept(k) || slices.Contains(waits[:keep], k) {
+				out = append(out, k)
+			}
+		}
+		return out
 	}
 	for keep := len(waits) - 1; keep >= 0; keep-- {
-		if l := draw(names, append(slices.Clone(waits[:keep]), other...), len(waits)-keep); fits(l) {
+		if l := draw(names, pick(keep), len(waits)-keep); fits(l) {
 			return l
 		}
 	}
-	return truncate(draw(names, other, len(waits)), width)
+	return truncate(draw(names, pick(0), len(waits)), width)
 }
 
 // readoutLayout is the x-axis's time layout, to the second when the

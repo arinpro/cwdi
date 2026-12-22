@@ -810,7 +810,7 @@ func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width
 	for k := range all {
 		all[k] = k
 	}
-	return narrow(labels, all, draw, width)
+	return narrow(labels, all, only, draw, width)
 }
 
 // eventNames is each label's part after its last ":", the label itself

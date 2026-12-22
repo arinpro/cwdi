@@ -126,3 +126,30 @@ func TestWaitKeyShowsWithLoadData(t *testing.T) {
 		t.Errorf("key bar %q with no load data, want no wait key", bar)
 	}
 }
+
+// One wait shown alone reads even where it's zero: the readout isn't
+// left with only a time.
+func TestReadoutWithOneWaitShowsItAtZero(t *testing.T) {
+	d := openChart(t)
+	presses(d, "w", 3) // other: 0 in the oldest column
+	presses(d, "left", 200)
+	if l := legendLine(d); !strings.Contains(l, "other 0.00") {
+		t.Errorf("readout %q at other's zero, want other 0.00", l)
+	}
+}
+
+// A narrow legend keeps the wait shown alone, as it keeps other.
+func TestNarrowLegendKeepsTheShownWait(t *testing.T) {
+	f := fakeWith(viewInst())
+	l := someLoad()
+	for _, w := range []string{"LWLock:BufferContentLongName", "Lock:transactionidLongName", "IO:WalSyncLongName", "Client:ClientReadLongName", "IO:WALWriteLongName", "Timeout:PgSleepLongName"} {
+		l.ByWait = append(l.ByWait, aws.Series{Wait: w, Points: pts(0.1, 0.1, 0.1, 0.1)})
+	}
+	f.LoadResult = l
+	d := open(t, f)
+	d.resize(80, 24)
+	presses(d, "w", 8) // Timeout:PgSleepLongName, the last named wait
+	if l := legendLine(d); !strings.Contains(l, "PgSleepLongName") {
+		t.Errorf("80-column legend %q, want the wait shown alone kept", l)
+	}
+}
