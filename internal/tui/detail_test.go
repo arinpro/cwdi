@@ -151,7 +151,7 @@ func TestEnterOnSQLOpensDetailWithTwoCalls(t *testing.T) {
 		t.Errorf("SQLText(%+v), want the example q1", q)
 	}
 	v := plain(d.view()) // the statement is highlighted
-	for _, want := range []string{fullText, "heaviest in the window"} {
+	for _, want := range []string{fullText, "statement with values"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("detail lacks %q:\n%s", want, v)
 		}

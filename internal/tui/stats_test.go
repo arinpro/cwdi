@@ -94,8 +94,8 @@ func TestDetailShowsStatisticsAtAnyWidth(t *testing.T) {
 	d := openDetail(t, withStats(), func(*Config) {})
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	v := d.view()
-	if !strings.Contains(v, "3.00 AAS ·") {
-		t.Errorf("detail heading lacks the load in AAS (B10):\n%s", v)
+	if l := line(v, "load "); !strings.Contains(l, "3.00 AAS") {
+		t.Errorf("detail load row %q lacks the load in AAS (B10)", l)
 	}
 	if !strings.Contains(v, "calls/s 12.50 · rows/s 40.00 · ms/call 0.75") {
 		t.Errorf("detail lacks the statistics at 80 columns (B12):\n%s", v)

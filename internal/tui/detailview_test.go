@@ -27,15 +27,18 @@ func TestDetailShowsLoadByWait(t *testing.T) {
 	if raw := rawLine(v, "load "); !strings.Contains(raw, colours["CPU"].Render("■")+" CPU") {
 		t.Errorf("load row %q, want CPU's swatch in CPU's colour", raw)
 	}
-	if !strings.Contains(v, "3.00 AAS · 1 of 2") {
-		t.Errorf("detail lacks its load and place in the border:\n%s", plain(v))
+	if !strings.Contains(l, "3.00 AAS") {
+		t.Errorf("load row %q lacks the statement's load, 3.00 AAS", l)
+	}
+	if b := line(plain(v), "SQL detail"); !strings.Contains(b, "1 of 2") || strings.Contains(b, "AAS") {
+		t.Errorf("border %q, want only its place, 1 of 2: the load is on the load row", b)
 	}
 }
 
 func TestDetailLabelsItsRows(t *testing.T) {
 	d := openDetail(t, fakeDetail(), func(*Config) {})
 	p := plain(d.view())
-	for _, want := range []string{"digest", "load ", "rates", "example · heaviest in the window, literals included"} {
+	for _, want := range []string{"digest", "load ", "rates", "── statement with values"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("detail lacks %q:\n%s", want, p)
 		}
@@ -172,7 +175,7 @@ func TestDetailKeepsItsPlaceAndColoursWhenTopSQLChanges(t *testing.T) {
 		t.Fatalf("screen = %v, want the SQL detail", d.m.screen)
 	}
 	v := d.view()
-	if crumb := line(plain(v), "instances /"); !strings.Contains(crumb, "SQL 1 of 2") || !strings.Contains(plain(v), "3.00 AAS · 1 of 2") {
+	if crumb := line(plain(v), "instances /"); !strings.Contains(crumb, "SQL 1 of 2") || !strings.Contains(line(plain(v), "SQL detail"), "1 of 2") {
 		t.Errorf("breadcrumb %q and the border disagree, or moved with the new rows; want SQL 1 of 2 in both", crumb)
 	}
 	if raw := rawLine(v, "load "); strings.Contains(raw, d.m.st.other.Render("■")+" CPU") {
@@ -191,5 +194,70 @@ func TestDetailHighlightsPastALongRunOfSpaces(t *testing.T) {
 	}
 	if got := strings.Join(drawn, "\n"); !strings.Contains(got, ts.kw.Render("FROM")) {
 		t.Errorf("FROM after a long run of spaces isn't a keyword: %q", got)
+	}
+}
+
+func TestDetailDividerSaysStatementWithValues(t *testing.T) {
+	d := openDetail(t, fakeDetail(), func(*Config) {})
+	p := plain(d.view())
+	if !strings.Contains(p, "── statement with values ─") || strings.Contains(p, "example") {
+		t.Errorf("detail's divider, want ── statement with values and no example:\n%s", p)
+	}
+}
+
+func TestCopyKeySaysCopySQL(t *testing.T) {
+	d := openDetail(t, fakeDetail(), func(*Config) {})
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "y copy SQL") {
+		t.Errorf("key bar %q, want y copy SQL", bar)
+	}
+}
+
+func TestDetailLoadRowShowsAAS(t *testing.T) {
+	d := openDetail(t, fakeDetail(), func(*Config) {})
+	l := line(d.view(), "load ")
+	// The number leads, before the bar and the waits' shares.
+	if !strings.Contains(l, "load    3.00 AAS █") {
+		t.Errorf("load row %q, want it to start with 3.00 AAS before the bar", l)
+	}
+}
+
+func TestDetailBorderShowsOnlyThePlace(t *testing.T) {
+	d := openDetail(t, fakeDetail(), func(*Config) {})
+	if b := line(plain(d.view()), "SQL detail"); !strings.Contains(b, "1 of 2") || strings.Contains(b, "AAS") {
+		t.Errorf("border %q, want 1 of 2 alone", b)
+	}
+}
+
+// ↑↓ scroll is offered only when there's something to scroll.
+func TestScrollKeysShowOnlyWhenTheTextOverflows(t *testing.T) {
+	d := openDetail(t, fakeDetail(), func(*Config) {})
+	d.resize(120, 30)
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑↓") {
+		t.Errorf("key bar %q with a one-line statement, want no ↑↓: nothing scrolls", bar)
+	}
+	f := fakeDetail()
+	f.SQLTexts["q1"] = aws.SQLText{Text: "SELECT\n" + strings.Repeat("  a,\n", 60) + "  b FROM t", Status: "AVAILABLE"}
+	d = openDetail(t, f, func(*Config) {})
+	d.resize(120, 30)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↑↓ scroll") {
+		t.Errorf("key bar %q with a 62-line statement, want ↑↓ scroll", bar)
+	}
+	d.resize(120, 200) // now it all fits
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑↓") {
+		t.Errorf("key bar %q with the statement fitting, want no ↑↓", bar)
+	}
+}
+
+func TestPageKeysAreInHelpNotTheBar(t *testing.T) {
+	f := fakeDetail()
+	f.SQLTexts["q1"] = aws.SQLText{Text: "SELECT\n" + strings.Repeat("  a,\n", 60) + "  b FROM t", Status: "AVAILABLE"}
+	d := openDetail(t, f, func(*Config) {})
+	d.resize(160, 40)
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "pgup") || strings.Contains(bar, "g/G") {
+		t.Errorf("key bar %q, want pgup/pgdn and g/G in ? only", bar)
+	}
+	d.send(press("?"))
+	if v := plain(d.view()); !strings.Contains(v, "pgup/pgdn") || !strings.Contains(v, "g/G") {
+		t.Errorf("? help lacks pgup/pgdn or g/G:\n%s", v)
 	}
 }

@@ -370,6 +370,15 @@ func (m *Model) syncKeys() {
 		m.keys.Return.SetHelp("esc", "clear")
 	}
 	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
+	// In the SQL detail the arrows scroll the statement, offered only
+	// when it's taller than the pane; elsewhere they move a cursor.
+	m.keys.Up.SetHelp("↑↓", "move")
+	if onSQL {
+		m.keys.Up.SetHelp("", "")
+		if d := &m.detail; d.have && len(d.lines) > d.room {
+			m.keys.Up.SetHelp("↑↓", "scroll")
+		}
+	}
 	set(onList || live, &m.keys.Open)
 	set(!onList, &m.keys.Return)
 	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
@@ -434,6 +443,11 @@ func (m *Model) render() string {
 		body = m.renderInstance(lines)
 	case screenSQL:
 		body = m.renderDetail(lines)
+		// Drawing the detail fits its text to the pane, which says
+		// whether ↑↓ has anything to scroll: the bar, one line however
+		// it narrows, is drawn again to say so.
+		m.syncKeys()
+		foot = m.keyBar()
 	}
 	out := top + "\n" + fitLines(body, lines) + "\n" + foot
 	if !m.showHelp {
