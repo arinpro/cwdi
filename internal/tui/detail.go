@@ -385,7 +385,7 @@ func (m *Model) renderDetail(lines int) string {
 	d := &m.detail
 	w := m.inner()
 	title := lipgloss.NewStyle().Bold(true).Render("SQL detail")
-	right := fmt.Sprintf("%.2f AAS · %d of %d", d.row.Total, d.k, d.n)
+	right := fmt.Sprintf("%s AAS · %d of %d", loadText(d.row.Total), d.k, d.n)
 	field := func(label, value string) string {
 		return truncate(m.st.dim.Render(fmt.Sprintf("%-*s", labelWidth, label))+value, w)
 	}

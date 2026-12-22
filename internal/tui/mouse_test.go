@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -178,5 +179,20 @@ func TestClickOnTheSideBordersDoesNothing(t *testing.T) {
 		if d.m.view.cursor != 0 {
 			t.Errorf("a click on the border at x=%d moved the cursor to %d", x, d.m.view.cursor)
 		}
+	}
+}
+
+// A row whose load shows as "<0.01" is labelled by that text, the first
+// label not to start with a digit, and still takes a click.
+func TestClickSelectsARowUnderAHundredth(t *testing.T) {
+	f := fakeDetail()
+	rows := slices.Clone(f.TopSQLResult.Rows)
+	rows[1].Total, rows[1].ByWait = 0.004, []float64{0.004, 0}
+	f.TopSQLResult.Rows = rows
+	d := open(t, f)
+	y := lineOf(d.view(), "UPDATE stock")
+	d.send(click(y))
+	if l := line(d.view(), "›"); !strings.Contains(l, "<0.01") || !strings.Contains(l, "stock") {
+		t.Errorf("a click on the <0.01 row: cursor %q, want it selected", l)
 	}
 }
