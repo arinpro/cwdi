@@ -27,3 +27,4 @@ were made for that service and retired when cwdi became a CLI (0007).
 | [0013](0013-time-ranges-and-resolution.md) | Time ranges and resolution | Accepted; keys superseded by 0015 |
 | [0014](0014-instance-role-from-describe-db-clusters.md) | Instance role from DescribeDBClusters | Accepted |
 | [0015](0015-range-keys.md) | Range keys | Accepted |
+| [0016](0016-account-in-the-header.md) | The account in the header | Proposed |
