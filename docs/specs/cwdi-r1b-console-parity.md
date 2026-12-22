@@ -11,6 +11,8 @@
 - Amended by ADR 0016 (2026-12-22): B17 adds the account to the header
 - Amended 2026-12-22: B18 (a cursor on the chart) and B19 (one wait, and
   top SQL by it), from the UI review; the wait filter moves here from R2
+- Amended 2026-12-22: B20 (`a` turns auto refresh on and off), amending
+  R1's AC15
 - ADRs: ADR 0013, ADR 0014
 
 ## 1. Problem and users
@@ -178,6 +180,17 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   Statistics stay the statement's, the bars scale to the heaviest part,
   `/` and `s` apply on top, and the SQL detail shows the whole statement.
   With no statement, it says so and that `w`/`W` return to all.
+- [ ] **B20** `a` in the instance view turns auto refresh on, at
+  `--refresh`'s interval or 1 minute without it, or off, for the rest of
+  the session, other instances included. On, the first refresh comes an
+  interval later (`r` refreshes now) and the key bar counts down to it;
+  off, nothing more is fetched, and a view left so for 10 minutes makes
+  no call (AC15). A fixed range pauses it until a window is picked (B7).
+  It confirms each change (`auto refresh every 1m`, `auto refresh off`,
+  `auto refresh on · paused for a fixed range`). The bar says what `a`
+  does next (`a auto`, `a auto off`); it holds every key from 160
+  columns, or 170 while auto refresh counts down. Turning it on or off
+  makes no call.
 
 ### Top SQL
 - [x] **B10** Each row's load is its average AAS over the window, with 2
@@ -292,6 +305,7 @@ cwdi --help
 | Instance | `z` | Show times in local time or UTC (new); no call |
 | Instance | `←`/`h`, `→`/`l` | The chart's cursor (B18); no call |
 | Instance | `w`, `W` | One wait alone, and top SQL by it (B19); no call |
+| Instance | `a` | Auto refresh on or off (B20); no call |
 | Instance | `Esc` | Hides the chart's cursor first (B18) |
 | Picker | `Tab` | Switch Relative and Absolute |
 | Picker | `↑↓←→` | Move in the relative grid or between fields |
