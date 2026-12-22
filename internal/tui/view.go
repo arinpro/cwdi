@@ -617,11 +617,11 @@ func cmpDesc(a, b float64) int {
 	return 0
 }
 
-// bar draws r's load as barWidth cells scaled to top, in eighths of a
-// cell, split by wait in the legend's colours; load beyond the listed
-// waits is grey. A cell takes the colour of the wait at the middle of its
-// filled part. Any load at all shows as at least one eighth, and none as
-// a dim dot.
+// bar draws r's load as barWidth cells scaled to top, split by wait in
+// the legend's colours; load beyond the listed waits is grey. It's
+// measured in eighths of a cell and drawn in half cells (half). A cell
+// takes the colour of the wait at the middle of its filled eighths. Any
+// load at all shows as at least half a cell, and none as a dim dot.
 func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[string]lipgloss.Style) string {
 	if r.Total <= 0 || top <= 0 {
 		return s.dim.Render("·") + strings.Repeat(" ", barWidth-1)

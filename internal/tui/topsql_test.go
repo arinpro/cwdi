@@ -180,9 +180,9 @@ func TestANewViewStartsUnfilteredAndByLoad(t *testing.T) {
 func TestBarsKeepTheirScaleWhenSorted(t *testing.T) {
 	d := open(t, sortFake())
 	d.resize(120, 40)
-	full := strings.Count(line(d.view(), "FROM gamma"), "█")
+	full := barCells(line(d.view(), "FROM gamma"))
 	d.send(press("s")) // beta, the busiest by calls, leads
-	if got := strings.Count(line(d.view(), "FROM gamma"), "█"); got != full {
+	if got := barCells(line(d.view(), "FROM gamma")); got != full || full == 0 {
 		t.Errorf("gamma's bar is %d cells after sorting, want %d: the heaviest load stays the scale", got, full)
 	}
 }
