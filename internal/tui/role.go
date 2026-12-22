@@ -51,7 +51,8 @@ func (m *Model) cancelRoles() {
 }
 
 // roleText is i's role as the header shows it. Outside a cluster it comes
-// from the listing: Replica or Instance. A member's comes from
+// from the listing: Replica, or "" for a standalone instance, which has
+// no role worth naming. A member's comes from
 // DescribeDBClusters: pending while that call or the listing that starts
 // it runs, else unknown when it failed or didn't name the member, and
 // roleNote says why. It's "" while --instance is still looking i up.
@@ -63,7 +64,7 @@ func (m *Model) roleText(i aws.Instance) string {
 		if i.ReplicaOf != "" {
 			return "Replica"
 		}
-		return "Instance"
+		return ""
 	}
 	if w, ok := m.roles.writer[i.ID]; ok {
 		if w {

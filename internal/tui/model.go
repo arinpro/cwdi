@@ -165,6 +165,9 @@ func (m *Model) Init() tea.Cmd {
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
+	// Some keys' offers follow state a key press doesn't change, such as
+	// a listing ending, so they're brought up to date after every message.
+	m.syncKeys()
 	return model, tea.Batch(cmd, m.startClock())
 }
 
@@ -342,7 +345,18 @@ func (m *Model) syncKeys() {
 			b.SetEnabled(on)
 		}
 	}
+	// On the list, Esc cancels the calls in flight, else clears a kept
+	// filter; with neither it does nothing, so it isn't offered. It stays
+	// enabled: only its offer follows the state, never what it does.
 	set(onList, &m.keys.Back)
+	switch {
+	case m.inFlight():
+		m.keys.Back.SetHelp("esc", "cancel")
+	case m.list.filter != "":
+		m.keys.Back.SetHelp("esc", "clear")
+	default:
+		m.keys.Back.SetHelp("", "")
+	}
 	set(onList || live, &m.keys.Filter)
 	// Esc hides the chart's cursor first, then clears a kept filter,
 	// before it leaves the view.
@@ -354,6 +368,15 @@ func (m *Model) syncKeys() {
 		m.keys.Return.SetHelp("esc", "clear")
 	}
 	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
+	// In the SQL detail the arrows scroll the statement, offered only
+	// when it's taller than the pane; elsewhere they move a cursor.
+	m.keys.Up.SetHelp("↑↓", "move")
+	if onSQL {
+		m.keys.Up.SetHelp("", "")
+		if d := &m.detail; d.have && len(d.lines) > d.room {
+			m.keys.Up.SetHelp("↑↓", "scroll")
+		}
+	}
 	set(onList || live, &m.keys.Open)
 	set(!onList, &m.keys.Return)
 	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
@@ -418,6 +441,11 @@ func (m *Model) render() string {
 		body = m.renderInstance(lines)
 	case screenSQL:
 		body = m.renderDetail(lines)
+		// Drawing the detail fits its text to the pane, which says
+		// whether ↑↓ has anything to scroll: the bar, one line however
+		// it narrows, is drawn again to say so.
+		m.syncKeys()
+		foot = m.keyBar()
 	}
 	out := top + "\n" + fitLines(body, lines) + "\n" + foot
 	if !m.showHelp {
@@ -686,7 +714,7 @@ func shortReason(err error) string {
 func (m *Model) shortKeys(room int) string {
 	var on []key.Binding
 	for _, b := range m.keys.ShortHelp() {
-		if b.Enabled() {
+		if offered(b) {
 			on = append(on, b)
 		}
 	}
@@ -703,6 +731,10 @@ func (m *Model) shortKeys(room int) string {
 	}
 	return line
 }
+
+// offered reports whether b is shown in the key bar and help: enabled,
+// with a key to name. A binding with no help acts but isn't offered.
+func offered(b key.Binding) bool { return b.Enabled() && b.Help().Key != "" }
 
 // keyItems draws bindings as the key bar does: the key in the accent, its
 // action muted, three cells apart. With more, ? reads "more".

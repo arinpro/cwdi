@@ -41,6 +41,13 @@ func yLabels(scale float64) (top, mid, zero string) {
 // start + (end-start)·x/(width-1); a tick is the column nearest its
 // label's instant.
 func xAxis(start, end time.Time, width int, loc *time.Location, layout string) (ticks, labels string) {
+	return placedAxis(start, end, width, loc, layout, nil)
+}
+
+// placedAxis is xAxis, with place, when not nil, moving each label's
+// tick: given the label's instant and the column xAxis would use, it
+// returns the column to use.
+func placedAxis(start, end time.Time, width int, loc *time.Location, layout string, place func(at time.Time, x int) int) (ticks, labels string) {
 	if width <= 0 {
 		return "", ""
 	}
@@ -70,13 +77,16 @@ func xAxis(start, end time.Time, width int, loc *time.Location, layout string) (
 		if n > 1 {
 			x = (i*(width-1) + (n-1)/2) / (n - 1) // rounded
 		}
-		tickRow[x] = '┬'
 		// The label's instant is evenly spaced, so labels a unit apart stay
 		// distinct; its tick is the nearest column.
 		at := start
 		if n > 1 {
 			at = start.Add(end.Sub(start) * time.Duration(i) / time.Duration(n-1))
 		}
+		if place != nil {
+			x = min(width-1, max(0, place(at, x)))
+		}
+		tickRow[x] = '┬'
 		text := at.In(loc).Format(layout)
 		from := min(max(0, x-lw/2), max(0, width-lw))
 		for j, r := range text {
@@ -88,15 +98,31 @@ func xAxis(start, end time.Time, width int, loc *time.Location, layout string) (
 	return string(tickRow), string(labelRow)
 }
 
-// xAxis is the load chart's x-axis, width cells wide, in the zone shown.
-// Its labels are laid out for the range asked for (B8), and placed at
-// the times the columns hold: from the first point drawn to the last.
-// With no points, there are no columns to place, so it spans the range.
-func (m *Model) xAxis(width int) (ticks, labels string) {
+// xAxis is the load chart's x-axis, as wide as its plot, in the zone
+// shown. Its labels are laid out for the range asked for (B8). With
+// points, it runs from the first bar's instant at its column to the
+// last bar's at its column, and the cells after the last bar continue
+// the line. As on the console, a label sits where its time falls, so
+// with points grouped into bars its tick can fall between two of them;
+// the cursor's readout gives a bar's own time. One bar is labelled with
+// its time alone. With no points, there are no bars, so it spans the
+// range.
+func (m *Model) xAxis(g chartGeom) (ticks, labels string) {
 	b := m.view.loadBounds
-	start, end := b.Start, b.End
-	if t := m.view.load.data.Total; len(t) > 1 {
-		start, end = t[0].Time, t[len(t)-1].Time
+	width := g.spec.Width
+	layout := timeLayout(b.Start, b.End, m.location())
+	last := g.layout.Count() - 1
+	switch {
+	case last < 0:
+		return xAxis(b.Start, b.End, width, m.location(), layout)
+	case last == 0:
+		// One bar, drawn at the left: its own time, or it would read as
+		// the range's start.
+		lw := min(width, len(layout)) // one label's width: just the one
+		ticks, labels = xAxis(g.barTime(0), g.barTime(0), lw, m.location(), layout)
+		return ticks + strings.Repeat("─", width-lw), labels + strings.Repeat(" ", width-lw)
 	}
-	return xAxis(start, end, width, m.location(), timeLayout(b.Start, b.End, m.location()))
+	at, _ := g.layout.Cols(last)
+	ticks, labels = xAxis(g.barTime(0), g.barTime(last), at+1, m.location(), layout)
+	return ticks + strings.Repeat("─", width-at-1), labels + strings.Repeat(" ", width-at-1)
 }

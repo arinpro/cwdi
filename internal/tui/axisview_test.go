@@ -20,8 +20,10 @@ func loadOver(start, end time.Time) aws.Load {
 	n := 61
 	total := make([]aws.Point, n)
 	for i := range total {
+		// The peak lasts 7 minutes, so a narrow chart averaging up to 3
+		// neighbouring points into a bar still draws it at 3.
 		v := 1.0
-		if i == n/2 {
+		if i >= n/2-3 && i <= n/2+3 {
 			v = 3
 		}
 		total[i] = aws.Point{Time: start.Add(end.Sub(start) * time.Duration(i) / time.Duration(n-1)), Value: v}
@@ -265,8 +267,10 @@ func TestMiddleLabelSitsOnItsValuesRow(t *testing.T) {
 	l := loadOver(testNow.Add(-time.Hour), testNow)
 	for i := range l.Total {
 		l.Total[i].Value = 0.1
+		if i >= 27 && i <= 33 {
+			l.Total[i].Value = 4 // wide enough to survive averaging into bars
+		}
 	}
-	l.Total[30].Value = 4
 	l.Other = l.Total
 	f.LoadResult = l
 	for _, height := range []int{24, 30, 31} {

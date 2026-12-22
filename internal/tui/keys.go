@@ -31,7 +31,7 @@ func newKeyMap() keyMap {
 	return keyMap{
 		Quit:     key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
 		Help:     key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
-		Back:     key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back, cancelling calls")),
+		Back:     key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
 		Refresh:  key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
 		Up:       key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑↓", "move")),
 		Down:     key.NewBinding(key.WithKeys("down", "j")),
@@ -45,7 +45,7 @@ func newKeyMap() keyMap {
 		Window:   key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "range"), key.WithDisabled()),
 		PageUp:   key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup/pgdn", "page"), key.WithDisabled()),
 		PageDown: key.NewBinding(key.WithKeys("pgdown"), key.WithDisabled()),
-		Copy:     key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy"), key.WithDisabled()),
+		Copy:     key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy SQL"), key.WithDisabled()),
 		Zone:     key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "local/UTC")),
 		Left:     key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("←→", "cursor"), key.WithDisabled()),
 		Right:    key.NewBinding(key.WithKeys("right", "l"), key.WithDisabled()),
@@ -60,7 +60,7 @@ func newKeyMap() keyMap {
 // the ? help.
 func (k keyMap) ShortHelp() []key.Binding {
 	return []key.Binding{
-		k.Up, k.Open, k.Left, k.Wait, k.Sort, k.Filter, k.Window, k.Zone, k.PageUp, k.Copy,
+		k.Up, k.Open, k.Left, k.Wait, k.Sort, k.Filter, k.Window, k.Zone, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
@@ -68,5 +68,5 @@ func (k keyMap) ShortHelp() []key.Binding {
 // narrowDrops are the bar's keys in the order a narrow terminal drops
 // them, until the rest fits beside "? more": each stays in the ? help.
 func (k keyMap) narrowDrops() []key.Binding {
-	return []key.Binding{k.Zone, k.Back, k.Refresh, k.PageUp, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }

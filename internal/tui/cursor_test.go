@@ -490,3 +490,154 @@ func TestCursorHidesWhenARefreshBringsNoLoad(t *testing.T) {
 		t.Errorf("key bar %q, want esc back", bar)
 	}
 }
+
+// bars are the first columns of someLoad's bars at 120×40, read from
+// the foot row: where a run of blocks starts after a blank.
+func barStarts(d *driver) []int {
+	rows := chartRows(d.view())
+	_, plot, _ := strings.Cut(unframe(plain(rows[len(rows)-1])), "0.00 ")
+	var starts []int
+	prev := ' '
+	for x, r := range []rune(plot) {
+		if r != ' ' && r != '─' && (prev == ' ' || prev == '─') {
+			starts = append(starts, x)
+		}
+		prev = r
+	}
+	return starts
+}
+
+func TestCursorStepsOneBar(t *testing.T) {
+	d := openChart(t)
+	d.send(press("left"))
+	d.send(press("left"))
+	if l := legendLine(d); !strings.Contains(l, minute(d, 2)) {
+		t.Errorf("readout %q after two presses, want the bar before the newest, %s", l, minute(d, 2))
+	}
+	d.send(press("right"))
+	if l := legendLine(d); !strings.Contains(l, minute(d, 3)) {
+		t.Errorf("readout %q after one press back, want the newest bar, %s", l, minute(d, 3))
+	}
+}
+
+func TestCursorTintsTheWholeBar(t *testing.T) {
+	d := openChart(t)
+	d.send(press("left"))
+	g := d.m.chartGeometry()
+	lo, hi := g.layout.Cols(g.layout.Count() - 1)
+	if hi-lo < 2 {
+		t.Fatalf("the newest bar is %d columns wide; the test needs a wider one", hi-lo)
+	}
+	tint := strings.TrimSuffix(strings.TrimPrefix(strings.SplitN(d.m.st.cursor.Render("x"), "x", 2)[0], "\x1b["), "m")
+	rows := chartRows(d.view())
+	foot := rows[len(rows)-1]
+	_, after, ok := strings.Cut(foot, tint)
+	if !ok {
+		t.Fatalf("foot row %q has no tint", foot)
+	}
+	_, run, _ := strings.Cut(after, "m")
+	run, _, _ = strings.Cut(run, "\x1b[")
+	if n := len([]rune(run)); n != hi-lo {
+		t.Errorf("the tinted run %q is %d cells, want the bar's %d", run, n, hi-lo)
+	}
+}
+
+func TestClickInAGapPicksTheNearestBar(t *testing.T) {
+	d := openChart(t)
+	starts := barStarts(d)
+	if len(starts) != 4 {
+		t.Fatalf("bar starts %v, want someLoad's four bars", starts)
+	}
+	g := d.m.chartGeometry()
+	_, hi := g.layout.Cols(1)
+	chartClick(d, hi) // the first blank column after bar 1: nearest it
+	if l := legendLine(d); !strings.Contains(l, minute(d, 1)) {
+		t.Errorf("readout %q after a click just right of bar 1, want %s", l, minute(d, 1))
+	}
+	chartClick(d, starts[2]-1) // just left of bar 2
+	if l := legendLine(d); !strings.Contains(l, minute(d, 2)) {
+		t.Errorf("readout %q after a click just left of bar 2, want %s", l, minute(d, 2))
+	}
+}
+
+func TestTicksSitWhereTheirTimeFalls(t *testing.T) {
+	checkTicksByTime(t, openChart(t))
+}
+
+// With more points than bars, as on the console, a label is placed by
+// its time, so its tick may fall between bars, but never more than a
+// bar from the bar holding its time.
+func TestTicksSitWhereTheirTimeFallsWhenPointsAreGrouped(t *testing.T) {
+	f := fakeWith(viewInst())
+	f.LoadResult.Total = spread(testNow.Add(-3*time.Hour), testNow, 181)
+	f.LoadResult.Other = f.LoadResult.Total
+	f.LoadResult.ByWait = nil
+	d := open(t, f)
+	d.resize(120, 40)
+	if n := d.m.chartGeometry().layout.Count(); n >= 181 {
+		t.Fatalf("%d bars for 181 points: want them grouped", n)
+	}
+	checkTicksByTime(t, d)
+}
+
+// spread is n points of load 1 from start to end.
+func spread(start, end time.Time, n int) []aws.Point {
+	p := make([]aws.Point, n)
+	for i := range p {
+		p[i] = aws.Point{Time: start.Add(end.Sub(start) * time.Duration(i) / time.Duration(n-1)), Value: 1}
+	}
+	return p
+}
+
+// checkTicksByTime fails unless each tick on d's time axis is within a
+// bar of the bar holding its label's time, and the first and last ticks
+// are on the oldest and newest bars.
+func checkTicksByTime(t *testing.T, d *driver) {
+	t.Helper()
+	g := d.m.chartGeometry()
+	ticks, labels := d.m.xAxis(g)
+	tr, lr := []rune(ticks), []rune(labels)
+	var at []int
+	for x, r := range tr {
+		if r == '┬' {
+			at = append(at, x)
+		}
+	}
+	if len(at) < 2 {
+		t.Fatalf("tick line %q has %d ticks, want at least 2", ticks, len(at))
+	}
+	if first, _ := g.layout.Cols(0); at[0] != first {
+		t.Errorf("first tick at %d, want on the oldest bar at %d", at[0], first)
+	}
+	if last, _ := g.layout.Cols(g.layout.Count() - 1); at[len(at)-1] != last {
+		t.Errorf("last tick at %d, want on the newest bar at %d", at[len(at)-1], last)
+	}
+	const lw = len("15:04")
+	for _, x := range at {
+		// Labels are clamped inside the axis, which ends at the newest bar.
+		from := min(max(0, x-lw/2), max(0, at[len(at)-1]+1-lw))
+		clock, err := time.ParseInLocation("15:04", string(lr[from:from+lw]), time.UTC)
+		if err != nil {
+			t.Fatalf("label under the tick at %d: %v", x, err)
+		}
+		y, m, day := testNow.Date()
+		when := time.Date(y, m, day, clock.Hour(), clock.Minute(), 0, 0, time.UTC)
+		k := g.bar(when)
+		if near := g.layout.Nearest(x); near < k-1 || near > k+1 {
+			t.Errorf("the tick for %s is at column %d, by bar %d; its time is in bar %d", when.Format("15:04"), x, near, k)
+		}
+	}
+}
+
+// One bar is labelled with its own time, not the range's: drawn at the
+// left, it would otherwise read as the range's start.
+func TestALoneBarIsLabelledWithItsOwnTime(t *testing.T) {
+	f := fakeWith(viewInst())
+	at := testNow.Add(-2 * time.Minute)
+	f.LoadResult = aws.Load{Total: []aws.Point{{Time: at, Value: 1}}, Other: []aws.Point{{Time: at, Value: 1}}}
+	d := open(t, f)
+	d.resize(120, 40)
+	if l := strings.TrimSpace(unframe(plain(xLabels(t, d.view())))); l != at.Format("15:04") {
+		t.Errorf("x-axis labels %q under a lone bar at %s, want only its time", l, at.Format("15:04"))
+	}
+}

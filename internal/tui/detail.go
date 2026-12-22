@@ -25,8 +25,8 @@ const (
 	unavailableText = "Performance Insights has no text for this statement"
 	nothingToCopy   = "nothing to copy yet"
 	copyFailed      = "copy failed"
-	copiedText      = "copied the example to the clipboard"
-	osc52Text       = "sent the example to the terminal's clipboard (OSC 52)"
+	copiedText      = "copied the SQL to the clipboard"
+	osc52Text       = "sent the SQL to the terminal's clipboard (OSC 52)"
 	truncatedFormat = "[truncated by Performance Insights at %d bytes]"
 	// tabWidth is how many spaces a tab in a statement is drawn as.
 	tabWidth = 4
@@ -385,7 +385,7 @@ func (m *Model) renderDetail(lines int) string {
 	d := &m.detail
 	w := m.inner()
 	title := lipgloss.NewStyle().Bold(true).Render("SQL detail")
-	right := fmt.Sprintf("%s AAS · %d of %d", loadText(d.row.Total), d.k, d.n)
+	right := fmt.Sprintf("%d of %d", d.k, d.n) // its load is on the load row
 	field := func(label, value string) string {
 		return truncate(m.st.dim.Render(fmt.Sprintf("%-*s", labelWidth, label))+value, w)
 	}
@@ -417,7 +417,8 @@ func (m *Model) renderDetail(lines int) string {
 	}
 	inside := lines - 2 // the box's borders
 	if d.have {
-		divider := "── example · heaviest in the window, literals included "
+		// The run with the most load in the range, with its literal values.
+		divider := "── statement with values "
 		out = append(out, m.st.dim.Render(divider+strings.Repeat("─", max(0, w-lipgloss.Width(divider)))))
 		room := inside - len(out) - len(tail)
 		if lines <= 0 {
@@ -442,7 +443,7 @@ const labelWidth = 8
 func (m *Model) loadByWait() string {
 	d := &m.detail
 	colours := m.st.coloursFor(d.palette) // in the theme now in use
-	parts := []string{m.st.bar(d.row, d.waits, d.top, colours)}
+	parts := []string{loadText(d.row.Total) + " AAS " + m.st.bar(d.row, d.waits, d.top, colours)}
 	if d.row.Total <= 0 {
 		return parts[0]
 	}

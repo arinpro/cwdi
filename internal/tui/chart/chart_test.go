@@ -16,30 +16,6 @@ var update = flag.Bool("update", false, "rewrite the golden files from the curre
 // nan is a missing point (spec F5).
 var nan = math.NaN()
 
-func TestResample(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		in    []float64
-		width int
-		want  []float64
-	}{
-		{"averages buckets", []float64{1, 3, 5, 7}, 2, []float64{2, 6}},
-		{"same width is a copy", []float64{1, 2, 3}, 3, []float64{1, 2, 3}},
-		{"stretches when narrower than the width", []float64{1, 2}, 4, []float64{1, 1, 2, 2}},
-		{"ignores missing points in a bucket", []float64{nan, 4, 2, 2}, 2, []float64{4, 2}},
-		{"keeps an all-missing bucket missing", []float64{nan, nan, 2, 2}, 2, []float64{nan, 2}},
-		{"no values is all missing", nil, 3, []float64{nan, nan, nan}},
-		{"no width is nothing", []float64{1}, 0, []float64{}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := Resample(tc.in, tc.width)
-			if !sameValues(got, tc.want) {
-				t.Errorf("Resample(%v, %d) = %v, want %v", tc.in, tc.width, got, tc.want)
-			}
-		})
-	}
-}
-
 func sameValues(a, b []float64) bool {
 	if len(a) != len(b) {
 		return false
@@ -50,36 +26,6 @@ func sameValues(a, b []float64) bool {
 		}
 	}
 	return true
-}
-
-func FuzzResample(f *testing.F) {
-	f.Add([]byte{1, 2, 3, 255, 4}, uint8(3))
-	f.Add([]byte{}, uint8(7))
-	f.Fuzz(func(t *testing.T, raw []byte, w uint8) {
-		// 255 stands for a missing point, so the fuzzer can place gaps.
-		in := make([]float64, len(raw))
-		for i, b := range raw {
-			in[i] = float64(b)
-			if b == 255 {
-				in[i] = nan
-			}
-		}
-		width := int(w)
-		got := Resample(in, width)
-		if len(got) != width {
-			t.Fatalf("len(Resample(_, %d)) = %d", width, len(got))
-		}
-		for j, v := range got {
-			lo, hi := bucket(j, len(in), width)
-			allMissing := true
-			for _, x := range in[lo:hi] {
-				allMissing = allMissing && math.IsNaN(x)
-			}
-			if math.IsNaN(v) != allMissing {
-				t.Fatalf("Resample()[%d] = %v, but its bucket %v all missing is %v", j, v, in[lo:hi], allMissing)
-			}
-		}
-	})
 }
 
 // golden compares a plot with testdata/<name>.golden: its lines, then a
@@ -132,13 +78,13 @@ func golden(t *testing.T, name string, s Spec) {
 }
 
 func TestPlotOneSeries(t *testing.T) {
-	golden(t, "one-series", Spec{Width: 9, Height: 2, Series: []Series{
+	golden(t, "one-series", Spec{Width: 18, Height: 2, Series: []Series{
 		{Label: "CPU", Values: []float64{0, 1, 2, 3, 4, 5, 6, 7, 8}},
 	}})
 }
 
 func TestPlotStacksSeriesBottomToTop(t *testing.T) {
-	golden(t, "stacked", Spec{Width: 4, Height: 3, Series: []Series{
+	golden(t, "stacked", Spec{Width: 8, Height: 3, Series: []Series{
 		{Label: "CPU", Values: []float64{1, 1, 2, 3}},
 		{Label: "IO", Values: []float64{1, 2, 1, 0}},
 		{Label: "other", Values: []float64{1, 0, 3, 0}},
@@ -148,7 +94,7 @@ func TestPlotStacksSeriesBottomToTop(t *testing.T) {
 func TestPlotCellBelongsToTheBandAtItsTop(t *testing.T) {
 	// A full cell where IO is one eighth thick on top of CPU: the colour
 	// is IO's, however thin, as it's the band the eye reads at the top.
-	golden(t, "thin-top", Spec{Width: 2, Height: 1, Series: []Series{
+	golden(t, "thin-top", Spec{Width: 4, Height: 1, Series: []Series{
 		{Label: "CPU", Values: []float64{7, 1}},
 		{Label: "IO", Values: []float64{1, 7}},
 	}})
@@ -158,14 +104,14 @@ func TestPlotDrawsMissingPointsAsGaps(t *testing.T) {
 	// F5: a column where every series is missing is a gap, marked as one,
 	// unlike the zero load in the last column; one missing series among
 	// others counts as nothing in that column.
-	golden(t, "gaps", Spec{Width: 6, Height: 2, Series: []Series{
+	golden(t, "gaps", Spec{Width: 12, Height: 2, Series: []Series{
 		{Label: "CPU", Values: []float64{2, nan, 2, nan, 2, 0}},
 		{Label: "IO", Values: []float64{2, nan, nan, 1, 2, 0}},
 	}})
 }
 
 func TestPlotLineAboveTheStack(t *testing.T) {
-	golden(t, "line-above", Spec{Width: 6, Height: 4, Line: 4, Series: []Series{
+	golden(t, "line-above", Spec{Width: 12, Height: 4, Line: 4, Series: []Series{
 		{Label: "CPU", Values: []float64{1, 1, 2, 2, 1, 1}},
 	}})
 }
@@ -174,7 +120,7 @@ func TestPlotLineThroughTheStack(t *testing.T) {
 	// The line shows only in cells nothing else holds: a load reaching
 	// its row (1.5 in the second column) keeps its block there, so every
 	// load is drawn exactly, and the line breaks in that column.
-	golden(t, "line-through", Spec{Width: 6, Height: 4, Line: 2, Series: []Series{
+	golden(t, "line-through", Spec{Width: 12, Height: 4, Line: 2, Series: []Series{
 		{Label: "CPU", Values: []float64{1, 1.5, 4, 4, 2, 1}},
 	}})
 }
@@ -182,7 +128,7 @@ func TestPlotLineThroughTheStack(t *testing.T) {
 func TestPlotGapKeepsItsMarkUnderABottomRowLine(t *testing.T) {
 	// A small vCPU count next to a spike puts the line in the bottom row;
 	// the gap must still read as a gap, not as the idle column beside it.
-	golden(t, "gap-under-line", Spec{Width: 4, Height: 3, Line: 1, Series: []Series{
+	golden(t, "gap-under-line", Spec{Width: 8, Height: 3, Line: 1, Series: []Series{
 		{Label: "CPU", Values: []float64{12, nan, 0, 0.5}},
 	}})
 }
@@ -190,22 +136,22 @@ func TestPlotGapKeepsItsMarkUnderABottomRowLine(t *testing.T) {
 func TestPlotAlignsSeriesOnOneTimeAxis(t *testing.T) {
 	// Values[i] is the same period in every series: a shorter series is
 	// missing its last points, not stretched over the whole window.
-	golden(t, "uneven", Spec{Width: 4, Height: 2, Series: []Series{
+	golden(t, "uneven", Spec{Width: 8, Height: 2, Series: []Series{
 		{Label: "CPU", Values: []float64{1, 1, 1, 1}},
 		{Label: "IO", Values: []float64{1, 1}},
 	}})
 }
 
 func TestPlotZeroesNegativesBeforeAveraging(t *testing.T) {
-	// -1 and 5 in one column average to 2.5, not 2: each negative point
+	// -1 and 5 in one bar average to 2.5, not 2: each negative point
 	// counts as zero before the points are averaged.
-	golden(t, "negatives", Spec{Width: 2, Height: 2, Series: []Series{
+	golden(t, "negatives", Spec{Width: 4, Height: 2, Series: []Series{
 		{Label: "CPU", Values: []float64{-1, 5, 5, 5}},
 	}})
 }
 
 func TestPlotInfiniteLineIsNoLine(t *testing.T) {
-	s := Spec{Width: 3, Height: 2, Series: []Series{{Label: "CPU", Values: []float64{1, 2, 3}}}}
+	s := Spec{Width: 6, Height: 2, Series: []Series{{Label: "CPU", Values: []float64{1, 2, 3}}}}
 	want, _ := Plot(s)
 	for _, line := range []float64{math.Inf(1), math.Inf(-1), nan, -2} {
 		s.Line = line
@@ -216,13 +162,13 @@ func TestPlotInfiniteLineIsNoLine(t *testing.T) {
 }
 
 func TestPlotLineInOneRow(t *testing.T) {
-	golden(t, "one-row-line", Spec{Width: 3, Height: 1, Line: 1, Series: []Series{
+	golden(t, "one-row-line", Spec{Width: 6, Height: 1, Line: 1, Series: []Series{
 		{Label: "CPU", Values: []float64{0, 0.25, 2}},
 	}})
 }
 
 func TestPlotTinyLineStaysInTheBottomRow(t *testing.T) {
-	golden(t, "tiny-line", Spec{Width: 2, Height: 2, Line: 0.01, Series: []Series{
+	golden(t, "tiny-line", Spec{Width: 4, Height: 2, Line: 0.01, Series: []Series{
 		{Label: "CPU", Values: []float64{0, 8}},
 	}})
 }
@@ -230,23 +176,24 @@ func TestPlotTinyLineStaysInTheBottomRow(t *testing.T) {
 func TestPlotOddInputs(t *testing.T) {
 	// Values that aren't finite count as missing, negatives as zero, and a
 	// line that isn't finite as no line; none may blank the chart.
-	golden(t, "odd-inputs", Spec{Width: 4, Height: 2, Line: nan, Series: []Series{
+	golden(t, "odd-inputs", Spec{Width: 8, Height: 2, Line: nan, Series: []Series{
 		{Label: "CPU", Values: []float64{-1, 2, math.Inf(1), 1}},
 		{Label: "IO", Values: []float64{nan, -3, nan, 1}},
 	}})
 }
 
 func TestPlotAllMissingIsGaps(t *testing.T) {
-	golden(t, "all-missing", Spec{Width: 4, Height: 2, Series: []Series{
+	golden(t, "all-missing", Spec{Width: 8, Height: 2, Series: []Series{
 		{Label: "CPU", Values: []float64{nan, nan, nan, nan}},
 	}})
 }
 
-func TestPlotResamplesToTheWidth(t *testing.T) {
-	// AC7: the chart resamples to the terminal width; 40 points in 8 cells.
+func TestPlotAveragesPointsIntoBarsWhenTheyDontFit(t *testing.T) {
+	// AC7: the chart fits the terminal width; 40 points in 8 cells are 4
+	// bars of 10 points, each with a blank column after it.
 	values := make([]float64, 40)
 	for i := range values {
-		values[i] = float64(i % 10)
+		values[i] = float64(i / 10 * 2)
 	}
 	golden(t, "resampled", Spec{Width: 8, Height: 2, Series: []Series{{Label: "CPU", Values: values}}})
 }
@@ -299,11 +246,11 @@ func TestScaleIsWhatPlotDrawsTo(t *testing.T) {
 		spec Spec
 		want float64
 	}{
-		{"tallest stacked column", Spec{Width: 2, Height: 2, Series: []Series{
+		{"tallest stacked bar", Spec{Width: 4, Height: 2, Series: []Series{
 			{Values: []float64{1, 3}}, {Values: []float64{2, 2}},
 		}}, 5},
 		{"the line when higher", Spec{Width: 2, Height: 2, Line: 8, Series: []Series{{Values: []float64{1, 3}}}}, 8},
-		{"a spike averaged away by resampling", Spec{Width: 4, Height: 2, Series: []Series{{Values: spike}}}, 3},
+		{"a spike averaged away into its bar", Spec{Width: 4, Height: 2, Series: []Series{{Values: spike}}}, 2.5},
 		{"nothing to draw", Spec{Width: 4, Height: 2}, 0},
 	}
 	for _, tc := range cases {
@@ -322,11 +269,11 @@ func TestScaleHonoursMin(t *testing.T) {
 		spec Spec
 		want float64
 	}{
-		{"below the minimum", Spec{Width: 2, Series: small, Min: 1}, 1},
-		{"above the minimum", Spec{Width: 2, Series: []Series{{Values: []float64{3, 5}}}, Min: 1}, 5},
-		{"the line above both", Spec{Width: 2, Series: small, Min: 1, Line: 4}, 4},
-		{"a minimum that isn't finite is none", Spec{Width: 2, Series: small, Min: math.Inf(1)}, 0.02},
-		{"a negative minimum is none", Spec{Width: 2, Series: small, Min: -3}, 0.02},
+		{"below the minimum", Spec{Width: 4, Series: small, Min: 1}, 1},
+		{"above the minimum", Spec{Width: 4, Series: []Series{{Values: []float64{3, 5}}}, Min: 1}, 5},
+		{"the line above both", Spec{Width: 4, Series: small, Min: 1, Line: 4}, 4},
+		{"a minimum that isn't finite is none", Spec{Width: 4, Series: small, Min: math.Inf(1)}, 0.02},
+		{"a negative minimum is none", Spec{Width: 4, Series: small, Min: -3}, 0.02},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -338,12 +285,12 @@ func TestScaleHonoursMin(t *testing.T) {
 }
 
 func TestPlotWithMinDrawsZeroLoadFlat(t *testing.T) {
-	lines, _ := Plot(Spec{Width: 3, Height: 2, Min: 1, Series: []Series{{Values: []float64{0, 0, 0}}}})
-	if want := []string{"   ", "   "}; !slices.Equal(lines, want) {
+	lines, _ := Plot(Spec{Width: 6, Height: 2, Min: 1, Series: []Series{{Values: []float64{0, 0, 0}}}})
+	if want := []string{"      ", "      "}; !slices.Equal(lines, want) {
 		t.Errorf("Plot() = %q, want %q: zero load on a minimum scale is empty, not a full chart", lines, want)
 	}
-	lines, _ = Plot(Spec{Width: 2, Height: 2, Min: 1, Series: []Series{{Values: []float64{0.5, 1}}}})
-	if want := []string{" █", "██"}; !slices.Equal(lines, want) {
+	lines, _ = Plot(Spec{Width: 4, Height: 2, Min: 1, Series: []Series{{Values: []float64{0.5, 1}}}})
+	if want := []string{"  █ ", "█ █ "}; !slices.Equal(lines, want) {
 		t.Errorf("Plot() = %q, want %q: 0.5 on a 1.00 scale fills half", lines, want)
 	}
 }
@@ -356,41 +303,6 @@ func TestRowIsWhereTheLineIsDrawn(t *testing.T) {
 			drawn := slices.IndexFunc(lines, func(l string) bool { return l == "─" })
 			if got := Row(level, 3, height); got != drawn {
 				t.Errorf("Row(%v, 3, %d) = %d, but Plot draws the line in row %d", level, height, got, drawn)
-			}
-		}
-	}
-}
-
-// The cursor reads a column through Span, so Span must cover exactly the
-// values Resample averaged into that column, and every value must fall
-// in some column.
-func TestSpanMatchesResample(t *testing.T) {
-	for n := 1; n <= 40; n++ {
-		for width := 1; width <= 50; width++ {
-			values := make([]float64, n)
-			for i := range values {
-				values[i] = float64(i*i%7) + 0.25
-			}
-			got := Resample(values, width)
-			covered := make([]bool, n)
-			for j := range width {
-				lo, hi := Span(j, n, width)
-				if lo < 0 || hi > n || lo >= hi {
-					t.Fatalf("Span(%d, %d, %d) = %d, %d, want a non-empty range in [0, %d)", j, n, width, lo, hi, n)
-				}
-				sum := 0.0
-				for i := lo; i < hi; i++ {
-					sum += values[i]
-					covered[i] = true
-				}
-				if want := sum / float64(hi-lo); math.Abs(got[j]-want) > 1e-9 {
-					t.Fatalf("n=%d width=%d column %d: Resample %v, Span's average %v", n, width, j, got[j], want)
-				}
-			}
-			for i, c := range covered {
-				if !c {
-					t.Fatalf("n=%d width=%d: value %d is in no column", n, width, i)
-				}
 			}
 		}
 	}

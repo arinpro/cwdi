@@ -371,15 +371,18 @@ func (m *Model) renderInstance(lines int) string {
 	default:
 		avail := lines - len(out) // less the role note if any
 		colours := m.st.waitColours(v)
-		var below []string
 		if v.picker != nil {
-			below = m.renderPicker(avail - minChartLines)
-		} else {
-			below = m.sqlPanel(avail-minChartLines, colours)
+			// The chart takes what the picker doesn't need.
+			below := m.renderPicker(avail - minChartLines)
+			out = append(out, m.loadPanel(max(minChartLines, avail-len(below)), colours)...)
+			out = append(out, below...)
+			break
 		}
-		// The chart takes what the panel below doesn't need.
-		out = append(out, m.loadPanel(max(minChartLines, avail-len(below)), colours)...)
-		out = append(out, below...)
+		// A fixed share each, so the layout holds still as a refresh
+		// brings more statements or fewer.
+		chartN := chartLines(avail)
+		out = append(out, m.loadPanel(chartN, colours)...)
+		out = append(out, m.sqlPanel(avail-chartN, colours)...)
 	}
 	if lines > 0 && len(out) > lines {
 		out = out[:lines]
@@ -387,10 +390,25 @@ func (m *Model) renderInstance(lines int) string {
 	return strings.Join(out, "\n")
 }
 
+// chartLines is the load panel's share of avail lines: chartShare of
+// them, but never under minChartLines. Top SQL's 45% is then at least
+// its minSQLLines whenever both minimums fit, so it needs no clamp.
+func chartLines(avail int) int {
+	return max(minChartLines, avail*chartShare/100)
+}
+
 // minChartLines is the least the load panel takes, borders included: 5
 // chart rows (the y-axis's 3 labels need 3), the 2 time-axis lines and
 // the legend.
 const minChartLines = 2 + 5 + 3
+
+// chartShare is the percentage of the lines under the breadcrumb the
+// chart takes, at least minChartLines; top SQL takes the rest, at least
+// minSQLLines: its borders, headings and a statement.
+const (
+	chartShare  = 55
+	minSQLLines = 2 + 1 + 1
+)
 
 // loadPanel draws the chart's box in n lines: a status line when the
 // last fetch failed, the chart, its time axis and its legend, under a
@@ -421,9 +439,10 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	g := m.chartGeometry()
 	spec, labels, gutter, scale := g.spec, g.labels, g.gutter, g.scale
 	top, mid, zero := g.top, g.mid, g.zero
-	cursor := -1
+	cursor, tintLo, tintHi := -1, -1, -1
 	if v.cursorOn {
-		cursor = g.column(v.cursorAt)
+		cursor = g.bar(v.cursorAt)
+		tintLo, tintHi = g.layout.Cols(cursor)
 	}
 	// Under the chart: the tick line, the time labels and the legend,
 	// all inside the box's borders.
@@ -445,9 +464,9 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		case midRow:
 			label = mid
 		}
-		out = append(out, m.st.dim.Render(fmt.Sprintf("%*s ", gutter, label))+m.st.colourCells(l, owners[r], styles, cursor))
+		out = append(out, m.st.dim.Render(fmt.Sprintf("%*s ", gutter, label))+m.st.colourCells(l, owners[r], styles, tintLo, tintHi))
 	}
-	ticks, times := m.xAxis(spec.Width)
+	ticks, times := m.xAxis(g)
 	pad := strings.Repeat(" ", gutter+1)
 	out = append(out, m.st.dim.Render(pad+ticks), m.st.dim.Render(pad+times))
 	switch {
@@ -487,9 +506,9 @@ func shortError(err error) string {
 // maxSQLRows is the most top-SQL rows the panel shows.
 const maxSQLRows = 25
 
-// sqlPanel draws top SQL's box in at most n lines, and only as many as
-// it needs: a status line when the last fetch failed, the column
-// headings and a row per statement (AC10).
+// sqlPanel draws top SQL's box in n lines: a status line when the last
+// fetch failed, the column headings and a row per statement (AC10),
+// blank below the last.
 func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	v := &m.view
 	p := &v.sql
@@ -533,13 +552,13 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		if v.only == "other" {
 			why = "top SQL doesn't split out " + m.unsplit() + ", so its other can't be told apart"
 		}
-		return m.st.box(m.width, 0, title, right, append(out, why+m.st.dim.Render(" · w/W for all waits")), true)
+		return m.st.box(m.width, n, title, right, append(out, why+m.st.dim.Render(" · w/W for all waits")), true)
 	case len(rows) == 0 && v.only != "" && len(m.loadRows()) == 0:
-		return m.st.box(m.width, 0, title, right, append(out, "no statement has load in "+v.only+m.st.dim.Render(" · w/W for all waits")), true)
+		return m.st.box(m.width, n, title, right, append(out, "no statement has load in "+v.only+m.st.dim.Render(" · w/W for all waits")), true)
 	case len(rows) == 0 && filtered && len(v.sql.data.Rows) > 0:
-		return m.st.box(m.width, 0, title, m.st.dim.Render(about), append(out, noMatchText), true)
+		return m.st.box(m.width, n, title, m.st.dim.Render(about), append(out, noMatchText), true)
 	case len(rows) == 0:
-		return m.st.box(m.width, 0, title, right, append(out, noSQLText), true)
+		return m.st.box(m.width, n, title, right, append(out, noSQLText), true)
 	}
 	right = m.st.dim.Render(about)
 	// The headings sit over their cells: after the marker, load and bar.
@@ -583,7 +602,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		out = append(out, row)
 	}
-	return m.st.box(m.width, 0, title, right, out, true) // the view's keys act here
+	return m.st.box(m.width, n, title, right, out, true) // the view's keys act here
 }
 
 func cmpDesc(a, b float64) int {
@@ -785,14 +804,17 @@ func (s styles) styleFor(c map[string]lipgloss.Style, wait string) lipgloss.Styl
 	return s.other
 }
 
-// colourCells colours a chart line by its cells' owners, a run at a time.
-func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, cursor int) string {
+// colourCells colours a chart line by its cells' owners, a run at a
+// time, tinting the cursor's bar, the columns [lo, hi).
+func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, lo, hi int) string {
+	in := func(x int) bool { return x >= lo && x < hi }
 	cells := []rune(line)
 	var b strings.Builder
 	for start := 0; start < len(cells); {
-		// The cursor's column is a run of its own, so it alone is tinted.
+		// A run is all inside the cursor's bar or all outside it, so the
+		// bar alone is tinted.
 		end := start + 1
-		for end < len(cells) && owners[end] == owners[start] && start != cursor && end != cursor {
+		for end < len(cells) && owners[end] == owners[start] && in(end) == in(start) {
 			end++
 		}
 		run := string(cells[start:end])
@@ -809,7 +831,7 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 			plainRun = true
 		}
 		switch {
-		case start == cursor:
+		case in(start):
 			// The tint goes under the cell's own colour: the bar stays.
 			b.WriteString(st.Background(s.cursor.GetBackground()).Render(run))
 		case plainRun:

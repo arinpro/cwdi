@@ -149,12 +149,14 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   typed times are read in it; `z` isn't a picker key (B4). `--utc` starts in UTC. Tests inject the
   zone.
 - [x] **B18** `←`/`h` and `→`/`l` show a cursor on the chart's newest
-  column, then move it a column, stopping at either end; a click on the
-  plot puts it on that column. Its column is tinted under the bars; the
-  axis is unchanged. The legend line becomes its time (to the second on a
-  chart drawn per second) and each wait with
-  load there, then `total`, the column's averages by the rule the chart
-  resamples by; waits at zero are left out, a column with no points reads
+  bar, then move it a bar, stopping at either end; a click on the plot
+  puts it on the bar under it, or the nearest one between bars. Its bar
+  is tinted under the bands; the axis is unchanged. (Amended when the
+  chart became separate bars, a bar per point or per equal group of
+  points, as in the console.) The legend line becomes its time (to the
+  second on a chart drawn per second) and each wait with
+  load there, then `total`, the bar's averages by the rule the chart
+  groups by; waits at zero are left out, a bar with no points reads
   `no data`, and it narrows like the legend, keeping the total. It's kept
   as a time, so a refresh keeps it; a time outside the chart goes to the
   nearer end. `Esc` hides it before anything else `Esc` does. A new range
@@ -207,14 +209,17 @@ them is free only before the first tag, so R1b ships before v0.1.0.
 ### Header and listing
 - [x] **B13** The instance header shows role and engine version, the
   role right after the identifier so that 80 columns keep it. Role:
-  Instance; Replica (from `ReadReplicaSourceDBInstanceIdentifier`); Writer
+  none for a standalone instance (amended: it showed `Instance`, which
+  only repeated the line); Replica (from
+  `ReadReplicaSourceDBInstanceIdentifier`); Writer
   or Reader (from `DBClusterMembers` in `rds:DescribeDBClusters`), one paged
   call sequence with each listing that has any instance with a
   `DBClusterIdentifier` (none otherwise), never per view refresh. A view opened
   by `--instance` before any listing makes one `DescribeDBClusters` call
   filtered to its cluster, only when the instance is in one, once per
   open. Denied or failing → cluster members' role shows `unknown`;
-  Instance and Replica, known from the listing, are unaffected, and the
+  standalone instances and replicas, known from the listing, are
+  unaffected, and the
   listing still works. The operation joins
   the allow-list and the README's IAM policy; the policy test covers it.
 - [x] **B14** A view makes the same calls as R1 (AC9), except FB2's single

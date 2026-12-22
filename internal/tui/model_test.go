@@ -236,7 +236,7 @@ func TestHelpTogglesWithQuestionMark(t *testing.T) {
 	short := m.View().Content
 	m.Update(press("?"))
 	full := m.View().Content
-	if full == short || !strings.Contains(full, "quit") || !strings.Contains(full, "back") {
+	if full == short || !strings.Contains(full, "quit") || !strings.Contains(full, "filter") {
 		t.Errorf("View() after ? =\n%s\nwant the full key help", full)
 	}
 	m.Update(press("?"))

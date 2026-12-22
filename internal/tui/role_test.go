@@ -42,7 +42,6 @@ func TestHeaderShowsEngineVersionAndRole(t *testing.T) {
 		i    aws.Instance
 		want string
 	}{
-		{"instance", plain, "Instance"},
 		{"replica", replica, "Replica"},
 		{"writer", member("db-w", "c1"), "Writer"},
 		{"reader", member("db-r", "c1"), "Reader"},
@@ -343,5 +342,17 @@ func TestRoleShowsAt80ColumnsWithLongIDAndVersion(t *testing.T) {
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	if l := line(d.view(), i.ID); !strings.Contains(l, "· Reader") || lipgloss.Width(l) > 80 {
 		t.Errorf("header %q at 80 columns, want the role kept and the line within 80 (B13)", l)
+	}
+}
+
+// A standalone instance has no role worth naming: the breadcrumb leaves
+// it out rather than repeat "Instance" (B13).
+func TestStandaloneInstanceShowsNoRole(t *testing.T) {
+	i := viewInst()
+	i.EngineVersion = "16.3"
+	d := open(t, clusterFake(i))
+	h := line(d.view(), i.ID+" ·")
+	if !strings.Contains(h, "postgres 16.3") || strings.Contains(h, "Instance") || strings.Contains(h, "role") {
+		t.Errorf("header %q, want the engine version and no role (B13)", h)
 	}
 }

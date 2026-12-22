@@ -72,12 +72,12 @@ func barKeys(k *keyMap) map[string]*key.Binding {
 	return map[string]*key.Binding{
 		"Quit": &k.Quit, "Help": &k.Help, "Back": &k.Back, "Refresh": &k.Refresh,
 		"Up": &k.Up, "Filter": &k.Filter, "Open": &k.Open, "Return": &k.Return,
-		"Window": &k.Window, "PageUp": &k.PageUp, "Copy": &k.Copy, "Zone": &k.Zone,
+		"Window": &k.Window, "Copy": &k.Copy, "Zone": &k.Zone,
 		"Left": &k.Left, "Wait": &k.Wait,
 	}
 }
 
-func TestKeyBarListsEveryEnabledKey(t *testing.T) {
+func TestKeyBarListsEveryOfferedKey(t *testing.T) {
 	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{viewInst()}}})
 	d.settleAll()
 	screens := map[string]*driver{"list": d, "instance": open(t, fakeDetail()), "detail": openDetail(t, fakeDetail(), func(*Config) {})}
@@ -90,8 +90,8 @@ func TestKeyBarListsEveryEnabledKey(t *testing.T) {
 		for field, b := range barKeys(&d.m.keys) {
 			h := b.Help()
 			item := h.Key + " " + h.Desc
-			if got := slices.Contains(items, item); got != b.Enabled() {
-				t.Errorf("%s: %s enabled %v, but the key bar %q shows %q: %v", name, field, b.Enabled(), bar, item, got)
+			if got := slices.Contains(items, item); got != offered(*b) {
+				t.Errorf("%s: %s offered %v, but the key bar %q shows %q: %v", name, field, offered(*b), bar, item, got)
 			}
 		}
 	}

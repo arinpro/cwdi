@@ -14,18 +14,24 @@ import (
 )
 
 // chartGeom is the load chart's layout at the terminal's width: what
-// loadPanel draws, and what the cursor's keys and a click on the chart
-// map through, so they can't disagree about which column is which.
+// loadPanel draws, and what the cursor's keys, a click on the chart and
+// the time axis map through, so they can't disagree about which bar is
+// which.
 type chartGeom struct {
 	spec chart.Spec
 	// labels name spec's bands; all names every band of the load, which
 	// the legend lists even when one wait is shown alone.
 	labels, all []string
 	// gutter is the y-axis labels' width; the plot starts one cell after.
-	gutter           int
-	scale            float64
-	top, mid, zero   string
-	start, end       time.Time // the first and last columns' instants
+	gutter         int
+	scale          float64
+	top, mid, zero string
+	// start and end are the first and last points' instants, or the
+	// range's with fewer than two points: what the readout's time layout
+	// is chosen for.
+	start, end time.Time
+	// layout is how Plot lays the points out as bars.
+	layout           chart.Layout
 	firstAt          []time.Time
 	totalAtEachPoint []float64 // NaN where Total is missing
 }
@@ -68,37 +74,35 @@ func (m *Model) chartGeometry() chartGeom {
 			g.totalAtEachPoint[i] = p.Value
 		}
 	}
-	// The same instants the x-axis labels (xAxis).
 	g.start, g.end = v.loadBounds.Start, v.loadBounds.End
 	if len(total) > 1 {
 		g.start, g.end = total[0].Time, total[len(total)-1].Time
 	}
+	g.layout = chart.Lay(chart.Points(g.spec), g.spec.Width)
 	return g
 }
 
-// column is the plot column standing for instant t, as the x-axis maps
-// them: column x stands for start + (end-start)·x/(width-1). An instant
-// outside the chart takes the nearer end's column.
-func (g chartGeom) column(t time.Time) int {
-	w := g.spec.Width
-	if w <= 1 || !g.end.After(g.start) {
-		return max(0, w-1)
+// bar is the bar holding instant t: the one averaging the last point at
+// or before it. An instant outside the chart takes the nearer end's bar.
+func (g chartGeom) bar(t time.Time) int {
+	p, _ := slices.BinarySearchFunc(g.firstAt, t, func(at, t time.Time) int { return at.Compare(t) })
+	if p == len(g.firstAt) || !g.firstAt[p].Equal(t) {
+		p-- // the point before t
 	}
-	f := float64(t.Sub(g.start)) / float64(g.end.Sub(g.start)) * float64(w-1)
-	return min(w-1, max(0, int(math.Round(f))))
+	return g.layout.BarOf(p)
 }
 
-// timeAt is the instant column x stands for: column's inverse.
-func (g chartGeom) timeAt(x int) time.Time {
-	w := g.spec.Width
-	if w <= 1 {
-		return g.end
+// barTime is bar k's instant: its first point's, which the cursor keeps.
+func (g chartGeom) barTime(k int) time.Time {
+	lo, _ := g.layout.Points(k)
+	if lo >= len(g.firstAt) {
+		return time.Time{}
 	}
-	return g.start.Add(time.Duration(float64(g.end.Sub(g.start)) * float64(x) / float64(w-1)))
+	return g.firstAt[lo]
 }
 
-// reading is what the cursor's column holds: its first point's instant,
-// each band's average over the column's points as Plot drew it (NaN for
+// reading is what the cursor's bar holds: its first point's instant,
+// each band's average over the bar's points as Plot drew it (NaN for
 // none), and the total's; gap says no band has a value there.
 type reading struct {
 	at     time.Time
@@ -107,10 +111,10 @@ type reading struct {
 	gap    bool
 }
 
-// read reads column x through chart.Span, the rule Resample averages
-// by, so the readout is what the bars show.
-func (g chartGeom) read(x int) reading {
-	lo, hi := chart.Span(x, len(g.firstAt), g.spec.Width)
+// read reads bar k through the layout Plot averaged by, so the readout
+// is what the bar shows.
+func (g chartGeom) read(k int) reading {
+	lo, hi := g.layout.Points(k)
 	r := reading{values: make([]float64, len(g.spec.Series)), gap: true}
 	if lo < len(g.firstAt) {
 		r.at = g.firstAt[lo]
@@ -145,23 +149,25 @@ func (g chartGeom) read(x int) reading {
 	return r
 }
 
-// moveCursor moves the chart's cursor by one column, or shows it on the
-// newest column (B18). It does nothing without load to read.
+// moveCursor moves the chart's cursor by one bar, or shows it on the
+// newest bar (B18). It does nothing without load to read.
 func (m *Model) moveCursor(by int) {
 	v := &m.view
 	if !v.load.have || !anyPoint(v.load.data.Total) {
 		return
 	}
 	g := m.chartGeometry()
+	last := g.layout.Count() - 1
 	if !v.cursorOn {
-		v.cursorOn, v.cursorAt = true, g.timeAt(g.spec.Width-1)
+		v.cursorOn, v.cursorAt = true, g.barTime(last)
 	} else {
-		v.cursorAt = g.timeAt(min(g.spec.Width-1, max(0, g.column(v.cursorAt)+by)))
+		v.cursorAt = g.barTime(min(last, max(0, g.bar(v.cursorAt)+by)))
 	}
 	m.syncKeys()
 }
 
-// chartClick puts the cursor on the plot column under a click at x, y,
+// chartClick puts the cursor on the bar under a click at x, y, or the
+// nearest one for a click between bars,
 // and reports whether the click was on the plot. It reads the screen
 // render draws, as click does: a plot line sits between the chart's
 // title and its tick line, and starts with the y-axis's label or blanks.
@@ -200,7 +206,7 @@ func (m *Model) chartClick(x, y int) bool {
 	if col < 0 || col >= g.spec.Width {
 		return false
 	}
-	v.cursorOn, v.cursorAt = true, g.timeAt(col)
+	v.cursorOn, v.cursorAt = true, g.barTime(g.layout.Nearest(col))
 	m.syncKeys()
 	return true
 }

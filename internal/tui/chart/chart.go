@@ -48,20 +48,23 @@ type Spec struct {
 // cell's owner, a series index, Empty, LineCell or Gap, for colouring.
 //
 // Values that aren't finite count as missing, and negative ones as zero,
-// point by point; then each series is resampled to the width. A column
-// where every series is missing is a gap: blank, with Gap in its bottom
-// cell; one missing among others counts as nothing. The scale runs from 0
-// to the largest of the tallest column, the line and Min. A cell holding more
+// point by point; then the points are drawn as separate bars, laid out
+// as Lay says, each series averaged over a bar's points. A bar where
+// every series is missing is a gap: blank, with Gap in its bottom cells;
+// one missing among others counts as nothing. The columns between bars
+// are empty. The scale runs from 0 to the largest of the tallest bar,
+// the line and Min. A cell holding more
 // than one band shows the fill of all of them and belongs to the band at
 // its top. The line is drawn in the row holding its level, only in cells
 // nothing else holds: a band reaching that row keeps its block, so every
 // load is drawn exactly and the line breaks there, and a gap keeps its
-// mark. A line that isn't finite or positive is none.
+// mark; it runs across the columns between bars. A line that isn't
+// finite or positive is none.
 func Plot(s Spec) (lines []string, owners [][]int) {
 	if s.Width <= 0 || s.Height <= 0 {
 		return nil, nil
 	}
-	cols, gaps, line, scale := prepare(s)
+	p := prepare(s)
 
 	grid := make([][]rune, s.Height) // grid[0] is the bottom row
 	owners = make([][]int, s.Height)
@@ -72,21 +75,23 @@ func Plot(s Spec) (lines []string, owners [][]int) {
 			grid[r][x], owners[r][x] = ' ', Empty
 		}
 	}
-	for x := range s.Width {
-		if gaps[x] {
-			grid[0][x], owners[0][x] = gapGlyph, Gap
-		}
+	perUnit := 0.0
+	if p.scale > 0 {
+		perUnit = float64(s.Height*8) / p.scale // eighths of a cell per unit
 	}
-	if scale > 0 {
-		perUnit := float64(s.Height*8) / scale // eighths of a cell per unit
-		for x := range s.Width {
-			if !gaps[x] {
-				fillColumn(grid, owners, x, cols, perUnit)
+	for k := range p.layout.Count() {
+		lo, hi := p.layout.Cols(k)
+		for x := lo; x < hi; x++ {
+			switch {
+			case p.gaps[k]:
+				grid[0][x], owners[0][x] = gapGlyph, Gap
+			case perUnit > 0:
+				fillColumn(grid, owners, x, k, p.bars, perUnit)
 			}
 		}
-		if line > 0 {
-			drawLine(grid, owners, line, perUnit)
-		}
+	}
+	if perUnit > 0 && p.line > 0 {
+		drawLine(grid, owners, p.line, perUnit)
 	}
 
 	lines = make([]string, s.Height)
@@ -129,66 +134,71 @@ func height(v float64) float64 {
 }
 
 // Scale is the value at the top of the chart Plot draws for s: the
-// largest of its tallest column, once resampled to the width, the line
-// and Min. A caption naming the chart's top should use it, not the raw
-// points, which a narrow chart averages.
+// largest of its tallest bar, once points are averaged into bars, the
+// line and Min. A caption naming the chart's top should use it, not the
+// raw points, which a narrow chart averages.
 func Scale(s Spec) float64 {
 	if s.Width <= 0 {
 		return 0
 	}
-	_, _, _, scale := prepare(s)
-	return scale
+	return prepare(s).scale
 }
 
-// prepare is the part of Plot that Scale shares: each series cleaned onto
-// one time axis and resampled to the width, the columns that are gaps,
-// the usable line, and the scale.
-func prepare(s Spec) (cols [][]float64, gaps []bool, line, scale float64) {
-	points := 0 // the shared time axis's length
+// Points is the length of the time axis s's series share: the longest
+// series. Lay(Points(s), s.Width) is the layout Plot draws s with.
+func Points(s Spec) int {
+	n := 0
 	for _, se := range s.Series {
-		points = max(points, len(se.Values))
+		n = max(n, len(se.Values))
 	}
-	cols = make([][]float64, len(s.Series))
+	return n
+}
+
+// prepared is the part of Plot that Scale shares.
+type prepared struct {
+	layout Layout
+	bars   [][]float64 // bars[i][k] is series i's value in bar k
+	gaps   []bool      // gaps[k]: every series is missing in bar k
+	line   float64     // the usable line; 0 is none
+	scale  float64
+}
+
+// prepare cleans each series onto one time axis and averages it into
+// bars, and works out the gaps, the usable line and the scale.
+func prepare(s Spec) prepared {
+	p := prepared{layout: Lay(Points(s), s.Width), bars: make([][]float64, len(s.Series))}
 	for i, se := range s.Series {
-		cols[i] = Resample(clean(se.Values, points), s.Width)
+		p.bars[i] = barValues(clean(se.Values, Points(s)), p.layout)
 	}
-	totals, gaps := stack(cols, s.Width)
-	line = s.Line
-	if !present(line) || line < 0 {
-		line = 0
+	p.gaps = make([]bool, p.layout.Count())
+	p.line = s.Line
+	if !present(p.line) || p.line < 0 {
+		p.line = 0
 	}
-	scale = line
+	p.scale = p.line
 	if present(s.Min) && s.Min > 0 {
-		scale = max(scale, s.Min)
+		p.scale = max(p.scale, s.Min)
 	}
-	for _, t := range totals {
-		scale = max(scale, t)
-	}
-	return cols, gaps, line, scale
-}
-
-// stack returns each column's total and whether every series is missing
-// there.
-func stack(cols [][]float64, width int) (totals []float64, gaps []bool) {
-	totals, gaps = make([]float64, width), make([]bool, width)
-	for x := range width {
-		gaps[x] = true
-		for _, c := range cols {
-			totals[x] += height(c[x])
-			gaps[x] = gaps[x] && !present(c[x])
+	for k := range p.gaps {
+		total := 0.0
+		p.gaps[k] = true
+		for _, b := range p.bars {
+			total += height(b[k])
+			p.gaps[k] = p.gaps[k] && !present(b[k])
 		}
+		p.scale = max(p.scale, total)
 	}
-	return totals, gaps
+	return p
 }
 
-// fillColumn draws column x's bands. Band boundaries are rounded
+// fillColumn draws bar k's bands in column x. Band boundaries are rounded
 // cumulatively, so each band's height is as close as the glyphs allow
 // without drift. x is never a gap, so there is at least one series.
-func fillColumn(grid [][]rune, owners [][]int, x int, cols [][]float64, perUnit float64) {
-	bounds := make([]int, len(cols)) // the top of each band, in eighths
+func fillColumn(grid [][]rune, owners [][]int, x, k int, bars [][]float64, perUnit float64) {
+	bounds := make([]int, len(bars)) // the top of each band, in eighths
 	cum := 0.0
-	for i, c := range cols {
-		cum += height(c[x])
+	for i, b := range bars {
+		cum += height(b[k])
 		bounds[i] = int(math.Round(cum * perUnit))
 	}
 	total := bounds[len(bounds)-1]
@@ -236,43 +246,4 @@ func Row(level, scale float64, height int) int {
 	}
 	r := min(height-1, lineRow(level, float64(height*8)/scale))
 	return height - 1 - r
-}
-
-// Resample fits values to width points: each point averages the values
-// in its share of the input, ignoring missing ones (NaN or infinite), and
-// is missing (NaN) only when all of them are. With fewer values than points, each value
-// is stretched over several. A width of 0 or less gives no points.
-func Resample(values []float64, width int) []float64 {
-	out := make([]float64, max(0, width))
-	for j := range out {
-		lo, hi := bucket(j, len(values), width)
-		sum, n := 0.0, 0
-		for _, v := range values[lo:hi] {
-			if present(v) {
-				sum += v
-				n++
-			}
-		}
-		out[j] = math.NaN()
-		if n > 0 {
-			out[j] = sum / float64(n)
-		}
-	}
-	return out
-}
-
-// Span is the range [lo, hi) of n values on a time axis that column j of
-// a chart width columns wide draws: the values Resample averages into
-// it. A caller reading a column, such as a cursor, uses it so what it
-// reads is what Plot drew. With no values it is empty.
-func Span(j, n, width int) (lo, hi int) { return bucket(j, n, width) }
-
-// bucket is the range of n input values that output point j of width
-// covers: at least one value when there are any.
-func bucket(j, n, width int) (lo, hi int) {
-	if n == 0 {
-		return 0, 0
-	}
-	lo, hi = j*n/width, (j+1)*n/width
-	return lo, max(hi, lo+1)
 }

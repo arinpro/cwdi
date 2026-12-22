@@ -30,7 +30,7 @@ func TestLoadTextMarksLoadsUnderAHundredth(t *testing.T) {
 	}
 }
 
-// The SQL detail's border names the row's load as its Top SQL row does.
+// The SQL detail's load row names the row's load as its Top SQL row does.
 func TestDetailMarksALoadUnderAHundredth(t *testing.T) {
 	f := fakeDetail()
 	rows := slices.Clone(f.TopSQLResult.Rows)
@@ -39,7 +39,7 @@ func TestDetailMarksALoadUnderAHundredth(t *testing.T) {
 	}
 	f.TopSQLResult.Rows = rows
 	d := openDetail(t, f, func(*Config) {})
-	if v := plain(d.view()); !strings.Contains(v, "<0.01 AAS · ") {
-		t.Errorf("detail border lacks <0.01 AAS:\n%s", v)
+	if l := line(d.view(), "load "); !strings.Contains(l, "<0.01 AAS") {
+		t.Errorf("detail load row %q lacks <0.01 AAS", l)
 	}
 }
