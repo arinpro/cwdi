@@ -122,10 +122,10 @@ console does when you pick a wait; the legend dims the others. Top SQL
 then lists only statements with load in that wait, with that wait's part
 as their load; `other` is load outside the chart's named waits. It reads
 the per-wait split the Top SQL call already returns, so it makes no
-call, and can only list statements that call returned: a wait the chart
-names but top SQL doesn't shows no statements. The two calls each take
-their own top waits, so when the chart names a wait top SQL doesn't
-split out, `other` can't be told apart and says so. The SQL detail still
+call, and can only list statements that call returned. The two calls
+each take their own top waits: when the chart names a wait top SQL
+doesn't split out, that wait, and `other`, can't be told apart, and top
+SQL says so rather than list a wrong share. The SQL detail still
 shows the whole statement. A new range shows all waits again.
 
 The key bar shows every key from 150 columns; a narrower terminal drops

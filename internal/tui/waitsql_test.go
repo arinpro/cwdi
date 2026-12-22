@@ -104,7 +104,26 @@ func TestAWaitTopSQLDoesntNameShowsNoStatements(t *testing.T) {
 	d := open(t, f)
 	d.resize(120, 40)
 	presses(d, "w", 3) // LWLock:BufferContent, which top SQL doesn't name
-	if !strings.Contains(plain(d.view()), "no statement has load in LWLock:BufferContent · w/W for all waits") {
+	// Statements may have load in it that top SQL's split doesn't show:
+	// it says it can't tell, not that there's none.
+	v := plain(d.view())
+	if !strings.Contains(v, "top SQL doesn't split out LWLock:BufferContent") || strings.Contains(v, "no statement has load") {
+		t.Errorf("view lacks why the wait lists nothing:\n%s", v)
+	}
+}
+
+// A wait top SQL splits out but no statement has load in says so.
+func TestASplitWaitWithNoLoadSaysNoStatement(t *testing.T) {
+	f := fakeWith(viewInst())
+	sql := waitSQL()
+	for k := range sql.Rows {
+		sql.Rows[k].ByWait[1] = 0 // no load in IO:DataFileRead
+	}
+	f.TopSQLResult = sql
+	d := open(t, f)
+	d.resize(120, 40)
+	presses(d, "w", 2)
+	if !strings.Contains(plain(d.view()), "no statement has load in IO:DataFileRead · w/W for all waits") {
 		t.Errorf("view lacks the empty message:\n%s", plain(d.view()))
 	}
 }

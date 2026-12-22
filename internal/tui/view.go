@@ -191,8 +191,8 @@ func (m *Model) loadRows() []aws.SQLRow {
 		return rows
 	}
 	waits := m.sqlWaits()
-	if v.only == "other" && m.unsplit() != "" {
-		return nil // other can't be told apart: sqlPanel says why
+	if m.unsplit() != "" {
+		return nil // the wait can't be told apart: sqlPanel says why
 	}
 	part := func(r aws.SQLRow) float64 {
 		at := func(k int) float64 {
@@ -244,13 +244,21 @@ func (m *Model) sqlWaits() []string {
 	return waits
 }
 
-// unsplit is the first wait the chart names that Top SQL doesn't split
-// its rows by, or "". The two calls each take their own top waits, so a
-// statement's load in such a wait is in no part Top SQL gives: it can't
-// be told apart from other.
+// unsplit is the wait the chart names that Top SQL doesn't split its
+// rows by and that the wait shown alone needs, or "". The two calls each
+// take their own top waits, so a statement's load in such a wait is in
+// no part Top SQL gives: shown alone, it can't be told; under other, it
+// can't be told apart from other.
 func (m *Model) unsplit() string {
+	v := &m.view
 	waits := m.sqlWaits()
-	_, labels := loadSeries(m.view.load.data)
+	if v.only != "other" {
+		if v.only != "" && !slices.Contains(waits, v.only) {
+			return v.only
+		}
+		return ""
+	}
+	_, labels := loadSeries(v.load.data)
 	for _, l := range labels {
 		if l != "other" && !slices.Contains(waits, l) {
 			return l
@@ -520,8 +528,11 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 	switch {
 	case !p.have:
 		return m.st.box(m.width, n, title, right, out, true) // the view's keys act here
-	case len(rows) == 0 && v.only == "other" && m.unsplit() != "":
-		why := "top SQL doesn't split out " + m.unsplit() + ", so its other can't be told apart"
+	case len(rows) == 0 && m.unsplit() != "":
+		why := "top SQL doesn't split out " + m.unsplit() + ", so its statements can't be told"
+		if v.only == "other" {
+			why = "top SQL doesn't split out " + m.unsplit() + ", so its other can't be told apart"
+		}
 		return m.st.box(m.width, 0, title, right, append(out, why+m.st.dim.Render(" · w/W for all waits")), true)
 	case len(rows) == 0 && v.only != "" && len(m.loadRows()) == 0:
 		return m.st.box(m.width, 0, title, right, append(out, "no statement has load in "+v.only+m.st.dim.Render(" · w/W for all waits")), true)
