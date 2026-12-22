@@ -103,7 +103,8 @@ Option C. The header shows the AWS account that owns the instances:
 `account 123456789012`. cwdi reads it from `DBInstanceArn` in the
 `rds:DescribeDBInstances` responses it already receives: the listing's
 pages, or the filtered listing `--instance` makes, from any instance in
-them before the engine filter. The account is the ARN's fifth field and
+them before the engine filter; an `--instance` of an unsupported engine
+still gives its account with the error. The account is the ARN's fifth field and
 must be twelve digits. The first ARN that passes gives the account; if
 none does, the header shows no account, as for an empty listing. No call, client,
 permission or allow-list entry is added.
@@ -111,8 +112,9 @@ permission or allow-list entry is added.
 The header shows `account …` while the first listing is in flight. When a
 listing ends without one (an error, or a region with no instances), it
 shows no account, and the next listing tries again. Once known, it stays
-for the session: the region and credentials don't change. There is no
-alias.
+for the session: the region and credentials don't change. A narrow header
+drops the profile before the account, so it stays at 80 columns (B17).
+There is no alias.
 
 We rejected A and B because each adds a client and a call per start for
 something the listing already tells us. Against AWS, STS names the same
