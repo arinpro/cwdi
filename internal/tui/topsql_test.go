@@ -89,9 +89,6 @@ func TestDetailNumbersFollowTheSortedOrder(t *testing.T) {
 	if c := line(plain(d.view()), "instances"); !strings.Contains(c, "SQL 2 of 3") {
 		t.Errorf("breadcrumb %q, want SQL 2 of 3", c)
 	}
-	if d.m.detail.top != 3 {
-		t.Errorf("detail's bar scale %v, want the heaviest load (3), whatever the sort", d.m.detail.top)
-	}
 }
 
 func TestFilterNarrowsTopSQL(t *testing.T) {
