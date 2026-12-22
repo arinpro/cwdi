@@ -101,29 +101,28 @@ func placedAxis(start, end time.Time, width int, loc *time.Location, layout stri
 // xAxis is the load chart's x-axis, as wide as its plot, in the zone
 // shown. Its labels are laid out for the range asked for (B8). With
 // points, it runs from the first bar's instant at its column to the
-// last bar's at its column, every tick sits at the start of the bar
-// that holds its instant, and the cells after the last bar continue the
-// line. With no points, there are no bars to place, so it spans the
+// last bar's at its column, and the cells after the last bar continue
+// the line. As on the console, a label sits where its time falls, so
+// with points grouped into bars its tick can fall between two of them;
+// the cursor's readout gives a bar's own time. One bar is labelled with
+// its time alone. With no points, there are no bars, so it spans the
 // range.
 func (m *Model) xAxis(g chartGeom) (ticks, labels string) {
 	b := m.view.loadBounds
 	width := g.spec.Width
 	layout := timeLayout(b.Start, b.End, m.location())
 	last := g.layout.Count() - 1
-	if last < 1 {
+	switch {
+	case last < 0:
 		return xAxis(b.Start, b.End, width, m.location(), layout)
+	case last == 0:
+		// One bar, drawn at the left: its own time, or it would read as
+		// the range's start.
+		lw := min(width, len(layout)) // one label's width: just the one
+		ticks, labels = xAxis(g.barTime(0), g.barTime(0), lw, m.location(), layout)
+		return ticks + strings.Repeat("─", width-lw), labels + strings.Repeat(" ", width-lw)
 	}
 	at, _ := g.layout.Cols(last)
-	// A label is ticked at the start of the bar holding its instant, as
-	// the bars are laid out, not where the even spread rounds it to: a
-	// point's own column can be a gap when points share a bar.
-	place := func(t time.Time, x int) int {
-		if t.Before(g.firstAt[0]) {
-			return x
-		}
-		lo, _ := g.layout.Cols(g.bar(t))
-		return lo
-	}
-	ticks, labels = placedAxis(g.barTime(0), g.barTime(last), at+1, m.location(), layout, place)
+	ticks, labels = xAxis(g.barTime(0), g.barTime(last), at+1, m.location(), layout)
 	return ticks + strings.Repeat("─", width-at-1), labels + strings.Repeat(" ", width-at-1)
 }

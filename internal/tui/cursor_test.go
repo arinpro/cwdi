@@ -3,7 +3,6 @@ package tui
 import (
 	"errors"
 	"math"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -561,23 +560,24 @@ func TestClickInAGapPicksTheNearestBar(t *testing.T) {
 	}
 }
 
-func TestBarsLineUpWithTheAxis(t *testing.T) {
-	checkTicksOnBars(t, openChart(t))
+func TestTicksSitWhereTheirTimeFalls(t *testing.T) {
+	checkTicksByTime(t, openChart(t))
 }
 
-// With more points than bars, a label's instant is often a point inside
-// a bar, or between points: its tick still sits where that bar starts.
-func TestTicksSitOnTheirBarWhenPointsAreGrouped(t *testing.T) {
+// With more points than bars, as on the console, a label is placed by
+// its time, so its tick may fall between bars, but never more than a
+// bar from the bar holding its time.
+func TestTicksSitWhereTheirTimeFallsWhenPointsAreGrouped(t *testing.T) {
 	f := fakeWith(viewInst())
-	f.LoadResult = loadOver(testNow.Add(-3*time.Hour), testNow)
 	f.LoadResult.Total = spread(testNow.Add(-3*time.Hour), testNow, 181)
 	f.LoadResult.Other = f.LoadResult.Total
+	f.LoadResult.ByWait = nil
 	d := open(t, f)
 	d.resize(120, 40)
-	if n := len(barStarts(d)); n >= 181 {
+	if n := d.m.chartGeometry().layout.Count(); n >= 181 {
 		t.Fatalf("%d bars for 181 points: want them grouped", n)
 	}
-	checkTicksOnBars(t, d)
+	checkTicksByTime(t, d)
 }
 
 // spread is n points of load 1 from start to end.
@@ -589,27 +589,55 @@ func spread(start, end time.Time, n int) []aws.Point {
 	return p
 }
 
-// checkTicksOnBars fails unless every tick on d's time axis sits where a
-// bar starts, and the last on the newest bar.
-func checkTicksOnBars(t *testing.T, d *driver) {
+// checkTicksByTime fails unless each tick on d's time axis is within a
+// bar of the bar holding its label's time, and the first and last ticks
+// are on the oldest and newest bars.
+func checkTicksByTime(t *testing.T, d *driver) {
 	t.Helper()
-	starts := barStarts(d)
-	ticks := strings.TrimLeft(line(d.view(), "┬"), " ") // the plot's first column has a tick
+	g := d.m.chartGeometry()
+	ticks, labels := d.m.xAxis(g)
+	tr, lr := []rune(ticks), []rune(labels)
 	var at []int
-	for x, r := range []rune(ticks) {
+	for x, r := range tr {
 		if r == '┬' {
 			at = append(at, x)
 		}
 	}
-	if len(at) == 0 {
-		t.Fatalf("tick line %q has no ticks", ticks)
+	if len(at) < 2 {
+		t.Fatalf("tick line %q has %d ticks, want at least 2", ticks, len(at))
 	}
+	if first, _ := g.layout.Cols(0); at[0] != first {
+		t.Errorf("first tick at %d, want on the oldest bar at %d", at[0], first)
+	}
+	if last, _ := g.layout.Cols(g.layout.Count() - 1); at[len(at)-1] != last {
+		t.Errorf("last tick at %d, want on the newest bar at %d", at[len(at)-1], last)
+	}
+	const lw = len("15:04")
 	for _, x := range at {
-		if !slices.Contains(starts, x) {
-			t.Errorf("a tick at column %d, but bars start at %v: each label must sit on its bar", x, starts)
+		// Labels are clamped inside the axis, which ends at the newest bar.
+		from := min(max(0, x-lw/2), max(0, at[len(at)-1]+1-lw))
+		clock, err := time.ParseInLocation("15:04", string(lr[from:from+lw]), time.UTC)
+		if err != nil {
+			t.Fatalf("label under the tick at %d: %v", x, err)
+		}
+		y, m, day := testNow.Date()
+		when := time.Date(y, m, day, clock.Hour(), clock.Minute(), 0, 0, time.UTC)
+		k := g.bar(when)
+		if near := g.layout.Nearest(x); near < k-1 || near > k+1 {
+			t.Errorf("the tick for %s is at column %d, by bar %d; its time is in bar %d", when.Format("15:04"), x, near, k)
 		}
 	}
-	if at[len(at)-1] != starts[len(starts)-1] {
-		t.Errorf("the last tick is at %d, want the newest bar's %d", at[len(at)-1], starts[len(starts)-1])
+}
+
+// One bar is labelled with its own time, not the range's: drawn at the
+// left, it would otherwise read as the range's start.
+func TestALoneBarIsLabelledWithItsOwnTime(t *testing.T) {
+	f := fakeWith(viewInst())
+	at := testNow.Add(-2 * time.Minute)
+	f.LoadResult = aws.Load{Total: []aws.Point{{Time: at, Value: 1}}, Other: []aws.Point{{Time: at, Value: 1}}}
+	d := open(t, f)
+	d.resize(120, 40)
+	if l := strings.TrimSpace(unframe(plain(xLabels(t, d.view())))); l != at.Format("15:04") {
+		t.Errorf("x-axis labels %q under a lone bar at %s, want only its time", l, at.Format("15:04"))
 	}
 }
