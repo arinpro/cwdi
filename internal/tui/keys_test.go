@@ -73,7 +73,7 @@ func barKeys(k *keyMap) map[string]*key.Binding {
 		"Quit": &k.Quit, "Help": &k.Help, "Back": &k.Back, "Refresh": &k.Refresh,
 		"Up": &k.Up, "Filter": &k.Filter, "Open": &k.Open, "Return": &k.Return,
 		"Window": &k.Window, "PageUp": &k.PageUp, "Copy": &k.Copy, "Zone": &k.Zone,
-		"Left": &k.Left,
+		"Left": &k.Left, "Wait": &k.Wait,
 	}
 }
 

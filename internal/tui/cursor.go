@@ -26,7 +26,6 @@ type chartGeom struct {
 	scale            float64
 	top, mid, zero   string
 	start, end       time.Time // the first and last columns' instants
-	points           int       // the values on the time axis
 	firstAt          []time.Time
 	totalAtEachPoint []float64 // NaN where Total is missing
 }
@@ -60,7 +59,6 @@ func (m *Model) chartGeometry() chartGeom {
 		break
 	}
 	total := v.load.data.Total
-	g.points = len(total)
 	g.firstAt = make([]time.Time, len(total))
 	g.totalAtEachPoint = make([]float64, len(total))
 	for i, p := range total {
@@ -112,7 +110,7 @@ type reading struct {
 // read reads column x through chart.Span, the rule Resample averages
 // by, so the readout is what the bars show.
 func (g chartGeom) read(x int) reading {
-	lo, hi := chart.Span(x, g.points, g.spec.Width)
+	lo, hi := chart.Span(x, len(g.firstAt), g.spec.Width)
 	r := reading{values: make([]float64, len(g.spec.Series)), gap: true}
 	if lo < len(g.firstAt) {
 		r.at = g.firstAt[lo]
@@ -229,25 +227,7 @@ func (s styles) readout(when string, labels []string, r reading, colours map[str
 		}
 		return strings.Join(items, "  ")
 	}
-	fits := func(l string) bool { return width <= 0 || lipgloss.Width(l) <= width }
-	if l := draw(labels, shown, 0); fits(l) {
-		return l
-	}
-	names := eventNames(labels)
-	if l := draw(names, shown, 0); fits(l) {
-		return l
-	}
-	// The waits are all but a last "other", which stays, as in the legend.
-	waits, other := shown, []int(nil)
-	if n := len(shown); n > 0 && labels[shown[n-1]] == "other" {
-		waits, other = shown[:n-1], shown[n-1:]
-	}
-	for keep := len(waits) - 1; keep >= 0; keep-- {
-		if l := draw(names, append(slices.Clone(waits[:keep]), other...), len(waits)-keep); fits(l) {
-			return l
-		}
-	}
-	return truncate(draw(names, other, len(waits)), width)
+	return narrow(labels, shown, draw, width)
 }
 
 // stepWait shows the next wait alone, in the legend's order with other
@@ -269,4 +249,29 @@ func (m *Model) stepWait(by int) {
 	if k < len(labels) {
 		v.only = labels[k]
 	}
+}
+
+// narrow is the longest of draw's forms that fits width, as the legend
+// and the readout narrow: every label shown in full, then as event
+// names, then dropping waits from the end for a "+n", keeping a last
+// "other". shown indexes labels.
+func narrow(labels []string, shown []int, draw func(names []string, keep []int, dropped int) string, width int) string {
+	fits := func(l string) bool { return width <= 0 || lipgloss.Width(l) <= width }
+	if l := draw(labels, shown, 0); fits(l) {
+		return l
+	}
+	names := eventNames(labels)
+	if l := draw(names, shown, 0); fits(l) {
+		return l
+	}
+	waits, other := shown, []int(nil)
+	if n := len(shown); n > 0 && labels[shown[n-1]] == "other" {
+		waits, other = shown[:n-1], shown[n-1:]
+	}
+	for keep := len(waits) - 1; keep >= 0; keep-- {
+		if l := draw(names, append(slices.Clone(waits[:keep]), other...), len(waits)-keep); fits(l) {
+			return l
+		}
+	}
+	return truncate(draw(names, other, len(waits)), width)
 }

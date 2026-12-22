@@ -344,7 +344,6 @@ func (m *Model) syncKeys() {
 	}
 	set(onList, &m.keys.Back)
 	set(onList || live, &m.keys.Filter)
-	// Esc clears a kept filter before it leaves the view.
 	// Esc hides the chart's cursor first, then clears a kept filter,
 	// before it leaves the view.
 	m.keys.Return.SetHelp("esc", "back")
@@ -696,8 +695,8 @@ func (m *Model) shortKeys(room int) string {
 		if lipgloss.Width(line) <= room {
 			break
 		}
-		if drop.Help() == m.keys.Return.Help() && m.screen == screenInstance && m.view.filter != "" {
-			continue // Esc clears the kept filter: the bar must say so
+		if drop.Help() == m.keys.Return.Help() && m.screen == screenInstance && (m.view.filter != "" || m.view.cursorOn) {
+			continue // Esc hides the cursor or clears the filter: the bar must say so
 		}
 		on = slices.DeleteFunc(on, func(b key.Binding) bool { return b.Help() == drop.Help() })
 		line = m.keyItems(on, true)

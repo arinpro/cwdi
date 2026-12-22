@@ -349,7 +349,9 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
 	m.view.sql = panel[aws.TopSQL]{id: noFetch}
 	m.view.cursor = 0
-	m.view.cursorOn = false
+	// A new range starts on the whole chart: its waits, and so what
+	// other means, are the new range's.
+	m.view.cursorOn, m.view.only = false, ""
 	m.syncKeys()
 	if wasFixed && !r.IsFixed() {
 		m.view.gen++ // a tick still due from before the fixed range is void

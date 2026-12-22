@@ -311,8 +311,12 @@ func TestCursorResetsOnANewRange(t *testing.T) {
 func TestCursorResetsOnANewInstance(t *testing.T) {
 	d := openChart(t)
 	d.send(press("left"))
-	d.send(press("esc")) // hides the cursor
-	d.send(press("esc")) // back to the list
+	if !d.m.view.cursorOn {
+		t.Fatal("the cursor isn't on before leaving")
+	}
+	// Leave with the cursor still on, as esc would without it.
+	d.m.cancelView()
+	d.m.setScreen(screenList)
 	d.send(press("enter"))
 	d.settleAll()
 	if l := legendLine(d); strings.Contains(l, "total") {
@@ -378,5 +382,30 @@ func TestKeyBarAt120KeepsTheChartKeysAndEsc(t *testing.T) {
 	}
 	if strings.Contains(bar, "z local/UTC") {
 		t.Errorf("120-column key bar %q keeps z, the first key a narrow bar drops", bar)
+	}
+}
+
+func TestEscHidesTheCursorBeforeClearingAFilter(t *testing.T) {
+	d := openChart(t)
+	d.send(press("/"))
+	d.typeText("SELECT")
+	d.send(press("enter"))
+	d.send(press("left"))
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc hide cursor") {
+		t.Errorf("key bar %q with a filter and the cursor, want esc hide cursor", bar)
+	}
+	d.send(press("esc"))
+	if d.m.view.cursorOn || d.m.view.filter != "SELECT" {
+		t.Errorf("after esc: cursor on %v, filter %q; want the cursor off and the filter kept", d.m.view.cursorOn, d.m.view.filter)
+	}
+}
+
+// A narrow bar still says how to hide the cursor.
+func TestNarrowKeyBarKeepsEscWhileTheCursorIsOn(t *testing.T) {
+	d := openChart(t)
+	d.resize(80, 24)
+	d.send(press("left"))
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc hide cursor") {
+		t.Errorf("80-column key bar %q with the cursor on, want esc hide cursor", bar)
 	}
 }

@@ -156,3 +156,45 @@ func TestOneWaitScalesTheBarsToItsHeaviestPart(t *testing.T) {
 		t.Errorf("IO:DataFileRead's heaviest row draws %d cells, want a full bar of %d", got, full)
 	}
 }
+
+func TestAWaitKeepsTheRowCursorOnItsStatement(t *testing.T) {
+	d := openWaitSQL(t)
+	// The cursor starts on s1, first by load; under CPU it's first too,
+	// and under IO:DataFileRead, where its part is 0.1, it's last.
+	presses(d, "w", 2)
+	if r := sqlRows(d); len(r) != 3 || !strings.HasPrefix(r[2], "›") || !strings.Contains(r[2], "SELECT * FROM orders") {
+		t.Errorf("IO:DataFileRead's rows %q, want the cursor still on s1, now last", r)
+	}
+	d.send(press("G")) // still s1
+	presses(d, "w", 1) // other: s3 alone, s1 isn't listed
+	if r := sqlRows(d); len(r) != 1 || !strings.HasPrefix(r[0], "›") {
+		t.Errorf("other's rows %q, want its one row selected", r)
+	}
+}
+
+// PI names a wait with a control byte: the chart's label is sanitized,
+// and top SQL still matches it.
+func TestAWaitWithAnUnsafeNameStillFiltersTopSQL(t *testing.T) {
+	f := fakeWith(viewInst())
+	l := someLoad()
+	l.ByWait[1].Wait = "IO:Data\x1bFileRead"
+	f.LoadResult = l
+	sql := waitSQL()
+	sql.Waits[1] = "IO:Data\x1bFileRead"
+	f.TopSQLResult = sql
+	d := open(t, f)
+	d.resize(120, 40)
+	presses(d, "w", 2)
+	if n := len(sqlRows(d)); n != 3 {
+		t.Errorf("the unsafe wait lists %d rows, want 3:\n%s", n, plain(d.view()))
+	}
+}
+
+func TestANewRangeShowsAllWaitsAgain(t *testing.T) {
+	d := openWaitSQL(t)
+	presses(d, "W", 1) // other
+	d.run(d.m.applyRange(d.m.rng))
+	if d.m.view.only != "" {
+		t.Errorf("after a new range: showing %q, want all", d.m.view.only)
+	}
+}

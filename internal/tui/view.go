@@ -49,10 +49,14 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.moveCursor(-1)
 	case key.Matches(msg, m.keys.Right):
 		m.moveCursor(1)
-	case key.Matches(msg, m.keys.Wait):
-		m.stepWait(1)
-	case key.Matches(msg, m.keys.WaitBack):
-		m.stepWait(-1)
+	case key.Matches(msg, m.keys.Wait), key.Matches(msg, m.keys.WaitBack):
+		// The rows change: the cursor stays on its statement if listed.
+		id, by := m.cursorRow(), 1
+		if key.Matches(msg, m.keys.WaitBack) {
+			by = -1
+		}
+		m.stepWait(by)
+		m.keepCursorOn(id)
 	case key.Matches(msg, m.keys.Return) && m.view.filter != "":
 		// A kept filter goes first; the next Esc leaves.
 		m.view.filter, m.view.cursor = "", 0
@@ -186,7 +190,12 @@ func (m *Model) loadRows() []aws.SQLRow {
 	if v.only == "" {
 		return rows
 	}
-	waits := v.sql.data.Waits
+	// The chart's labels are sanitized (loadSeries): compare like with
+	// like.
+	waits := make([]string, len(v.sql.data.Waits))
+	for k, w := range v.sql.data.Waits {
+		waits[k] = sanitize.String(w)
+	}
 	part := func(r aws.SQLRow) float64 {
 		at := func(k int) float64 {
 			if k < 0 || k >= len(r.ByWait) {
@@ -796,29 +805,11 @@ func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width
 		}
 		return strings.Join(items, "  ")
 	}
-	fits := func(l string) bool { return width <= 0 || lipgloss.Width(l) <= width }
 	all := make([]int, len(labels))
 	for k := range all {
 		all[k] = k
 	}
-	if l := draw(labels, all, 0); fits(l) {
-		return l
-	}
-	names := eventNames(labels)
-	if l := draw(names, all, 0); fits(l) {
-		return l
-	}
-	// The waits are all but a last "other", which stays.
-	waits, other := all, []int(nil)
-	if n := len(labels); n > 0 && labels[n-1] == "other" {
-		waits, other = all[:n-1], all[n-1:]
-	}
-	for keep := len(waits) - 1; keep >= 0; keep-- {
-		if l := draw(names, append(slices.Clone(waits[:keep]), other...), len(waits)-keep); fits(l) {
-			return l
-		}
-	}
-	return truncate(draw(names, other, len(waits)), width)
+	return narrow(labels, all, draw, width)
 }
 
 // eventNames is each label's part after its last ":", the label itself

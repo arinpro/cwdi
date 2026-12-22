@@ -67,7 +67,7 @@ func TestHelpBoxOverlaysTheScreen(t *testing.T) {
 		}
 	}
 	box := strings.Join(lines[top:bottom+1], "\n")
-	for _, want := range []string{"Move", "Time", "App", "↑↓", "g/G", "first / last", "t", "range", "z", "q", "quit", "instance view"} {
+	for _, want := range []string{"Move", "Time", "App", "↑↓", "g/G", "first / last", "t", "range", "z", "q", "quit", "instance view", "Chart", "cursor", "w/W"} {
 		if !strings.Contains(box, want) {
 			t.Errorf("help box lacks %q:\n%s", want, box)
 		}
