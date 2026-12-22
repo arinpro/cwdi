@@ -189,10 +189,9 @@ func statText(s aws.Stat) string {
 }
 
 // loadText is a row's load in AAS in at most 6 cells, so the statistics
-// stay under their labels: "<0.01" for a load above zero that two
-// decimals would show as 0.00 or round up to 0.01, as the console does;
-// two decimals below 1,000, then k with one decimal, and ">999k" past
-// that.
+// stay under their labels: "<0.01" for a load above zero but under a
+// hundredth, as the console does; two decimals below 1,000, then k with
+// one decimal, and ">999k" past that.
 func loadText(v float64) string {
 	switch {
 	case v > 0 && v < 0.01:
