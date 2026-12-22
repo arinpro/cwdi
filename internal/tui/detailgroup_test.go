@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -175,5 +176,42 @@ func TestDetailFoldsWaitsPastThreeIntoOther(t *testing.T) {
 	}
 	if !strings.HasSuffix(w[3], "20%") {
 		t.Errorf("other %q, want 20%%: CPU and IO:WalSync folded in", w[3])
+	}
+}
+
+// Loads are AWS's numbers: a share that isn't finite mustn't crash the
+// detail or bend its bar.
+func TestSplitBarSurvivesValuesThatArentFinite(t *testing.T) {
+	colours := map[string]lipgloss.Style{"CPU": ts.waits[0], "IO": ts.waits[1], "other": ts.other}
+	for _, shares := range [][]share{
+		{{"CPU", 1.7e308}, {"IO", 1.7e308}},
+		{{"CPU", math.Inf(1)}, {"IO", 1}},
+		{{"CPU", math.NaN()}, {"IO", 1}},
+	} {
+		got := ts.splitBar(shares, colours, 20)
+		if w := lipgloss.Width(got); w != 20 && plain(got) != "·" {
+			t.Errorf("split bar of %v is %q, want 20 cells or the dot for no load", shares, plain(got))
+		}
+	}
+}
+
+// A MySQL wait name has no class to drop; a long one is cut so the
+// rates still show at 80 columns (B12).
+func TestDetailKeepsTheRatesWithLongWaitNames(t *testing.T) {
+	f := withStats()
+	f.TopSQLResult.Waits = []string{"synch/sxlock/innodb/hash_table_locks", "wait/io/table/sql/handler"}
+	d := openDetail(t, f, func(*Config) {})
+	for _, size := range [][2]int{{80, 24}, {110, 30}, {160, 45}} {
+		d.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		v := d.view()
+		for head, want := range map[string]string{"CALLS/S": "12.50", "ROWS/S": "40.00", "MS/CALL": "0.75"} {
+			if got := cellUnder(t, v, head); got != want {
+				t.Errorf("at %d columns, under %s: %q, want %q:\n%s", size[0], head, got, want, strings.Join(detailTop(t, v), "\n"))
+			}
+		}
+	}
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if w := waitLines(t, d.view()); len(w) != 2 || !strings.HasPrefix(w[0], "■ hash_table_locks ") {
+		t.Errorf("waits at 80 columns %q, want the name's last part, hash_table_locks", w)
 	}
 }

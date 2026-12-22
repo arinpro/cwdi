@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -446,19 +447,18 @@ func (m *Model) detailHead(w int) []string {
 	if narrow {
 		barW, loadW, waitW = 14, 18, 25
 	}
-	name := func(wait string) string {
-		wait = sanitize.String(wait)
-		if i := strings.LastIndex(wait, ":"); narrow && i >= 0 {
-			wait = wait[i+1:] // its class goes first: WalSync, not IO:WalSync
-		}
-		return wait
-	}
+	rates := 3 * rateWidth
 	shares := d.shares()
 	nameW := 0
 	for _, sh := range shares {
-		nameW = max(nameW, lipgloss.Width(name(sh.name)))
+		nameW = max(nameW, lipgloss.Width(waitName(sh.name, narrow)))
 	}
-	waitW = max(waitW, len("■ ")+nameW+len("  100%")+2)
+	// The column fits the longest name, but the rates stay on screen
+	// (B12): past that, names are cut.
+	const around = 2 + 2 + 4 + 2 // "■ ", a gap, "100%", a gap
+	waitW = max(waitW, min(around+nameW, w-loadW-rates))
+	nameW = max(1, min(nameW, waitW-around))
+	name := func(wait string) string { return truncate(waitName(wait, narrow), nameW) }
 	colours := m.st.coloursFor(d.palette) // in the theme now in use
 	waits := make([]string, len(shares))
 	for k, sh := range shares {
@@ -468,8 +468,8 @@ func (m *Model) detailHead(w int) []string {
 	out := []string{
 		truncate(m.st.highlight([]string{oneLine(sanitize.String(d.row.Text))})[0], w),
 		"",
-		truncate(m.st.head.Render(pad("LOAD", loadW)+pad("WAITS", waitW)+
-			fmt.Sprintf("%*s%*s%*s", rateWidth, "CALLS/S", rateWidth, "ROWS/S", rateWidth, "MS/CALL")), w),
+		truncate(m.st.head.Render(pad(sortHeads[sortLoad], loadW)+pad("WAITS", waitW)+
+			fmt.Sprintf("%*s%*s%*s", rateWidth, sortHeads[sortCalls], rateWidth, sortHeads[sortRows], rateWidth, sortHeads[sortLatency])), w),
 	}
 	for k := range max(2, len(waits)) {
 		var left, wait string
@@ -492,6 +492,20 @@ func (m *Model) detailHead(w int) []string {
 	return append(out, "")
 }
 
+// waitName is a wait as the detail names it: below statsWidth without
+// its class, the part before the last : or /, so IO:WalSync is WalSync
+// and synch/sxlock/innodb/hash_table_locks is hash_table_locks.
+func waitName(wait string, narrow bool) string {
+	wait = sanitize.String(wait)
+	if i := strings.LastIndexAny(wait, ":/"); narrow && i >= 0 && i < len(wait)-1 {
+		wait = wait[i+1:]
+	}
+	return wait
+}
+
+// finite reports whether v is a load to draw: a number, not ±Inf.
+func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
 // pad is s padded with spaces to n cells.
 func pad(s string, n int) string { return s + strings.Repeat(" ", max(0, n-lipgloss.Width(s))) }
 
@@ -505,13 +519,13 @@ type share struct {
 // then what the listed waits don't cover as other. Past maxDetailWaits
 // the lightest fold into other, so the statement keeps its room.
 func (d *detailState) shares() []share {
-	if d.row.Total <= 0 {
+	if !finite(d.row.Total) || d.row.Total <= 0 {
 		return nil
 	}
 	var out []share
 	rest := d.row.Total
 	for k, v := range d.row.ByWait {
-		if k < len(d.waits) && v > 0 {
+		if k < len(d.waits) && v > 0 && finite(v) {
 			out = append(out, share{d.waits[k], v})
 			rest -= v
 		}
@@ -535,11 +549,18 @@ func (d *detailState) shares() []share {
 // wait's colour on the right one's. Without colour the split still shows
 // as the partial glyph.
 func (s styles) splitBar(shares []share, colours map[string]lipgloss.Style, width int) string {
+	// Only finite, positive shares, scaled so their sum is too: AWS's
+	// numbers are drawn, never trusted to add up.
+	shares = slices.DeleteFunc(slices.Clone(shares), func(sh share) bool { return !finite(sh.v) || sh.v <= 0 })
+	most := 0.0
+	for _, sh := range shares {
+		most = max(most, sh.v)
+	}
 	var total float64
 	for _, sh := range shares {
-		total += sh.v
+		total += sh.v / most
 	}
-	if total <= 0 || width <= 0 {
+	if len(shares) == 0 || width <= 0 {
 		return s.dim.Render("·")
 	}
 	const eighths = 8
@@ -548,7 +569,7 @@ func (s styles) splitBar(shares []share, colours map[string]lipgloss.Style, widt
 	parts := make([]float64, len(shares))
 	given := 0
 	for k, sh := range shares {
-		parts[k] = sh.v / total * float64(units)
+		parts[k] = sh.v / most / total * float64(units)
 		ends[k] = int(parts[k])
 		given += ends[k]
 	}
@@ -559,7 +580,7 @@ func (s styles) splitBar(shares []share, colours map[string]lipgloss.Style, widt
 	slices.SortStableFunc(order, func(a, b int) int {
 		return cmp.Compare(parts[b]-float64(ends[b]), parts[a]-float64(ends[a]))
 	})
-	for _, k := range order[:units-given] {
+	for _, k := range order[:min(len(order), units-given)] {
 		ends[k]++
 	}
 	for k := 1; k < len(ends); k++ {
