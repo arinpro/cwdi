@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/arinpro/cwdi/internal/aws"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -183,14 +185,18 @@ func TestDetailFoldsWaitsPastThreeIntoOther(t *testing.T) {
 // detail or bend its bar.
 func TestSplitBarSurvivesValuesThatArentFinite(t *testing.T) {
 	colours := map[string]lipgloss.Style{"CPU": ts.waits[0], "IO": ts.waits[1], "other": ts.other}
-	for _, shares := range [][]share{
-		{{"CPU", 1.7e308}, {"IO", 1.7e308}},
-		{{"CPU", math.Inf(1)}, {"IO", 1}},
-		{{"CPU", math.NaN()}, {"IO", 1}},
+	cpu, io := ts.waits[0].Render("█"), ts.waits[1].Render("█")
+	for _, tc := range []struct {
+		shares []share
+		want   string
+	}{
+		{[]share{{"CPU", 1.7e308}, {"IO", 1.7e308}}, strings.Repeat(cpu, 10) + strings.Repeat(io, 10)}, // half each, though they sum past float64
+		{[]share{{"CPU", math.Inf(1)}, {"IO", 1}}, strings.Repeat(io, 20)},                             // the finite share alone
+		{[]share{{"CPU", math.NaN()}, {"IO", 1}}, strings.Repeat(io, 20)},
+		{[]share{{"CPU", math.NaN()}}, ts.dim.Render("·")}, // nothing finite: no load
 	} {
-		got := ts.splitBar(shares, colours, 20)
-		if w := lipgloss.Width(got); w != 20 && plain(got) != "·" {
-			t.Errorf("split bar of %v is %q, want 20 cells or the dot for no load", shares, plain(got))
+		if got := ts.splitBar(tc.shares, colours, 20); got != tc.want {
+			t.Errorf("split bar of %v is %q, want %q", tc.shares, plain(got), plain(tc.want))
 		}
 	}
 }
@@ -199,9 +205,9 @@ func TestSplitBarSurvivesValuesThatArentFinite(t *testing.T) {
 // rates still show at 80 columns (B12).
 func TestDetailKeepsTheRatesWithLongWaitNames(t *testing.T) {
 	f := withStats()
-	f.TopSQLResult.Waits = []string{"synch/sxlock/innodb/hash_table_locks", "wait/io/table/sql/handler"}
+	f.TopSQLResult.Waits = []string{"synch/sxlock/innodb/hash_table_locks", "AWaitNameWithNoClassToDropThatRunsOnAndOnPastWhereTheRatesBegin"}
 	d := openDetail(t, f, func(*Config) {})
-	for _, size := range [][2]int{{80, 24}, {110, 30}, {160, 45}} {
+	for _, size := range [][2]int{{80, 24}, {110, 30}, {130, 40}, {160, 45}} {
 		d.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		v := d.view()
 		for head, want := range map[string]string{"CALLS/S": "12.50", "ROWS/S": "40.00", "MS/CALL": "0.75"} {
@@ -211,7 +217,45 @@ func TestDetailKeepsTheRatesWithLongWaitNames(t *testing.T) {
 		}
 	}
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
-	if w := waitLines(t, d.view()); len(w) != 2 || !strings.HasPrefix(w[0], "■ hash_table_locks ") {
-		t.Errorf("waits at 80 columns %q, want the name's last part, hash_table_locks", w)
+	if w := waitLines(t, d.view()); len(w) != 2 || !strings.HasPrefix(w[0], "■ hash_table_locks ") || !strings.Contains(w[1], "…") {
+		t.Errorf("waits at 80 columns %q, want the name's last part, hash_table_locks, and the long name cut", w)
+	}
+	d.send(tea.WindowSizeMsg{Width: 110, Height: 30})
+	if w := waitLines(t, d.view()); len(w) != 2 || !strings.Contains(w[1], "…") {
+		t.Errorf("waits at 110 columns %q, want the long name cut so the rates fit", w)
+	}
+}
+
+func TestWaitName(t *testing.T) {
+	for _, tc := range []struct {
+		wait   string
+		narrow bool
+		want   string
+	}{
+		{"IO:WalSync", false, "IO:WalSync"},
+		{"IO:WalSync", true, "WalSync"},
+		{"synch/sxlock/innodb/hash_table_locks", true, "hash_table_locks"},
+		{"CPU", true, "CPU"},
+		{"IO:", true, "IO:"}, // nothing after the class: the whole name
+	} {
+		if got := waitName(tc.wait, tc.narrow); got != tc.want {
+			t.Errorf("waitName(%q, %v) = %q, want %q", tc.wait, tc.narrow, got, tc.want)
+		}
+	}
+}
+
+// A load AWS reports as infinite shows no NaN or Inf in the detail.
+func TestDetailShowsNoNaNForALoadThatIsntFinite(t *testing.T) {
+	for _, row := range []aws.SQLRow{
+		{ID: "s1", Text: "SELECT 1", Total: math.Inf(1), ByWait: []float64{1, 1}},
+		{ID: "s1", Text: "SELECT 1", Total: 3, ByWait: []float64{math.Inf(1), 1}},
+	} {
+		f := fakeDetail()
+		f.TopSQLResult.Rows[0] = row
+		d := openDetail(t, f, func(*Config) {})
+		top := strings.Join(detailTop(t, d.view()), "\n")
+		if strings.Contains(top, "NaN") || strings.Contains(top, "Inf") {
+			t.Errorf("detail of a load of %v by %v shows NaN or Inf:\n%s", row.Total, row.ByWait, top)
+		}
 	}
 }
