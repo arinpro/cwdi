@@ -216,6 +216,9 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			v.only = ""
 			m.keepCursorOn(id)
 		}
+		if !anyPoint(v.load.data.Total) {
+			v.cursorOn = false // nothing drawn for it to stand on
+		}
 		m.syncKeys() // the chart's keys need its data
 		if !v.askedLoad {
 			return nil

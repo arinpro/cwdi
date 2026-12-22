@@ -133,6 +133,15 @@ func (g chartGeom) read(x int) reading {
 		r.gap = r.gap && math.IsNaN(r.values[k])
 	}
 	r.total = avg(g.totalAtEachPoint)
+	if math.IsNaN(r.total) && !r.gap {
+		// PI missed the total where it has waits' load: theirs is it.
+		r.total = 0
+		for _, v := range r.values {
+			if !math.IsNaN(v) {
+				r.total += v
+			}
+		}
+	}
 	return r
 }
 

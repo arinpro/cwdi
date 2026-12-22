@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -450,5 +451,42 @@ func TestKeyBarAt150FitsEveryKeyInEachEscState(t *testing.T) {
 		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "? help") {
 			t.Errorf("%s: 150-column key bar %q, want every key", state, bar)
 		}
+	}
+}
+
+// PI can miss the total at a time it has a wait's load: the readout's
+// total is then the waits', not a NaN drawn as >999k.
+func TestReadoutTotalsTheWaitsWhenTheTotalIsMissing(t *testing.T) {
+	f := fakeWith(viewInst())
+	nan := math.NaN()
+	f.LoadResult = aws.Load{
+		Total:  pts(1, 2, 3, nan),
+		ByWait: []aws.Series{{Wait: "CPU", Points: pts(0.5, 1, 2, 1)}, {Wait: "IO:DataFileRead", Points: pts(0.5, 0.5, 0.5, 0.5)}},
+		Other:  pts(0, 0.5, 0.5, nan),
+	}
+	d := open(t, f)
+	d.resize(120, 40)
+	d.send(press("left"))
+	if l := legendLine(d); !strings.Contains(l, "total 1.50") {
+		t.Errorf("readout %q, want the waits' total 1.50", l)
+	}
+}
+
+// A refresh that brings no points hides the cursor: nothing is drawn
+// for it to stand on, and Esc goes back at once.
+func TestCursorHidesWhenARefreshBringsNoLoad(t *testing.T) {
+	f := fakeWith(viewInst())
+	d := open(t, f)
+	d.resize(120, 40)
+	d.send(press("left"))
+	nan := pts(math.NaN(), math.NaN(), math.NaN(), math.NaN())
+	f.LoadResult = aws.Load{Total: nan, ByWait: []aws.Series{{Wait: "CPU", Points: nan}}, Other: nan}
+	d.send(press("r"))
+	d.settleAll()
+	if d.m.view.cursorOn {
+		t.Error("the cursor is still on after a refresh with no load")
+	}
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "hide cursor") {
+		t.Errorf("key bar %q, want esc back", bar)
 	}
 }
