@@ -184,7 +184,8 @@ Flags:
                       RFC 3339 (2026-12-18T14:00:00Z); without an offset, local time
   --to TIME           end of a fixed range, not in the future
   --utc               read and show times in UTC instead of local time
-  --refresh DURATION  auto-refresh interval, at least %s (default: off; press r to refresh)
+  --refresh DURATION  auto-refresh interval, at least %s (default: off;
+                      press a to turn it on, r to refresh)
   --version           print version information and exit
   --help, -h          print this help and exit
 

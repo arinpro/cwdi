@@ -371,7 +371,7 @@ func TestChartKeysShowOnlyWithLoadData(t *testing.T) {
 	}
 }
 
-// Below 150 columns the instance screen's bar can't hold every key: it
+// Below 160 columns the instance screen's bar can't hold every key: it
 // drops the least used first and keeps the chart's and esc.
 func TestKeyBarAt120KeepsTheChartKeysAndEsc(t *testing.T) {
 	d := openChart(t)
@@ -434,13 +434,19 @@ func TestReadoutOfAPerSecondChartShowsSeconds(t *testing.T) {
 	}
 }
 
-// Every key fits at 150 columns whatever Esc says: back, hide cursor or
-// clear a kept filter.
-func TestKeyBarAt150FitsEveryKeyInEachEscState(t *testing.T) {
-	for _, state := range []string{"back", "cursor", "filter"} {
+// Every key fits at 160 columns whatever Esc says (back, hide cursor or
+// clear a kept filter); with auto refresh on, its countdown takes a few
+// more.
+func TestKeyBarAt160FitsEveryKeyInEachState(t *testing.T) {
+	for _, state := range []string{"back", "cursor", "filter", "auto"} {
 		d := openChart(t)
-		d.resize(150, 40)
+		d.resize(160, 40)
 		switch state {
+		case "auto":
+			d.resize(165, 40)
+			d.send(press("a"))
+			d.clockAt(4 * time.Second) // past the flash: the freshness at its longest
+			d.send(clockMsg{})
 		case "cursor":
 			d.send(press("left"))
 		case "filter":
@@ -449,7 +455,7 @@ func TestKeyBarAt150FitsEveryKeyInEachEscState(t *testing.T) {
 			d.send(press("enter"))
 		}
 		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "? help") {
-			t.Errorf("%s: 150-column key bar %q, want every key", state, bar)
+			t.Errorf("%s: key bar %q, want every key", state, bar)
 		}
 	}
 }

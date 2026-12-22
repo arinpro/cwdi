@@ -174,7 +174,9 @@ the fleet view; Windows.
 - [x] **AC15** `r` refetches the current view. `--refresh <d>` turns on
   auto-refresh: values under 30s are rejected with exit 2, and without the
   flag there's no auto-refresh. A view left idle for 10 minutes without the
-  flag makes 0 calls.
+  flag makes 0 calls. *(Amended by [R1b](cwdi-r1b-console-parity.md) B20:
+  `a` also turns it on, at the flag's interval or 1 minute, and off; with
+  it off, the same 0 calls.)*
 - [x] **AC16** While calls are in flight, the UI draws a spinner and handles
   keys. A test with a client blocked for 5s confirms navigation and `q`
   still work.
@@ -335,7 +337,7 @@ Flags, keys and exit codes count as public behaviour for
 | Information disclosure | Copied SQL ends up in clipboard history or a multiplexer buffer. | **Accepted risk:** copying is an explicit action by the user (`y`), and the docs say where the text goes. |
 | Tampering, Information disclosure | A hostile binary earlier on `PATH` named `pbcopy`, `wl-copy`, `xclip` or `xsel` receives copied SQL, or the tool is abused through its arguments. | **Accepted risk** for `PATH`: it's user configuration, and whoever controls it already runs code as the user. Mitigated otherwise: no shell, fixed arguments, the text only on stdin, a 2 s timeout, and the tool's output discarded (AC14). |
 | Information disclosure | A misconfigured or hostile `AWS_ENDPOINT_URL` captures signed requests. | **Accepted risk:** it's user configuration and the SDK's standard behaviour. The header shows the endpoint whenever it isn't AWS's own (AC24). |
-| Denial of service (cost and quota) *(call counts amended by [R1b](cwdi-r1b-console-parity.md) B14)* | Auto-refresh or retry loops burn Performance Insights quota or cost, or throttle other tools on the account. | Refresh is opt-in with a 30s floor (AC15). There are at most 3 calls per refresh, plus one filtered listing call when opening by `--instance` (AC9), no overlapping fetches (F6), and retries are capped (F1). |
+| Denial of service (cost and quota) *(call counts amended by [R1b](cwdi-r1b-console-parity.md) B14)* | Auto-refresh or retry loops burn Performance Insights quota or cost, or throttle other tools on the account. | Refresh is opt-in, by `--refresh` or `a`, with a 30s floor and a 1-minute default for `a` (AC15, R1b B20). There are at most 3 calls per refresh, plus one filtered listing call when opening by `--instance` (AC9), no overlapping fetches (F6), and retries are capped (F1). |
 | Denial of service (local) | A huge response exhausts memory or freezes the UI. | Results are capped: 25 SQL rows and 10 waits plus "other" (AC6, AC10). Fetches run off the UI loop (AC16), and long text is paged in the view. |
 | Spoofing | Not applicable beyond TLS and SigV4, which the SDK handles. cwdi accepts no inbound connections. | None needed. |
 | Repudiation | Not applicable: cwdi makes only read calls, which CloudTrail records under the user's identity. | None needed. |

@@ -96,6 +96,9 @@ type Model struct {
 	accountDone bool
 	// flash is the key bar's confirmation, if one is up.
 	flash flash
+	// refresh is the auto-refresh interval now, 0 when it's off: --refresh
+	// starts it, and a turns it on and off for the session (B20).
+	refresh time.Duration
 	// clockOn says a clock tick is on its way (startClock).
 	clockOn bool
 	keys    keyMap
@@ -135,6 +138,7 @@ func New(c Config) *Model {
 	st := newStyles(newTheme(true)) // dark until the terminal says otherwise
 	return &Model{
 		cfg:     c,
+		refresh: c.Refresh,
 		st:      st,
 		keys:    newKeyMap(),
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
@@ -282,6 +286,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		m.setFlash("times in "+zone, true)
 		return m, nil
+	case key.Matches(msg, m.keys.Auto):
+		return m, m.toggleAuto()
 	}
 	switch m.screen {
 	case screenList:
@@ -384,6 +390,13 @@ func (m *Model) syncKeys() {
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
+	// a rides on r's item, as S does on s's: one refresh item, so a reads
+	// as the refresh it is (B20).
+	set(live, &m.keys.Auto)
+	m.keys.Refresh.SetHelp("r", "refresh")
+	if live {
+		m.keys.Refresh.SetHelp("r/a", "refresh/auto")
+	}
 }
 
 // profileName is how the UI names the profile: "default (SDK)" without
@@ -665,7 +678,7 @@ func (m *Model) freshness(short bool, ago func(time.Duration) string) string {
 		return m.st.ok.Render("●") + m.st.dim.Render(" "+age)
 	}
 	out := m.st.ok.Render("●") + m.st.dim.Render(" "+age+" ago")
-	if m.cfg.Refresh > 0 && !m.rng.IsFixed() && !v.nextAt.IsZero() {
+	if m.refresh > 0 && !m.rng.IsFixed() && !v.nextAt.IsZero() {
 		out += m.st.dim.Render(" · next in " + ago(max(0, v.nextAt.Sub(now))))
 	}
 	return out
@@ -725,6 +738,20 @@ func (m *Model) shortKeys(room int) string {
 		}
 		if drop.Help() == m.keys.Return.Help() && m.screen == screenInstance && (m.view.filter != "" || m.view.cursorOn) {
 			continue // Esc hides the cursor or clears the filter: the bar must say so
+		}
+		if drop.Help() == m.keys.Refresh.Help() && m.keys.Auto.Enabled() {
+			// r/a narrows to r before r goes: r is the more used, and ?
+			// still names a (B20).
+			short := key.NewBinding(key.WithHelp("r", "refresh"))
+			for i := range on {
+				if on[i].Help() == drop.Help() {
+					on[i] = short
+				}
+			}
+			if line = m.keyItems(on, true); lipgloss.Width(line) <= room {
+				break
+			}
+			drop = short
 		}
 		on = slices.DeleteFunc(on, func(b key.Binding) bool { return b.Help() == drop.Help() })
 		line = m.keyItems(on, true)

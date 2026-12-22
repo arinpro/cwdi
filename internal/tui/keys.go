@@ -7,7 +7,9 @@ import "charm.land/bubbles/v2/key"
 // it acts, so neither offers a key that does nothing.
 type keyMap struct {
 	Quit, Help, Back, Refresh key.Binding
-	Up, Down, Filter, Open    key.Binding
+	// Auto turns auto refresh on and off (B20); Refresh's help names it.
+	Auto                   key.Binding
+	Up, Down, Filter, Open key.Binding
 	// Sort moves top SQL's sort to the next column and SortBack reverses
 	// it; Sort's help names both keys.
 	Sort, SortBack key.Binding
@@ -33,6 +35,7 @@ func newKeyMap() keyMap {
 		Help:     key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
 		Back:     key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
 		Refresh:  key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
+		Auto:     key.NewBinding(key.WithKeys("a"), key.WithDisabled()),
 		Up:       key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑↓", "move")),
 		Down:     key.NewBinding(key.WithKeys("down", "j")),
 		Sort:     key.NewBinding(key.WithKeys("s"), key.WithHelp("s/S", "sort"), key.WithDisabled()),

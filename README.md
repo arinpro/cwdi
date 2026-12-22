@@ -98,7 +98,7 @@ cwdi --help
 | `--window` | Starting window back from now: 1 to 9999 of `m`, `h`, `d` or `w`, such as `30m`, `3h` or `2w` (default `3h`) |
 | `--from`, `--to` | A fixed range instead of a window, both required: `YYYY/MM/DD hh:mm:ss` or RFC 3339 (`2026-12-18T14:00:00Z`); without an offset, read in local time (or UTC with `--utc`). The end can't be in the future |
 | `--utc` | Read and show times in UTC instead of local time; `z` switches back |
-| `--refresh` | Auto-refresh interval, at least `30s`; off by default (press `r` to refresh), and paused while a fixed range is shown |
+| `--refresh` | Auto-refresh interval, at least `30s`, and starts with it on; off by default (`a` turns it on, `r` refreshes once), and paused while a fixed range is shown |
 
 A range can reach back only as far as the instance keeps Performance
 Insights data (7 days unless its retention is longer). A window reaching
@@ -134,8 +134,10 @@ doesn't split out, that wait, and `other`, can't be told apart, and top
 SQL says so rather than list a wrong share. The SQL detail still
 shows the whole statement. A new range shows all waits again.
 
-The key bar shows every key from 150 columns; a narrower terminal drops
-`z`, then `r`, first, and `?` lists them all.
+The key bar shows every key from 160 columns, a few more while auto
+refresh counts down; a narrower terminal drops the least used keys
+first, `z` among them, shortening `r/a refresh/auto` to `r refresh`
+before dropping it, and `?` lists them all.
 
 Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 
@@ -151,6 +153,7 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | List | `Enter` | Open the instance: its load by wait and top SQL |
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Pick the time range (see below) |
+| Instance | `a` | Turn auto refresh on, every minute or at `--refresh`'s interval, or off; it lasts for the session, and the first refresh comes an interval later. The key bar pairs it with `r` (`r/a refresh/auto`) |
 | Instance | `↑`/`k`, `↓`/`j` | Move through top SQL |
 | Instance | `s`, `S` | Sort top SQL by the next column (load, calls/s, rows/s, ms/call), or reverse the sort |
 | Instance | `/` | Filter top SQL by text in the statement; `Esc` clears it, `Enter` keeps it |
@@ -172,10 +175,10 @@ has the mouse, hold `Shift` (`Option` in iTerm2 and Terminal.app).
 
 The last line lists the keys that act on the screen, and a narrow
 terminal ends it with `? more`. Its right side says how old the data
-shown is (`● 12s ago`) and, with `--refresh`, when the next refresh
-comes. When a refresh fails and older data stays, it says so instead
+shown is (`● 12s ago`) and, while auto refresh is on, when the next
+refresh comes (`· next in 48s`). When a refresh fails and older data stays, it says so instead
 (`▲ refresh failed (throttled) · data 2m old`). For three seconds after
-a copy, a range change or `z`, it confirms what happened instead.
+a copy, a range change, `z` or `a`, it confirms what happened instead.
 
 Sorting by a column marks it with `▼`, or `▲` when reversed; a statistic
 the engine doesn't report sorts last either way. Below 110 columns,
