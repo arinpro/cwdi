@@ -177,7 +177,7 @@ terminal ends it with `? more`. Its right side says how old the data
 shown is (`● 12s ago`) and, while auto refresh is on, when the next
 refresh comes (`· next in 48s`). When a refresh fails and older data stays, it says so instead
 (`▲ refresh failed (throttled) · data 2m old`). For three seconds after
-a copy, a range change or `z`, it confirms what happened instead.
+a copy, a range change, `z` or `a`, it confirms what happened instead.
 
 Sorting by a column marks it with `▼`, or `▲` when reversed; a statistic
 the engine doesn't report sorts last either way. Below 110 columns,

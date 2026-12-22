@@ -22,6 +22,9 @@ func TestAutoKeyTurnsRefreshOnAtOneMinute(t *testing.T) {
 	if d.m.refresh != time.Minute || !d.m.view.nextAt.Equal(testNow.Add(time.Minute)) {
 		t.Errorf("after a: interval %v, next at %v; want 1m, due a minute from now", d.m.refresh, d.m.view.nextAt)
 	}
+	if d.m.flash.text != "auto refresh every 1m" {
+		t.Errorf("after a: confirmation %q, want auto refresh every 1m", d.m.flash.text)
+	}
 	loads := f.Calls("Load")
 	tickDue(d)
 	if n := f.Calls("Load") - loads; n != 1 {
@@ -46,12 +49,15 @@ func TestAutoKeyUsesTheRefreshFlagsInterval(t *testing.T) {
 		t.Fatalf("--refresh 45s starts with interval %v, want 45s", d.m.refresh)
 	}
 	d.send(press("a"))
-	if d.m.refresh != 0 {
-		t.Errorf("a with --refresh on: interval %v, want off", d.m.refresh)
+	if d.m.refresh != 0 || d.m.flash.text != "auto refresh off" {
+		t.Errorf("a with --refresh on: interval %v, confirmation %q; want off, and auto refresh off", d.m.refresh, d.m.flash.text)
 	}
 	d.send(press("a"))
 	if d.m.refresh != 45*time.Second || !d.m.view.nextAt.Equal(testNow.Add(45*time.Second)) {
 		t.Errorf("a again: interval %v, next at %v; want --refresh's 45s", d.m.refresh, d.m.view.nextAt)
+	}
+	if d.m.flash.text != "auto refresh every 45s" {
+		t.Errorf("a again: confirmation %q, want auto refresh every 45s", d.m.flash.text)
 	}
 }
 
@@ -77,8 +83,9 @@ func TestAutoOffMakesNoCalls(t *testing.T) {
 	f := hourFake()
 	d := open(t, f)
 	d.send(press("a"))
-	d.send(press("a"))
 	before := f.Calls("Load") + f.Calls("TopSQL")
+	d.send(press("a"))
+	d.settleAll()
 	d.clockAt(10 * time.Minute)
 	d.send(clockMsg{})
 	tickDue(d) // even a tick of the current chain, should one arrive
@@ -174,12 +181,58 @@ func TestAutoKeyLabelSaysWhatItWillDo(t *testing.T) {
 	if l := plain(lastLine(d.view())); !strings.Contains(l, "a auto off") {
 		t.Errorf("key bar %q with auto refresh on, want a auto off", l)
 	}
-	d.send(press("?"))
-	v := d.view()
-	top, bottom, _ := boxRows(t, v)
-	box := strings.Join(strings.Split(plain(v), "\n")[top:bottom+1], "\n")
-	if !strings.Contains(box, "auto off") || strings.Index(box, "Time") > strings.Index(box, "auto off") {
-		t.Errorf("help lacks a under Time:\n%s", box)
+	var group string
+	for _, g := range d.m.helpGroups() {
+		for _, k := range g.keys {
+			if k.Help().Key == "a" {
+				group = g.name
+			}
+		}
+	}
+	if group != "Time" {
+		t.Errorf("? lists a under %q, want Time", group)
+	}
+	if dd := openDetail(t, fakeDetail(), func(*Config) {}); offered(dd.m.keys.Auto) {
+		t.Error("a is offered on the SQL detail, which doesn't refresh on its own")
+	}
+	off := viewInst()
+	off.PIEnabled = false
+	if dd := open(t, fakeWith(off)); offered(dd.m.keys.Auto) {
+		t.Error("a is offered on a view with Performance Insights off, which has nothing to refresh")
+	}
+}
+
+// Narrowing, the bar drops a right after z (both stay in ?).
+func TestNarrowBarDropsAAfterZ(t *testing.T) {
+	d := openChart(t)
+	d.resize(137, 40)
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "a auto") || strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "esc back") || !strings.Contains(bar, "r refresh") {
+		t.Errorf("137-column key bar %q, want z and a dropped first, esc and r kept", bar)
+	}
+}
+
+// On and off again during a fixed range leaves nothing to resume when a
+// window is picked.
+func TestAutoOffDuringAFixedRangeStaysOffOnAWindow(t *testing.T) {
+	f := hourFake()
+	d := open(t, f)
+	d.send(press("t"))
+	fillAbsolute(d, "2026/12/19", "09:00:00", "2026/12/19", "10:00:00")
+	d.send(press("enter"))
+	d.settleAll()
+	d.send(press("a"))
+	d.send(press("a"))
+	d.send(press("t"))
+	d.send(press("tab"))
+	d.send(press("enter"))
+	d.settleAll()
+	if !d.m.view.nextAt.IsZero() {
+		t.Errorf("next refresh at %v on a window after turning it off, want none", d.m.view.nextAt)
+	}
+	loads := f.Calls("Load")
+	tickDue(d)
+	if n := f.Calls("Load") - loads; n != 0 {
+		t.Errorf("a tick made %d load calls with auto refresh off, want none", n)
 	}
 }
 
