@@ -110,6 +110,23 @@ gives at most 600 points, the most Performance Insights returns in one
 response. So windows up to 10 minutes are drawn per second, 15m or 30m
 per minute, 12h per 5 minutes and 30d per day.
 
+The chart's cursor reads one moment: the legend line becomes its time,
+each wait with load then, and the total, as the column's average, so it
+matches the bars. Waits at zero are left out. It keeps its time across a
+refresh, and a new range or instance hides it.
+
+`w` shows one wait alone on its own scale, without the vCPU line, as the
+console does when you pick a wait; the legend dims the others. Top SQL
+then lists only statements with load in that wait, with that wait's part
+as their load; `other` is load outside the chart's named waits. It reads
+the per-wait split the Top SQL call already returns, so it makes no
+call, and can only list statements that call returned: a wait the chart
+names but top SQL doesn't shows no statements. The SQL detail still
+shows the whole statement.
+
+The key bar shows every key from 150 columns; a narrower terminal drops
+`z`, then `r`, first, and `?` lists them all.
+
 Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 
 | Where | Key | Does |
@@ -128,7 +145,9 @@ Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 | Instance | `s`, `S` | Sort top SQL by the next column (load, calls/s, rows/s, ms/call), or reverse the sort |
 | Instance | `/` | Filter top SQL by text in the statement; `Esc` clears it, `Enter` keeps it |
 | Instance | `Enter` | Open the statement's full text |
-| Instance | `Esc` | Clear a kept filter; otherwise back to the list, cancelling the view's calls |
+| Instance | `←`/`h`, `→`/`l` | Put a cursor on the load chart and move it a column; a click on the chart puts it there (see below) |
+| Instance | `w`, `W` | Show the next or previous wait alone on the chart, and only its statements in top SQL; after the last, all again |
+| Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; otherwise back to the list, cancelling the view's calls |
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll |
 | SQL detail | `g`/`Home`, `G`/`End` | First or last line |
 | SQL detail | `y` | Copy the full text (see below) |
