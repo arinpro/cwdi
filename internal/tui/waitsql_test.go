@@ -8,7 +8,8 @@ import (
 )
 
 // sqlRows are the Top SQL panel's statement rows as drawn, from under
-// its column headings.
+// its column headings to the first blank line, where the box's padding
+// below the last statement starts.
 func sqlRows(d *driver) []string {
 	lines := strings.Split(plain(d.view()), "\n")
 	var out []string
@@ -17,7 +18,7 @@ func sqlRows(d *driver) []string {
 		switch {
 		case strings.Contains(l, "STATEMENT"):
 			in = true
-		case in && strings.HasPrefix(l, "╰"):
+		case in && (strings.HasPrefix(l, "╰") || strings.TrimSpace(unframe(l)) == ""):
 			return out
 		case in:
 			out = append(out, unframe(l))

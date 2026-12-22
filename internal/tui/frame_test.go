@@ -94,24 +94,50 @@ func manySQL(n int) func() *awstest.Fake {
 	}
 }
 
-func TestChartGrowsWhenTopSQLIsShort(t *testing.T) {
+// The chart takes about 55% of the lines under the breadcrumb and top
+// SQL the rest, however many statements it has, so the layout doesn't
+// jump as a refresh brings more or fewer.
+func TestChartTakesAboutHalfTheScreen(t *testing.T) {
+	for _, n := range []int{2, 25} {
+		d := open(t, manySQL(n)())
+		d.send(tea.WindowSizeMsg{Width: 160, Height: 45})
+		chart, sql := panelLines(d.view(), "Database load"), panelLines(d.view(), "Top SQL")
+		if chart == 0 || sql == 0 {
+			t.Fatalf("with %d statements, a panel is missing:\n%s", n, plain(d.view()))
+		}
+		if share := chart * 100 / (chart + sql); share < 50 || share > 60 {
+			t.Errorf("with %d statements the chart is %d lines and top SQL %d: %d%%, want about 55%%", n, chart, sql, share)
+		}
+		if sql >= n+3 && n == 25 {
+			t.Errorf("top SQL with 25 rows takes %d lines, want it capped to its share", sql)
+		}
+	}
+}
+
+func TestTopSQLFillsItsShareWithFewRows(t *testing.T) {
 	few, many := open(t, manySQL(2)()), open(t, manySQL(25)())
 	for _, d := range []*driver{few, many} {
 		d.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	}
-	if got := panelLines(few.view(), "Top SQL"); got != 2+3 {
-		t.Errorf("Top SQL with 2 rows takes %d lines, want 5: borders, headings, rows", got)
+	if a, b := panelLines(few.view(), "Top SQL"), panelLines(many.view(), "Top SQL"); a != b {
+		t.Errorf("top SQL is %d lines with 2 statements and %d with 25, want its share either way", a, b)
 	}
-	short, tall := panelLines(many.view(), "Database load"), panelLines(few.view(), "Database load")
-	if tall <= short {
-		t.Errorf("chart is %d lines with 2 statements and %d with 25, want it taller with fewer", tall, short)
+	if a, b := panelLines(few.view(), "Database load"), panelLines(many.view(), "Database load"); a != b {
+		t.Errorf("the chart is %d lines with 2 statements and %d with 25, want its share either way", a, b)
 	}
-	// 10: 2 borders, 5 plot rows, the axis's 2 rows and the legend.
-	if short < 10 {
-		t.Errorf("chart is %d lines with 25 statements, want at least 10", short)
+}
+
+func TestSmallTerminalKeepsBothPanels(t *testing.T) {
+	d := open(t, manySQL(25)())
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	chart, sql := panelLines(d.view(), "Database load"), panelLines(d.view(), "Top SQL")
+	// 10: 2 borders, 5 plot rows, the axis's 2 rows and the legend; 4:
+	// 2 borders, the headings and a statement.
+	if chart < minChartLines || sql < 4 {
+		t.Errorf("at 80×24 the chart is %d lines and top SQL %d; want at least %d and 4", chart, sql, minChartLines)
 	}
-	if got := panelLines(many.view(), "Top SQL"); got >= 25+3 {
-		t.Errorf("Top SQL with 25 rows takes %d of 40 lines, want it capped for the chart", got)
+	if n := len(strings.Split(d.view(), "\n")); n > 24 {
+		t.Errorf("the view is %d lines at 80×24", n)
 	}
 }
 
