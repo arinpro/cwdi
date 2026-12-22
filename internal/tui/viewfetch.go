@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"math"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -81,6 +82,9 @@ type viewState struct {
 	// (B18).
 	cursorOn bool
 	cursorAt time.Time
+	// only is the wait the chart shows alone, by its label, or "" for
+	// all of them (B19): a name, so a refresh keeps it.
+	only string
 }
 
 // Results of the view's calls, delivered inside fetchDoneMsg.
@@ -204,6 +208,9 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		v.load.settle(r.load, r.err, m.cfg.Now())
 		if r.err == nil {
 			v.loadBounds = r.bounds
+		}
+		if _, labels := loadSeries(v.load.data); v.only != "" && !slices.Contains(labels, v.only) {
+			v.only = "" // the refresh no longer names it: all again
 		}
 		m.syncKeys() // the chart's keys need its data
 		if !v.askedLoad {

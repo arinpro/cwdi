@@ -358,7 +358,7 @@ func (m *Model) syncKeys() {
 	set(onList || live, &m.keys.Open)
 	set(!onList, &m.keys.Return)
 	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
-	set(live && m.view.load.have && anyPoint(m.view.load.data.Total), &m.keys.Left, &m.keys.Right)
+	set(live && m.view.load.have && anyPoint(m.view.load.data.Total), &m.keys.Left, &m.keys.Right, &m.keys.Wait, &m.keys.WaitBack)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)

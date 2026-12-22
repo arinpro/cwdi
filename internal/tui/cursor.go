@@ -17,8 +17,10 @@ import (
 // loadPanel draws, and what the cursor's keys and a click on the chart
 // map through, so they can't disagree about which column is which.
 type chartGeom struct {
-	spec   chart.Spec
-	labels []string
+	spec chart.Spec
+	// labels name spec's bands; all names every band of the load, which
+	// the legend lists even when one wait is shown alone.
+	labels, all []string
 	// gutter is the y-axis labels' width; the plot starts one cell after.
 	gutter           int
 	scale            float64
@@ -39,7 +41,13 @@ func (m *Model) chartGeometry() chartGeom {
 	series, labels := loadSeries(v.load.data)
 	// All-zero or tiny load keeps a readable scale: the vCPU count, else
 	// one session (FB8).
-	g := chartGeom{spec: chart.Spec{Series: series, Line: float64(v.vcpus), Min: 1}, labels: labels, gutter: len("0.00")}
+	g := chartGeom{spec: chart.Spec{Series: series, Line: float64(v.vcpus), Min: 1}, labels: labels, all: labels, gutter: len("0.00")}
+	if k := slices.Index(labels, v.only); v.only != "" && k >= 0 {
+		// One wait alone is on its own scale, as in the console: no vCPU
+		// line, and a floor of a hundredth so an idle wait keeps an axis.
+		g.spec = chart.Spec{Series: series[k : k+1], Min: 0.01}
+		g.labels = labels[k : k+1]
+	}
 	w := m.inner()
 	for {
 		g.spec.Width = max(1, w-g.gutter-1)
@@ -191,11 +199,12 @@ func (m *Model) chartClick(x, y int) bool {
 }
 
 // readout is the legend line while the cursor is on (B18): the column's
-// instant, then each band with load there and its value, and the total.
+// instant, then each band with load there and its value, and the total
+// when withTotal; with one wait shown alone, it's that wait alone.
 // Bands at zero are left out, so those with load fit. It narrows as the
 // legend does, to the event names and then by dropping waits from the
 // end for a "+n", keeping other and the total.
-func (s styles) readout(when string, labels []string, r reading, colours map[string]lipgloss.Style, width int) string {
+func (s styles) readout(when string, labels []string, r reading, colours map[string]lipgloss.Style, width int, withTotal bool) string {
 	head := s.accent.Render(when)
 	if r.gap {
 		return head + "  " + s.dim.Render("no data")
@@ -215,7 +224,10 @@ func (s styles) readout(when string, labels []string, r reading, colours map[str
 		if dropped > 0 {
 			items = append(items, s.dim.Render(fmt.Sprintf("+%d", dropped)))
 		}
-		return strings.Join(append(items, tail), "  ")
+		if withTotal {
+			items = append(items, tail)
+		}
+		return strings.Join(items, "  ")
 	}
 	fits := func(l string) bool { return width <= 0 || lipgloss.Width(l) <= width }
 	if l := draw(labels, shown, 0); fits(l) {
@@ -236,4 +248,25 @@ func (s styles) readout(when string, labels []string, r reading, colours map[str
 		}
 	}
 	return truncate(draw(names, other, len(waits)), width)
+}
+
+// stepWait shows the next wait alone, in the legend's order with other
+// last, then all of them again; by -1 steps back (B19).
+func (m *Model) stepWait(by int) {
+	v := &m.view
+	if !v.load.have || !anyPoint(v.load.data.Total) {
+		return
+	}
+	_, labels := loadSeries(v.load.data)
+	// All is one more step in the cycle, after the last and before the
+	// first: index len(labels).
+	k := slices.Index(labels, v.only)
+	if v.only == "" || k < 0 {
+		k = len(labels)
+	}
+	k = (k + by + len(labels) + 1) % (len(labels) + 1)
+	v.only = ""
+	if k < len(labels) {
+		v.only = labels[k]
+	}
 }

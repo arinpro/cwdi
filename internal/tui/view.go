@@ -49,6 +49,10 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.moveCursor(-1)
 	case key.Matches(msg, m.keys.Right):
 		m.moveCursor(1)
+	case key.Matches(msg, m.keys.Wait):
+		m.stepWait(1)
+	case key.Matches(msg, m.keys.WaitBack):
+		m.stepWait(-1)
 	case key.Matches(msg, m.keys.Return) && m.view.filter != "":
 		// A kept filter goes first; the next Esc leaves.
 		m.view.filter, m.view.cursor = "", 0
@@ -296,7 +300,11 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	} else {
 		title += m.st.dim.Render(" · AAS")
 	}
-	right := m.st.dim.Render(m.zoneName() + " · " + m.vcpuLabel())
+	line := m.vcpuLabel()
+	if v.only != "" {
+		line = "vCPU line hidden" // one wait is on its own scale (B19)
+	}
+	right := m.st.dim.Render(m.zoneName() + " · " + line)
 	status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), errorText(p.err))
 	var out []string
 	if status != "" {
@@ -342,9 +350,9 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		out = append(out, noLoadText) // F5: gaps, not a flat zero line (FB5)
 	case cursor >= 0:
 		when := g.read(cursor).at.In(m.location()).Format(timeLayout(g.start, g.end, m.location()))
-		out = append(out, m.st.readout(when, labels, g.read(cursor), colours, w))
+		out = append(out, m.st.readout(when, labels, g.read(cursor), colours, w, v.only == ""))
 	default:
-		out = append(out, m.st.legend(labels, colours, w))
+		out = append(out, m.st.legend(g.all, colours, w, v.only))
 	}
 	return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
 }
@@ -703,10 +711,15 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 // unless two would share one; when even those don't fit, the lightest
 // waits go, "other" stays, and +N counts what went. labels are the
 // waits, heaviest first, then "other"; colours are keyed by full name.
-func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int) string {
+func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string) string {
 	draw := func(names []string, keep []int, dropped int) string {
 		items := make([]string, 0, len(keep)+1)
 		for _, k := range keep {
+			if only != "" && labels[k] != only {
+				// One wait shown alone: the others recede (B19).
+				items = append(items, s.edge.Render("■ "+names[k]))
+				continue
+			}
 			items = append(items, colours[labels[k]].Render("■")+" "+names[k])
 		}
 		if dropped > 0 {
