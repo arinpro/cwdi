@@ -228,8 +228,9 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   - The header narrows in this order, so the account stays at 80 columns:
     region, profile and account labelled; then `region · profile ·
     account`; then `region · account`, the profile dropped before the
-    account; then the region alone. Until the account is known, the forms
-    leave it out.
+    account; then the region alone. While the first listing is in flight,
+    `…` stands in for the account in each form that has it; after a
+    listing ended without one, those forms leave it out.
 
 ## 4. Interfaces
 

@@ -125,6 +125,10 @@ leaves the review's finding open.
 
 ## Consequences
 - ADR 0009's allow-list, the IAM policy and the call count stay the same.
+- `internal/aws`'s listing interface changes: each page reports the
+  account read before the engine filter (a page of only unsupported
+  instances included), and `Describe` returns the account with its
+  unsupported-engine error.
 - "Is this production?" has an answer on screen, at no cost.
 - `DBInstanceArn` becomes text from AWS drawn in the header; the
   twelve-digit check means nothing else is drawn.
