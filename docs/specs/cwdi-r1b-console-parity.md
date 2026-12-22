@@ -213,13 +213,19 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   it doesn't reopen or reset the picker. The README's keys match.
 
 ### The account (ADR 0016)
-- [ ] **B17** The header shows the account that owns the instances
-  (`account 123456789012`), read from the `DBInstanceArn` of the
-  `rds:DescribeDBInstances` responses cwdi already receives: no new call
-  or permission. It shows `account …` until the listing's first page (or
-  the `--instance` listing) returns, and no account in a region with no
-  supported instances. An ARN cwdi can't parse leaves it unknown. A
-  narrow header drops the account before the region and profile.
+- [ ] **B17** The header shows the account (`account 123456789012`),
+  read from the `DBInstanceArn` of any instance in the
+  `rds:DescribeDBInstances` responses cwdi already receives, before the
+  engine filter (the listing's pages, or the `--instance` listing): no new
+  call or permission. The account is the ARN's fifth field, in any
+  partition, and must be twelve digits; otherwise it stays unknown.
+  - It shows `account …` while the first listing is in flight.
+  - When a listing ends without one (an error, as AC22, or no instances),
+    it shows no account; the next listing tries again.
+  - Once known, it stays for the session, through later failed listings.
+  - The header narrows in this order: region, profile and account
+    labelled; then region and profile labelled, without the account; then
+    `region · profile`; then the region alone.
 
 ## 4. Interfaces
 
@@ -292,7 +298,7 @@ unchanged.
 |---|---|
 | `--from`, `--to`, `--window`, `--utc` | The user's input, but parsed: malformed or extreme values must not crash cwdi or produce absurd calls |
 | Picker fields | The same, while typing |
-| `DescribeDBClusters` responses; engine version and retention from `DescribeDBInstances`; statistics from `DescribeDimensionKeys` | From AWS or an endpoint override (AC24): untrusted text and numbers |
+| `DescribeDBClusters` responses; engine version, retention and `DBInstanceArn` (the account, B17) from `DescribeDBInstances`; statistics from `DescribeDimensionKeys` | From AWS or an endpoint override (AC24): untrusted text and numbers. The account is drawn only if it's twelve digits |
 
 ### Threats and mitigations
 | Threat | Mitigation |
