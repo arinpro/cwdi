@@ -289,7 +289,8 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 	// first series with no dimensions is the total; a member has the
 	// slice's label (possibly empty, as an unset application name is);
 	// anything else is the echo; and a key seen twice is the echo of a
-	// member, as when a chart sliced by waits is scoped to one.
+	// member, as when a chart sliced by waits is scoped to one. A member
+	// with an empty name stays in Other.
 	var l Load
 	seen := map[string]bool{}
 	for _, m := range out.MetricList {
@@ -305,7 +306,9 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 			if l.Total == nil {
 				l.Total = toPoints(m.DataPoints, end)
 			}
-		case member && !seen[key]:
+		case member && key != "" && !seen[key]:
+			// A member with no name can't be told apart or scoped (AWS
+			// rejects an empty filter), so it stays in Other, as in v0.1.0.
 			seen[key] = true
 			l.BySlice = append(l.BySlice, Series{Name: label, Key: key, Points: toPoints(m.DataPoints, end)})
 		}
@@ -484,22 +487,38 @@ func (in insights) Statements(ctx context.Context, q StatementsQuery) (Top, erro
 	if q.Digest == "" {
 		return Top{Start: q.Start.UTC(), End: q.End.UTC()}, nil
 	}
-	out, err := in.describe(ctx, q.ResourceID, q.Start, q.End, q.Period, &pi.DescribeDimensionKeysInput{
+	input := &pi.DescribeDimensionKeysInput{
 		// The text, which AWS may shorten, comes in this answer: one call
 		// draws all the rows. The full text still comes from SQLText.
 		GroupBy: &pitypes.DimensionGroup{
 			Group: awssdk.String(groupSQL), Dimensions: []string{dimSQLID, dimSQLStatement}, Limit: awssdk.Int32(topStatements),
 		},
-		PartitionBy: &pitypes.DimensionGroup{Group: awssdk.String(q.Slice.slice().pi), Limit: awssdk.Int32(topWaits)},
-		Filter:      map[string]string{dimDigest: q.Digest},
-		MaxResults:  awssdk.Int32(topStatements),
-	})
+		Filter:     map[string]string{dimDigest: q.Digest},
+		MaxResults: awssdk.Int32(topStatements),
+	}
+	// Split by SQL, every statement is all its own digest. AWS's answer to
+	// that split doesn't add up (seen on RDS for PostgreSQL: a statement of
+	// 0.199 split 0.213 and 0.001), so it isn't asked for.
+	bySQL := q.Slice.sliceGroup() == GroupSQL
+	if !bySQL {
+		input.PartitionBy = &pitypes.DimensionGroup{Group: awssdk.String(q.Slice.slice().pi), Limit: awssdk.Int32(topWaits)}
+	}
+	out, err := in.describe(ctx, q.ResourceID, q.Start, q.End, q.Period, input)
 	if err != nil {
 		return Top{}, err
 	}
-	return toTop(out, q.Slice.slice(), q.Start, q.End, func(k pitypes.DimensionKeyDescription) Row {
+	top := toTop(out, q.Slice.slice(), q.Start, q.End, func(k pitypes.DimensionKeyDescription) Row {
 		return Row{ID: k.Dimensions[dimSQLID], Text: k.Dimensions[dimSQLStatement]}
-	}), nil
+	})
+	if bySQL {
+		// The one partition is the digest; its name is the caller's, who
+		// expanded it from a row that has its text.
+		top.Partitions, top.PartitionKeys = []string{""}, []string{q.Digest}
+		for i := range top.Rows {
+			top.Rows[i].BySlice = []float64{top.Rows[i].Total}
+		}
+	}
+	return top, nil
 }
 
 // Rejected reports whether AWS refused a request's arguments

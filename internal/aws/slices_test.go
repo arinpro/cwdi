@@ -305,11 +305,11 @@ func TestLoadSeriesWithAnEmptyNameIsNotTheTotal(t *testing.T) {
 	if len(got.Total) != 1 || got.Total[0].Value != 3 {
 		t.Errorf("Total = %+v, want the ungrouped 3.0", got.Total)
 	}
-	if len(got.BySlice) != 2 {
-		t.Errorf("BySlice = %+v, want both applications, the unnamed one included", got.BySlice)
+	if len(got.BySlice) != 1 || got.BySlice[0].Key != "reporting" {
+		t.Errorf("BySlice = %+v, want reporting only: an unnamed member can't be told apart or scoped, so it's other, as in v0.1.0", got.BySlice)
 	}
-	if len(got.Other) != 1 || got.Other[0].Value != 1.5 {
-		t.Errorf("Other = %+v, want 1.5", got.Other)
+	if len(got.Other) != 1 || got.Other[0].Value != 2.5 {
+		t.Errorf("Other = %+v, want 2.5: the total less reporting", got.Other)
 	}
 }
 
@@ -480,5 +480,28 @@ func TestLoadTakesTheFirstUngroupedSeriesAsTheTotal(t *testing.T) {
 	}
 	if got.Total[0].Value != 3 {
 		t.Errorf("Total = %+v, want the first ungrouped series, 3.0", got.Total)
+	}
+}
+
+func TestStatementsSplitBySQLAreTheirDigestsOnly(t *testing.T) {
+	// Split by SQL, every statement is all its digest: AWS's own answer to
+	// that split doesn't add up, so cwdi doesn't ask for it.
+	rt := piFixture(t, "pi/statements.json")
+	q := statementsQuery()
+	q.Slice = GroupSQL
+	got, err := newTestSession(t, rt).Insights().Statements(context.Background(), q)
+	if err != nil {
+		t.Fatalf("Statements() error = %v", err)
+	}
+	if _, ok := piRequest(t, rt.reqs[0])["PartitionBy"]; ok {
+		t.Error("request partitions statements by their own digest")
+	}
+	if !slices.Equal(got.PartitionKeys, []string{"D1"}) {
+		t.Errorf("PartitionKeys = %v, want the digest alone", got.PartitionKeys)
+	}
+	for _, r := range got.Rows {
+		if !slices.Equal(r.BySlice, []float64{r.Total}) {
+			t.Errorf("row %s BySlice = %v, want its whole total %v in the digest", r.ID, r.BySlice, r.Total)
+		}
 	}
 }

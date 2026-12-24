@@ -166,3 +166,33 @@ func TestDimensionsDenialNamingNoActionCoversTheSession(t *testing.T) {
 		t.Errorf("%d calls, want 1", n)
 	}
 }
+
+func TestDimensionsAsksOnlyForWhatTheCallerMayQuery(t *testing.T) {
+	// With fine-grained access, AWS lists only the groups the caller may
+	// read when asked for the actions cwdi makes.
+	rt := piFixture(t, "pi/dimensions-postgres.json")
+	newTestSession(t, rt).Insights().Dimensions(context.Background(), dimsQuery("db-X", "postgres"))
+	acts, _ := piRequest(t, rt.reqs[0])["AuthorizedActions"].(cbor.List)
+	got := make([]string, 0, len(acts))
+	for _, a := range acts {
+		got = append(got, string(a.(cbor.String)))
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"DescribeDimensionKeys", "GetResourceMetrics"}) {
+		t.Errorf("AuthorizedActions = %v, want DescribeDimensionKeys and GetResourceMetrics", got)
+	}
+}
+
+func TestDimensionsWithAnotherPageFallsBackForThisOpen(t *testing.T) {
+	body := []byte(`{"MetricDimensions":[{"Metric":"db.load","Groups":[{"Group":"db.user"}]}],"NextToken":"more"}`)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
+	in := newTestSession(t, rt).Insights()
+	ctx := context.Background()
+	if got := in.Dimensions(ctx, dimsQuery("db-A", "postgres")); !got.ByEngine || len(got.Groups) != 7 {
+		t.Errorf("Dimensions() = %+v, want the engine table: a partial list would hide groups", got)
+	}
+	in.Dimensions(ctx, dimsQuery("db-A", "postgres"))
+	if n := rt.count(""); n != 2 {
+		t.Errorf("%d calls, want 2: a partial answer isn't cached", n)
+	}
+}

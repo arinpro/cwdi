@@ -80,14 +80,24 @@ func (in insights) Dimensions(ctx context.Context, q DimensionsQuery) Dims {
 		out, err = in.s.pi.ListAvailableResourceDimensions(ctx, &pi.ListAvailableResourceDimensionsInput{
 			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
 			Metrics: []string{metricDBLoad},
+			// Under fine-grained access, only the groups the caller may
+			// query with the calls cwdi makes.
+			AuthorizedActions: []pitypes.FineGrainedAction{
+				pitypes.FineGrainedActionDescribeDimensionKeys, pitypes.FineGrainedActionGetResourceMetrics,
+			},
 		})
 		return err
 	})
+	if err == nil && out.NextToken != nil {
+		// A partial list would hide groups for the session: go by the
+		// engine for this open, as for any other failure.
+		return byEngine
+	}
 	if err != nil {
 		// A denial covers every instance for the session; any other failure
-		// is asked again on the next open (spec D16).
-		// A denial naming another action, such as a KMS key's, says
-		// nothing about this permission.
+		// is asked again on the next open (spec D16). A denial naming
+		// another action, such as a KMS key's, says nothing about this
+		// permission.
 		if e, ok := errors.AsType[*Error](err); ok && e.Kind == KindDenied && (e.Action == "" || e.Action == opDimensions) {
 			in.s.dims.deny()
 		}
