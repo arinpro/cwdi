@@ -6,7 +6,7 @@ check that the issue still occurs there before reporting.
 
 ## Reporting a vulnerability
 Please **do not open a public issue.** Use GitHub's
-[private vulnerability reporting](../../security/advisories/new) for this
+[private vulnerability reporting](https://github.com/arinpro/cwdi/security/advisories/new) for this
 repository.
 
 Include what you found, how to reproduce it, and the impact you expect.

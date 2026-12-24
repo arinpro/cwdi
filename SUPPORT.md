@@ -1,6 +1,6 @@
 # Getting help
 
-- **Questions and ideas:** open a [discussion](../../discussions) or an
+- **Questions and ideas:** open a [discussion](https://github.com/arinpro/cwdi/discussions) or an
   issue using the feature-request template.
 - **Bugs:** open an issue using the bug-report template. Include the output
   of `cwdi --version`, your OS and terminal, and the smallest reproduction
