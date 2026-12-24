@@ -165,7 +165,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   as a time, so a refresh keeps it; a time outside the chart goes to the
   nearer end. `Esc` hides it before anything else `Esc` does. A new range
   or instance hides it. No call.
-- [x] **B19** `w` shows the next wait alone, in the legend's order with
+- [x] **B19** *(Its panel title is replaced by [R2](cwdi-r2-slice-and-drill.md)'s tab bar, D5.)* `w` shows the next wait alone, in the legend's order with
   `other` last, then all again; `W` steps back. The chart draws it on its
   own scale without the vCPU line (the title says `vCPU line hidden`),
   the legend dims the others, and the cursor's readout is that wait's.
@@ -238,7 +238,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   unaffected, and the
   listing still works. The operation joins
   the allow-list and the README's IAM policy; the policy test covers it.
-- [x] **B14** A view makes the same calls as R1 (AC9), except FB2's single
+- [x] **B14** *(Amended by [R2](cwdi-r2-slice-and-drill.md) D18.)* A view makes the same calls as R1 (AC9), except FB2's single
   retry per instance per session, and an absolute range makes no calls on
   refresh ticks. A listing with any cluster member adds exactly one paged
   `DescribeDBClusters` sequence, and a listing with none adds no call;

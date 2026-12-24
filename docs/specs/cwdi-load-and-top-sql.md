@@ -125,7 +125,7 @@ the fleet view; Windows.
   `.tpc` skipped), else unknown; `db.serverless` is always unknown. Tests cover a
   customised Oracle class, Enhanced Monitoring off, and a `.tpc` class
   across two refreshes.
-- [x] **AC9** *(The call counts are amended by [R1b](cwdi-r1b-console-parity.md) B14.)* Load and top SQL for one window come from exactly 1
+- [x] **AC9** *(The call counts are amended by [R1b](cwdi-r1b-console-parity.md) B14 and [R2](cwdi-r2-slice-and-drill.md) D18.)* Load and top SQL for one window come from exactly 1
   `GetResourceMetrics` call and 1 `DescribeDimensionKeys` call, plus at
   most 1 call for the vCPU count. Opening a view whose instance isn't in
   the listed data (opened with `--instance`) adds 1

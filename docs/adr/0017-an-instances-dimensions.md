@@ -90,9 +90,12 @@ groups it returns.
 - `pi:ListAvailableResourceDimensions` is added to the README's IAM
   policy as an **optional** permission, as ADR 0014 did for
   `rds:DescribeDBClusters`.
-- If the call is denied or fails, cwdi falls back to a per-engine table
-  in `internal/aws/engines.go`, built from real responses (#37), and says
-  once that it is going by the engine.
+- If the call is denied, cwdi falls back for the session to a per-engine
+  table in `internal/aws/engines.go`, built from real responses (#37),
+  and says once that it is going by the engine; any other failure uses
+  the table for that open and asks again on the next. Until #37's
+  captures, the table holds what was seen on RDS for PostgreSQL and the
+  documentation's list for the other engines.
 - Spec D18 gains "plus one call on an instance's first open in a
   session"; refreshes stay at 3 calls.
 
