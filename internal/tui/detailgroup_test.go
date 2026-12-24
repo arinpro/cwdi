@@ -161,9 +161,9 @@ func TestDetailAt80UsesShortWaitNames(t *testing.T) {
 
 func TestDetailFoldsWaitsPastThreeIntoOther(t *testing.T) {
 	f := fakeDetail()
-	f.TopSQLResult.Waits = []string{"CPU", "IO:DataFileRead", "Lock:tuple", "LWLock:WALWrite", "IO:WalSync"}
-	f.TopSQLResult.Rows[0].Total = 10
-	f.TopSQLResult.Rows[0].ByWait = []float64{1, 4, 2, 2, 1}
+	f.TopResult.Partitions = []string{"CPU", "IO:DataFileRead", "Lock:tuple", "LWLock:WALWrite", "IO:WalSync"}
+	f.TopResult.Rows[0].Total = 10
+	f.TopResult.Rows[0].BySlice = []float64{1, 4, 2, 2, 1}
 	d := openDetail(t, f, func(*Config) {})
 	d.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	w := waitLines(t, d.view())
@@ -205,7 +205,7 @@ func TestSplitBarSurvivesValuesThatArentFinite(t *testing.T) {
 // rates still show at 80 columns (B12).
 func TestDetailKeepsTheRatesWithLongWaitNames(t *testing.T) {
 	f := withStats()
-	f.TopSQLResult.Waits = []string{"synch/sxlock/innodb/hash_table_locks", "AWaitNameWithNoClassToDropThatRunsOnAndOnPastWhereTheRatesBegin"}
+	f.TopResult.Partitions = []string{"synch/sxlock/innodb/hash_table_locks", "AWaitNameWithNoClassToDropThatRunsOnAndOnPastWhereTheRatesBegin"}
 	d := openDetail(t, f, func(*Config) {})
 	for _, size := range [][2]int{{80, 24}, {110, 30}, {130, 40}, {160, 45}} {
 		d.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
@@ -246,17 +246,17 @@ func TestWaitName(t *testing.T) {
 
 // A load AWS reports as infinite shows no NaN or Inf in the detail.
 func TestDetailShowsNoNaNForALoadThatIsntFinite(t *testing.T) {
-	for _, row := range []aws.SQLRow{
-		{ID: "s1", Text: "SELECT 1", Total: math.Inf(1), ByWait: []float64{1, 1}},
-		{ID: "s1", Text: "SELECT 1", Total: 3, ByWait: []float64{math.Inf(1), 1}},
-		{ID: "s1", Text: "SELECT 1", Total: math.NaN(), ByWait: []float64{1, 1}},
+	for _, row := range []aws.Row{
+		{ID: "s1", Text: "SELECT 1", Total: math.Inf(1), BySlice: []float64{1, 1}},
+		{ID: "s1", Text: "SELECT 1", Total: 3, BySlice: []float64{math.Inf(1), 1}},
+		{ID: "s1", Text: "SELECT 1", Total: math.NaN(), BySlice: []float64{1, 1}},
 	} {
 		f := fakeDetail()
-		f.TopSQLResult.Rows[0] = row
+		f.TopResult.Rows[0] = row
 		d := openDetail(t, f, func(*Config) {})
 		top := strings.Join(detailTop(t, d.view()), "\n")
 		if strings.Contains(top, "NaN") || strings.Contains(top, "Inf") {
-			t.Errorf("detail of a load of %v by %v shows NaN or Inf:\n%s", row.Total, row.ByWait, top)
+			t.Errorf("detail of a load of %v by %v shows NaN or Inf:\n%s", row.Total, row.BySlice, top)
 		}
 	}
 }

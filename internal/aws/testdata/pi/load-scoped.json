@@ -1,0 +1,118 @@
+{
+  "_comment": "Hand-built in the shape of RDS for PostgreSQL's answer to a scoped load (filter on the user, sliced by waits): AWS adds a series keyed only by the filter's id, echoing the scoped total. Values made up.",
+  "AlignedStartTime": {
+    "$time": "2026-12-18T11:57:00Z"
+  },
+  "AlignedEndTime": {
+    "$time": "2026-12-18T12:00:00Z"
+  },
+  "Identifier": "db-ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+  "MetricList": [
+    {
+      "Key": {
+        "Metric": "db.load.avg"
+      },
+      "DataPoints": [
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:58:00Z"
+          },
+          "Value": 1.0
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:59:00Z"
+          },
+          "Value": 0.5
+        }
+      ]
+    },
+    {
+      "Key": {
+        "Metric": "db.load.avg",
+        "Dimensions": {
+          "db.user.id": "U1"
+        }
+      },
+      "DataPoints": [
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:58:00Z"
+          },
+          "Value": 1.0
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:59:00Z"
+          },
+          "Value": 0.5
+        }
+      ]
+    },
+    {
+      "Key": {
+        "Metric": "db.load.avg"
+      },
+      "DataPoints": [
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:58:00Z"
+          },
+          "Value": 1.0
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:59:00Z"
+          },
+          "Value": 0.5
+        }
+      ]
+    },
+    {
+      "Key": {
+        "Metric": "db.load.avg",
+        "Dimensions": {
+          "db.wait_event.name": "CPU",
+          "db.wait_event.type": "CPU"
+        }
+      },
+      "DataPoints": [
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:58:00Z"
+          },
+          "Value": 0.75
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:59:00Z"
+          },
+          "Value": 0.25
+        }
+      ]
+    },
+    {
+      "Key": {
+        "Metric": "db.load.avg",
+        "Dimensions": {
+          "db.wait_event.name": "IO:DataFileRead",
+          "db.wait_event.type": "IO"
+        }
+      },
+      "DataPoints": [
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:58:00Z"
+          },
+          "Value": 0.125
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:59:00Z"
+          },
+          "Value": 0.25
+        }
+      ]
+    }
+  ]
+}

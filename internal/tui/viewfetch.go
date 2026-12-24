@@ -47,7 +47,7 @@ type viewState struct {
 	// loadBounds are the instants and period of load's data, which the
 	// x-axis labels: not those of a refresh still in flight (B8).
 	loadBounds timerange.Bounds
-	sql        panel[aws.TopSQL]
+	sql        panel[aws.Top]
 	// picker is the custom range picker while it's open (R1b B4).
 	picker *pickerState
 	// vcpus is the count once known (0 until then), vcpuErr why the last
@@ -95,7 +95,7 @@ type (
 		err    error
 	}
 	sqlResult struct {
-		top aws.TopSQL
+		top aws.Top
 		err error
 	}
 	vcpuResult struct {
@@ -116,7 +116,7 @@ type refreshTickMsg struct{ gen int }
 func (m *Model) openView(i aws.Instance) tea.Cmd {
 	m.cancelView()
 	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
-		sql: panel[aws.TopSQL]{id: noFetch}, vcpuID: noFetch, gen: m.view.gen + 1}
+		sql: panel[aws.Top]{id: noFetch}, vcpuID: noFetch, gen: m.view.gen + 1}
 	m.notice = ""
 	m.setScreen(screenInstance) // with PI off, it offers no fetch keys (AC21)
 	if !i.PIEnabled {
@@ -129,7 +129,7 @@ func (m *Model) openView(i aws.Instance) tea.Cmd {
 // filtered Describe call, then the view's own calls (AC9).
 func (m *Model) openByID(id string) tea.Cmd {
 	m.view = viewState{inst: aws.Instance{ID: id}, load: panel[aws.Load]{id: noFetch},
-		sql: panel[aws.TopSQL]{id: noFetch}, vcpuID: noFetch}
+		sql: panel[aws.Top]{id: noFetch}, vcpuID: noFetch}
 	m.setScreen(screenInstance)
 	instances := m.cfg.Instances
 	var cmd tea.Cmd
@@ -163,14 +163,14 @@ func (m *Model) refreshView() tea.Cmd {
 	v.askedLoad = askLoad && v.vcpus == 0
 	insights := m.cfg.Insights
 	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, WithVCPUs: v.askedLoad}
-	sq := aws.TopSQLQuery{ResourceID: v.inst.ResourceID, Engine: v.inst.Engine, Start: b.Start, End: b.End, Period: b.Period}
+	sq := aws.TopQuery{ResourceID: v.inst.ResourceID, Engine: v.inst.Engine, Start: b.Start, End: b.End, Period: b.Period}
 	var loadCmd, sqlCmd tea.Cmd
 	v.load.id, loadCmd = m.fetch(func(ctx context.Context) tea.Msg {
 		l, err := insights.Load(ctx, lq)
 		return loadResult{load: l, bounds: b, err: err}
 	})
 	v.sql.id, sqlCmd = m.fetch(func(ctx context.Context) tea.Msg {
-		t, err := insights.TopSQL(ctx, sq)
+		t, err := insights.Top(ctx, sq)
 		return sqlResult{top: t, err: err}
 	})
 	cmds := []tea.Cmd{loadCmd, sqlCmd}
@@ -388,7 +388,7 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	m.cancelPanels()
 	m.view.load = panel[aws.Load]{id: noFetch}
 	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
-	m.view.sql = panel[aws.TopSQL]{id: noFetch}
+	m.view.sql = panel[aws.Top]{id: noFetch}
 	m.view.cursor = 0
 	// A new range starts on the whole chart: its waits, and so what
 	// other means, are the new range's.

@@ -147,7 +147,7 @@ func TestPickerEnterAppliesWithOneLoadAndOneTopSQLCall(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fk := hourFake()
 			d := open(t, fk)
-			loads, sqls := fk.Calls("Load"), fk.Calls("TopSQL")
+			loads, sqls := fk.Calls("Load"), fk.Calls("Top")
 			d.send(press("t"))
 			tc.enter(d)
 			d.send(press("enter"))
@@ -155,8 +155,8 @@ func TestPickerEnterAppliesWithOneLoadAndOneTopSQLCall(t *testing.T) {
 			if d.m.view.picker != nil {
 				t.Fatalf("Enter didn't apply: %q", d.m.view.picker.err)
 			}
-			if fk.Calls("Load") != loads+1 || fk.Calls("TopSQL") != sqls+1 {
-				t.Errorf("Load %d→%d, TopSQL %d→%d, want one more of each (B4)", loads, fk.Calls("Load"), sqls, fk.Calls("TopSQL"))
+			if fk.Calls("Load") != loads+1 || fk.Calls("Top") != sqls+1 {
+				t.Errorf("Load %d→%d, TopSQL %d→%d, want one more of each (B4)", loads, fk.Calls("Load"), sqls, fk.Calls("Top"))
 			}
 			tc.check(t, d, fk)
 		})

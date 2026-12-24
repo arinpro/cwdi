@@ -1,0 +1,106 @@
+{
+  "_comment": "Hand-built in the shape of RDS for PostgreSQL's responses; the values are made up, not captured from an account.",
+  "MetricDimensions": [
+    {
+      "Metric": "db.load",
+      "Groups": [
+        {
+          "Group": "db.wait_event_type",
+          "Dimensions": [
+            {
+              "Identifier": "db.wait_event_type.name"
+            }
+          ]
+        },
+        {
+          "Group": "db.user",
+          "Dimensions": [
+            {
+              "Identifier": "db.user.id"
+            },
+            {
+              "Identifier": "db.user.name"
+            }
+          ]
+        },
+        {
+          "Group": "db.session_type",
+          "Dimensions": [
+            {
+              "Identifier": "db.session_type.name"
+            }
+          ]
+        },
+        {
+          "Group": "db.sql_tokenized",
+          "Dimensions": [
+            {
+              "Identifier": "db.sql_tokenized.id"
+            },
+            {
+              "Identifier": "db.sql_tokenized.db_id"
+            },
+            {
+              "Identifier": "db.sql_tokenized.statement"
+            }
+          ]
+        },
+        {
+          "Group": "db.wait_event",
+          "Dimensions": [
+            {
+              "Identifier": "db.wait_event.name"
+            },
+            {
+              "Identifier": "db.wait_event.type"
+            }
+          ]
+        },
+        {
+          "Group": "db.application",
+          "Dimensions": [
+            {
+              "Identifier": "db.application.id"
+            },
+            {
+              "Identifier": "db.application.name"
+            }
+          ]
+        },
+        {
+          "Group": "db.host",
+          "Dimensions": [
+            {
+              "Identifier": "db.host.id"
+            },
+            {
+              "Identifier": "db.host.name"
+            }
+          ]
+        },
+        {
+          "Group": "db.sql",
+          "Dimensions": [
+            {
+              "Identifier": "db.sql.id"
+            },
+            {
+              "Identifier": "db.sql.statement"
+            }
+          ]
+        },
+        {
+          "Group": "db",
+          "Dimensions": [
+            {
+              "Identifier": "db.id"
+            },
+            {
+              "Identifier": "db.name"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -76,7 +76,7 @@ func TestFixedRangeBeforeRetentionShowsMessageWithNoCalls(t *testing.T) {
 	if !strings.Contains(d.view(), retentionMsg) {
 		t.Errorf("view lacks B6's message:\n%s", d.view())
 	}
-	if l, s := f.Calls("Load"), f.Calls("TopSQL"); l != 0 || s != 0 {
+	if l, s := f.Calls("Load"), f.Calls("Top"); l != 0 || s != 0 {
 		t.Errorf("Load %d, TopSQL %d calls; want none (B6)", l, s)
 	}
 }
@@ -94,7 +94,7 @@ func TestFixedRangeAgedPastRetentionRShowsMessageNoCall(t *testing.T) {
 	c.now = testNow.Add(2 * day) // the range's start is now 8 days back
 	d.send(press("r"))
 	d.settleAll()
-	if l, s := f.Calls("Load"), f.Calls("TopSQL"); l != 1 || s != 1 {
+	if l, s := f.Calls("Load"), f.Calls("Top"); l != 1 || s != 1 {
 		t.Errorf("r on an aged range made Load %d, TopSQL %d calls in all; want 1 each (B7)", l, s)
 	}
 	if !strings.Contains(d.view(), retentionMsg) {
@@ -177,7 +177,7 @@ func TestBoundsFollowPeriodRule(t *testing.T) {
 func TestEnterOnAgedFixedRangeShowsMessageNoCall(t *testing.T) {
 	f := fakeDetail()
 	from, to := testNow.Add(-6*day), testNow.Add(-5*day)
-	f.TopSQLResult.Start, f.TopSQLResult.End = from, to
+	f.TopResult.Start, f.TopResult.End = from, to
 	c := &clock{now: testNow}
 	d := openConfig(t, f, func(cfg *Config) {
 		cfg.Now = c.Now
@@ -196,7 +196,7 @@ func TestEnterOnAgedFixedRangeShowsMessageNoCall(t *testing.T) {
 
 func TestEnterOnAgedRelativeWindowClampsTheStart(t *testing.T) {
 	f := fakeDetail()
-	f.TopSQLResult.Start, f.TopSQLResult.End = testNow.Add(-7*day+time.Hour), testNow
+	f.TopResult.Start, f.TopResult.End = testNow.Add(-7*day+time.Hour), testNow
 	c := &clock{now: testNow}
 	d := openConfig(t, f, func(cfg *Config) {
 		cfg.Now = c.Now
@@ -242,7 +242,7 @@ func TestDetailUsesTheInstancesRetention(t *testing.T) {
 	month.Retention = 31 * day
 	f := fakeDetail()
 	f.Pages = [][]aws.Instance{{month}}
-	f.TopSQLResult.Start, f.TopSQLResult.End = testNow.Add(-30*day), testNow
+	f.TopResult.Start, f.TopResult.End = testNow.Add(-30*day), testNow
 	c := &clock{now: testNow}
 	d := openConfig(t, f, func(cfg *Config) {
 		cfg.Now = c.Now
@@ -258,7 +258,7 @@ func TestDetailUsesTheInstancesRetention(t *testing.T) {
 
 func TestDetailRetryClampsAgainAtTheTimeOfTheCall(t *testing.T) {
 	f := fakeDetail()
-	f.TopSQLResult.Start, f.TopSQLResult.End = testNow.Add(-7*day+time.Hour), testNow
+	f.TopResult.Start, f.TopResult.End = testNow.Add(-7*day+time.Hour), testNow
 	c := &clock{now: testNow}
 	d := openConfig(t, f, func(cfg *Config) {
 		cfg.Now = c.Now

@@ -84,20 +84,20 @@ func pts(vals ...float64) []aws.Point {
 func someLoad() aws.Load {
 	return aws.Load{
 		Total: pts(1, 2, 3, 2),
-		ByWait: []aws.Series{
-			{Wait: "CPU", Points: pts(0.5, 1, 2, 1)},
-			{Wait: "IO:DataFileRead", Points: pts(0.5, 0.5, 0.5, 0.5)},
+		BySlice: []aws.Series{
+			{Name: "CPU", Points: pts(0.5, 1, 2, 1)},
+			{Name: "IO:DataFileRead", Points: pts(0.5, 0.5, 0.5, 0.5)},
 		},
 		Other: pts(0, 0.5, 0.5, 0.5),
 	}
 }
 
-func someSQL() aws.TopSQL {
-	return aws.TopSQL{
-		Waits: []string{"CPU", "IO:DataFileRead"},
-		Rows: []aws.SQLRow{
-			{ID: "s1", Text: "SELECT * FROM orders WHERE id = ?", Total: 3, ByWait: []float64{2, 1}},
-			{ID: "s2", Text: "UPDATE stock SET n = n - ?", Total: 1, ByWait: []float64{0, 1}},
+func someSQL() aws.Top {
+	return aws.Top{
+		Partitions: []string{"CPU", "IO:DataFileRead"},
+		Rows: []aws.Row{
+			{ID: "s1", Text: "SELECT * FROM orders WHERE id = ?", Total: 3, BySlice: []float64{2, 1}},
+			{ID: "s2", Text: "UPDATE stock SET n = n - ?", Total: 1, BySlice: []float64{0, 1}},
 		},
 	}
 }
@@ -108,7 +108,7 @@ func chartDrawn(v string) bool { return strings.Contains(v, "■") }
 
 // fakeWith is a fake listing i, with load and top SQL to show.
 func fakeWith(i aws.Instance) *awstest.Fake {
-	return &awstest.Fake{Pages: [][]aws.Instance{{i}}, LoadResult: someLoad(), TopSQLResult: someSQL()}
+	return &awstest.Fake{Pages: [][]aws.Instance{{i}}, LoadResult: someLoad(), TopResult: someSQL()}
 }
 
 // open lists f's instances, opens the first and waits for its view.
@@ -129,7 +129,7 @@ func openConfig(t *testing.T, f *awstest.Fake, change func(*Config)) *driver {
 func TestOpenMakesOneLoadAndOneTopSQLCall(t *testing.T) {
 	f := fakeWith(viewInst())
 	d := open(t, f)
-	for method, want := range map[string]int{"Load": 1, "TopSQL": 1, "ForClass": 0, "Describe": 0} {
+	for method, want := range map[string]int{"Load": 1, "Top": 1, "ForClass": 0, "Describe": 0} {
 		if n := f.Calls(method); n != want {
 			t.Errorf("Calls(%s) = %d, want %d (AC9)", method, n, want)
 		}
@@ -137,7 +137,7 @@ func TestOpenMakesOneLoadAndOneTopSQLCall(t *testing.T) {
 	if q := f.LastLoadQuery(); q.ResourceID != "db-RES1" || q.WithVCPUs {
 		t.Errorf("Load query = %+v, want db-RES1 without vCPUs", q)
 	}
-	if q := f.LastTopSQLQuery(); q.ResourceID != "db-RES1" || q.Engine != "postgres" {
+	if q := f.LastTopQuery(); q.ResourceID != "db-RES1" || q.Engine != "postgres" {
 		t.Errorf("TopSQL query = %+v, want db-RES1 on postgres", q)
 	}
 	v := d.view()
@@ -196,7 +196,7 @@ func TestPickingAWindowRefetchesWithItsPeriod(t *testing.T) {
 		if got := f.Calls("Load"); got != n+2 {
 			t.Fatalf("after %s: Calls(Load) = %d, want %d", s.window, got, n+2)
 		}
-		q, top := f.LastLoadQuery(), f.LastTopSQLQuery()
+		q, top := f.LastLoadQuery(), f.LastTopQuery()
 		if q.Period != s.period || q.End.Sub(q.Start) != s.span || !q.End.Equal(testNow) {
 			t.Errorf("after picking %s: load %v to %v at %v, want the last %v at %v (B5, B16)", s.window, q.Start, q.End, q.Period, s.span, s.period)
 		}
@@ -358,9 +358,9 @@ func TestTopSQLRowsShowAASAndWaitSplit(t *testing.T) {
 
 func TestTopSQLCapsAt25Rows(t *testing.T) {
 	f := fakeWith(viewInst())
-	f.TopSQLResult = aws.TopSQL{}
+	f.TopResult = aws.Top{}
 	for n := range 30 {
-		f.TopSQLResult.Rows = append(f.TopSQLResult.Rows, aws.SQLRow{Text: "SELECT q" + string(rune('A'+n)), Total: float64(30 - n)})
+		f.TopResult.Rows = append(f.TopResult.Rows, aws.Row{Text: "SELECT q" + string(rune('A'+n)), Total: float64(30 - n)})
 	}
 	d := openConfig(t, f, func(*Config) {})
 	d.send(tea.WindowSizeMsg{Width: 120, Height: 80})
@@ -371,7 +371,7 @@ func TestTopSQLCapsAt25Rows(t *testing.T) {
 
 func TestEmptyTopSQLSaysSo(t *testing.T) {
 	f := fakeWith(viewInst())
-	f.TopSQLResult = aws.TopSQL{}
+	f.TopResult = aws.Top{}
 	d := open(t, f)
 	if v := d.view(); !strings.Contains(v, "no SQL load in this window") {
 		t.Errorf("view lacks the empty top-SQL message:\n%s", v)
@@ -383,7 +383,7 @@ func TestRefreshKeyRefetchesView(t *testing.T) {
 	d := open(t, f)
 	d.send(press("r"))
 	d.settleAll()
-	if l, s := f.Calls("Load"), f.Calls("TopSQL"); l != 2 || s != 2 {
+	if l, s := f.Calls("Load"), f.Calls("Top"); l != 2 || s != 2 {
 		t.Errorf("after r: Load %d, TopSQL %d calls; want 2 each (AC15)", l, s)
 	}
 }
@@ -394,7 +394,7 @@ func TestRefreshCancelsTheFetchInFlight(t *testing.T) {
 	d.settle()
 	f.Block = make(chan struct{})
 	d.send(press("enter"))
-	waitFor(t, func() bool { return f.Calls("Load") == 1 && f.Calls("TopSQL") == 1 })
+	waitFor(t, func() bool { return f.Calls("Load") == 1 && f.Calls("Top") == 1 })
 	d.send(press("r"))
 	waitFor(t, func() bool { return f.Cancelled() == 2 })
 	if n := len(d.m.fetches); n != 2 {
@@ -417,7 +417,7 @@ func TestNoCallsWhenIdleWithoutRefreshFlag(t *testing.T) {
 	f := fakeWith(viewInst())
 	d := open(t, f)
 	d.quiet()
-	if l, s := f.Calls("Load"), f.Calls("TopSQL"); l != 1 || s != 1 {
+	if l, s := f.Calls("Load"), f.Calls("Top"); l != 1 || s != 1 {
 		t.Errorf("idle view made Load %d, TopSQL %d calls; want 1 each (AC15)", l, s)
 	}
 }
@@ -476,7 +476,7 @@ func TestEscLeavesViewAndCancelsItsCalls(t *testing.T) {
 	d.settle()
 	f.Block = make(chan struct{})
 	d.send(press("enter"))
-	waitFor(t, func() bool { return f.Calls("Load") == 1 && f.Calls("TopSQL") == 1 })
+	waitFor(t, func() bool { return f.Calls("Load") == 1 && f.Calls("Top") == 1 })
 	d.send(press("esc"))
 	waitFor(t, func() bool { return f.Cancelled() == 2 })
 	if d.m.screen != screenList || len(d.m.fetches) != 0 {
@@ -497,7 +497,7 @@ func TestPIOffExplainsAndMakesNoCalls(t *testing.T) {
 	if !strings.Contains(v, "Performance Insights is off for this instance") {
 		t.Errorf("view lacks the PI-off message (AC21):\n%s", v)
 	}
-	if n := f.Calls("Load") + f.Calls("TopSQL") + f.Calls("ForClass"); n != 0 {
+	if n := f.Calls("Load") + f.Calls("Top") + f.Calls("ForClass"); n != 0 {
 		t.Errorf("a PI-off view made %d calls, want 0", n)
 	}
 	for _, offer := range []string{"enable", "turn on", "modify"} {
@@ -527,7 +527,7 @@ func TestThrottleKeepsDataMarkedStale(t *testing.T) {
 func TestNetworkErrorKeepsDataMarkedStale(t *testing.T) {
 	f := fakeWith(viewInst())
 	d := open(t, f)
-	f.Errs = map[string]error{"TopSQL": &aws.Error{Kind: aws.KindTimeout, Op: "pi:DescribeDimensionKeys"}}
+	f.Errs = map[string]error{"Top": &aws.Error{Kind: aws.KindTimeout, Op: "pi:DescribeDimensionKeys"}}
 	d.send(press("r"))
 	d.settleAll()
 	v := d.view()
@@ -554,7 +554,7 @@ func TestRetryAfterAFailureShowsFreshData(t *testing.T) {
 }
 
 func TestOnePanelFailingLeavesTheOther(t *testing.T) {
-	for _, failing := range []string{"Load", "TopSQL"} {
+	for _, failing := range []string{"Load", "Top"} {
 		t.Run(failing, func(t *testing.T) {
 			f := fakeWith(viewInst())
 			f.Errs = map[string]error{failing: &aws.Error{Kind: aws.KindOther, Op: "pi:x", Code: "InternalFailure"}}
@@ -564,7 +564,7 @@ func TestOnePanelFailingLeavesTheOther(t *testing.T) {
 				t.Errorf("view lacks the %s error:\n%s", failing, v)
 			}
 			chart, sql := chartDrawn(v), strings.Contains(v, "SELECT * FROM orders")
-			if (failing == "Load") == chart || (failing == "TopSQL") == sql {
+			if (failing == "Load") == chart || (failing == "Top") == sql {
 				t.Errorf("with %s failing: chart drawn %v, SQL drawn %v (F4):\n%s", failing, chart, sql, v)
 			}
 		})
@@ -574,7 +574,7 @@ func TestOnePanelFailingLeavesTheOther(t *testing.T) {
 func TestGoneInstanceHint(t *testing.T) {
 	f := fakeWith(viewInst())
 	gone := &aws.Error{Kind: aws.KindOther, Op: "pi:GetResourceMetrics", Code: "InvalidArgumentException"}
-	f.Errs = map[string]error{"Load": gone, "TopSQL": gone}
+	f.Errs = map[string]error{"Load": gone, "Top": gone}
 	d := open(t, f)
 	v := d.view()
 	if !strings.Contains(v, "instance may be gone; Esc and r to re-list") {
@@ -587,7 +587,7 @@ func TestGoneInstanceHint(t *testing.T) {
 
 func TestEngineWithoutTopSQLDimension(t *testing.T) {
 	f := fakeWith(viewInst())
-	f.Errs = map[string]error{"TopSQL": &aws.Error{Kind: aws.KindOther, Op: "pi:DescribeDimensionKeys", Code: "InvalidArgumentException"}}
+	f.Errs = map[string]error{"Top": &aws.Error{Kind: aws.KindOther, Op: "pi:DescribeDimensionKeys", Code: "InvalidArgumentException"}}
 	d := open(t, f)
 	v := d.view()
 	if !strings.Contains(v, "postgres doesn't report top SQL") {
@@ -601,8 +601,8 @@ func TestEngineWithoutTopSQLDimension(t *testing.T) {
 func TestDenialsNameTheAction(t *testing.T) {
 	f := fakeWith(viewInst())
 	f.Errs = map[string]error{
-		"Load":   &aws.Error{Kind: aws.KindDenied, Op: "pi:GetResourceMetrics", Action: "pi:GetResourceMetrics"},
-		"TopSQL": &aws.Error{Kind: aws.KindDenied, Op: "pi:DescribeDimensionKeys", Code: "NotAuthorizedException"},
+		"Load": &aws.Error{Kind: aws.KindDenied, Op: "pi:GetResourceMetrics", Action: "pi:GetResourceMetrics"},
+		"Top":  &aws.Error{Kind: aws.KindDenied, Op: "pi:DescribeDimensionKeys", Code: "NotAuthorizedException"},
 	}
 	d := open(t, f)
 	v := d.view()
@@ -621,7 +621,7 @@ func TestOpenByInstanceFlagDescribesOnceNotPerRefresh(t *testing.T) {
 	d.settleAll()
 	d.send(press("r"))
 	d.settleAll()
-	for method, want := range map[string]int{"Describe": 1, "List": 0, "Load": 2, "TopSQL": 2} {
+	for method, want := range map[string]int{"Describe": 1, "List": 0, "Load": 2, "Top": 2} {
 		if n := f.Calls(method); n != want {
 			t.Errorf("Calls(%s) = %d, want %d (AC9)", method, n, want)
 		}
@@ -667,9 +667,9 @@ func TestUnknownInstanceFlagShowsMessageOnList(t *testing.T) {
 
 func TestViewFitsAt80x24(t *testing.T) {
 	f := fakeWith(viewInst())
-	f.TopSQLResult.Rows = append(f.TopSQLResult.Rows, aws.SQLRow{Text: strings.Repeat("SELECT very_long_column_name, ", 20), Total: 0.5})
+	f.TopResult.Rows = append(f.TopResult.Rows, aws.Row{Text: strings.Repeat("SELECT very_long_column_name, ", 20), Total: 0.5})
 	for range 30 {
-		f.TopSQLResult.Rows = append(f.TopSQLResult.Rows, aws.SQLRow{Text: "SELECT 1", Total: 0.1})
+		f.TopResult.Rows = append(f.TopResult.Rows, aws.Row{Text: "SELECT 1", Total: 0.1})
 	}
 	d := open(t, f)
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -693,8 +693,8 @@ func assertFits(t *testing.T, v string, w, h int) {
 
 func TestSQLTextAndWaitNamesSanitised(t *testing.T) {
 	f := fakeWith(viewInst())
-	f.LoadResult.ByWait[0].Wait = "CPU\x1b]0;pwned\x07"
-	f.TopSQLResult.Rows[0].Text = "SELECT \x1b[2J\x9b1m 1"
+	f.LoadResult.BySlice[0].Name = "CPU\x1b]0;pwned\x07"
+	f.TopResult.Rows[0].Text = "SELECT \x1b[2J\x9b1m 1"
 	d := open(t, f)
 	v := d.view()
 	if strings.ContainsRune(v, '\a') || strings.ContainsRune(v, '\u009b') || strings.Contains(v, "\x9b") ||
@@ -713,12 +713,12 @@ func TestTopSQLBarSplitsByWait(t *testing.T) {
 	waits := []string{"CPU", "IO"}
 	cases := []struct {
 		name string
-		row  aws.SQLRow
+		row  aws.Row
 		want string
 	}{
-		{"two waits", aws.SQLRow{Total: 3, ByWait: []float64{2, 1}}, "CCCCCCCCCCCIIIII"},
-		{"load beyond the listed waits is grey", aws.SQLRow{Total: 3, ByWait: []float64{1.5, 0}}, "CCCCCCCCoooooooo"},
-		{"a lighter row is shorter", aws.SQLRow{Total: 1.5, ByWait: []float64{0, 1.5}}, "IIIIIIII        "},
+		{"two waits", aws.Row{Total: 3, BySlice: []float64{2, 1}}, "CCCCCCCCCCCIIIII"},
+		{"load beyond the listed waits is grey", aws.Row{Total: 3, BySlice: []float64{1.5, 0}}, "CCCCCCCCoooooooo"},
+		{"a lighter row is shorter", aws.Row{Total: 1.5, BySlice: []float64{0, 1.5}}, "IIIIIIII        "},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -731,7 +731,7 @@ func TestTopSQLBarSplitsByWait(t *testing.T) {
 
 func TestTopSQLSortedByLoad(t *testing.T) {
 	f := fakeWith(viewInst())
-	slices.Reverse(f.TopSQLResult.Rows) // lightest first
+	slices.Reverse(f.TopResult.Rows) // lightest first
 	d := open(t, f)
 	v := d.view()
 	if strings.Index(v, "SELECT * FROM orders") > strings.Index(v, "UPDATE stock") {
@@ -742,9 +742,9 @@ func TestTopSQLSortedByLoad(t *testing.T) {
 func TestMissingPointsInASeriesAreGaps(t *testing.T) {
 	f := fakeWith(viewInst())
 	f.LoadResult = aws.Load{
-		Total:  pts(1, nan, 2),
-		ByWait: []aws.Series{{Wait: "CPU", Points: pts(1, nan, 2)}},
-		Other:  pts(0, nan, 0),
+		Total:   pts(1, nan, 2),
+		BySlice: []aws.Series{{Name: "CPU", Points: pts(1, nan, 2)}},
+		Other:   pts(0, nan, 0),
 	}
 	d := open(t, f)
 	v := d.view()
@@ -793,8 +793,8 @@ func TestWindowChangeDropsTheOldWindowsData(t *testing.T) {
 	f := fakeWith(viewInst())
 	d := open(t, f)
 	f.Errs = map[string]error{
-		"Load":   &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"},
-		"TopSQL": &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"},
+		"Load": &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"},
+		"Top":  &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"},
 	}
 	pick(d, 3*time.Hour)
 	d.settleAll()
@@ -814,7 +814,7 @@ func TestEngineWithoutTopSQLOnlyOnceLoadAnswered(t *testing.T) {
 
 	t.Run("load failing on open", func(t *testing.T) {
 		f := fakeWith(viewInst())
-		f.Errs = map[string]error{"Load": throttle, "TopSQL": invalid}
+		f.Errs = map[string]error{"Load": throttle, "Top": invalid}
 		d := open(t, f)
 		if blamesEngine(d) || !strings.Contains(d.view(), goneHint) {
 			t.Errorf("want the gone hint, not the engine (F7, F12):\n%s", d.view())
@@ -822,7 +822,7 @@ func TestEngineWithoutTopSQLOnlyOnceLoadAnswered(t *testing.T) {
 	})
 	t.Run("load failing after it once answered", func(t *testing.T) {
 		f := fakeWith(viewInst())
-		f.Errs = map[string]error{"TopSQL": invalid}
+		f.Errs = map[string]error{"Top": invalid}
 		d := open(t, f) // load data, so only load.err can tell
 		f.Errs["Load"] = throttle
 		d.send(press("r"))
@@ -834,7 +834,7 @@ func TestEngineWithoutTopSQLOnlyOnceLoadAnswered(t *testing.T) {
 	t.Run("top SQL that once had rows", func(t *testing.T) {
 		f := fakeWith(viewInst())
 		d := open(t, f)
-		f.Errs = map[string]error{"TopSQL": invalid}
+		f.Errs = map[string]error{"Top": invalid}
 		d.send(press("r"))
 		d.settleAll()
 		if blamesEngine(d) {
@@ -843,7 +843,7 @@ func TestEngineWithoutTopSQLOnlyOnceLoadAnswered(t *testing.T) {
 	})
 	t.Run("load still in flight", func(t *testing.T) {
 		f := fakeWith(viewInst())
-		f.Errs = map[string]error{"TopSQL": invalid}
+		f.Errs = map[string]error{"Top": invalid}
 		d := open(t, f) // the engine message, once the load answers
 		if !blamesEngine(d) {
 			t.Fatalf("want the engine message after a good load (F12):\n%s", d.view())

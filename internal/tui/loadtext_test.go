@@ -33,11 +33,11 @@ func TestLoadTextMarksLoadsUnderAHundredth(t *testing.T) {
 // The SQL detail's load row names the row's load as its Top SQL row does.
 func TestDetailMarksALoadUnderAHundredth(t *testing.T) {
 	f := fakeDetail()
-	rows := slices.Clone(f.TopSQLResult.Rows)
+	rows := slices.Clone(f.TopResult.Rows)
 	for i := range rows { // whichever row opens, its load is tiny
-		rows[i].Total, rows[i].ByWait = 0.004, []float64{0.004, 0}
+		rows[i].Total, rows[i].BySlice = 0.004, []float64{0.004, 0}
 	}
-	f.TopSQLResult.Rows = rows
+	f.TopResult.Rows = rows
 	d := openDetail(t, f, func(*Config) {})
 	if l := detailTop(t, d.view())[3]; !strings.HasPrefix(l, "<0.01 AAS") {
 		t.Errorf("detail's load %q, want <0.01 AAS", l)

@@ -1,5 +1,7 @@
 package aws
 
+import "slices"
+
 // Engine says how Performance Insights groups an engine's SQL (spec AC11)
 // and which SQL statistics it reports (R1b B11).
 type Engine struct {
@@ -9,6 +11,9 @@ type Engine struct {
 	TopSQLGroup string
 	// Stats names the engine's statistics.
 	Stats StatNames
+	// Groups are the slices and tabs cwdi offers when it can't ask AWS
+	// (spec D16, ADR 0017), in tab order.
+	Groups []Group
 }
 
 // StatNames are an engine's digest-level SQL statistics, as Performance
@@ -48,14 +53,22 @@ var (
 // engines lists every engine cwdi supports (spec AC3): all that
 // Performance Insights supports except DocumentDB.
 var engines = func() map[string]Engine {
+	// The fallback groups hold only what is known until #37 captures each
+	// engine (spec, Milestones): all seven were seen on RDS for PostgreSQL,
+	// and AWS documents application and session type for Aurora
+	// PostgreSQL; it documents the database for MySQL, MariaDB and Aurora
+	// MySQL; and waits, SQL, users and hosts for every engine.
+	basic := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers}
+	withDB := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers, GroupDatabases}
 	families := []struct {
-		stats StatNames
-		names []string
+		stats  StatNames
+		groups []Group
+		names  []string
 	}{
-		{postgresStats, []string{"aurora-postgresql", "postgres"}},
-		{mysqlStats, []string{"aurora-mysql", "mysql", "mariadb"}},
-		{oracleStats, []string{"oracle-ee", "oracle-se2", "oracle-ee-cdb", "oracle-se2-cdb", "custom-oracle-ee", "custom-oracle-ee-cdb"}},
-		{sqlserverStats, []string{
+		{postgresStats, allGroups, []string{"aurora-postgresql", "postgres"}},
+		{mysqlStats, withDB, []string{"aurora-mysql", "mysql", "mariadb"}},
+		{oracleStats, basic, []string{"oracle-ee", "oracle-se2", "oracle-ee-cdb", "oracle-se2-cdb", "custom-oracle-ee", "custom-oracle-ee-cdb"}},
+		{sqlserverStats, basic, []string{
 			"sqlserver-ee", "sqlserver-se", "sqlserver-ex", "sqlserver-web",
 			"custom-sqlserver-ee", "custom-sqlserver-se", "custom-sqlserver-web",
 		}},
@@ -63,7 +76,7 @@ var engines = func() map[string]Engine {
 	m := map[string]Engine{}
 	for _, f := range families {
 		for _, n := range f.names {
-			m[n] = Engine{Name: n, TopSQLGroup: "db.sql_tokenized", Stats: f.stats}
+			m[n] = Engine{Name: n, TopSQLGroup: "db.sql_tokenized", Stats: f.stats, Groups: f.groups}
 		}
 	}
 	return m
@@ -73,5 +86,6 @@ var engines = func() map[string]Engine {
 // support it.
 func EngineFor(name string) (Engine, bool) {
 	e, ok := engines[name]
+	e.Groups = slices.Clone(e.Groups) // the table is shared; the copy is the caller's
 	return e, ok
 }

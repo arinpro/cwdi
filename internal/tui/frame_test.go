@@ -85,11 +85,11 @@ func panelLines(v, title string) int {
 func manySQL(n int) func() *awstest.Fake {
 	return func() *awstest.Fake {
 		f := hourFake()
-		rows := make([]aws.SQLRow, n)
+		rows := make([]aws.Row, n)
 		for k := range rows {
-			rows[k] = aws.SQLRow{ID: fmt.Sprintf("s%d", k), Text: fmt.Sprintf("SELECT %d", k), Total: float64(n - k), ByWait: []float64{float64(n - k), 0}}
+			rows[k] = aws.Row{ID: fmt.Sprintf("s%d", k), Text: fmt.Sprintf("SELECT %d", k), Total: float64(n - k), BySlice: []float64{float64(n - k), 0}}
 		}
-		f.TopSQLResult.Rows = rows
+		f.TopResult.Rows = rows
 		return f
 	}
 }

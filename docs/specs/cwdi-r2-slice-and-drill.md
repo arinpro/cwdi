@@ -283,16 +283,17 @@ users 2 of 5`).
 
 **`internal/aws`:** `Load` takes the slice (a dimension group) and an
 optional scope (one dimension = value) and returns that slice's series.
-`TopSQL` becomes `Top(group, partitionBy, scope)` for any tab; the SQL
-tab keeps its statistics and FB2's retry. A new `Statements(digest)`
-serves D13: one `DescribeDimensionKeys` call for `db.sql` asking for
-`db.sql.id` and `db.sql.statement` (the text AWS returns there, which it
-may shorten, drawn on one line). `enter` on a child still fetches the
-full text with `GetDimensionKeyDetails`, as today. `ExampleSQL` keeps its
-id-only request, so opening a digest's detail carries no statement text
-in that call, as now. A new `Dimensions()`
-calls `pi:ListAvailableResourceDimensions`, the one new operation on the
-allow-list (ADR 0017).
+`TopSQL` becomes `Top`, given a tab and the slice its rows are split by,
+for any tab; it takes no scope, since the tab is never filtered by one
+(D11). The SQL tab keeps its statistics and FB2's retry. A new
+`Statements(digest)` serves D13: one `DescribeDimensionKeys` call for
+`db.sql` asking for `db.sql.id` and `db.sql.statement` (the text AWS
+returns there, which it may shorten, drawn on one line). `enter` on a
+child still fetches the full text with `GetDimensionKeyDetails`, as
+today. `ExampleSQL` keeps its id-only request, so opening a digest's
+detail carries no statement text in that call, as now. A new
+`Dimensions()` calls `pi:ListAvailableResourceDimensions`, the one new
+operation on the allow-list (ADR 0017).
 
 **Public surface (`COMPATIBILITY.md`):** the new keys, once released.
 Archive layout and exit codes are unchanged; the IAM policy gains one

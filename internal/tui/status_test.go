@@ -48,7 +48,7 @@ func TestStaleDataShowsInTheKeyBar(t *testing.T) {
 	f := hourFake()
 	d := open(t, f)
 	d.resize(120, 40)
-	f.Errs = map[string]error{"TopSQL": &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"}}
+	f.Errs = map[string]error{"Top": &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"}}
 	d.clockAt(2 * time.Minute)
 	d.send(press("r"))
 	d.settleAll()
@@ -191,7 +191,7 @@ func TestUnclassifiedFailureGivesNoReason(t *testing.T) {
 	f := hourFake()
 	d := open(t, f)
 	d.resize(120, 40)
-	f.Errs = map[string]error{"TopSQL": errors.New("dial tcp: connection reset")}
+	f.Errs = map[string]error{"Top": errors.New("dial tcp: connection reset")}
 	d.clockAt(2 * time.Minute)
 	d.send(press("r"))
 	d.settleAll()

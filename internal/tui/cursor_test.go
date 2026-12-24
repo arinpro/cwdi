@@ -129,7 +129,7 @@ func TestReadoutAveragesTheColumnsPoints(t *testing.T) {
 	for i := range vals {
 		vals[i] = float64(i % 2) // 0, 1, 0, 1: each column averages 0.5
 	}
-	f.LoadResult = aws.Load{Total: pts(vals...), ByWait: []aws.Series{{Wait: "CPU", Points: pts(vals...)}}, Other: pts(make([]float64, 400)...)}
+	f.LoadResult = aws.Load{Total: pts(vals...), BySlice: []aws.Series{{Name: "CPU", Points: pts(vals...)}}, Other: pts(make([]float64, 400)...)}
 	d := open(t, f)
 	d.resize(120, 40)
 	d.send(press("left"))
@@ -150,7 +150,7 @@ func TestReadoutOfAMissingColumnSaysNoData(t *testing.T) {
 	f := fakeWith(viewInst())
 	nan := pts(1, 1, 1, 1)
 	nan[0].Missing = true
-	f.LoadResult = aws.Load{Total: nan, ByWait: []aws.Series{{Wait: "CPU", Points: nan}}, Other: nan}
+	f.LoadResult = aws.Load{Total: nan, BySlice: []aws.Series{{Name: "CPU", Points: nan}}, Other: nan}
 	d := open(t, f)
 	d.resize(120, 40)
 	presses(d, "left", 300)
@@ -163,9 +163,9 @@ func TestReadoutNarrowsButKeepsTheTotal(t *testing.T) {
 	f := fakeWith(viewInst())
 	waits := make([]aws.Series, 0, 8)
 	for _, w := range []string{"Timeout:PgSleep", "CPU", "IO:WalSync", "LWLock:WALWrite", "Client:ClientRead", "Lock:transactionid", "LWLock:BufferContent", "IO:WalWrite"} {
-		waits = append(waits, aws.Series{Wait: w, Points: pts(0.25, 0.25, 0.25, 0.25)})
+		waits = append(waits, aws.Series{Name: w, Points: pts(0.25, 0.25, 0.25, 0.25)})
 	}
-	f.LoadResult = aws.Load{Total: pts(2.5, 2.5, 2.5, 2.5), ByWait: waits, Other: pts(0.5, 0.5, 0.5, 0.5)}
+	f.LoadResult = aws.Load{Total: pts(2.5, 2.5, 2.5, 2.5), BySlice: waits, Other: pts(0.5, 0.5, 0.5, 0.5)}
 	d := open(t, f)
 	d.resize(80, 24)
 	d.send(press("left"))
@@ -259,8 +259,8 @@ func moved(by time.Duration) aws.Load {
 		return out
 	}
 	l.Total, l.Other = shift(l.Total), shift(l.Other)
-	for i := range l.ByWait {
-		l.ByWait[i].Points = shift(l.ByWait[i].Points)
+	for i := range l.BySlice {
+		l.BySlice[i].Points = shift(l.BySlice[i].Points)
 	}
 	return l
 }
@@ -277,7 +277,7 @@ func TestCursorKeepsItsTimeAcrossARefresh(t *testing.T) {
 	for i := range long {
 		long[i] = float64(i + 1)
 	}
-	f.LoadResult = aws.Load{Total: pts(long...), ByWait: []aws.Series{{Wait: "CPU", Points: pts(long...)}}, Other: pts(make([]float64, 8)...)}
+	f.LoadResult = aws.Load{Total: pts(long...), BySlice: []aws.Series{{Name: "CPU", Points: pts(long...)}}, Other: pts(make([]float64, 8)...)}
 	d.send(press("r"))
 	d.settleAll()
 	if l := legendLine(d); !strings.Contains(l, want) || !strings.Contains(l, "CPU 5.00") {
@@ -422,7 +422,7 @@ func TestReadoutOfAPerSecondChartShowsSeconds(t *testing.T) {
 		return out
 	}
 	f := fakeWith(viewInst())
-	f.LoadResult = aws.Load{Total: sec(60), ByWait: []aws.Series{{Wait: "CPU", Points: sec(60)}}, Other: sec(60)}
+	f.LoadResult = aws.Load{Total: sec(60), BySlice: []aws.Series{{Name: "CPU", Points: sec(60)}}, Other: sec(60)}
 	d := open(t, f)
 	d.resize(120, 40)
 	d.send(press("left"))
@@ -466,9 +466,9 @@ func TestReadoutTotalsTheWaitsWhenTheTotalIsMissing(t *testing.T) {
 	f := fakeWith(viewInst())
 	nan := math.NaN()
 	f.LoadResult = aws.Load{
-		Total:  pts(1, 2, 3, nan),
-		ByWait: []aws.Series{{Wait: "CPU", Points: pts(0.5, 1, 2, 1)}, {Wait: "IO:DataFileRead", Points: pts(0.5, 0.5, 0.5, 0.5)}},
-		Other:  pts(0, 0.5, 0.5, nan),
+		Total:   pts(1, 2, 3, nan),
+		BySlice: []aws.Series{{Name: "CPU", Points: pts(0.5, 1, 2, 1)}, {Name: "IO:DataFileRead", Points: pts(0.5, 0.5, 0.5, 0.5)}},
+		Other:   pts(0, 0.5, 0.5, nan),
 	}
 	d := open(t, f)
 	d.resize(120, 40)
@@ -486,7 +486,7 @@ func TestCursorHidesWhenARefreshBringsNoLoad(t *testing.T) {
 	d.resize(120, 40)
 	d.send(press("left"))
 	nan := pts(math.NaN(), math.NaN(), math.NaN(), math.NaN())
-	f.LoadResult = aws.Load{Total: nan, ByWait: []aws.Series{{Wait: "CPU", Points: nan}}, Other: nan}
+	f.LoadResult = aws.Load{Total: nan, BySlice: []aws.Series{{Name: "CPU", Points: nan}}, Other: nan}
 	d.send(press("r"))
 	d.settleAll()
 	if d.m.view.cursorOn {
@@ -577,7 +577,7 @@ func TestTicksSitWhereTheirTimeFallsWhenPointsAreGrouped(t *testing.T) {
 	f := fakeWith(viewInst())
 	f.LoadResult.Total = spread(testNow.Add(-3*time.Hour), testNow, 181)
 	f.LoadResult.Other = f.LoadResult.Total
-	f.LoadResult.ByWait = nil
+	f.LoadResult.BySlice = nil
 	d := open(t, f)
 	d.resize(120, 40)
 	if n := d.m.chartGeometry().layout.Count(); n >= 181 {

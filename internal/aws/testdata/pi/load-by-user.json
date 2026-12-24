@@ -1,0 +1,95 @@
+{
+  "_comment": "Hand-built in the shape of RDS for PostgreSQL's responses; the values are made up, not captured from an account.",
+  "AlignedStartTime": {
+    "$time": "2026-12-18T11:57:00Z"
+  },
+  "AlignedEndTime": {
+    "$time": "2026-12-18T12:00:00Z"
+  },
+  "Identifier": "db-ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+  "MetricList": [
+    {
+      "Key": {
+        "Metric": "db.load.avg"
+      },
+      "DataPoints": [
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:58:00Z"
+          },
+          "Value": 3.0
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:59:00Z"
+          },
+          "Value": 2.0
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T12:00:00Z"
+          },
+          "Value": 2.5
+        }
+      ]
+    },
+    {
+      "Key": {
+        "Metric": "db.load.avg",
+        "Dimensions": {
+          "db.user.id": "U1",
+          "db.user.name": "report_ro"
+        }
+      },
+      "DataPoints": [
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:58:00Z"
+          },
+          "Value": 2.0
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:59:00Z"
+          },
+          "Value": 1.5
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T12:00:00Z"
+          },
+          "Value": 2.0
+        }
+      ]
+    },
+    {
+      "Key": {
+        "Metric": "db.load.avg",
+        "Dimensions": {
+          "db.user.id": "U2",
+          "db.user.name": "app_rw"
+        }
+      },
+      "DataPoints": [
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:58:00Z"
+          },
+          "Value": 0.5
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:59:00Z"
+          },
+          "Value": 0.25
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T12:00:00Z"
+          },
+          "Value": 0.25
+        }
+      ]
+    }
+  ]
+}

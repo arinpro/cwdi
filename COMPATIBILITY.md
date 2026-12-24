@@ -18,7 +18,9 @@ change**:
   (`.goreleaser.yaml`).
 - The AWS permissions cwdi needs (the documented IAM policy). Needing a new
   permission for an existing feature is breaking; a new feature that needs
-  one is not.
+  one is not. A permission the README calls optional (such as
+  `rds:DescribeDBClusters` or `pi:ListAvailableResourceDimensions`) only
+  narrows what cwdi shows when it's missing, so adding one isn't breaking.
 
 Not covered: anything under `internal/`, the wording of messages, the
 layout and colours of the UI, and behaviour explicitly marked experimental

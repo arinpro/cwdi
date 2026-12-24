@@ -101,6 +101,12 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 			})
 			return err
 		},
+		"ListAvailableResourceDimensions": func(ctx context.Context, s *Session) error {
+			_, err := s.pi.ListAvailableResourceDimensions(ctx, &pi.ListAvailableResourceDimensionsInput{
+				ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String("db-X"), Metrics: []string{"db.load"},
+			})
+			return err
+		},
 		"DescribeInstanceTypes": func(ctx context.Context, s *Session) error {
 			_, err := s.ec2.DescribeInstanceTypes(ctx, &ec2.DescribeInstanceTypesInput{
 				InstanceTypes: []ec2types.InstanceType{"r6g.large"},
@@ -136,7 +142,7 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 }
 
 func TestAllowListCoversExactlyTheReadsCwdiMakes(t *testing.T) {
-	want := []string{"EC2 DescribeInstanceTypes", "PI DescribeDimensionKeys", "PI GetDimensionKeyDetails", "PI GetResourceMetrics", "RDS DescribeDBClusters", "RDS DescribeDBInstances"}
+	want := []string{"EC2 DescribeInstanceTypes", "PI DescribeDimensionKeys", "PI GetDimensionKeyDetails", "PI GetResourceMetrics", "PI ListAvailableResourceDimensions", "RDS DescribeDBClusters", "RDS DescribeDBInstances"}
 	var got []string
 	for svc, ops := range allowed {
 		for op := range ops {

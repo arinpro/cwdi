@@ -1,0 +1,39 @@
+{
+  "_comment": "Hand-built in the shape of RDS for PostgreSQL's responses; the values are made up, not captured from an account.",
+  "AlignedStartTime": {
+    "$time": "2026-12-18T11:00:00Z"
+  },
+  "AlignedEndTime": {
+    "$time": "2026-12-18T12:00:00Z"
+  },
+  "PartitionKeys": [
+    {
+      "Dimensions": {
+        "db.wait_event.name": "CPU",
+        "db.wait_event.type": "CPU"
+      }
+    }
+  ],
+  "Keys": [
+    {
+      "Dimensions": {
+        "db.sql.id": "S1",
+        "db.sql.statement": "SELECT customer, sum(amount) FROM orders WHERE region = 'north'"
+      },
+      "Total": 0.75,
+      "Partitions": [
+        0.75
+      ]
+    },
+    {
+      "Dimensions": {
+        "db.sql.id": "S2",
+        "db.sql.statement": "SELECT customer, sum(amount) FROM orders WHERE region = 'south'"
+      },
+      "Total": 0.25,
+      "Partitions": [
+        0.25
+      ]
+    }
+  ]
+}

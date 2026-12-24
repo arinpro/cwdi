@@ -85,13 +85,13 @@ func TestAutoOffMakesNoCalls(t *testing.T) {
 	f := hourFake()
 	d := open(t, f)
 	d.send(press("a"))
-	before := f.Calls("Load") + f.Calls("TopSQL")
+	before := f.Calls("Load") + f.Calls("Top")
 	d.send(press("a"))
 	d.settleAll()
 	d.clockAt(10 * time.Minute)
 	d.send(clockMsg{})
 	tickDue(d) // even a tick of the current chain, should one arrive
-	if n := f.Calls("Load") + f.Calls("TopSQL") - before; n != 0 {
+	if n := f.Calls("Load") + f.Calls("Top") - before; n != 0 {
 		t.Errorf("10 minutes with auto refresh off made %d calls, want 0 (AC15)", n)
 	}
 }

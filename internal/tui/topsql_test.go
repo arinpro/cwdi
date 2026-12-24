@@ -15,10 +15,10 @@ import (
 func sortFake() *awstest.Fake {
 	f := fakeDetail()
 	known := func(v float64) aws.Stat { return aws.Stat{Value: v, Known: true} }
-	f.TopSQLResult.Rows = []aws.SQLRow{
-		{ID: "s1", Text: "SELECT a FROM alpha", Total: 3, ByWait: []float64{3, 0}, Calls: known(1), Rows: known(30), LatencyMS: known(9)},
-		{ID: "s2", Text: "SELECT b FROM beta", Total: 2, ByWait: []float64{2, 0}, Calls: known(5), Rows: known(10), LatencyMS: aws.Stat{}},
-		{ID: "s3", Text: "SELECT c FROM gamma", Total: 1, ByWait: []float64{1, 0}, Calls: known(3), Rows: known(20), LatencyMS: known(2)},
+	f.TopResult.Rows = []aws.Row{
+		{ID: "s1", Text: "SELECT a FROM alpha", Total: 3, BySlice: []float64{3, 0}, Calls: known(1), Rows: known(30), LatencyMS: known(9)},
+		{ID: "s2", Text: "SELECT b FROM beta", Total: 2, BySlice: []float64{2, 0}, Calls: known(5), Rows: known(10), LatencyMS: aws.Stat{}},
+		{ID: "s3", Text: "SELECT c FROM gamma", Total: 1, BySlice: []float64{1, 0}, Calls: known(3), Rows: known(20), LatencyMS: known(2)},
 	}
 	f.Examples["s3"] = "q1"
 	return f

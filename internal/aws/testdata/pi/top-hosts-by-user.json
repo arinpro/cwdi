@@ -1,0 +1,47 @@
+{
+  "_comment": "Hand-built in the shape of RDS for PostgreSQL's responses; the values are made up, not captured from an account.",
+  "AlignedStartTime": {
+    "$time": "2026-12-18T11:00:00Z"
+  },
+  "AlignedEndTime": {
+    "$time": "2026-12-18T12:00:00Z"
+  },
+  "PartitionKeys": [
+    {
+      "Dimensions": {
+        "db.user.id": "U1",
+        "db.user.name": "report_ro"
+      }
+    },
+    {
+      "Dimensions": {
+        "db.user.id": "U2",
+        "db.user.name": "app_rw"
+      }
+    }
+  ],
+  "Keys": [
+    {
+      "Dimensions": {
+        "db.host.id": "H1",
+        "db.host.name": "10.0.0.7"
+      },
+      "Total": 1.5,
+      "Partitions": [
+        1.25,
+        0.25
+      ]
+    },
+    {
+      "Dimensions": {
+        "db.host.id": "H2",
+        "db.host.name": "10.0.0.8"
+      },
+      "Total": 0.5,
+      "Partitions": [
+        0.0,
+        0.5
+      ]
+    }
+  ]
+}

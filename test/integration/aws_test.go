@@ -32,7 +32,7 @@ const readPolicy = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Acti
 // through plain SDK clients: cwdi itself can't make those calls.
 
 // cwdiReads are the only operations cwdi may send (ADR 0009).
-var cwdiReads = []string{"DescribeDBInstances", "DescribeDBClusters", "GetResourceMetrics", "DescribeDimensionKeys", "GetDimensionKeyDetails", "DescribeInstanceTypes"}
+var cwdiReads = []string{"DescribeDBInstances", "DescribeDBClusters", "GetResourceMetrics", "DescribeDimensionKeys", "GetDimensionKeyDetails", "ListAvailableResourceDimensions", "DescribeInstanceTypes"}
 
 const testPassword = "cwdi-test-password-1"
 
@@ -107,8 +107,8 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	if account == "" || in.Account != account {
 		t.Errorf("listing account %q, Describe account %q: want the same twelve digits", account, in.Account)
 	}
-	if _, err := s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute}); err != nil {
-		t.Fatalf("TopSQL() error = %v", err)
+	if _, err := s.Insights().Top(ctx, aws.TopQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute}); err != nil {
+		t.Fatalf("Top() error = %v", err)
 	}
 	// The emulator answers these two with errors (grouped load is 501, the
 	// id is unknown); what matters here is what reached it and how.
@@ -117,10 +117,31 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	_, _ = s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, SQLID: "UNKNOWN"})
 	_, _ = s.VCPUs().ForClass(ctx, in.Class)
 	_, _ = s.Instances().ClusterRoles(ctx, "")
+	// R2's reads: the emulator may not serve them, but they must be signed
+	// and reach it (ADR 0017).
+	_ = s.Insights().Dimensions(ctx, aws.DimensionsQuery{ResourceID: in.ResourceID, Engine: in.Engine})
+	_, _ = s.Insights().Statements(ctx, aws.StatementsQuery{ResourceID: in.ResourceID, Digest: "UNKNOWN", Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
 
 	calls := rec.Calls()
-	if len(calls) < 7 {
-		t.Fatalf("%d calls reached the emulator, want at least 7: %+v", len(calls), calls)
+	if len(calls) < 9 {
+		t.Fatalf("%d calls reached the emulator, want at least 9: %+v", len(calls), calls)
+	}
+	reached := map[string]bool{}
+	for _, c := range calls {
+		reached[c.Op] = true
+	}
+	if !reached["ListAvailableResourceDimensions"] {
+		t.Errorf("Dimensions() never reached the emulator: %+v", calls)
+	}
+	// Top, ExampleSQL and Statements each make one.
+	ddk := 0
+	for _, c := range calls {
+		if c.Op == "DescribeDimensionKeys" {
+			ddk++
+		}
+	}
+	if ddk != 3 {
+		t.Errorf("%d DescribeDimensionKeys calls reached the emulator, want 3 (Top, ExampleSQL, Statements): %+v", ddk, calls)
 	}
 	for _, c := range calls {
 		// cwdi's API can only send reads; this catches the SDK adding a
@@ -209,9 +230,9 @@ func TestEmulatorTopSQLAndTextFromGeneratedActivity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Describe() error = %v", err)
 	}
-	var top aws.TopSQL
+	var top aws.Top
 	err = emulator.WaitFor(ctx, 2*time.Minute, func(ctx context.Context) error {
-		top, err = s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
+		top, err = s.Insights().Top(ctx, aws.TopQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
 		if err != nil {
 			return err
 		}
@@ -223,7 +244,7 @@ func TestEmulatorTopSQLAndTextFromGeneratedActivity(t *testing.T) {
 		return errors.New("no top SQL row for cwdi_orders yet")
 	})
 	if err != nil {
-		t.Fatalf("TopSQL() never showed the generated activity: %v (rows %+v)", err, top.Rows)
+		t.Fatalf("Top() never showed the generated activity: %v (rows %+v)", err, top.Rows)
 	}
 	if len(top.Rows) > 25 {
 		t.Errorf("%d top SQL rows, want at most 25 (AC10)", len(top.Rows))
@@ -318,8 +339,8 @@ func TestEmulatorTopSQLWithStatisticsAnswersTwice(t *testing.T) {
 		t.Fatalf("Describe() error = %v", err)
 	}
 	for range 2 {
-		if _, err := s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute}); err != nil {
-			t.Fatalf("TopSQL() error = %v", err)
+		if _, err := s.Insights().Top(ctx, aws.TopQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute}); err != nil {
+			t.Fatalf("Top() error = %v", err)
 		}
 	}
 	var statuses []int

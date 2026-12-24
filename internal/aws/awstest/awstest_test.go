@@ -63,7 +63,7 @@ func TestFakeBlocksUntilCancelledAndRecordsIt(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := f.TopSQL(ctx, aws.TopSQLQuery{})
+		_, err := f.Top(ctx, aws.TopQuery{})
 		done <- err
 	}()
 	cancel()
@@ -111,7 +111,7 @@ func TestFakeRecordsTheLatestQueries(t *testing.T) {
 	ctx := context.Background()
 	_, _ = f.Load(ctx, aws.LoadQuery{ResourceID: "db-A", Period: time.Second})
 	_, _ = f.Load(ctx, aws.LoadQuery{ResourceID: "db-B", Period: time.Minute})
-	_, _ = f.TopSQL(ctx, aws.TopSQLQuery{ResourceID: "db-B", Engine: "mysql"})
+	_, _ = f.Top(ctx, aws.TopQuery{ResourceID: "db-B", Engine: "mysql"})
 	if q := f.LastLoadQuery(); q.ResourceID != "db-B" || q.Period != time.Minute {
 		t.Errorf("LastLoadQuery() = %+v, want db-B with a 1m period", q)
 	}
@@ -119,8 +119,8 @@ func TestFakeRecordsTheLatestQueries(t *testing.T) {
 	if q := f.LastSQLTextQuery(); q.ResourceID != "db-B" || q.SQLID != "S1" {
 		t.Errorf("LastSQLTextQuery() = %+v, want S1 on db-B", q)
 	}
-	if q := f.LastTopSQLQuery(); q.ResourceID != "db-B" || q.Engine != "mysql" {
-		t.Errorf("LastTopSQLQuery() = %+v, want db-B on mysql", q)
+	if q := f.LastTopQuery(); q.ResourceID != "db-B" || q.Engine != "mysql" {
+		t.Errorf("LastTopQuery() = %+v, want db-B on mysql", q)
 	}
 }
 
@@ -133,5 +133,32 @@ func TestFakePagesCarryTheirAccount(t *testing.T) {
 	_, err := f.List(context.Background(), func(p aws.Page) error { got = append(got, p.Account); return nil })
 	if err != nil || strings.Join(got, " ") != "210987654321 123456789012" {
 		t.Errorf("page accounts %q, %v; want the override, then the first instance's", got, err)
+	}
+}
+
+func TestFakeAnswersStatementsAndDimensionsAndCountsThem(t *testing.T) {
+	stmts := aws.Top{Rows: []aws.Row{{ID: "S1"}}}
+	dims := aws.Dims{Groups: []aws.Group{aws.GroupSQL, aws.GroupWaits}, ByEngine: true}
+	f := &awstest.Fake{StatementsResult: stmts, DimsResult: dims}
+	ctx := context.Background()
+	got, err := f.Statements(ctx, aws.StatementsQuery{Digest: "D1"})
+	if err != nil || len(got.Rows) != 1 || got.Rows[0].ID != "S1" {
+		t.Fatalf("Statements() = %+v, %v; want the configured rows", got, err)
+	}
+	if q := f.LastStatementsQuery(); q.Digest != "D1" {
+		t.Errorf("LastStatementsQuery() = %+v, want digest D1", q)
+	}
+	if d := f.Dimensions(ctx, aws.DimensionsQuery{ResourceID: "db-X"}); !d.ByEngine || len(d.Groups) != 2 {
+		t.Errorf("Dimensions() = %+v, want the configured answer", d)
+	}
+	if q := f.LastDimensionsQuery(); q.ResourceID != "db-X" {
+		t.Errorf("LastDimensionsQuery() = %+v, want db-X", q)
+	}
+	if f.Calls("Statements") != 1 || f.Calls("Dimensions") != 1 {
+		t.Errorf("Calls = %d Statements, %d Dimensions; want 1 each", f.Calls("Statements"), f.Calls("Dimensions"))
+	}
+	f.Errs = map[string]error{"Statements": errors.New("boom")}
+	if _, err := f.Statements(ctx, aws.StatementsQuery{}); err == nil {
+		t.Error("Statements() ignored its configured error")
 	}
 }

@@ -73,7 +73,7 @@ func TestZSwitchesZoneWithoutACall(t *testing.T) {
 	if l := xLabels(t, d.view()); !strings.Contains(l, "15:00") || !strings.Contains(l, "16:00") {
 		t.Fatalf("x-axis %q, want 15:00 to 16:00 at +04", l)
 	}
-	loads, sqls := f.Calls("Load"), f.Calls("TopSQL")
+	loads, sqls := f.Calls("Load"), f.Calls("Top")
 	d.send(press("z"))
 	v := d.view()
 	if l := xLabels(t, v); !strings.Contains(l, "11:00") || !strings.Contains(l, "12:00") {
@@ -86,8 +86,8 @@ func TestZSwitchesZoneWithoutACall(t *testing.T) {
 	if l := xLabels(t, d.view()); !strings.Contains(l, "15:00") {
 		t.Errorf("x-axis %q after z twice, want local again", l)
 	}
-	if f.Calls("Load") != loads || f.Calls("TopSQL") != sqls {
-		t.Errorf("z made calls: Load %d→%d, TopSQL %d→%d, want none (B9)", loads, f.Calls("Load"), sqls, f.Calls("TopSQL"))
+	if f.Calls("Load") != loads || f.Calls("Top") != sqls {
+		t.Errorf("z made calls: Load %d→%d, TopSQL %d→%d, want none (B9)", loads, f.Calls("Load"), sqls, f.Calls("Top"))
 	}
 }
 

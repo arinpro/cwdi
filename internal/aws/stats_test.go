@@ -13,14 +13,14 @@ import (
 	"github.com/aws/smithy-go/encoding/cbor"
 )
 
-func topSQLCall(t *testing.T, s *Session, engine string) (TopSQL, error) {
+func topSQLCall(t *testing.T, s *Session, engine string) (Top, error) {
 	t.Helper()
 	return topSQLOf(t, s, "db-X", engine)
 }
 
-func topSQLOf(t *testing.T, s *Session, resourceID, engine string) (TopSQL, error) {
+func topSQLOf(t *testing.T, s *Session, resourceID, engine string) (Top, error) {
 	t.Helper()
-	return s.Insights().TopSQL(context.Background(), TopSQLQuery{
+	return s.Insights().Top(context.Background(), TopQuery{
 		ResourceID: resourceID, Engine: engine, Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute,
 	})
 }

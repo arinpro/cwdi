@@ -87,10 +87,10 @@ func TestClickOutsideTheRowsDoesNothing(t *testing.T) {
 
 func TestClickBelowTheVisibleRowsDoesNothing(t *testing.T) {
 	f := fakeDetail()
-	f.TopSQLResult.Rows = nil
+	f.TopResult.Rows = nil
 	for i := range 30 {
-		f.TopSQLResult.Rows = append(f.TopSQLResult.Rows, aws.SQLRow{
-			ID: fmt.Sprintf("r%02d", i), Text: fmt.Sprintf("UPDATE t%02d SET x = ?", i), Total: float64(30 - i), ByWait: []float64{float64(30 - i), 0},
+		f.TopResult.Rows = append(f.TopResult.Rows, aws.Row{
+			ID: fmt.Sprintf("r%02d", i), Text: fmt.Sprintf("UPDATE t%02d SET x = ?", i), Total: float64(30 - i), BySlice: []float64{float64(30 - i), 0},
 		})
 	}
 	d := open(t, f)
@@ -126,10 +126,10 @@ func TestMouseDoesNothingBehindTheHelp(t *testing.T) {
 
 func TestClickIgnoresMarkersInStatementText(t *testing.T) {
 	f := fakeDetail()
-	f.TopSQLResult.Rows = []aws.SQLRow{
-		{ID: "a", Text: "SELECT '›' FROM a", Total: 3, ByWait: []float64{3, 0}},
-		{ID: "b", Text: "", Total: 2, ByWait: []float64{2, 0}},
-		{ID: "c", Text: "SELECT c FROM c", Total: 1, ByWait: []float64{1, 0}},
+	f.TopResult.Rows = []aws.Row{
+		{ID: "a", Text: "SELECT '›' FROM a", Total: 3, BySlice: []float64{3, 0}},
+		{ID: "b", Text: "", Total: 2, BySlice: []float64{2, 0}},
+		{ID: "c", Text: "SELECT c FROM c", Total: 1, BySlice: []float64{1, 0}},
 	}
 	d := open(t, f)
 	d.send(press("down"))
@@ -186,9 +186,9 @@ func TestClickOnTheSideBordersDoesNothing(t *testing.T) {
 // label not to start with a digit, and still takes a click.
 func TestClickSelectsARowUnderAHundredth(t *testing.T) {
 	f := fakeDetail()
-	rows := slices.Clone(f.TopSQLResult.Rows)
-	rows[1].Total, rows[1].ByWait = 0.004, []float64{0.004, 0}
-	f.TopSQLResult.Rows = rows
+	rows := slices.Clone(f.TopResult.Rows)
+	rows[1].Total, rows[1].BySlice = 0.004, []float64{0.004, 0}
+	f.TopResult.Rows = rows
 	d := open(t, f)
 	y := lineOf(d.view(), "UPDATE stock")
 	d.send(click(y))
