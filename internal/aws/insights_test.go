@@ -453,8 +453,17 @@ func TestRequestsNeverCarryStatementText(t *testing.T) {
 	if err != nil || !strings.Contains(got.Text, secret) {
 		t.Fatalf("SQLText() = %+v, %v; want the statement", got, err)
 	}
-	if n := rt.count(""); n != 3 {
-		t.Fatalf("%d requests, want 3", n)
+	// R2's calls carry a digest or a name, never text: a digest's
+	// statements, and a load scoped to the digest.
+	stmts, err := in.Statements(ctx, StatementsQuery{ResourceID: "db-X", Digest: top.Rows[0].ID, Start: top.Start, End: top.End, Period: time.Minute})
+	if err != nil || len(stmts.Rows) != 1 || !strings.Contains(stmts.Rows[0].Text, secret) {
+		t.Fatalf("Statements() = %+v, %v; want the statement", stmts, err)
+	}
+	if _, err := in.Load(ctx, LoadQuery{ResourceID: "db-X", Start: top.Start, End: top.End, Period: time.Minute, Slice: GroupSQL, Scope: Scope{Group: GroupSQL, Key: top.Rows[0].ID}}); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if n := rt.count(""); n != 5 {
+		t.Fatalf("%d requests, want 5", n)
 	}
 	for _, req := range rt.reqs {
 		if strings.Contains(req.URL.String(), secret) || bytes.Contains(bodyOf(req), []byte(secret)) {

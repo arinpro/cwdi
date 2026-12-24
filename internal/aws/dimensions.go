@@ -68,7 +68,7 @@ func (c *dimsCache) deny() {
 func (in insights) Dimensions(ctx context.Context, q DimensionsQuery) Dims {
 	cached, ok, denied := in.s.dims.get(q.ResourceID)
 	if ok {
-		return Dims{Groups: cached}
+		return Dims{Groups: slices.Clone(cached)}
 	}
 	byEngine := Dims{Groups: engineGroups(q.Engine), ByEngine: true}
 	if denied {

@@ -284,3 +284,84 @@ func TestRejectedRecognisesInvalidArgument(t *testing.T) {
 		t.Error("Rejected is true for a throttle")
 	}
 }
+
+func TestLoadSeriesWithAnEmptyNameIsNotTheTotal(t *testing.T) {
+	// Sessions with no application_name or no client host have an empty
+	// name; their series must not be taken for the ungrouped total.
+	body := []byte(`{"MetricList":[` +
+		`{"Key":{"Metric":"db.load.avg"},"DataPoints":[{"Timestamp":{"$time":"2026-12-18T11:58:00Z"},"Value":3.0}]},` +
+		`{"Key":{"Metric":"db.load.avg","Dimensions":{"db.application.name":""}},"DataPoints":[{"Timestamp":{"$time":"2026-12-18T11:58:00Z"},"Value":1.0}]},` +
+		`{"Key":{"Metric":"db.load.avg","Dimensions":{"db.application.name":"reporting"}},"DataPoints":[{"Timestamp":{"$time":"2026-12-18T11:58:00Z"},"Value":0.5}]}]}`)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
+	q := hour
+	q.Slice = GroupApplications
+	got, err := newTestSession(t, rt).Insights().Load(context.Background(), q)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(got.Total) != 1 || got.Total[0].Value != 3 {
+		t.Errorf("Total = %+v, want the ungrouped 3.0", got.Total)
+	}
+	if len(got.BySlice) != 2 {
+		t.Errorf("BySlice = %+v, want both applications, the unnamed one included", got.BySlice)
+	}
+	if len(got.Other) != 1 || got.Other[0].Value != 1.5 {
+		t.Errorf("Other = %+v, want 1.5", got.Other)
+	}
+}
+
+func TestLoadRefusesAScopeWithNoKey(t *testing.T) {
+	// AWS rejects an empty filter value, and dropping the filter would
+	// draw the whole instance under a scope line: neither may happen.
+	rt := piFixture(t, "pi/load.json")
+	q := hour
+	q.Scope = Scope{Group: GroupApplications}
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); !errors.Is(err, ErrEmptyScope) {
+		t.Errorf("Load() error = %v, want ErrEmptyScope", err)
+	}
+	if n := rt.count(""); n != 0 {
+		t.Errorf("%d calls, want 0", n)
+	}
+}
+
+func TestTopPartitionsCarryTheirKeys(t *testing.T) {
+	body := []byte(`{"PartitionKeys":[{"Dimensions":{"db.sql_tokenized.id":"D1","db.sql_tokenized.statement":"SELECT ?"}},` +
+		`{"Dimensions":{"db.sql_tokenized.id":"D2","db.sql_tokenized.statement":"SELECT ?"}}],` +
+		`"Keys":[{"Dimensions":{"db.user.name":"app_rw"},"Total":1.0,"Partitions":[0.75,0.25]}]}`)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
+	got, err := newTestSession(t, rt).Insights().Top(context.Background(), topQuery(GroupUsers, GroupSQL))
+	if err != nil {
+		t.Fatalf("Top() error = %v", err)
+	}
+	if !slices.Equal(got.PartitionKeys, []string{"D1", "D2"}) || !slices.Equal(got.Partitions, []string{"SELECT ?", "SELECT ?"}) {
+		t.Errorf("Partitions = %v keys %v, want two same-text digests told apart by D1, D2", got.Partitions, got.PartitionKeys)
+	}
+}
+
+func TestRejectedSliceLeavesSQLStatisticsOn(t *testing.T) {
+	// Sliced by something AWS rejects, the SQL tab's request and its retry
+	// without statistics both fail: the slice was at fault, not the
+	// statistics, so the instance keeps them (FB2, D17).
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piError(t, http.StatusBadRequest, "InvalidArgumentException", "This group is not supported")
+	}}
+	s := newTestSession(t, rt)
+	_, err := s.Insights().Top(context.Background(), topQuery(GroupSQL, GroupApplications))
+	if !Rejected(err) {
+		t.Fatalf("Top() error = %v, want the rejection", err)
+	}
+	if s.noStats.has("db-X") {
+		t.Error("a rejected slice turned the instance's statistics off for the session")
+	}
+}
+
+func TestRefusedStatisticsUnderASliceAreStillRemembered(t *testing.T) {
+	rt := rejectStats(t, "The requested metric is not valid")
+	s := newTestSession(t, rt)
+	if _, err := s.Insights().Top(context.Background(), topQuery(GroupSQL, GroupUsers)); err != nil {
+		t.Fatalf("Top() error = %v, want the retry without statistics to answer", err)
+	}
+	if !s.noStats.has("db-X") {
+		t.Error("refused statistics weren't remembered under a slice (FB2)")
+	}
+}

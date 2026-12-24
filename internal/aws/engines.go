@@ -1,5 +1,7 @@
 package aws
 
+import "slices"
+
 // Engine says how Performance Insights groups an engine's SQL (spec AC11)
 // and which SQL statistics it reports (R1b B11).
 type Engine struct {
@@ -84,5 +86,6 @@ var engines = func() map[string]Engine {
 // support it.
 func EngineFor(name string) (Engine, bool) {
 	e, ok := engines[name]
+	e.Groups = slices.Clone(e.Groups) // the table is shared; the copy is the caller's
 	return e, ok
 }

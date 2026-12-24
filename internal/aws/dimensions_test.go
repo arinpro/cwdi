@@ -117,3 +117,21 @@ func TestEngineGroupsByFamily(t *testing.T) {
 		}
 	}
 }
+
+func TestDimensionsAnswerIsTheCallersToChange(t *testing.T) {
+	rt := piFixture(t, "pi/dimensions-postgres.json")
+	in := newTestSession(t, rt).Insights()
+	ctx := context.Background()
+	for range 2 {
+		got := in.Dimensions(ctx, dimsQuery("db-A", "postgres"))
+		got.Groups[0] = GroupDatabases
+	}
+	if got := in.Dimensions(ctx, dimsQuery("db-A", "postgres")); got.Groups[0] != GroupSQL {
+		t.Errorf("Groups = %v after a caller changed an earlier answer, want SQL first: the cache must not be shared", got.Groups)
+	}
+	e, _ := EngineFor("postgres")
+	e.Groups[0] = GroupDatabases
+	if again, _ := EngineFor("postgres"); again.Groups[0] != GroupSQL {
+		t.Errorf("EngineFor().Groups = %v after a caller changed it, want SQL first", again.Groups)
+	}
+}

@@ -133,6 +133,16 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	if !reached["ListAvailableResourceDimensions"] {
 		t.Errorf("Dimensions() never reached the emulator: %+v", calls)
 	}
+	// Top, ExampleSQL and Statements each make one.
+	ddk := 0
+	for _, c := range calls {
+		if c.Op == "DescribeDimensionKeys" {
+			ddk++
+		}
+	}
+	if ddk != 3 {
+		t.Errorf("%d DescribeDimensionKeys calls reached the emulator, want 3 (Top, ExampleSQL, Statements): %+v", ddk, calls)
+	}
 	for _, c := range calls {
 		// cwdi's API can only send reads; this catches the SDK adding a
 		// call of its own (such as endpoint discovery) that IAM would need.

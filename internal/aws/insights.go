@@ -118,6 +118,10 @@ type TopQuery struct {
 type Top struct {
 	// Partitions names the partitions; each row's BySlice follows this order.
 	Partitions []string
+	// PartitionKeys identify the partitions, in the same order, as
+	// Series.Key does a chart's series: names can repeat, as two digests'
+	// text can.
+	PartitionKeys []string
 	// Start and End are the window the rows cover; ExampleQuery takes
 	// them so a later lookup asks about the same window.
 	Start, End time.Time
@@ -242,6 +246,9 @@ type insights struct{ s *Session }
 
 func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 	start, end := q.Start.UTC(), q.End.UTC()
+	if q.Scope.Group != 0 && q.Scope.Key == "" {
+		return Load{}, ErrEmptyScope
+	}
 	slice, filter := q.Slice.slice(), q.Scope.filter()
 	queries := []pitypes.MetricQuery{
 		{Metric: awssdk.String(metricLoad), Filter: filter},
@@ -283,10 +290,12 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 		switch {
 		case awssdk.ToString(m.Key.Metric) == metricVCPUs:
 			l.VCPUs = points
-		case m.Key.Dimensions[slice.key] != "":
-			l.BySlice = append(l.BySlice, Series{Name: m.Key.Dimensions[slice.label], Key: m.Key.Dimensions[slice.key], Points: points})
-		default:
+		case len(m.Key.Dimensions) == 0:
 			l.Total = points
+		default:
+			// A member's name can be empty, as an application's is when a
+			// session sets none: only the ungrouped query has no dimensions.
+			l.BySlice = append(l.BySlice, Series{Name: m.Key.Dimensions[slice.label], Key: m.Key.Dimensions[slice.key], Points: points})
 		}
 	}
 	l.Other = other(l.Total, l.BySlice)
@@ -363,9 +372,16 @@ func (in insights) Top(ctx context.Context, q TopQuery) (Top, error) {
 		// was really elsewhere, the retry reports it and the instance
 		// shows "-" for its statistics. Two first fetches of one instance
 		// at once could each retry; the TUI keeps one in flight per view.
-		in.s.noStats.add(q.ResourceID)
+		//
+		// R2's slices add a second suspect: a slice AWS rejects (spec D17).
+		// Under any slice but Waits, a retry rejected as well means the slice
+		// was at fault, so the statistics stay; under Waits, v0.1.0's
+		// verdict stands.
 		names = nil
 		out, err = in.describeTop(ctx, q, nil)
+		if q.Slice.slice().pi == groupWait || !invalidArgument(err) {
+			in.s.noStats.add(q.ResourceID)
+		}
 	}
 	if err != nil {
 		return Top{}, err
@@ -389,6 +405,7 @@ func toTop(out *pi.DescribeDimensionKeysOutput, slice groupDims, start, end time
 	top := Top{Start: start.UTC(), End: end.UTC()}
 	for _, pk := range out.PartitionKeys {
 		top.Partitions = append(top.Partitions, pk.Dimensions[slice.label])
+		top.PartitionKeys = append(top.PartitionKeys, pk.Dimensions[slice.key])
 	}
 	for _, k := range out.Keys {
 		r := row(k)

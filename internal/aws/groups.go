@@ -1,5 +1,7 @@
 package aws
 
+import "errors"
+
 // Group is one of the seven ways R2 splits load: a chart's slice or a top
 // table's tab (spec D1, D5). Its values are the tabs' fixed numbers, 1 to
 // 7 (ADR 0018). The zero Group means the default: Waits for a slice, SQL
@@ -60,11 +62,18 @@ func (g Group) tab() Group {
 	return GroupSQL
 }
 
+// ErrEmptyScope is Load's answer to a Scope with a Group but no Key: AWS
+// rejects an empty filter value, so a row with an empty name can't be
+// scoped, and the load is never drawn unscoped under a scope line.
+var ErrEmptyScope = errors.New("a row with no name can't be scoped")
+
 // Scope narrows a chart to one row of a tab (spec D9): Key is the row's
 // Row.ID. The zero Scope is none.
 type Scope struct {
+	// Group is the tab the row is from; zero means no scope.
 	Group Group
-	Key   string
+	// Key is the row's Row.ID: a name, or a digest's id on the SQL tab.
+	Key string
 }
 
 // filter is the scope as a Performance Insights filter, or nil.
