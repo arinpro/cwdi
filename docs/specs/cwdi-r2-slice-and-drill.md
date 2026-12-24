@@ -89,9 +89,11 @@ Against the same instance with the AWS CLI:
    where the engine has the dimension, and hidden otherwise.
 6. **The same cost bounds as v0.1.0:** a refresh makes R1b B14's calls,
    plus one only while a digest is expanded; opening an instance adds one
-   call to learn its dimensions until AWS has answered or denied it; a
-   slice change makes at most 3 calls, a tab change at most 2, a scope
-   change 1, expanding a digest 1 (D21).
+   call to learn its dimensions until AWS has answered it for that
+   instance or denied it once in the session; besides B14's exceptions
+   (FB2's retry, the vCPU and cluster lookups), a slice change makes at
+   most 3 calls, a tab change at most 2, a scope change 1, expanding a
+   digest 1 (D21).
 7. **No breaking change:** every v0.1.0 key, flag, exit code and IAM
    permission works as before; the one new permission is optional, so R2 ships as a non-breaking 0.x release
    (`COMPATIBILITY.md`).
@@ -192,11 +194,13 @@ Against the same instance with the AWS CLI:
   dimension groups `pi:ListAvailableResourceDimensions` returns for the
   instance (other groups it returns, such as `db.sql`, are not tabs),
   asked once when its view first opens and cached for the session (ADR
-  0017). If that call is denied, cwdi uses a per-engine table for the
-  session and says once that it is going by the engine; if it fails
+  0017). If that call is denied, cwdi uses a per-engine table for every
+  instance for the rest of the session, makes no further dimensions call,
+  and says once that it is going by the engine; if it fails
   otherwise, it uses the table for this open and asks again on the next.
   A dimension AWS doesn't list (or the table doesn't, on the fallback) is
   hidden; one that is listed but has no load in the range says so (F1).
+  Waits and SQL, v0.1.0's chart and table, are always offered.
 - [ ] **D17** If AWS rejects a slice or tab for an instance
   (`InvalidArgumentException`), it's removed for that instance for the
   session with a one-line message: a rejected chart call removes the
@@ -204,6 +208,8 @@ Against the same instance with the AWS CLI:
   retry without statistics comes first; only a rejection of that retry
   removes the tab. What follows is D21's: a removed slice sends the chart
   back to Waits, a removed tab opens the lowest-numbered remaining tab.
+  Waits and SQL are never removed: a rejection of them is shown in their
+  panel as v0.1.0 shows any failed call (F3, F4).
 
 ### Cost and compatibility
 - [ ] **D18** A refresh makes R1b B14's calls (one `GetResourceMetrics`
@@ -211,8 +217,8 @@ Against the same instance with the AWS CLI:
   vCPU lookup, and B14's exceptions: FB2's single retry and the
   `DescribeDBClusters` lookups), plus one `DescribeDimensionKeys` while a
   digest is expanded (D14). Opening an instance adds one
-  `ListAvailableResourceDimensions` until AWS has answered or denied it
-  for that instance in the session (D16). Every other event makes the
+  `ListAvailableResourceDimensions` until AWS has answered it for that
+  instance, or denied it once in the session (D16). Every other event makes the
   calls D21's table gives. Tests count them. This amends R1's AC9 and
   R1b's B14.
 - [ ] **D19** With the defaults (slice Waits, tab SQL, no scope, nothing
@@ -242,7 +248,7 @@ Against the same instance with the AWS CLI:
   | Collapse (`-`) | kept | kept | kept | none | kept | kept | on the digest | kept | none |
   | `w`/`W` | kept | kept | kept | kept | new | kept | on its row if still listed | kept | none |
   | Range change (`t`, the picker) | kept | kept | cleared | collapsed | cleared | kept | first row | hidden | B14's for the new range |
-  | Another instance opened | kept if it has it, else Waits | kept if it has it, else SQL | cleared | collapsed | cleared | cleared | first row | hidden | the dimensions call first, until answered or denied (D16); then B14's |
+  | Another instance opened | kept if it has it, else Waits | kept if it has it, else SQL | cleared | collapsed | cleared | cleared | first row | hidden | the dimensions call first, unless already answered for it or denied in the session (D16); then B14's |
   | A call fails (throttled, network) | kept | kept | kept | kept | kept | kept | kept | kept | none until the next refresh or event; the panel is marked stale (F4) |
 
   While the `/` filter takes text or the range picker is open, every key
@@ -279,7 +285,12 @@ users 2 of 5`).
 optional scope (one dimension = value) and returns that slice's series.
 `TopSQL` becomes `Top(group, partitionBy, scope)` for any tab; the SQL
 tab keeps its statistics and FB2's retry. A new `Statements(digest)`
-serves D13; `ExampleSQL` becomes its top-1 case. A new `Dimensions()`
+serves D13: one `DescribeDimensionKeys` call for `db.sql` asking for
+`db.sql.id` and `db.sql.statement` (the text AWS returns there, which it
+may shorten, drawn on one line). `enter` on a child still fetches the
+full text with `GetDimensionKeyDetails`, as today. `ExampleSQL` keeps its
+id-only request, so opening a digest's detail carries no statement text
+in that call, as now. A new `Dimensions()`
 calls `pi:ListAvailableResourceDimensions`, the one new operation on the
 allow-list (ADR 0017).
 
@@ -330,7 +341,7 @@ R2 adds no entry point; its new inputs are more AWS data and more calls.
 | Threat | Mitigation | Criterion |
 |---|---|---|
 | Tampering / elevation: a new call mutates AWS | The one new operation, `ListAvailableResourceDimensions`, is a read; the allow-list refuses anything else before signing (ADR 0009) | D16, D20, AC19 |
-| Denial of service against the bill or quota: cycling `tab`/`b`, many expansions | One fetch per panel, cancelled on change; every event's calls are bounded (at most 3, D21); one digest expanded at a time; a refresh adds at most one call, only while a digest is expanded | D13, D14, D18, D19, D21, F5 |
+| Denial of service against the bill or quota: cycling `tab`/`b`, many expansions | One fetch per panel, cancelled on change; every event makes exactly the calls D21 lists (a refresh: B14's plus one while a digest is expanded; any other event at most 3 besides B14's exceptions); one digest expanded at a time; the dimensions call stops after a denial | D13, D14, D16, D18, D19, D21, F5 |
 | Information disclosure: literal statements with values | As today's statement detail: memory only, never on disk or in logs, leaves the process only with `y`; one line in the list | AC13, AC14, D13 |
 | Information disclosure: host addresses and user names on screen | Shown only to someone these credentials already let read them, as the console does; never logged | Accepted risk |
 | Terminal injection through names or statements | Every AWS string sanitised before drawing; fuzz tests cover the new columns | AC23, F8 |

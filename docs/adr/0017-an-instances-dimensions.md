@@ -33,8 +33,9 @@ What we know:
   policies and needs a minor version bump. ADR 0014 set the precedent of
   an *optional* permission: cwdi works without it and says what it's
   missing.
-- **The cost bound** (spec D18): opening or refreshing an instance makes
-  at most 3 calls.
+- **The cost bound** (R1 AC9, R1b B14): a refresh makes one
+  `GetResourceMetrics`, one `DescribeDimensionKeys` and at most one vCPU
+  lookup, with B14's exceptions.
 - **Real responses for the other engines** are being captured with #37,
   so a per-engine table can be filled from evidence rather than the
   documentation.
@@ -90,14 +91,16 @@ groups it returns.
 - `pi:ListAvailableResourceDimensions` is added to the README's IAM
   policy as an **optional** permission, as ADR 0014 did for
   `rds:DescribeDBClusters`.
-- If the call is denied, cwdi falls back for the session to a per-engine
-  table in `internal/aws/engines.go`, built from real responses (#37),
-  and says once that it is going by the engine; any other failure uses
+- If the call is denied, cwdi falls back, for every instance for the
+  rest of the session, to a per-engine table in
+  `internal/aws/engines.go`, built from real responses (#37), and says
+  once that it is going by the engine; any other failure uses
   the table for that open and asks again on the next. Until #37's
   captures, the table holds what was seen on RDS for PostgreSQL and the
   documentation's list for the other engines.
-- Spec D18 gains "plus one call when an instance opens, until AWS has
-  answered or denied it in the session"; refreshes keep R1b B14's calls.
+- Spec D18 gains one call when an instance opens, until AWS has answered
+  it for that instance or denied it once in the session. (Refreshes keep
+  B14's calls, plus the spec's own call while a digest is expanded.)
 
 Option A alone is wrong wherever we haven't checked and goes stale when
 AWS adds a dimension. Option C shows tabs that fail on first use. Option
