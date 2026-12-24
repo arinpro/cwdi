@@ -1,6 +1,6 @@
 # Spec: cwdi R2, slice and drill
 
-- Status: Draft
+- Status: Agreed
 - Roadmap: `docs/roadmaps/cwdi.md`, release R2
 - Builds on: `docs/specs/cwdi-load-and-top-sql.md` (R1) and
   `docs/specs/cwdi-r1b-console-parity.md` (R1b); nothing in them is
