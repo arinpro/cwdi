@@ -2,8 +2,8 @@
 
 Everything cwdi shows and every key and flag, in more detail than the
 [README](../README.md). The behaviour is specified in the
-[R1 spec](specs/cwdi-load-and-top-sql.md) and its
-[R1b amendments](specs/cwdi-r1b-console-parity.md).
+[R1 spec](https://github.com/arinpro/cwdi/blob/main/docs/specs/cwdi-load-and-top-sql.md) and its
+[R1b amendments](https://github.com/arinpro/cwdi/blob/main/docs/specs/cwdi-r1b-console-parity.md).
 
 ## Starting cwdi
 
