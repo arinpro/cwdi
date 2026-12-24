@@ -1,6 +1,6 @@
 # 0017. How cwdi knows an instance's dimensions
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-25
 - Deciders: @arinpro
 - Spec: [cwdi R2, slice and drill](../specs/cwdi-r2-slice-and-drill.md) (D16, D17, open question 1)
@@ -80,8 +80,32 @@ note, for little gain over B. **Cost to change later:** high; a required
 permission can only be relaxed.
 
 ## Decision
-<!-- The author's choice: written by them, or chosen from drafted options. -->
+<!-- Drafted with Claude; chosen by the author from presented options. -->
+Option B. When an instance view first opens, cwdi calls
+`pi:ListAvailableResourceDimensions` once for `db.load` and caches the
+answer for the session; the slices and tabs offered are the dimension
+groups it returns.
+
+- The call is added to the allow-list as a read (ADR 0009).
+- `pi:ListAvailableResourceDimensions` is added to the README's IAM
+  policy as an **optional** permission, as ADR 0014 did for
+  `rds:DescribeDBClusters`.
+- If the call is denied or fails, cwdi falls back to a per-engine table
+  in `internal/aws/engines.go`, built from real responses (#37), and says
+  once that it is going by the engine.
+- Spec D18 gains "plus one call on an instance's first open in a
+  session"; refreshes stay at 3 calls.
+
+Option A alone is wrong wherever we haven't checked and goes stale when
+AWS adds a dimension. Option C shows tabs that fail on first use. Option
+D breaks v0.1.0 IAM policies for no gain over B.
 
 ## Consequences
-<!-- The author's choice, with the Decision: what becomes easier, what
-     becomes harder, and what we'll watch to know if this was wrong. -->
+- **Easier:** cwdi shows what the console shows on any engine or
+  version, including dimensions AWS adds later.
+- **Harder:** two sources to keep consistent, the call and the fallback
+  table. The README's IAM section and `COMPATIBILITY.md` gain an optional
+  permission, and the allow-list gains an operation.
+- **Watch:** users who often see the fallback message (the permission is
+  commonly missing), and any engine where the call and the table
+  disagree, which means the table needs updating.

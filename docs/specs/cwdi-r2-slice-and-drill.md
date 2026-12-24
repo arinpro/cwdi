@@ -85,10 +85,11 @@ Against the same instance with the AWS CLI:
    where the engine has the dimension, and hidden otherwise.
 6. **The same cost bounds as v0.1.0:** opening or refreshing an instance
    makes at most 3 calls (the chart's slice, the open tab, at most one
-   vCPU lookup); a change of slice, tab or scope makes at most 2; a digest
+   vCPU lookup), plus one to learn its dimensions on its first open in a
+   session; a change of slice, tab or scope makes at most 2; a digest
    expansion makes 1, cached.
 7. **No breaking change:** every v0.1.0 key, flag, exit code and IAM
-   permission works as before, so R2 ships as a non-breaking 0.x release
+   permission works as before; the one new permission is optional, so R2 ships as a non-breaking 0.x release
    (`COMPATIBILITY.md`).
 
 ### Non-goals
@@ -171,10 +172,12 @@ Against the same instance with the AWS CLI:
   does nothing on a child row, as in the console.
 
 ### Engines
-- [ ] **D16** The slices and tabs offered are those the instance's engine
-  has, as ADR 0017 decides, with the per-engine availability recorded in
-  this spec from real responses. A dimension the engine lacks is hidden,
-  never shown empty.
+- [ ] **D16** The slices and tabs offered are the dimension groups
+  `pi:ListAvailableResourceDimensions` returns for the instance, asked
+  once when its view first opens and cached for the session (ADR 0017).
+  If that call is denied or fails, cwdi uses a per-engine table built
+  from real responses and says once that it is going by the engine. A
+  dimension the instance lacks is hidden, never shown empty.
 - [ ] **D17** If AWS rejects a slice or tab for an instance
   (`InvalidArgumentException`), it's removed for that instance for the
   session with a one-line message, as FB2's statistics fallback does.
@@ -182,13 +185,15 @@ Against the same instance with the AWS CLI:
 ### Cost and compatibility
 - [ ] **D18** Opening or refreshing an instance view makes at most 3 AWS
   calls: one `GetResourceMetrics`, one `DescribeDimensionKeys`, at most
-  one vCPU lookup. A slice, tab or scope change makes at most 2 calls; an
+  one vCPU lookup; plus one `ListAvailableResourceDimensions` on the
+  instance's first open in a session (ADR 0017). A slice, tab or scope change makes at most 2 calls; an
   expansion makes 1. Tests count them.
 - [ ] **D19** With the defaults (slice Waits, tab SQL, no scope, nothing
-  expanded) the calls are v0.1.0's, so an existing user's cost doesn't
-  change.
+  expanded) the refresh calls are v0.1.0's, so an existing user's cost
+  doesn't change beyond the one call per instance per session (D16).
 - [ ] **D20** Every v0.1.0 key, flag, exit code and IAM permission behaves
-  as before. The README, the user guide, `COMPATIBILITY.md` and the `?`
+  as before; the only IAM addition is the optional
+  `pi:ListAvailableResourceDimensions`. The README, the user guide, `COMPATIBILITY.md` and the `?`
   box list the new keys, and a test checks the key bar against the
   bindings.
 
@@ -220,13 +225,13 @@ users 2 of 5`).
 optional scope (one dimension = value) and returns that slice's series.
 `TopSQL` becomes `Top(group, partitionBy, scope)` for any tab; the SQL
 tab keeps its statistics and FB2's retry. A new `Statements(digest)`
-serves D13; `ExampleSQL` becomes its top-1 case. No new AWS operation
-unless ADR 0017 adds `pi:ListAvailableResourceDimensions`, as an optional
-permission with a fallback.
+serves D13; `ExampleSQL` becomes its top-1 case. A new `Dimensions()`
+calls `pi:ListAvailableResourceDimensions`, the one new operation on the
+allow-list (ADR 0017).
 
 **Public surface (`COMPATIBILITY.md`):** the new keys, once released.
-Archive layout and exit codes are unchanged; the IAM policy is unchanged
-unless ADR 0017 adds an optional permission.
+Archive layout and exit codes are unchanged; the IAM policy gains one
+optional permission, `pi:ListAvailableResourceDimensions` (ADR 0017).
 
 ## 5. Failure modes and edge cases
 - **F1 No data for a dimension:** the tab says "no load in this range";
@@ -269,7 +274,7 @@ R2 adds no entry point; its new inputs are more AWS data and more calls.
 
 | Threat | Mitigation | Criterion |
 |---|---|---|
-| Tampering / elevation: a new call mutates AWS | No new operation; the allow-list refuses anything else before signing (ADR 0009). ADR 0017 may add a read only. | D20, AC19 |
+| Tampering / elevation: a new call mutates AWS | The one new operation, `ListAvailableResourceDimensions`, is a read; the allow-list refuses anything else before signing (ADR 0009) | D16, D20, AC19 |
 | Denial of service against the bill or quota: cycling `tab`/`b`, many expansions | One fetch per panel, cancelled on change; a change costs at most 2 calls; expansions are cached; refresh cost unchanged | D18, D19, F5 |
 | Information disclosure: literal statements with values | As today's statement detail: memory only, never on disk or in logs, leaves the process only with `y`; one line in the list | AC13, AC14, D13 |
 | Information disclosure: host addresses and user names on screen | Shown only to someone these credentials already let read them, as the console does; never logged | Accepted risk |
@@ -277,10 +282,11 @@ R2 adds no entry point; its new inputs are more AWS data and more calls.
 | Spoofing: two rows with the same name | Scope by ID | F7 |
 
 ## 7. Open questions
-1. **Which engines have which dimensions.** The documentation disagrees
-   with RDS for PostgreSQL's real responses. D16's table needs real
-   responses from MySQL, MariaDB, Oracle, SQL Server and both Aurora
-   engines; collected with #37's captures.
+1. **The fallback table's contents.** The documentation disagrees with
+   RDS for PostgreSQL's real responses. D16's fallback table needs real
+   `ListAvailableResourceDimensions` responses from MySQL, MariaDB,
+   Oracle, SQL Server and both Aurora engines; collected with #37's
+   captures.
 2. **How many statements the console lists under a digest.** D13 assumes
    10; checked with a load that varies its literals.
 3. **Display names.** Session types come back as `parallelworker`; the
