@@ -246,7 +246,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   `DescribeDBClusters` call, once per open.
 
 ### Docs
-- [ ] **B15** The README (usage, keys, flags, IAM policy) and the user
+- [x] **B15** The README (usage, keys, flags, IAM policy) and the user
   guide (`docs/usage.md`, which holds the detail),
   `COMPATIBILITY.md` and R1's spec (marked superseded where amended) match
   this spec. R1 items the milestones update: the bar's call limit (§2
