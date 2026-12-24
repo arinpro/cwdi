@@ -96,7 +96,7 @@ until the listing has read it.
 
 ## The instance list
 
-Instances of other engines are hidden, and the list says how many.
+Instances of [other engines](../README.md#supported-database-engines) are hidden, and the list says how many.
 Performance Insights must be turned on for an instance to show its load;
 without it the list marks the instance `PI off`. Aurora Serverless v2
 has no fixed vCPU count, so its chart shows `vCPU: unknown`.

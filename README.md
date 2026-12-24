@@ -28,8 +28,8 @@ cwdi --instance db-1 --window 30m
 - **Database load:** average active sessions by wait event, against the
   instance's vCPUs, with a cursor to read any moment.
 - **Wait events:** show one wait on its own, with the SQL behind it.
-- **Top SQL:** statements by load, split by wait, with calls, rows and
-  latency per second, sorted and filtered as you need.
+- **Top SQL:** statements by load, split by wait, with calls and rows
+  per second and latency per call, sorted and filtered as you need.
 - **SQL inspection:** the full statement with its values, highlighted,
   and copied to your clipboard with one key, over SSH too.
 - **Any time range:** the console's presets, a custom window, or a fixed
@@ -39,7 +39,9 @@ cwdi --instance db-1 --window 30m
 
 **Read-only by design.** cwdi never modifies AWS resources. Its AWS
 clients refuse any call outside an allow-list of read-only actions, and
-the [IAM policy](#iam-permissions) it needs is exactly that list.
+the [IAM policy](#iam-permissions) it needs is that list, plus
+`kms:Decrypt` where a customer-managed key encrypts the data. It keeps
+API calls, and their cost, few and predictable.
 
 > **Status:** early development (0.x). This first release covers
 > instance discovery, database load, top SQL and SQL inspection; more of
@@ -61,8 +63,8 @@ release's notes end with the commands to verify it.
 **Requirements:**
 - AWS credentials the AWS CLI would find (environment, shared config,
   SSO or an instance role), allowed the [IAM policy](#iam-permissions).
-- Instances with Database Insights turned on (it's built on Performance
-  Insights). cwdi lists the others but can't show their load.
+- Instances with Performance Insights (Database Insights) turned on.
+  cwdi lists the others, marked `PI off`, but can't show their load.
 - A terminal of at least 80×24.
 
 ## Quick start
@@ -125,12 +127,13 @@ error.
 | Screen | Key | Does |
 |---|---|---|
 | Any | `?` | Show every key |
-| Any | `r` | Refresh |
+| List, instance | `r` | Refresh |
 | Any | `q`, `Ctrl-C` | Quit |
 | List, instance | `↑↓` or `jk`, `g` `G` | Move, first, last |
 | List, instance | `/` | Filter |
 | List, instance | `Enter` | Open |
 | List, instance | `z` | Local time or UTC |
+| List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Time range |
 | Instance | `a` | Auto refresh on or off |
 | Instance | `←→` or `hl` | Chart cursor |
@@ -150,7 +153,7 @@ detail.
 cwdi only reads. This is the whole policy it needs. Its RDS, Performance
 Insights and EC2 clients refuse any other call before signing it, and a
 test checks this block against that allow-list, so the two can't drift
-apart ([SECURITY.md](SECURITY.md#what-cwdi-promises)).
+apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
 
 <!-- minimal-iam-policy: checked by internal/aws/policy_test.go -->
 ```json
@@ -205,7 +208,7 @@ you're looking at it, and doesn't support DocumentDB.
 cwdi is heading for read-only parity with the Database Insights instance
 dashboard: next, load sliced by user, host and database; then CloudWatch
 metrics and RDS events beside the chart; then a fleet view of a whole
-region. See the [roadmap](docs/roadmaps/cwdi.md).
+region, and views for Database Insights Advanced mode. See the [roadmap](docs/roadmaps/cwdi.md).
 
 ## Contributing
 

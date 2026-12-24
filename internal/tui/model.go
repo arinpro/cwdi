@@ -421,7 +421,7 @@ func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	// Clicks and the wheel come to cwdi; selecting text then needs Shift
-	// (Option in some macOS terminals), which the README says.
+	// (Option in some macOS terminals), which docs/usage.md says.
 	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
