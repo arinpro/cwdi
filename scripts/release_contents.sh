@@ -14,7 +14,7 @@ while IFS= read -r a; do
   archives=$((archives + 1))
   files=$(tar tzf "$a")
   for want in THIRD_PARTY_NOTICES README.md docs/usage.md; do
-    if grep -qx "$want" < <(printf '%s\n' "$files"); then pass "$a has $want"; else fail "$a" "no $want"; fi
+    if grep -qxF -- "$want" < <(printf '%s\n' "$files"); then pass "$a has $want"; else fail "$a" "no $want"; fi
   done
 done < <(yq -p json -oy '.[] | select(.type == "Archive") | .path' dist/artifacts.json)
 [ "$archives" -gt 0 ] || fail "archives" "none in dist/artifacts.json"

@@ -35,12 +35,19 @@ jobs:
           syft-version: ${{ env.SYFT_VERSION }}
       # A tag's hand-written notes (docs/releases/<tag>.md) replace the
       # generated changelog; GoReleaser still appends the config's footer.
+      # A stable vX.Y.Z tag must have them: the job stops here, before
+      # anything is published. A pre-release tag falls back to the
+      # generated changelog.
       - name: Pick this release's notes
         id: notes
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          if [ -f "docs/releases/${TAG}.md" ]; then
+          if [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            if [ ! -f "docs/releases/${TAG}.md" ]; then
+              echo "::error::no docs/releases/${TAG}.md: write the release notes, then tag again"
+              exit 1
+            fi
             echo "args=--release-notes docs/releases/${TAG}.md" >> "$GITHUB_OUTPUT"
           fi
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
