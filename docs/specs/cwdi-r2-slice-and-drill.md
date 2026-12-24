@@ -298,4 +298,19 @@ R2 adds no entry point; its new inputs are more AWS data and more calls.
 
 ## Milestones
 
-Added once ADR 0017 and ADR 0018 are accepted.
+Each is one PR that says "Part of #39". Each updates the README, the
+user guide, the `?` box and `COMPATIBILITY.md` for its keys (D20), and
+keeps the call-count tests (D18, D19) passing.
+
+| | Milestone | Criteria | Depends on |
+|---|---|---|---|
+| M1 | **The AWS layer.** `Dimensions()` (the allow-listed read, the optional IAM permission, the engine fallback); `Load` with a slice and a scope; `Top` for any tab; `Statements(digest)`; fixtures from real responses | D16, D17, D18 at the AWS layer; ADR 0017 | none |
+| M2 | **Tabs.** The tab bar, the seven tables and their columns, `tab` and `1`–`7`, sort and filter per tab, narrow widths | D5–D8, F9, F11 | M1 |
+| M3 | **Slicing.** `b`/`B`, the slice's series and legend, `w`/`W` on any slice, tab rows split by the slice | D1–D4 | M1 |
+| M4 | **Scope.** `space`, the scope line, filtered chart calls, `esc`'s order, a scoped row that disappears | D9–D12, F6, F7 | M2, M3 |
+| M5 | **Digests.** `+`/`-`, child statements, `enter` on a child, the cache | D13–D15, F10 | M1 |
+
+M2, M3 and M5 can run in parallel once M1 merges. Until #37 captures the
+other engines, the fallback table gives engines other than PostgreSQL
+the dimensions the documentation lists for every engine: waits, SQL,
+user, host and database.
