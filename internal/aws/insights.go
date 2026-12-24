@@ -69,8 +69,8 @@ type Point struct {
 
 // Series is the load for one wait event.
 type Series struct {
-	// Wait is the wait event's name, such as "CPU" or "IO:DataFileRead".
-	Wait string
+	// Name is the wait event's name, such as "CPU" or "IO:DataFileRead".
+	Name string
 	// Points are the load for that wait, in time order.
 	Points []Point
 }
@@ -80,16 +80,16 @@ type Series struct {
 type Load struct {
 	// Total is db.load.avg for the whole instance.
 	Total []Point
-	// ByWait is the load of the top waits (at most 10, spec AC6).
-	ByWait []Series
+	// BySlice is the load of the top waits (at most 10, spec AC6).
+	BySlice []Series
 	// Other is Total less the top waits, at Total's times.
 	Other []Point
 	// VCPUs is os.general.numVCPUs, or nil when not asked for.
 	VCPUs []Point
 }
 
-// TopSQLQuery asks for the statements that carried the most load.
-type TopSQLQuery struct {
+// TopQuery asks for the statements that carried the most load.
+type TopQuery struct {
 	// ResourceID is the instance's DbiResourceId.
 	ResourceID string
 	// Engine picks the dimension group from the engine table (AC11).
@@ -99,22 +99,22 @@ type TopSQLQuery struct {
 	Period     time.Duration
 }
 
-// TopSQL is up to 25 statements by load, each split by wait event.
-type TopSQL struct {
-	// Waits names the partitions; each row's ByWait follows this order.
-	Waits []string
+// Top is up to 25 statements by load, each split by wait event.
+type Top struct {
+	// Partitions names the partitions; each row's BySlice follows this order.
+	Partitions []string
 	// Start and End are the window the rows cover; ExampleQuery takes
 	// them so a later lookup asks about the same window.
 	Start, End time.Time
 	// Rows are the statements, heaviest first, as Performance Insights
 	// returns them.
-	Rows []SQLRow
+	Rows []Row
 }
 
-// SQLRow is one tokenized statement. Text is untrusted: anyone who can
+// Row is one tokenized statement. Text is untrusted: anyone who can
 // run SQL on the database controls it, so it must be sanitised before it
 // is drawn (spec AC23).
-type SQLRow struct {
+type Row struct {
 	// ID is the db.sql_tokenized id: the digest. It is not a db.sql id,
 	// so it can't be passed to Insights.SQLText; Insights.ExampleSQL finds
 	// one from it.
@@ -123,8 +123,8 @@ type SQLRow struct {
 	Text string
 	// Total is the statement's average load over the window, in sessions.
 	Total float64
-	// ByWait splits Total by wait event, in TopSQL.Waits order.
-	ByWait []float64
+	// BySlice splits Total by wait event, in Top.Partitions order.
+	BySlice []float64
 	// Calls, Rows and LatencyMS are the statement's calls per second,
 	// rows per second and average latency per call in milliseconds, over
 	// the window (R1b B11).
@@ -140,7 +140,7 @@ type Stat struct {
 
 // SQLText is a statement's full text as Performance Insights stores it.
 type SQLText struct {
-	// Text is the statement; untrusted, like SQLRow.Text.
+	// Text is the statement; untrusted, like Row.Text.
 	Text string
 	// Status is AVAILABLE, AVAILABLE_PARTIAL_DATA, PROCESSING or
 	// UNAVAILABLE (spec AC12).
@@ -155,14 +155,14 @@ type SQLText struct {
 type ExampleQuery struct {
 	// ResourceID is the instance's DbiResourceId.
 	ResourceID string
-	// TokenizedID is the digest: SQLRow.ID.
+	// TokenizedID is the digest: Row.ID.
 	TokenizedID string
 	// Start and End are the window of the rows the digest came from:
-	// TopSQL.Start and TopSQL.End, kept inside retention by the caller.
+	// Top.Start and Top.End, kept inside retention by the caller.
 	// Rebuilding the window from the clock later would ask about a
 	// different stretch of time.
 	Start, End time.Time
-	// Period is the resolution, as in TopSQLQuery.
+	// Period is the resolution, as in TopQuery.
 	Period time.Duration
 }
 
@@ -178,8 +178,8 @@ type SQLTextQuery struct {
 type Insights interface {
 	// Load makes one GetResourceMetrics call (AC9).
 	Load(ctx context.Context, q LoadQuery) (Load, error)
-	// TopSQL makes one DescribeDimensionKeys call (AC9, AC10).
-	TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error)
+	// Top makes one DescribeDimensionKeys call (AC9, AC10).
+	Top(ctx context.Context, q TopQuery) (Top, error)
 	// ExampleSQL makes one DescribeDimensionKeys call and returns the
 	// db.sql id of the heaviest statement of a digest in the window, or ""
 	// when none ran in it, or when the digest is empty (no call then)
@@ -239,12 +239,12 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 		case awssdk.ToString(m.Key.Metric) == metricVCPUs:
 			l.VCPUs = points
 		case m.Key.Dimensions[dimWaitName] != "":
-			l.ByWait = append(l.ByWait, Series{Wait: m.Key.Dimensions[dimWaitName], Points: points})
+			l.BySlice = append(l.BySlice, Series{Name: m.Key.Dimensions[dimWaitName], Points: points})
 		default:
 			l.Total = points
 		}
 	}
-	l.Other = other(l.Total, l.ByWait)
+	l.Other = other(l.Total, l.BySlice)
 	return l, nil
 }
 
@@ -298,10 +298,10 @@ func other(total []Point, waits []Series) []Point {
 	return out
 }
 
-func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
+func (in insights) Top(ctx context.Context, q TopQuery) (Top, error) {
 	engine, ok := EngineFor(q.Engine)
 	if !ok {
-		return TopSQL{}, &Error{Kind: KindUnsupported, Op: opTopSQL, Code: q.Engine}
+		return Top{}, &Error{Kind: KindUnsupported, Op: opTopSQL, Code: q.Engine}
 	}
 	names := statNames(engine.Stats)
 	if in.s.noStats.has(q.ResourceID) {
@@ -322,17 +322,17 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 		out, err = in.describeTopSQL(ctx, q, engine, nil)
 	}
 	if err != nil {
-		return TopSQL{}, err
+		return Top{}, err
 	}
-	top := TopSQL{Start: q.Start.UTC(), End: q.End.UTC()}
+	top := Top{Start: q.Start.UTC(), End: q.End.UTC()}
 	for _, pk := range out.PartitionKeys {
-		top.Waits = append(top.Waits, pk.Dimensions[dimWaitName])
+		top.Partitions = append(top.Partitions, pk.Dimensions[dimWaitName])
 	}
 	idKey, textKey := engine.TopSQLGroup+".id", engine.TopSQLGroup+".statement"
 	for _, k := range out.Keys {
-		row := SQLRow{
+		row := Row{
 			ID: k.Dimensions[idKey], Text: k.Dimensions[textKey],
-			Total: awssdk.ToFloat64(k.Total), ByWait: k.Partitions,
+			Total: awssdk.ToFloat64(k.Total), BySlice: k.Partitions,
 		}
 		if names != nil {
 			row.Calls = statOf(k.AdditionalMetrics, avg(engine.Stats.Calls))
@@ -344,9 +344,9 @@ func (in insights) TopSQL(ctx context.Context, q TopSQLQuery) (TopSQL, error) {
 	return top, nil
 }
 
-// describeTopSQL makes TopSQL's one DescribeDimensionKeys call, asking
+// describeTopSQL makes Top's one DescribeDimensionKeys call, asking
 // for the statistics in stats.
-func (in insights) describeTopSQL(ctx context.Context, q TopSQLQuery, engine Engine, stats []string) (*pi.DescribeDimensionKeysOutput, error) {
+func (in insights) describeTopSQL(ctx context.Context, q TopQuery, engine Engine, stats []string) (*pi.DescribeDimensionKeysOutput, error) {
 	start, end := q.Start.UTC(), q.End.UTC()
 	input := &pi.DescribeDimensionKeysInput{
 		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),

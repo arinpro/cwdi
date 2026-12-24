@@ -39,7 +39,7 @@ type Instances interface {
 // Performance Insights.
 type Insights interface {
 	Load(ctx context.Context, q aws.LoadQuery) (aws.Load, error)
-	TopSQL(ctx context.Context, q aws.TopSQLQuery) (aws.TopSQL, error)
+	Top(ctx context.Context, q aws.TopQuery) (aws.Top, error)
 	ExampleSQL(ctx context.Context, q aws.ExampleQuery) (string, error)
 	SQLText(ctx context.Context, q aws.SQLTextQuery) (aws.SQLText, error)
 }
@@ -146,7 +146,7 @@ func New(c Config) *Model {
 		list:    listState{id: noListing},
 		rng:     c.Range,
 		utc:     c.UTC,
-		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, sql: panel[aws.TopSQL]{id: noFetch}, vcpuID: noFetch},
+		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, sql: panel[aws.Top]{id: noFetch}, vcpuID: noFetch},
 		detail:  detailState{id: noFetch, copyID: noFetch},
 		roles:   rolesState{id: noFetch},
 

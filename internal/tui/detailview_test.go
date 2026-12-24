@@ -99,7 +99,7 @@ func TestDetailRepaintsForANewTheme(t *testing.T) {
 
 func TestDetailSharesHeaviestFirst(t *testing.T) {
 	f := fakeDetail()
-	f.TopSQLResult.Rows[0].ByWait = []float64{1, 2} // IO outweighs CPU
+	f.TopResult.Rows[0].BySlice = []float64{1, 2} // IO outweighs CPU
 	d := openDetail(t, f, func(*Config) {})
 	d.send(tea.WindowSizeMsg{Width: 120, Height: 40}) // full wait names
 	w := waitLines(t, d.view())
@@ -113,7 +113,7 @@ func TestDetailSharesHeaviestFirst(t *testing.T) {
 // weigh, so it's full for the lighter row too.
 func TestDetailBarIsItsOwnRowsWhenRowsArriveUnsorted(t *testing.T) {
 	f := fakeDetail()
-	slices.Reverse(f.TopSQLResult.Rows) // lightest first, as PI may answer
+	slices.Reverse(f.TopResult.Rows) // lightest first, as PI may answer
 	d := openConfig(t, f, func(*Config) {})
 	d.send(press("down")) // s2, 1 AAS of the heaviest 3, all on IO
 	d.send(press("enter"))
@@ -130,8 +130,8 @@ func TestDetailBarIsItsOwnRowsWhenRowsArriveUnsorted(t *testing.T) {
 
 func TestDetailColoursAWaitWithABackslash(t *testing.T) {
 	f := fakeDetail()
-	f.TopSQLResult.Waits[0] = `Lock:a\b`
-	f.LoadResult.ByWait[0].Wait = `Lock:a\b`
+	f.TopResult.Partitions[0] = `Lock:a\b`
+	f.LoadResult.BySlice[0].Name = `Lock:a\b`
 	d := openDetail(t, f, func(*Config) {})
 	d.send(tea.WindowSizeMsg{Width: 120, Height: 40}) // full wait names
 	colours := d.m.st.waitColours(&d.m.view)
@@ -151,7 +151,7 @@ func TestDetailSharesShowOtherLast(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := fakeDetail()
-			f.TopSQLResult.Rows[0].ByWait = tc.byWait // of a Total of 3
+			f.TopResult.Rows[0].BySlice = tc.byWait // of a Total of 3
 			d := openDetail(t, f, func(*Config) {})
 			d.send(tea.WindowSizeMsg{Width: 120, Height: 40}) // full wait names
 			w := waitLines(t, d.view())
@@ -176,14 +176,14 @@ func TestDetailKeepsItsPlaceAndColoursWhenTopSQLChanges(t *testing.T) {
 	// after, has new rows in a new order and no longer names CPU.
 	refreshed := someSQL()
 	refreshed.Start, refreshed.End = sqlStart, sqlEnd
-	refreshed.Waits = []string{"Lock:tuple", "IO:DataFileRead"}
-	refreshed.Rows = []aws.SQLRow{
-		{ID: "s3", Text: "DELETE FROM t", Total: 9, ByWait: []float64{9, 0}},
-		{ID: "s2", Text: "UPDATE stock SET n = n - ?", Total: 1, ByWait: []float64{0, 1}},
-		{ID: "s1", Text: "SELECT * FROM orders WHERE id = ?", Total: 3, ByWait: []float64{0, 3}},
+	refreshed.Partitions = []string{"Lock:tuple", "IO:DataFileRead"}
+	refreshed.Rows = []aws.Row{
+		{ID: "s3", Text: "DELETE FROM t", Total: 9, BySlice: []float64{9, 0}},
+		{ID: "s2", Text: "UPDATE stock SET n = n - ?", Total: 1, BySlice: []float64{0, 1}},
+		{ID: "s1", Text: "SELECT * FROM orders WHERE id = ?", Total: 3, BySlice: []float64{0, 3}},
 	}
-	f.TopSQLResult = refreshed
-	f.LoadResult.ByWait[0].Wait = "Lock:tuple" // the chart stops naming CPU too
+	f.TopResult = refreshed
+	f.LoadResult.BySlice[0].Name = "Lock:tuple" // the chart stops naming CPU too
 	d.send(press("r"))
 	d.send(press("enter"))
 	d.settleAll()

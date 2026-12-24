@@ -120,7 +120,7 @@ var (
 )
 
 // value is r's value in column c, and whether the engine reported it.
-func (c sortColumn) value(r aws.SQLRow) (float64, bool) {
+func (c sortColumn) value(r aws.Row) (float64, bool) {
 	switch c {
 	case sortCalls:
 		return r.Calls.Value, r.Calls.Known
@@ -134,9 +134,9 @@ func (c sortColumn) value(r aws.SQLRow) (float64, bool) {
 }
 
 // sortedRows is top SQL by load, heaviest first.
-func sortedRows(top aws.TopSQL) []aws.SQLRow {
+func sortedRows(top aws.Top) []aws.Row {
 	rows := slices.Clone(top.Rows)
-	slices.SortStableFunc(rows, func(a, b aws.SQLRow) int { return cmpDesc(a.Total, b.Total) })
+	slices.SortStableFunc(rows, func(a, b aws.Row) int { return cmpDesc(a.Total, b.Total) })
 	return rows
 }
 
@@ -144,14 +144,14 @@ func sortedRows(top aws.TopSQL) []aws.SQLRow {
 // the cursor, Enter and the detail's place all read it, so they can't
 // disagree. A statistic the engine doesn't report sorts last either way:
 // reversing puts the least first, not the unknown. Ties keep load order.
-func (m *Model) rows() []aws.SQLRow {
+func (m *Model) rows() []aws.Row {
 	v := &m.view
 	rows := m.loadRows()
 	if v.filter != "" {
 		f := strings.ToLower(v.filter)
-		rows = slices.DeleteFunc(rows, func(r aws.SQLRow) bool { return !strings.Contains(strings.ToLower(r.Text), f) })
+		rows = slices.DeleteFunc(rows, func(r aws.Row) bool { return !strings.Contains(strings.ToLower(r.Text), f) })
 	}
-	slices.SortStableFunc(rows, func(a, b aws.SQLRow) int {
+	slices.SortStableFunc(rows, func(a, b aws.Row) int {
 		x, xok := v.sortBy.value(a)
 		y, yok := v.sortBy.value(b)
 		switch {
@@ -170,7 +170,7 @@ func (m *Model) rows() []aws.SQLRow {
 
 // heaviest is the most load any of rows has: the bars' scale, whatever
 // the rows are sorted by.
-func heaviest(rows []aws.SQLRow) float64 {
+func heaviest(rows []aws.Row) float64 {
 	h := 0.0
 	for _, r := range rows {
 		h = max(h, r.Total)
@@ -184,7 +184,7 @@ func heaviest(rows []aws.SQLRow) float64 {
 // lists them (B19); other is the load outside the chart's named waits.
 // It reads the per-wait split the Top SQL call already has, so it makes
 // no call, and it can only list the statements that call returned.
-func (m *Model) loadRows() []aws.SQLRow {
+func (m *Model) loadRows() []aws.Row {
 	v := &m.view
 	rows := sortedRows(v.sql.data)
 	if v.only == "" {
@@ -194,12 +194,12 @@ func (m *Model) loadRows() []aws.SQLRow {
 	if m.unsplit() != "" {
 		return nil // the wait can't be told apart: sqlPanel says why
 	}
-	part := func(r aws.SQLRow) float64 {
+	part := func(r aws.Row) float64 {
 		at := func(k int) float64 {
-			if k < 0 || k >= len(r.ByWait) {
+			if k < 0 || k >= len(r.BySlice) {
 				return 0
 			}
-			return r.ByWait[k]
+			return r.BySlice[k]
 		}
 		if v.only != "other" {
 			return at(slices.Index(waits, v.only))
@@ -224,9 +224,9 @@ func (m *Model) loadRows() []aws.SQLRow {
 		}
 		// The bar draws the wait's part alone: in its colour, or in
 		// other's grey for other.
-		r.ByWait = make([]float64, len(r.ByWait))
-		if k := slices.Index(waits, v.only); k >= 0 && k < len(r.ByWait) {
-			r.ByWait[k] = p
+		r.BySlice = make([]float64, len(r.BySlice))
+		if k := slices.Index(waits, v.only); k >= 0 && k < len(r.BySlice) {
+			r.BySlice[k] = p
 		}
 		r.Total = p
 		out = append(out, r)
@@ -237,8 +237,8 @@ func (m *Model) loadRows() []aws.SQLRow {
 // sqlWaits are the waits Top SQL splits its rows' load by, sanitized as
 // the chart's labels are (loadSeries), so the two compare like with like.
 func (m *Model) sqlWaits() []string {
-	waits := make([]string, len(m.view.sql.data.Waits))
-	for k, w := range m.view.sql.data.Waits {
+	waits := make([]string, len(m.view.sql.data.Partitions))
+	for k, w := range m.view.sql.data.Partitions {
 		waits[k] = sanitize.String(w)
 	}
 	return waits
@@ -270,7 +270,7 @@ func (m *Model) unsplit() string {
 // whole is the statement r stands for in the Top SQL call's own rows: a
 // row shown under one wait carries only that wait's part, and the
 // detail shows the whole statement.
-func (m *Model) whole(r aws.SQLRow) aws.SQLRow {
+func (m *Model) whole(r aws.Row) aws.Row {
 	for _, w := range m.view.sql.data.Rows {
 		if w.ID == r.ID {
 			return w
@@ -322,7 +322,7 @@ func loadText(v float64) string {
 }
 
 // statCells are r's three statistics as right-aligned cells.
-func statCells(r aws.SQLRow) string {
+func statCells(r aws.Row) string {
 	return fmt.Sprintf("%8s %8s %8s ", statText(r.Calls), statText(r.Rows), statText(r.LatencyMS))
 }
 
@@ -340,7 +340,7 @@ func (m *Model) cursorRow() string {
 // is gone it stays at its place, within the rows.
 func (m *Model) keepCursorOn(id string) {
 	rows := m.rows()
-	if k := slices.IndexFunc(rows, func(r aws.SQLRow) bool { return r.ID == id }); k >= 0 {
+	if k := slices.IndexFunc(rows, func(r aws.Row) bool { return r.ID == id }); k >= 0 {
 		m.view.cursor = k
 		return
 	}
@@ -596,7 +596,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 			rest += statCells(r)
 		}
 		rest += truncate(oneLine(sanitize.String(r.Text)), w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
-		row := lead + m.st.bar(r, p.data.Waits, top, colours) + rest
+		row := lead + m.st.bar(r, p.data.Partitions, top, colours) + rest
 		if selected {
 			// The selection fills the row, behind the wait bar's colours.
 			row = m.st.on(m.st.sel, row, w)
@@ -622,7 +622,7 @@ func cmpDesc(a, b float64) int {
 // measured in eighths of a cell and drawn in half cells (half). A cell
 // takes the colour of the wait at the middle of its filled eighths. Any
 // load at all shows as at least half a cell, and none as a dim dot.
-func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[string]lipgloss.Style) string {
+func (s styles) bar(r aws.Row, waits []string, top float64, colours map[string]lipgloss.Style) string {
 	if r.Total <= 0 || top <= 0 {
 		return s.dim.Render("·") + strings.Repeat(" ", barWidth-1)
 	}
@@ -636,7 +636,7 @@ func (s styles) bar(r aws.SQLRow, waits []string, top float64, colours map[strin
 	}
 	var spans []span
 	cum, heaviest, most := 0.0, -1, 0.0
-	for k, w := range r.ByWait {
+	for k, w := range r.BySlice {
 		if k >= len(waits) || w <= 0 {
 			continue
 		}
@@ -749,10 +749,10 @@ func loadSeries(l aws.Load) ([]chart.Series, []string) {
 		}
 		return v
 	}
-	series := make([]chart.Series, 0, len(l.ByWait)+1)
-	labels := make([]string, 0, len(l.ByWait)+1)
-	for _, w := range l.ByWait {
-		name := sanitize.String(w.Wait)
+	series := make([]chart.Series, 0, len(l.BySlice)+1)
+	labels := make([]string, 0, len(l.BySlice)+1)
+	for _, w := range l.BySlice {
+		name := sanitize.String(w.Name)
 		series = append(series, chart.Series{Label: name, Values: values(w.Points)})
 		labels = append(labels, name)
 	}
@@ -788,10 +788,10 @@ func waitOrder(v *viewState) []string {
 			order = append(order, name)
 		}
 	}
-	for _, w := range v.load.data.ByWait {
-		add(w.Wait)
+	for _, w := range v.load.data.BySlice {
+		add(w.Name)
 	}
-	for _, w := range v.sql.data.Waits {
+	for _, w := range v.sql.data.Partitions {
 		add(w)
 	}
 	return order

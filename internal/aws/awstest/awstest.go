@@ -29,9 +29,9 @@ type Fake struct {
 	// Clusters answers ClusterRoles by cluster ("" for all), as roles by
 	// instance identifier; a missing cluster has no members.
 	Clusters map[string]map[string]bool
-	// LoadResult and TopSQLResult answer Load and TopSQL.
-	LoadResult   aws.Load
-	TopSQLResult aws.TopSQL
+	// LoadResult and TopResult answer Load and Top.
+	LoadResult aws.Load
+	TopResult  aws.Top
 	// Examples answers ExampleSQL by digest; a missing one is "" (no
 	// statement in the window).
 	Examples map[string]string
@@ -51,7 +51,7 @@ type Fake struct {
 	cancelled    int
 	lastLoad     aws.LoadQuery
 	clusterCalls []string
-	lastTop      aws.TopSQLQuery
+	lastTop      aws.TopQuery
 	lastText     aws.SQLTextQuery
 	lastEx       aws.ExampleQuery
 }
@@ -77,8 +77,8 @@ func (f *Fake) LastLoadQuery() aws.LoadQuery {
 	return f.lastLoad
 }
 
-// LastTopSQLQuery returns the query of the latest TopSQL call.
-func (f *Fake) LastTopSQLQuery() aws.TopSQLQuery {
+// LastTopQuery returns the query of the latest Top call.
+func (f *Fake) LastTopQuery() aws.TopQuery {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.lastTop
@@ -185,15 +185,15 @@ func (f *Fake) Load(ctx context.Context, q aws.LoadQuery) (aws.Load, error) {
 	return f.LoadResult, nil
 }
 
-// TopSQL implements aws.Insights.
-func (f *Fake) TopSQL(ctx context.Context, q aws.TopSQLQuery) (aws.TopSQL, error) {
+// Top implements aws.Insights.
+func (f *Fake) Top(ctx context.Context, q aws.TopQuery) (aws.Top, error) {
 	f.mu.Lock()
 	f.lastTop = q
 	f.mu.Unlock()
-	if err := f.enter(ctx, "TopSQL"); err != nil {
-		return aws.TopSQL{}, err
+	if err := f.enter(ctx, "Top"); err != nil {
+		return aws.Top{}, err
 	}
-	return f.TopSQLResult, nil
+	return f.TopResult, nil
 }
 
 // ExampleSQL implements aws.Insights.

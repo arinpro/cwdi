@@ -77,7 +77,7 @@ func ExampleInsights_ExampleSQL() {
 		return
 	}
 	ctx, in := context.Background(), aws.Instance{ResourceID: "db-ABC", Engine: "postgres"}
-	top, err := s.Insights().TopSQL(ctx, aws.TopSQLQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
+	top, err := s.Insights().Top(ctx, aws.TopQuery{ResourceID: in.ResourceID, Engine: in.Engine, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
 	if err != nil || len(top.Rows) == 0 {
 		return
 	}

@@ -29,7 +29,7 @@ const fullText = "SELECT * FROM orders WHERE id = 42"
 // fakeDetail is a fake whose heaviest digest, s1, leads to statement q1.
 func fakeDetail() *awstest.Fake {
 	f := fakeWith(viewInst())
-	f.TopSQLResult.Start, f.TopSQLResult.End = sqlStart, sqlEnd
+	f.TopResult.Start, f.TopResult.End = sqlStart, sqlEnd
 	f.Examples = map[string]string{"s1": "q1", "s2": "q2"}
 	f.SQLTexts = map[string]aws.SQLText{
 		"q1": {Text: fullText, Status: "AVAILABLE"},
@@ -173,7 +173,7 @@ func TestDetailFetchedOncePerStatementPerSession(t *testing.T) {
 	// A refresh covers a new window: the digest's example is looked up
 	// again there, but statement q1's text is already known.
 	d.send(press("esc"))
-	f.TopSQLResult.Start, f.TopSQLResult.End = sqlStart.Add(time.Minute), sqlEnd.Add(time.Minute)
+	f.TopResult.Start, f.TopResult.End = sqlStart.Add(time.Minute), sqlEnd.Add(time.Minute)
 	d.send(press("r"))
 	d.settleAll()
 	d.send(press("enter"))
@@ -561,9 +561,9 @@ func TestCursorStaysOnItsStatementAcrossARefresh(t *testing.T) {
 	d := open(t, f)
 	d.send(press("j")) // onto s2, the stock update
 	// A new slice, as a real call returns: the panel's rows are its own.
-	rows := slices.Clone(f.TopSQLResult.Rows)
+	rows := slices.Clone(f.TopResult.Rows)
 	rows[1].Total = 9 // s2 is now the heaviest, drawn first
-	f.TopSQLResult.Rows = rows
+	f.TopResult.Rows = rows
 	d.send(press("r"))
 	d.settleAll()
 	if l := line(d.view(), "›"); !strings.Contains(l, "stock") {
@@ -579,14 +579,14 @@ func TestCursorStaysOnItsStatementAcrossARefresh(t *testing.T) {
 func TestAutoRefreshWaitsWhileTheDetailIsOpen(t *testing.T) {
 	f := fakeDetail()
 	d := openDetail(t, f, func(c *Config) { c.Refresh = time.Hour })
-	load, top := f.Calls("Load"), f.Calls("TopSQL")
+	load, top := f.Calls("Load"), f.Calls("Top")
 	for range 3 {
 		d.send(refreshTickMsg{gen: d.m.view.gen})
 		d.quiet()
 	}
 	// The view behind the detail isn't shown: refetching it costs calls
 	// nobody sees, and its spinner would claim the statement is loading.
-	if l, s := f.Calls("Load")-load, f.Calls("TopSQL")-top; l != 0 || s != 0 {
+	if l, s := f.Calls("Load")-load, f.Calls("Top")-top; l != 0 || s != 0 {
 		t.Errorf("ticks with the detail open made %d Load and %d TopSQL calls, want none", l, s)
 	}
 	// Ticking goes on, so back on the view the next tick refreshes it.

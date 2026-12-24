@@ -124,9 +124,9 @@ func TestLoadSplitsByWaitWithOther(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	names := make([]string, 0, len(got.ByWait))
-	for _, s := range got.ByWait {
-		names = append(names, s.Wait)
+	names := make([]string, 0, len(got.BySlice))
+	for _, s := range got.BySlice {
+		names = append(names, s.Name)
 	}
 	if !slices.Equal(names, []string{"CPU", "IO:DataFileRead"}) {
 		t.Errorf("waits = %v, want [CPU IO:DataFileRead]", names)
@@ -169,7 +169,7 @@ func TestTopSQLMapsEachEngineFixture(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.engine, func(t *testing.T) {
 			rt := piFixture(t, "pi/topsql-"+tc.engine+".json")
-			got, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{
+			got, err := newTestSession(t, rt).Insights().Top(context.Background(), TopQuery{
 				ResourceID: "db-X", Engine: tc.engine, Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute,
 			})
 			if err != nil {
@@ -178,11 +178,11 @@ func TestTopSQLMapsEachEngineFixture(t *testing.T) {
 			if len(got.Rows) != 2 || got.Rows[0].Text != tc.first || got.Rows[0].ID == "" {
 				t.Fatalf("rows = %+v, want 2 with the first %q", got.Rows, tc.first)
 			}
-			if r := got.Rows[0]; r.Total != 2.5 || len(r.ByWait) != 2 || r.ByWait[0] != 1.5 {
+			if r := got.Rows[0]; r.Total != 2.5 || len(r.BySlice) != 2 || r.BySlice[0] != 1.5 {
 				t.Errorf("first row = %+v, want total 2.5 split [1.5 1]", r)
 			}
-			if !slices.Equal(got.Waits, []string{"CPU", "IO:DataFileRead"}) {
-				t.Errorf("waits = %v, want [CPU IO:DataFileRead]", got.Waits)
+			if !slices.Equal(got.Partitions, []string{"CPU", "IO:DataFileRead"}) {
+				t.Errorf("waits = %v, want [CPU IO:DataFileRead]", got.Partitions)
 			}
 		})
 	}
@@ -190,7 +190,7 @@ func TestTopSQLMapsEachEngineFixture(t *testing.T) {
 
 func TestTopSQLAsksForAtMost25AndSplitsByWait(t *testing.T) {
 	rt := piFixture(t, "pi/topsql-postgres.json")
-	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{
+	_, err := newTestSession(t, rt).Insights().Top(context.Background(), TopQuery{
 		ResourceID: "db-X", Engine: "postgres", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute,
 	})
 	if err != nil {
@@ -214,7 +214,7 @@ func TestTopSQLAsksForAtMost25AndSplitsByWait(t *testing.T) {
 
 func TestTopSQLReportsTheWindowItsRowsCover(t *testing.T) {
 	rt := piFixture(t, "pi/topsql-postgres.json")
-	top, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{
+	top, err := newTestSession(t, rt).Insights().Top(context.Background(), TopQuery{
 		ResourceID: "db-X", Engine: "postgres", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute,
 	})
 	if err != nil {
@@ -231,7 +231,7 @@ func TestTopSQLReportsTheWindowItsRowsCover(t *testing.T) {
 
 func TestTopSQLRefusesAnUnsupportedEngine(t *testing.T) {
 	rt := &fixtureTransport{}
-	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "docdb", Start: fixedNow.Add(-time.Hour), End: fixedNow})
+	_, err := newTestSession(t, rt).Insights().Top(context.Background(), TopQuery{ResourceID: "db-X", Engine: "docdb", Start: fixedNow.Add(-time.Hour), End: fixedNow})
 	if e, ok := errors.AsType[*Error](err); !ok || e.Kind != KindUnsupported || rt.count("") != 0 {
 		t.Fatalf("TopSQL(docdb) = %v after %d calls, want KindUnsupported and no call", err, rt.count(""))
 	}
@@ -375,7 +375,7 @@ func TestViewMakesOneLoadCallAndOneTopSQLCall(t *testing.T) {
 	if _, err := in.Load(context.Background(), hour); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := in.TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "postgres", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute}); err != nil {
+	if _, err := in.Top(context.Background(), TopQuery{ResourceID: "db-X", Engine: "postgres", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
 	if a, b, all := rt.count("GetResourceMetrics"), rt.count("DescribeDimensionKeys"), rt.count(""); a != 1 || b != 1 || all != 2 {
@@ -387,7 +387,7 @@ func TestInsightsErrorsAreClassified(t *testing.T) {
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
 		return piError(t, http.StatusBadRequest, "NotAuthorizedException", "is not authorized to perform: pi:DescribeDimensionKeys")
 	}}
-	_, err := newTestSession(t, rt).Insights().TopSQL(context.Background(), TopSQLQuery{ResourceID: "db-X", Engine: "mysql", Start: fixedNow.Add(-time.Hour), End: fixedNow})
+	_, err := newTestSession(t, rt).Insights().Top(context.Background(), TopQuery{ResourceID: "db-X", Engine: "mysql", Start: fixedNow.Add(-time.Hour), End: fixedNow})
 	if e, ok := errors.AsType[*Error](err); !ok || e.Action != "pi:DescribeDimensionKeys" {
 		t.Fatalf("error = %v, want a denial naming pi:DescribeDimensionKeys", err)
 	}
@@ -441,7 +441,7 @@ func TestRequestsNeverCarryStatementText(t *testing.T) {
 	}}
 	in := newTestSession(t, rt).Insights()
 	ctx := context.Background()
-	top, err := in.TopSQL(ctx, TopSQLQuery{ResourceID: "db-X", Engine: "postgres", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute})
+	top, err := in.Top(ctx, TopQuery{ResourceID: "db-X", Engine: "postgres", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute})
 	if err != nil || len(top.Rows) != 1 {
 		t.Fatalf("TopSQL() = %+v, %v; want one row", top, err)
 	}
@@ -489,8 +489,8 @@ func TestOtherIgnoresRoundOff(t *testing.T) {
 	at := time.Date(2026, 12, 22, 8, 2, 0, 0, time.UTC)
 	total := []Point{{Time: at, Value: 0.78}}
 	waits := []Series{
-		{Wait: "a", Points: []Point{{Time: at, Value: 0.217}}},
-		{Wait: "b", Points: []Point{{Time: at, Value: 0.563}}},
+		{Name: "a", Points: []Point{{Time: at, Value: 0.217}}},
+		{Name: "b", Points: []Point{{Time: at, Value: 0.563}}},
 	}
 	if got := other(total, waits)[0].Value; got != 0 {
 		t.Errorf("other = %g, want 0: the waits sum to the total", got)

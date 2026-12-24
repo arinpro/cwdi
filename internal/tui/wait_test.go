@@ -90,7 +90,7 @@ func TestOneWaitFallsBackWhenTheWaitIsGone(t *testing.T) {
 	d.resize(120, 40)
 	presses(d, "w", 2) // IO:DataFileRead
 	l := someLoad()
-	l.ByWait = l.ByWait[:1] // the refresh no longer names it
+	l.BySlice = l.BySlice[:1] // the refresh no longer names it
 	f.LoadResult = l
 	d.send(press("r"))
 	d.settleAll()
@@ -144,7 +144,7 @@ func TestNarrowLegendKeepsTheShownWait(t *testing.T) {
 	f := fakeWith(viewInst())
 	l := someLoad()
 	for _, w := range []string{"LWLock:BufferContentLongName", "Lock:transactionidLongName", "IO:WalSyncLongName", "Client:ClientReadLongName", "IO:WALWriteLongName", "Timeout:PgSleepLongName"} {
-		l.ByWait = append(l.ByWait, aws.Series{Wait: w, Points: pts(0.1, 0.1, 0.1, 0.1)})
+		l.BySlice = append(l.BySlice, aws.Series{Name: w, Points: pts(0.1, 0.1, 0.1, 0.1)})
 	}
 	f.LoadResult = l
 	d := open(t, f)
@@ -163,7 +163,7 @@ func TestARefreshWithNoLoadShowsAllWaitsAgain(t *testing.T) {
 	d.resize(120, 40)
 	presses(d, "w", 3) // other, which every load names
 	nan := pts(math.NaN(), math.NaN(), math.NaN(), math.NaN())
-	f.LoadResult = aws.Load{Total: nan, ByWait: []aws.Series{{Wait: "CPU", Points: nan}}, Other: nan}
+	f.LoadResult = aws.Load{Total: nan, BySlice: []aws.Series{{Name: "CPU", Points: nan}}, Other: nan}
 	d.send(press("r"))
 	d.settleAll()
 	if d.m.view.only != "" {

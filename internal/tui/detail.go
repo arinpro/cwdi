@@ -43,8 +43,8 @@ type exampleKey struct {
 // detailState is the SQL detail: one top-SQL row, the statement that
 // stands for it and that statement's text (AC12, AC13).
 type detailState struct {
-	row aws.SQLRow
-	// waits name row's ByWait, palette the order waits take colours in,
+	row aws.Row
+	// waits name row's BySlice, palette the order waits take colours in,
 	// and k of n the row's place, all as the view had them when the
 	// detail opened: its colours match Top SQL's, and a refresh landing
 	// later doesn't move them.
@@ -99,11 +99,11 @@ type (
 
 // openDetail shows row's statement: from memory when this session has it,
 // otherwise with at most an ExampleSQL and a SQLText call (AC9, AC12).
-func (m *Model) openDetail(row aws.SQLRow) tea.Cmd {
+func (m *Model) openDetail(row aws.Row) tea.Cmd {
 	top := m.view.sql.data
 	m.detail = detailState{
 		row: row, id: noFetch, copyID: noFetch, rng: m.rng,
-		waits: slices.Clone(top.Waits), palette: waitOrder(&m.view), k: m.view.cursor + 1, n: len(m.rows()),
+		waits: slices.Clone(top.Partitions), palette: waitOrder(&m.view), k: m.view.cursor + 1, n: len(m.rows()),
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,
@@ -524,7 +524,7 @@ func (d *detailState) shares() []share {
 	}
 	var out []share
 	rest := d.row.Total
-	for k, v := range d.row.ByWait {
+	for k, v := range d.row.BySlice {
 		if k < len(d.waits) && v > 0 && finite(v) {
 			out = append(out, share{d.waits[k], v})
 			rest -= v

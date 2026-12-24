@@ -29,13 +29,13 @@ func sqlRows(d *driver) []string {
 
 // waitSQL is top SQL whose rows each sort differently by wait: s1 is
 // mostly CPU, s2 all IO, s3 partly outside the named waits.
-func waitSQL() aws.TopSQL {
-	return aws.TopSQL{
-		Waits: []string{"CPU", "IO:DataFileRead"},
-		Rows: []aws.SQLRow{
-			{ID: "s1", Text: "SELECT * FROM orders WHERE id = ?", Total: 3, ByWait: []float64{2.9, 0.1}},
-			{ID: "s2", Text: "UPDATE stock SET n = n - ?", Total: 1, ByWait: []float64{0, 1}},
-			{ID: "s3", Text: "DELETE FROM carts WHERE age > ?", Total: 2, ByWait: []float64{0.5, 0.5}},
+func waitSQL() aws.Top {
+	return aws.Top{
+		Partitions: []string{"CPU", "IO:DataFileRead"},
+		Rows: []aws.Row{
+			{ID: "s1", Text: "SELECT * FROM orders WHERE id = ?", Total: 3, BySlice: []float64{2.9, 0.1}},
+			{ID: "s2", Text: "UPDATE stock SET n = n - ?", Total: 1, BySlice: []float64{0, 1}},
+			{ID: "s3", Text: "DELETE FROM carts WHERE age > ?", Total: 2, BySlice: []float64{0.5, 0.5}},
 		},
 	}
 }
@@ -43,7 +43,7 @@ func waitSQL() aws.TopSQL {
 func openWaitSQL(t *testing.T) *driver {
 	t.Helper()
 	f := fakeWith(viewInst())
-	f.TopSQLResult = waitSQL()
+	f.TopResult = waitSQL()
 	d := open(t, f)
 	d.resize(120, 40)
 	return d
@@ -86,7 +86,7 @@ func TestOtherFiltersToLoadOutsideTheNamedWaits(t *testing.T) {
 	f := fakeWith(viewInst())
 	sql := waitSQL()
 	sql.Rows[2].Total = 2.5 // 1.5 of s3's load is in no named wait
-	f.TopSQLResult = sql
+	f.TopResult = sql
 	d := open(t, f)
 	d.resize(120, 40)
 	presses(d, "w", 3) // other
@@ -99,9 +99,9 @@ func TestOtherFiltersToLoadOutsideTheNamedWaits(t *testing.T) {
 func TestAWaitTopSQLDoesntNameShowsNoStatements(t *testing.T) {
 	f := fakeWith(viewInst())
 	l := someLoad()
-	l.ByWait = append(l.ByWait, aws.Series{Wait: "LWLock:BufferContent", Points: pts(0.1, 0.1, 0.1, 0.1)})
+	l.BySlice = append(l.BySlice, aws.Series{Name: "LWLock:BufferContent", Points: pts(0.1, 0.1, 0.1, 0.1)})
 	f.LoadResult = l
-	f.TopSQLResult = waitSQL()
+	f.TopResult = waitSQL()
 	d := open(t, f)
 	d.resize(120, 40)
 	presses(d, "w", 3) // LWLock:BufferContent, which top SQL doesn't name
@@ -118,9 +118,9 @@ func TestASplitWaitWithNoLoadSaysNoStatement(t *testing.T) {
 	f := fakeWith(viewInst())
 	sql := waitSQL()
 	for k := range sql.Rows {
-		sql.Rows[k].ByWait[1] = 0 // no load in IO:DataFileRead
+		sql.Rows[k].BySlice[1] = 0 // no load in IO:DataFileRead
 	}
-	f.TopSQLResult = sql
+	f.TopResult = sql
 	d := open(t, f)
 	d.resize(120, 40)
 	presses(d, "w", 2)
@@ -205,11 +205,11 @@ func TestAWaitKeepsTheRowCursorOnItsStatement(t *testing.T) {
 func TestAWaitWithAnUnsafeNameStillFiltersTopSQL(t *testing.T) {
 	f := fakeWith(viewInst())
 	l := someLoad()
-	l.ByWait[1].Wait = "IO:Data\x1bFileRead"
+	l.BySlice[1].Name = "IO:Data\x1bFileRead"
 	f.LoadResult = l
 	sql := waitSQL()
-	sql.Waits[1] = "IO:Data\x1bFileRead"
-	f.TopSQLResult = sql
+	sql.Partitions[1] = "IO:Data\x1bFileRead"
+	f.TopResult = sql
 	d := open(t, f)
 	d.resize(120, 40)
 	presses(d, "w", 2)
@@ -231,13 +231,13 @@ func TestANewRangeShowsAllWaitsAgain(t *testing.T) {
 // with the cursor still on its statement.
 func TestFallingBackToAllKeepsTheRowCursor(t *testing.T) {
 	f := fakeWith(viewInst())
-	f.TopSQLResult = waitSQL()
+	f.TopResult = waitSQL()
 	d := open(t, f)
 	d.resize(120, 40)
 	presses(d, "w", 2) // IO:DataFileRead: s2, s3, s1
 	d.send(press("g")) // s2
 	l := someLoad()
-	l.ByWait = l.ByWait[:1]
+	l.BySlice = l.BySlice[:1]
 	f.LoadResult = l
 	d.send(press("r"))
 	d.settleAll()
@@ -253,9 +253,9 @@ func TestFallingBackToAllKeepsTheRowCursor(t *testing.T) {
 func TestOtherSaysWhenTopSQLCantSplitIt(t *testing.T) {
 	f := fakeWith(viewInst())
 	l := someLoad()
-	l.ByWait = append(l.ByWait, aws.Series{Wait: "IO:XactSync", Points: pts(0.1, 0.1, 0.1, 0.1)})
+	l.BySlice = append(l.BySlice, aws.Series{Name: "IO:XactSync", Points: pts(0.1, 0.1, 0.1, 0.1)})
 	f.LoadResult = l
-	f.TopSQLResult = waitSQL()
+	f.TopResult = waitSQL()
 	d := open(t, f)
 	d.resize(120, 40)
 	presses(d, "w", 4) // other

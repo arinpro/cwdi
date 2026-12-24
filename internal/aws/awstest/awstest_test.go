@@ -63,7 +63,7 @@ func TestFakeBlocksUntilCancelledAndRecordsIt(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := f.TopSQL(ctx, aws.TopSQLQuery{})
+		_, err := f.Top(ctx, aws.TopQuery{})
 		done <- err
 	}()
 	cancel()
@@ -111,7 +111,7 @@ func TestFakeRecordsTheLatestQueries(t *testing.T) {
 	ctx := context.Background()
 	_, _ = f.Load(ctx, aws.LoadQuery{ResourceID: "db-A", Period: time.Second})
 	_, _ = f.Load(ctx, aws.LoadQuery{ResourceID: "db-B", Period: time.Minute})
-	_, _ = f.TopSQL(ctx, aws.TopSQLQuery{ResourceID: "db-B", Engine: "mysql"})
+	_, _ = f.Top(ctx, aws.TopQuery{ResourceID: "db-B", Engine: "mysql"})
 	if q := f.LastLoadQuery(); q.ResourceID != "db-B" || q.Period != time.Minute {
 		t.Errorf("LastLoadQuery() = %+v, want db-B with a 1m period", q)
 	}
@@ -119,8 +119,8 @@ func TestFakeRecordsTheLatestQueries(t *testing.T) {
 	if q := f.LastSQLTextQuery(); q.ResourceID != "db-B" || q.SQLID != "S1" {
 		t.Errorf("LastSQLTextQuery() = %+v, want S1 on db-B", q)
 	}
-	if q := f.LastTopSQLQuery(); q.ResourceID != "db-B" || q.Engine != "mysql" {
-		t.Errorf("LastTopSQLQuery() = %+v, want db-B on mysql", q)
+	if q := f.LastTopQuery(); q.ResourceID != "db-B" || q.Engine != "mysql" {
+		t.Errorf("LastTopQuery() = %+v, want db-B on mysql", q)
 	}
 }
 

@@ -17,10 +17,10 @@ import (
 // three, the second only calls (FB3).
 func withStats() *awstest.Fake {
 	f := fakeDetail()
-	f.TopSQLResult.Rows[0].Calls = aws.Stat{Value: 12.5, Known: true}
-	f.TopSQLResult.Rows[0].Rows = aws.Stat{Value: 40, Known: true}
-	f.TopSQLResult.Rows[0].LatencyMS = aws.Stat{Value: 0.75, Known: true}
-	f.TopSQLResult.Rows[1].Calls = aws.Stat{Value: 3, Known: true}
+	f.TopResult.Rows[0].Calls = aws.Stat{Value: 12.5, Known: true}
+	f.TopResult.Rows[0].Rows = aws.Stat{Value: 40, Known: true}
+	f.TopResult.Rows[0].LatencyMS = aws.Stat{Value: 0.75, Known: true}
+	f.TopResult.Rows[1].Calls = aws.Stat{Value: 3, Known: true}
 	return f
 }
 
@@ -119,7 +119,7 @@ func TestDetailUnknownStatisticShowsDash(t *testing.T) {
 
 func TestLargeLoadKeepsColumnsAligned(t *testing.T) {
 	f := withStats()
-	f.TopSQLResult.Rows[0].Total = 1234.5
+	f.TopResult.Rows[0].Total = 1234.5
 	d := open(t, f)
 	d.send(tea.WindowSizeMsg{Width: 110, Height: 30})
 	v := d.view()
