@@ -304,18 +304,23 @@ cwdi --help
 | Where | Key | Action |
 |---|---|---|
 | Instance | `t` | Open the range picker on the current range (B16, ADR 0015) |
-| Instance | `z` | Show times in local time or UTC (new); no call |
+| List, instance | `z` | Show times in local time or UTC (new); no call |
+| List, instance, SQL detail | `g`/`Home`, `G`/`End` | First or last row or line (#23); no call |
+| Instance | `/` | Filter top SQL by statement text; `Esc` clears it, `Enter` keeps it (#24); no call |
+| Instance | `s`, `S` | Sort top SQL by the next column, or reverse the sort (#24); no call |
 | Instance | `←`/`h`, `→`/`l` | The chart's cursor (B18); no call |
 | Instance | `w`, `W` | One wait alone, and top SQL by it (B19); no call |
 | Instance | `a` | Auto refresh on or off (B20); no call |
-| Instance | `Esc` | Hides the chart's cursor first (B18) |
+| Instance | `Esc` | Hides the chart's cursor first (B18), then clears a kept filter (#24), then goes back |
+| SQL detail | `PgUp`, `PgDn` | Scroll a page (#23) |
+| SQL detail | `r` | Only while text is missing: fetch it again |
 | Picker | `Tab` | Switch Relative and Absolute |
 | Picker | `↑↓←→` | Move in the relative grid or between fields |
 | Picker | typing | Duration (digits and a unit letter), date (`YYYY/MM/DD`) or time (`hh:mm:ss`) |
 | Picker | `Enter` | Apply; refused with an inline message while a field is invalid |
 | Picker | `Esc` | Close without changes and without calls |
 
-All other keys are unchanged from R1.
+All other keys are unchanged from R1; `Tab` focus is gone (#10).
 
 ### AWS operations
 - New: `rds:DescribeDBClusters`, added to the read-only allow-list
