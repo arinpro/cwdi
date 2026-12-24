@@ -91,3 +91,38 @@ func ExampleInsights_ExampleSQL() {
 		fmt.Printf("[truncated by Performance Insights at %d bytes]\n", len(text.Text))
 	}
 }
+
+// Open's result depends on the machine's AWS configuration, so this
+// example is compiled but not run.
+func ExampleInsights_Dimensions() {
+	s, err := aws.Open(context.Background(), aws.Settings{Region: "eu-west-1"})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	dims := s.Insights().Dimensions(context.Background(), aws.DimensionsQuery{ResourceID: "db-ABC", Engine: "postgres"})
+	if dims.ByEngine {
+		fmt.Println("going by the engine")
+	}
+	fmt.Println(len(dims.Groups), "ways to split load")
+}
+
+// Open's result depends on the machine's AWS configuration, so this
+// example is compiled but not run.
+func ExampleInsights_Statements() {
+	s, err := aws.Open(context.Background(), aws.Settings{Region: "eu-west-1"})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	ctx, in := context.Background(), aws.Instance{ResourceID: "db-ABC", Engine: "postgres"}
+	q := aws.TopQuery{ResourceID: in.ResourceID, Engine: in.Engine, Tab: aws.GroupSQL, Slice: aws.GroupUsers, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute}
+	top, err := s.Insights().Top(ctx, q)
+	if err != nil || len(top.Rows) == 0 {
+		return
+	}
+	stmts, err := s.Insights().Statements(ctx, aws.StatementsQuery{ResourceID: in.ResourceID, Digest: top.Rows[0].ID, Slice: q.Slice, Start: top.Start, End: top.End, Period: q.Period})
+	if err == nil && len(stmts.Rows) == 0 {
+		fmt.Println("no statements captured for this digest")
+	}
+}

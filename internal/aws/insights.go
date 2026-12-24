@@ -27,11 +27,12 @@ const (
 	dimWaitName = "db.wait_event.name"
 	// groupSQL is where full SQL text lives for every engine: the M2 spike
 	// found GetDimensionKeyDetails serves no other group.
-	groupSQL      = "db.sql"
-	dimSQLID      = groupSQL + ".id"
-	dimDigest     = groupSQL + ".tokenized_id"
-	dimStatement  = "statement"
-	statusPartial = "AVAILABLE_PARTIAL_DATA"
+	groupSQL        = "db.sql"
+	dimSQLID        = groupSQL + ".id"
+	dimDigest       = groupSQL + ".tokenized_id"
+	dimStatement    = "statement"
+	dimSQLStatement = groupSQL + "." + dimStatement
+	statusPartial   = "AVAILABLE_PARTIAL_DATA"
 )
 
 // The Performance Insights operations, as errors name them.
@@ -54,6 +55,11 @@ type LoadQuery struct {
 	// WithVCPUs adds os.general.numVCPUs to the same call (ADR 0010); use it
 	// only when Enhanced Monitoring is on.
 	WithVCPUs bool
+	// Slice is what the load is split by; zero is Waits (spec D1).
+	Slice Group
+	// Scope narrows the load to one row of a tab (spec D9, D11); the
+	// vCPU count is never scoped.
+	Scope Scope
 }
 
 // Point is one sample. Missing is true where Performance Insights has no
@@ -67,10 +73,15 @@ type Point struct {
 	Missing bool
 }
 
-// Series is the load for one wait event.
+// Series is the load of one member of the slice, such as one wait event
+// or one user.
 type Series struct {
-	// Name is the wait event's name, such as "CPU" or "IO:DataFileRead".
+	// Name is what the screen shows: a wait's name such as "CPU", a user,
+	// or a digest's text. Untrusted, like Row.Text.
 	Name string
+	// Key identifies the series, as Row.ID does a row: the name, or a
+	// digest's id when sliced by SQL.
+	Key string
 	// Points are the load for that wait, in time order.
 	Points []Point
 }
@@ -80,26 +91,30 @@ type Series struct {
 type Load struct {
 	// Total is db.load.avg for the whole instance.
 	Total []Point
-	// BySlice is the load of the top waits (at most 10, spec AC6).
+	// BySlice is the load of the slice's top 10 (spec AC6, D2).
 	BySlice []Series
-	// Other is Total less the top waits, at Total's times.
+	// Other is Total less the top 10, at Total's times.
 	Other []Point
 	// VCPUs is os.general.numVCPUs, or nil when not asked for.
 	VCPUs []Point
 }
 
-// TopQuery asks for the statements that carried the most load.
+// TopQuery asks for a tab's rows that carried the most load.
 type TopQuery struct {
 	// ResourceID is the instance's DbiResourceId.
 	ResourceID string
-	// Engine picks the dimension group from the engine table (AC11).
+	// Engine picks the SQL tab's statistics from the engine table (AC11).
 	Engine string
+	// Tab is what the rows are; zero is SQL (spec D5).
+	Tab Group
+	// Slice is what each row is split by; zero is Waits (spec D6).
+	Slice Group
 	// Start, End and Period are as in LoadQuery.
 	Start, End time.Time
 	Period     time.Duration
 }
 
-// Top is up to 25 statements by load, each split by wait event.
+// Top is up to 25 rows of a tab by load, each split by the slice.
 type Top struct {
 	// Partitions names the partitions; each row's BySlice follows this order.
 	Partitions []string
@@ -111,23 +126,30 @@ type Top struct {
 	Rows []Row
 }
 
-// Row is one tokenized statement. Text is untrusted: anyone who can
-// run SQL on the database controls it, so it must be sanitised before it
-// is drawn (spec AC23).
+// Row is one row of a tab: a digest, a wait, a host and so on, or one
+// statement of a digest. Text is untrusted: anyone who can run SQL on the
+// database controls it, and names such as users and applications too, so
+// it must be sanitised before it is drawn (spec AC23, F8).
 type Row struct {
-	// ID is the db.sql_tokenized id: the digest. It is not a db.sql id,
-	// so it can't be passed to Insights.SQLText; Insights.ExampleSQL finds
-	// one from it.
+	// ID identifies the row and is what a Scope's Key takes. On the SQL tab
+	// it is the db.sql_tokenized id: the digest. It is not a db.sql id, so
+	// it can't be passed to Insights.SQLText; Insights.ExampleSQL finds one
+	// from it. A statement from Insights.Statements has its db.sql id.
+	// Other tabs use the name.
 	ID string
-	// Text is the tokenized statement: literals replaced by placeholders.
+	// Text is what the screen shows: the tokenized statement (literals
+	// replaced by placeholders), a statement as AWS returns it (which it
+	// may shorten), or the name.
 	Text string
+	// SupportID is the id the console shows for hosts and users, or "".
+	SupportID string
 	// Total is the statement's average load over the window, in sessions.
 	Total float64
-	// BySlice splits Total by wait event, in Top.Partitions order.
+	// BySlice splits Total by the slice, in Top.Partitions order.
 	BySlice []float64
 	// Calls, Rows and LatencyMS are the statement's calls per second,
 	// rows per second and average latency per call in milliseconds, over
-	// the window (R1b B11).
+	// the window (R1b B11). Only the SQL tab has them.
 	Calls, Rows, LatencyMS Stat
 }
 
@@ -174,12 +196,34 @@ type SQLTextQuery struct {
 	SQLID string
 }
 
-// Insights reads Performance Insights. Every method is one read call.
+// StatementsQuery asks for the statements of one digest (spec D13).
+type StatementsQuery struct {
+	// ResourceID is the instance's DbiResourceId.
+	ResourceID string
+	// Digest is the digest: Row.ID of a SQL tab's row.
+	Digest string
+	// Slice is what each statement is split by; zero is Waits.
+	Slice Group
+	// Start, End and Period are as in TopQuery.
+	Start, End time.Time
+	Period     time.Duration
+}
+
+// Insights reads Performance Insights. Every method is at most one read
+// call, apart from FB2's retry in Top.
 type Insights interface {
 	// Load makes one GetResourceMetrics call (AC9).
 	Load(ctx context.Context, q LoadQuery) (Load, error)
-	// Top makes one DescribeDimensionKeys call (AC9, AC10).
+	// Top makes one DescribeDimensionKeys call (AC9, AC10). On the SQL tab
+	// a refused statistic retries once without them (R1b FB2).
 	Top(ctx context.Context, q TopQuery) (Top, error)
+	// Statements makes one DescribeDimensionKeys call for up to 10
+	// statements of a digest, each split by the slice, or none when the
+	// digest is empty (spec D13, D14).
+	Statements(ctx context.Context, q StatementsQuery) (Top, error)
+	// Dimensions says which of the seven groups an instance has, asking
+	// AWS at most once per instance per session (spec D16, ADR 0017).
+	Dimensions(ctx context.Context, q DimensionsQuery) Dims
 	// ExampleSQL makes one DescribeDimensionKeys call and returns the
 	// db.sql id of the heaviest statement of a digest in the window, or ""
 	// when none ran in it, or when the digest is empty (no call then)
@@ -198,9 +242,10 @@ type insights struct{ s *Session }
 
 func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 	start, end := q.Start.UTC(), q.End.UTC()
+	slice, filter := q.Slice.slice(), q.Scope.filter()
 	queries := []pitypes.MetricQuery{
-		{Metric: awssdk.String(metricLoad)},
-		{Metric: awssdk.String(metricLoad), GroupBy: &pitypes.DimensionGroup{Group: awssdk.String(groupWait), Limit: awssdk.Int32(topWaits)}},
+		{Metric: awssdk.String(metricLoad), Filter: filter},
+		{Metric: awssdk.String(metricLoad), Filter: filter, GroupBy: &pitypes.DimensionGroup{Group: awssdk.String(slice.pi), Limit: awssdk.Int32(topWaits)}},
 	}
 	if q.WithVCPUs {
 		queries = append(queries, pitypes.MetricQuery{Metric: awssdk.String(metricVCPUs)})
@@ -238,8 +283,8 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 		switch {
 		case awssdk.ToString(m.Key.Metric) == metricVCPUs:
 			l.VCPUs = points
-		case m.Key.Dimensions[dimWaitName] != "":
-			l.BySlice = append(l.BySlice, Series{Name: m.Key.Dimensions[dimWaitName], Points: points})
+		case m.Key.Dimensions[slice.key] != "":
+			l.BySlice = append(l.BySlice, Series{Name: m.Key.Dimensions[slice.label], Key: m.Key.Dimensions[slice.key], Points: points})
 		default:
 			l.Total = points
 		}
@@ -303,11 +348,12 @@ func (in insights) Top(ctx context.Context, q TopQuery) (Top, error) {
 	if !ok {
 		return Top{}, &Error{Kind: KindUnsupported, Op: opTopSQL, Code: q.Engine}
 	}
-	names := statNames(engine.Stats)
-	if in.s.noStats.has(q.ResourceID) {
-		names = nil
+	tab := q.Tab.tab()
+	var names []string
+	if tab == GroupSQL && !in.s.noStats.has(q.ResourceID) {
+		names = statNames(engine.Stats)
 	}
-	out, err := in.describeTopSQL(ctx, q, engine, names)
+	out, err := in.describeTop(ctx, q, names)
 	if names != nil && invalidArgument(err) {
 		// FB2: AWS doesn't document how it words a refused statistic, so
 		// the first invalid argument on a request with statistics marks
@@ -319,45 +365,57 @@ func (in insights) Top(ctx context.Context, q TopQuery) (Top, error) {
 		// at once could each retry; the TUI keeps one in flight per view.
 		in.s.noStats.add(q.ResourceID)
 		names = nil
-		out, err = in.describeTopSQL(ctx, q, engine, nil)
+		out, err = in.describeTop(ctx, q, nil)
 	}
 	if err != nil {
 		return Top{}, err
 	}
-	top := Top{Start: q.Start.UTC(), End: q.End.UTC()}
-	for _, pk := range out.PartitionKeys {
-		top.Partitions = append(top.Partitions, pk.Dimensions[dimWaitName])
-	}
-	idKey, textKey := engine.TopSQLGroup+".id", engine.TopSQLGroup+".statement"
-	for _, k := range out.Keys {
-		row := Row{
-			ID: k.Dimensions[idKey], Text: k.Dimensions[textKey],
-			Total: awssdk.ToFloat64(k.Total), BySlice: k.Partitions,
-		}
+	d := groups[tab]
+	top := toTop(out, q.Slice.slice(), q.Start, q.End, func(k pitypes.DimensionKeyDescription) Row {
+		row := Row{ID: k.Dimensions[d.key], Text: k.Dimensions[d.label], SupportID: k.Dimensions[d.support]}
 		if names != nil {
 			row.Calls = statOf(k.AdditionalMetrics, avg(engine.Stats.Calls))
 			row.Rows = statOf(k.AdditionalMetrics, avg(engine.Stats.Rows))
 			row.LatencyMS = statOf(k.AdditionalMetrics, avg(engine.Stats.Latency))
 		}
-		top.Rows = append(top.Rows, row)
-	}
+		return row
+	})
 	return top, nil
 }
 
-// describeTopSQL makes Top's one DescribeDimensionKeys call, asking
-// for the statistics in stats.
-func (in insights) describeTopSQL(ctx context.Context, q TopQuery, engine Engine, stats []string) (*pi.DescribeDimensionKeysOutput, error) {
-	start, end := q.Start.UTC(), q.End.UTC()
-	input := &pi.DescribeDimensionKeysInput{
-		ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
-		StartTime: awssdk.Time(start), EndTime: awssdk.Time(end), Metric: awssdk.String(metricLoad),
-		GroupBy:           &pitypes.DimensionGroup{Group: awssdk.String(engine.TopSQLGroup), Limit: awssdk.Int32(topSQLRows)},
-		PartitionBy:       &pitypes.DimensionGroup{Group: awssdk.String(groupWait), Limit: awssdk.Int32(topWaits)},
+// toTop reads a DescribeDimensionKeys answer partitioned by slice: row
+// makes each key's row, and toTop adds its load and split.
+func toTop(out *pi.DescribeDimensionKeysOutput, slice groupDims, start, end time.Time, row func(pitypes.DimensionKeyDescription) Row) Top {
+	top := Top{Start: start.UTC(), End: end.UTC()}
+	for _, pk := range out.PartitionKeys {
+		top.Partitions = append(top.Partitions, pk.Dimensions[slice.label])
+	}
+	for _, k := range out.Keys {
+		r := row(k)
+		r.Total, r.BySlice = awssdk.ToFloat64(k.Total), k.Partitions
+		top.Rows = append(top.Rows, r)
+	}
+	return top
+}
+
+// describeTop makes Top's one DescribeDimensionKeys call, asking for the
+// statistics in stats.
+func (in insights) describeTop(ctx context.Context, q TopQuery, stats []string) (*pi.DescribeDimensionKeysOutput, error) {
+	return in.describe(ctx, q.ResourceID, q.Start, q.End, q.Period, &pi.DescribeDimensionKeysInput{
+		GroupBy:           &pitypes.DimensionGroup{Group: awssdk.String(groups[q.Tab.tab()].pi), Limit: awssdk.Int32(topSQLRows)},
+		PartitionBy:       &pitypes.DimensionGroup{Group: awssdk.String(q.Slice.slice().pi), Limit: awssdk.Int32(topWaits)},
 		MaxResults:        awssdk.Int32(topSQLRows),
 		AdditionalMetrics: stats,
-	}
-	if q.Period > 0 {
-		input.PeriodInSeconds = awssdk.Int32(periodSeconds(q.Period))
+	})
+}
+
+// describe makes one DescribeDimensionKeys call of db.load over a window,
+// completing input with the instance, the window and the period.
+func (in insights) describe(ctx context.Context, resourceID string, start, end time.Time, period time.Duration, input *pi.DescribeDimensionKeysInput) (*pi.DescribeDimensionKeysOutput, error) {
+	input.ServiceType, input.Identifier = pitypes.ServiceTypeRds, awssdk.String(resourceID)
+	input.StartTime, input.EndTime, input.Metric = awssdk.Time(start.UTC()), awssdk.Time(end.UTC()), awssdk.String(metricLoad)
+	if period > 0 {
+		input.PeriodInSeconds = awssdk.Int32(periodSeconds(period))
 	}
 	var out *pi.DescribeDimensionKeysOutput
 	err := in.s.do(ctx, opTopSQL, func(ctx context.Context) error {
@@ -366,6 +424,38 @@ func (in insights) describeTopSQL(ctx context.Context, q TopQuery, engine Engine
 		return err
 	})
 	return out, err
+}
+
+// topStatements is the most statements a digest expands into (spec D13).
+const topStatements = 10
+
+func (in insights) Statements(ctx context.Context, q StatementsQuery) (Top, error) {
+	if q.Digest == "" {
+		return Top{Start: q.Start.UTC(), End: q.End.UTC()}, nil
+	}
+	out, err := in.describe(ctx, q.ResourceID, q.Start, q.End, q.Period, &pi.DescribeDimensionKeysInput{
+		// The text, which AWS may shorten, comes in this answer: one call
+		// draws all the rows. The full text still comes from SQLText.
+		GroupBy: &pitypes.DimensionGroup{
+			Group: awssdk.String(groupSQL), Dimensions: []string{dimSQLID, dimSQLStatement}, Limit: awssdk.Int32(topStatements),
+		},
+		PartitionBy: &pitypes.DimensionGroup{Group: awssdk.String(q.Slice.slice().pi), Limit: awssdk.Int32(topWaits)},
+		Filter:      map[string]string{dimDigest: q.Digest},
+		MaxResults:  awssdk.Int32(topStatements),
+	})
+	if err != nil {
+		return Top{}, err
+	}
+	return toTop(out, q.Slice.slice(), q.Start, q.End, func(k pitypes.DimensionKeyDescription) Row {
+		return Row{ID: k.Dimensions[dimSQLID], Text: k.Dimensions[dimSQLStatement]}
+	}), nil
+}
+
+// Rejected reports whether AWS refused a request's arguments
+// (InvalidArgumentException), as it refuses a group an instance doesn't
+// have: the caller then stops offering that slice or tab (spec D17).
+func Rejected(err error) bool {
+	return invalidArgument(err)
 }
 
 // avg is a statistic's AdditionalMetrics name: ".avg" is the only

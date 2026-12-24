@@ -1,0 +1,40 @@
+{
+  "_comment": "Hand-built in the shape of RDS for PostgreSQL's responses; the values are made up, not captured from an account.",
+  "MetricDimensions": [
+    {
+      "Metric": "db.load",
+      "Groups": [
+        {
+          "Group": "db.user",
+          "Dimensions": [
+            {
+              "Identifier": "db.user.id"
+            },
+            {
+              "Identifier": "db.user.name"
+            }
+          ]
+        },
+        {
+          "Group": "db.host",
+          "Dimensions": [
+            {
+              "Identifier": "db.host.id"
+            },
+            {
+              "Identifier": "db.host.name"
+            }
+          ]
+        },
+        {
+          "Group": "db.future_group",
+          "Dimensions": [
+            {
+              "Identifier": "db.future_group.name"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

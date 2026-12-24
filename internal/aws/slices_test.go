@@ -1,0 +1,286 @@
+package aws
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/aws/smithy-go/encoding/cbor"
+)
+
+// filterOf returns a metric query's or a request's Filter as a Go map.
+func filterOf(m cbor.Map) map[string]string {
+	f, _ := m["Filter"].(cbor.Map)
+	if f == nil {
+		return nil
+	}
+	out := map[string]string{}
+	for k, v := range f {
+		s, _ := v.(cbor.String)
+		out[k] = string(s)
+	}
+	return out
+}
+
+func groupOf(t *testing.T, m cbor.Map, field string) (string, int64) {
+	t.Helper()
+	g, ok := m[field].(cbor.Map)
+	if !ok {
+		t.Fatalf("no %s in %v", field, m)
+	}
+	return string(g["Group"].(cbor.String)), cborInt(t, g["Limit"])
+}
+
+func TestLoadSlicedByUserGroupsByDbUser(t *testing.T) {
+	rt := piFixture(t, "pi/load-by-user.json")
+	q := hour
+	q.Slice = GroupUsers
+	got, err := newTestSession(t, rt).Insights().Load(context.Background(), q)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	queries := piRequest(t, rt.reqs[0])["MetricQueries"].(cbor.List)
+	if g, l := groupOf(t, queries[1].(cbor.Map), "GroupBy"); g != "db.user" || l != 10 {
+		t.Errorf("GroupBy = %s limit %d, want db.user limit 10 (D2)", g, l)
+	}
+	want := []Series{{Name: "report_ro", Key: "report_ro"}, {Name: "app_rw", Key: "app_rw"}}
+	if len(got.BySlice) != len(want) {
+		t.Fatalf("BySlice = %+v, want %d series", got.BySlice, len(want))
+	}
+	for i, s := range got.BySlice {
+		if s.Name != want[i].Name || s.Key != want[i].Key || len(s.Points) != 3 {
+			t.Errorf("series %d = %s/%s with %d points, want %s/%s with 3", i, s.Name, s.Key, len(s.Points), want[i].Name, want[i].Key)
+		}
+	}
+	if len(got.Total) != 3 || got.Total[0].Value != 3 {
+		t.Errorf("Total = %+v, want the ungrouped series", got.Total)
+	}
+	if got.Other[0].Value != 0.5 {
+		t.Errorf("Other[0] = %v, want 0.5: the total less the users", got.Other[0].Value)
+	}
+}
+
+func TestLoadSlicedBySQLKeysSeriesByDigest(t *testing.T) {
+	body := []byte(`{"MetricList":[{"Key":{"Metric":"db.load.avg","Dimensions":{"db.sql_tokenized.id":"D1","db.sql_tokenized.statement":"SELECT ?"}},` +
+		`"DataPoints":[{"Timestamp":{"$time":"2026-12-18T11:58:00Z"},"Value":1.0}]}]}`)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
+	q := hour
+	q.Slice = GroupSQL
+	got, err := newTestSession(t, rt).Insights().Load(context.Background(), q)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(got.BySlice) != 1 || got.BySlice[0].Name != "SELECT ?" || got.BySlice[0].Key != "D1" {
+		t.Errorf("BySlice = %+v, want the digest's text named and its id as the key", got.BySlice)
+	}
+}
+
+func TestLoadScopedFiltersTotalAndSliceNotVCPUs(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	q := hour
+	q.WithVCPUs = true
+	q.Scope = Scope{Group: GroupUsers, Key: "report_ro"}
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	queries := piRequest(t, rt.reqs[0])["MetricQueries"].(cbor.List)
+	if len(queries) != 3 {
+		t.Fatalf("%d metric queries, want 3", len(queries))
+	}
+	for i, name := range []string{"total", "by slice"} {
+		if f := filterOf(queries[i].(cbor.Map)); f["db.user.name"] != "report_ro" || len(f) != 1 {
+			t.Errorf("%s query filter = %v, want db.user.name=report_ro (D11)", name, f)
+		}
+	}
+	if f := filterOf(queries[2].(cbor.Map)); f != nil {
+		t.Errorf("vCPU query filter = %v, want none: an OS metric has no database dimensions", f)
+	}
+}
+
+func TestLoadScopedToADigestFiltersByItsID(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	q := hour
+	q.Scope = Scope{Group: GroupSQL, Key: "D1"}
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	queries := piRequest(t, rt.reqs[0])["MetricQueries"].(cbor.List)
+	if f := filterOf(queries[0].(cbor.Map)); f["db.sql_tokenized.id"] != "D1" {
+		t.Errorf("filter = %v, want db.sql_tokenized.id=D1", f)
+	}
+}
+
+func TestLoadZeroSliceIsWaits(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	got, err := newTestSession(t, rt).Insights().Load(context.Background(), hour)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	queries := piRequest(t, rt.reqs[0])["MetricQueries"].(cbor.List)
+	for i, q := range queries {
+		if f := filterOf(q.(cbor.Map)); f != nil {
+			t.Errorf("query %d filter = %v, want none without a scope", i, f)
+		}
+	}
+	if g, _ := groupOf(t, queries[1].(cbor.Map), "GroupBy"); g != "db.wait_event" {
+		t.Errorf("GroupBy = %s, want db.wait_event as in v0.1.0", g)
+	}
+	if got.BySlice[0].Name != "CPU" || got.BySlice[0].Key != "CPU" {
+		t.Errorf("first series = %s/%s, want CPU/CPU", got.BySlice[0].Name, got.BySlice[0].Key)
+	}
+}
+
+func topQuery(tab, slice Group) TopQuery {
+	return TopQuery{ResourceID: "db-X", Engine: "postgres", Tab: tab, Slice: slice, Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute}
+}
+
+func TestTopForHostsTabPartitionedByUser(t *testing.T) {
+	rt := piFixture(t, "pi/top-hosts-by-user.json")
+	got, err := newTestSession(t, rt).Insights().Top(context.Background(), topQuery(GroupHosts, GroupUsers))
+	if err != nil {
+		t.Fatalf("Top() error = %v", err)
+	}
+	req := piRequest(t, rt.reqs[0])
+	if g, l := groupOf(t, req, "GroupBy"); g != "db.host" || l != 25 {
+		t.Errorf("GroupBy = %s limit %d, want db.host limit 25 (D6)", g, l)
+	}
+	if g, l := groupOf(t, req, "PartitionBy"); g != "db.user" || l != 10 {
+		t.Errorf("PartitionBy = %s limit %d, want db.user limit 10", g, l)
+	}
+	if !slices.Equal(got.Partitions, []string{"report_ro", "app_rw"}) {
+		t.Errorf("Partitions = %v, want the users", got.Partitions)
+	}
+	r := got.Rows[0]
+	if r.ID != "10.0.0.7" || r.Text != "10.0.0.7" || r.SupportID != "H1" || r.Total != 1.5 || !slices.Equal(r.BySlice, []float64{1.25, 0.25}) {
+		t.Errorf("first row = %+v, want host 10.0.0.7, support id H1, 1.5 split 1.25/0.25", r)
+	}
+}
+
+func TestTopNonSQLTabAsksNoStatistics(t *testing.T) {
+	rt := &fixtureTransport{respond: func(_ string, req *http.Request) *http.Response {
+		if askedStats(t, req) != nil {
+			return piError(t, http.StatusBadRequest, "InvalidArgumentException", "unknown metric")
+		}
+		return piReply(t, http.StatusOK, readFixture(t, "pi/top-hosts-by-user.json"))
+	}}
+	s := newTestSession(t, rt)
+	got, err := s.Insights().Top(context.Background(), topQuery(GroupHosts, GroupWaits))
+	if err != nil {
+		t.Fatalf("Top() error = %v", err)
+	}
+	if n := rt.count(""); n != 1 {
+		t.Errorf("%d calls, want 1: no statistics, so no FB2 retry", n)
+	}
+	if got.Rows[0].Calls.Known {
+		t.Errorf("a host row has statistics: %+v", got.Rows[0])
+	}
+	if s.noStats.has("db-X") {
+		t.Error("a hosts tab marked the instance as having no statistics")
+	}
+}
+
+func TestTopTabsGroupByTheirDimension(t *testing.T) {
+	tests := []struct {
+		tab  Group
+		want string
+	}{
+		{GroupSQL, "db.sql_tokenized"}, {GroupWaits, "db.wait_event"}, {GroupHosts, "db.host"}, {GroupUsers, "db.user"},
+		{GroupSessionTypes, "db.session_type"}, {GroupApplications, "db.application"}, {GroupDatabases, "db"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.want, func(t *testing.T) {
+			rt := piFixture(t, "pi/top-hosts-by-user.json")
+			if _, err := newTestSession(t, rt).Insights().Top(context.Background(), topQuery(tc.tab, 0)); err != nil {
+				t.Fatalf("Top() error = %v", err)
+			}
+			req := piRequest(t, rt.reqs[0])
+			if g, _ := groupOf(t, req, "GroupBy"); g != tc.want {
+				t.Errorf("GroupBy = %s, want %s", g, tc.want)
+			}
+			if g, _ := groupOf(t, req, "PartitionBy"); g != "db.wait_event" {
+				t.Errorf("PartitionBy = %s, want db.wait_event for the zero slice", g)
+			}
+		})
+	}
+}
+
+func TestTopZeroTabIsSQL(t *testing.T) {
+	rt := piFixture(t, "pi/topsql-postgres.json")
+	got, err := newTestSession(t, rt).Insights().Top(context.Background(), topQuery(0, 0))
+	if err != nil {
+		t.Fatalf("Top() error = %v", err)
+	}
+	if g, _ := groupOf(t, piRequest(t, rt.reqs[0]), "GroupBy"); g != "db.sql_tokenized" {
+		t.Errorf("GroupBy = %s, want db.sql_tokenized as in v0.1.0", g)
+	}
+	if !got.Rows[0].Calls.Known {
+		t.Errorf("SQL row has no statistics: %+v", got.Rows[0])
+	}
+}
+
+func statementsQuery() StatementsQuery {
+	return StatementsQuery{ResourceID: "db-X", Digest: "D1", Slice: GroupUsers, Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute}
+}
+
+func TestStatementsFiltersByDigestAndPartitionsBySlice(t *testing.T) {
+	rt := piFixture(t, "pi/statements.json")
+	got, err := newTestSession(t, rt).Insights().Statements(context.Background(), statementsQuery())
+	if err != nil {
+		t.Fatalf("Statements() error = %v", err)
+	}
+	if n := rt.count("DescribeDimensionKeys"); n != 1 {
+		t.Fatalf("%d DescribeDimensionKeys calls, want 1 (D14)", n)
+	}
+	req := piRequest(t, rt.reqs[0])
+	if g, l := groupOf(t, req, "GroupBy"); g != "db.sql" || l != 10 {
+		t.Errorf("GroupBy = %s limit %d, want db.sql limit 10 (D13)", g, l)
+	}
+	dims, _ := req["GroupBy"].(cbor.Map)["Dimensions"].(cbor.List)
+	if len(dims) != 2 || dims[0].(cbor.String) != "db.sql.id" || dims[1].(cbor.String) != "db.sql.statement" {
+		t.Errorf("GroupBy dimensions = %v, want db.sql.id and db.sql.statement", dims)
+	}
+	if g, _ := groupOf(t, req, "PartitionBy"); g != "db.user" {
+		t.Errorf("PartitionBy = %s, want the slice's db.user", g)
+	}
+	if f := filterOf(req); f["db.sql.tokenized_id"] != "D1" || len(f) != 1 {
+		t.Errorf("filter = %v, want db.sql.tokenized_id=D1", f)
+	}
+	if len(got.Rows) != 2 || got.Rows[0].ID != "S1" || got.Rows[0].Total != 0.75 || got.Rows[0].Text == "" {
+		t.Errorf("rows = %+v, want S1 first, 0.75, with its text", got.Rows)
+	}
+	if !got.Start.Equal(fixedNow.Add(-time.Hour)) || !got.End.Equal(fixedNow) {
+		t.Errorf("window = %v–%v, want the query's", got.Start, got.End)
+	}
+}
+
+func TestStatementsEmptyDigestMakesNoCall(t *testing.T) {
+	rt := piFixture(t, "pi/statements.json")
+	q := statementsQuery()
+	q.Digest = ""
+	got, err := newTestSession(t, rt).Insights().Statements(context.Background(), q)
+	if err != nil || len(got.Rows) != 0 {
+		t.Fatalf("Statements() = %+v, %v; want nothing", got, err)
+	}
+	if n := rt.count(""); n != 0 {
+		t.Errorf("%d calls, want 0", n)
+	}
+}
+
+func TestRejectedRecognisesInvalidArgument(t *testing.T) {
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piError(t, http.StatusBadRequest, "InvalidArgumentException", "This group is not supported")
+	}}
+	_, err := newTestSession(t, rt).Insights().Top(context.Background(), topQuery(GroupSessionTypes, 0))
+	if !Rejected(err) {
+		t.Errorf("Rejected(%v) = false, want true (D17)", err)
+	}
+	if Rejected(errors.New("network down")) || Rejected(nil) {
+		t.Error("Rejected is true for an error that isn't an invalid argument")
+	}
+	if Rejected(&Error{Kind: KindThrottled, Op: opTopSQL}) {
+		t.Error("Rejected is true for a throttle")
+	}
+}

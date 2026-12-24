@@ -135,3 +135,30 @@ func TestFakePagesCarryTheirAccount(t *testing.T) {
 		t.Errorf("page accounts %q, %v; want the override, then the first instance's", got, err)
 	}
 }
+
+func TestFakeAnswersStatementsAndDimensionsAndCountsThem(t *testing.T) {
+	stmts := aws.Top{Rows: []aws.Row{{ID: "S1"}}}
+	dims := aws.Dims{Groups: []aws.Group{aws.GroupSQL, aws.GroupWaits}, ByEngine: true}
+	f := &awstest.Fake{StatementsResult: stmts, DimsResult: dims}
+	ctx := context.Background()
+	got, err := f.Statements(ctx, aws.StatementsQuery{Digest: "D1"})
+	if err != nil || len(got.Rows) != 1 || got.Rows[0].ID != "S1" {
+		t.Fatalf("Statements() = %+v, %v; want the configured rows", got, err)
+	}
+	if q := f.LastStatementsQuery(); q.Digest != "D1" {
+		t.Errorf("LastStatementsQuery() = %+v, want digest D1", q)
+	}
+	if d := f.Dimensions(ctx, aws.DimensionsQuery{ResourceID: "db-X"}); !d.ByEngine || len(d.Groups) != 2 {
+		t.Errorf("Dimensions() = %+v, want the configured answer", d)
+	}
+	if q := f.LastDimensionsQuery(); q.ResourceID != "db-X" {
+		t.Errorf("LastDimensionsQuery() = %+v, want db-X", q)
+	}
+	if f.Calls("Statements") != 1 || f.Calls("Dimensions") != 1 {
+		t.Errorf("Calls = %d Statements, %d Dimensions; want 1 each", f.Calls("Statements"), f.Calls("Dimensions"))
+	}
+	f.Errs = map[string]error{"Statements": errors.New("boom")}
+	if _, err := f.Statements(ctx, aws.StatementsQuery{}); err == nil {
+		t.Error("Statements() ignored its configured error")
+	}
+}

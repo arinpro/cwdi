@@ -170,6 +170,7 @@ apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
         "pi:GetResourceMetrics",
         "pi:DescribeDimensionKeys",
         "pi:GetDimensionKeyDetails",
+        "pi:ListAvailableResourceDimensions",
         "ec2:DescribeInstanceTypes"
       ],
       "Resource": "*"
@@ -188,6 +189,9 @@ apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
   Reader), once per listing that has any cluster member, or once when
   `--instance` opens one. Without it, the role says `unknown` and names
   the missing permission; everything else works.
+- `pi:ListAvailableResourceDimensions` tells cwdi which ways to split
+  load an instance has, once per instance per session. Without it, cwdi
+  goes by the instance's engine and says so; everything else works.
 - `ec2:DescribeInstanceTypes` is the last place cwdi looks for an
   instance's vCPU count; without it the vCPU line may say `unknown`.
 - `kms:Decrypt` is needed only when a customer-managed KMS key encrypts

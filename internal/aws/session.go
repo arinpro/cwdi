@@ -61,6 +61,8 @@ type Session struct {
 	// noStats holds the instances, by resource id, whose statistics
 	// Performance Insights refused this session (R1b FB2).
 	noStats instanceSet
+	// dims caches each instance's groups from AWS (spec D16).
+	dims dimsCache
 }
 
 // instanceSet is a set of resource ids, safe for concurrent use.

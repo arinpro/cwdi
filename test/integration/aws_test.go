@@ -32,7 +32,7 @@ const readPolicy = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Acti
 // through plain SDK clients: cwdi itself can't make those calls.
 
 // cwdiReads are the only operations cwdi may send (ADR 0009).
-var cwdiReads = []string{"DescribeDBInstances", "DescribeDBClusters", "GetResourceMetrics", "DescribeDimensionKeys", "GetDimensionKeyDetails", "DescribeInstanceTypes"}
+var cwdiReads = []string{"DescribeDBInstances", "DescribeDBClusters", "GetResourceMetrics", "DescribeDimensionKeys", "GetDimensionKeyDetails", "ListAvailableResourceDimensions", "DescribeInstanceTypes"}
 
 const testPassword = "cwdi-test-password-1"
 
@@ -117,10 +117,21 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	_, _ = s.Insights().SQLText(ctx, aws.SQLTextQuery{ResourceID: in.ResourceID, SQLID: "UNKNOWN"})
 	_, _ = s.VCPUs().ForClass(ctx, in.Class)
 	_, _ = s.Instances().ClusterRoles(ctx, "")
+	// R2's reads: the emulator may not serve them, but they must be signed
+	// and reach it (ADR 0017).
+	_ = s.Insights().Dimensions(ctx, aws.DimensionsQuery{ResourceID: in.ResourceID, Engine: in.Engine})
+	_, _ = s.Insights().Statements(ctx, aws.StatementsQuery{ResourceID: in.ResourceID, Digest: "UNKNOWN", Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
 
 	calls := rec.Calls()
-	if len(calls) < 7 {
-		t.Fatalf("%d calls reached the emulator, want at least 7: %+v", len(calls), calls)
+	if len(calls) < 9 {
+		t.Fatalf("%d calls reached the emulator, want at least 9: %+v", len(calls), calls)
+	}
+	reached := map[string]bool{}
+	for _, c := range calls {
+		reached[c.Op] = true
+	}
+	if !reached["ListAvailableResourceDimensions"] {
+		t.Errorf("Dimensions() never reached the emulator: %+v", calls)
 	}
 	for _, c := range calls {
 		// cwdi's API can only send reads; this catches the SDK adding a

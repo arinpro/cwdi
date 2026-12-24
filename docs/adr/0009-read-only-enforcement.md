@@ -150,3 +150,8 @@ rejected because self-assuming a role fails for most SSO users, and
 - R1b (ADR 0014) adds `rds:DescribeDBClusters` to the allow-list and the
   README's IAM policy, for cluster members' roles. It is a read, with the
   security review this ADR requires.
+- R2 (ADR 0017) adds `pi:ListAvailableResourceDimensions` to the
+  allow-list and the README's IAM policy, to learn which slices and tabs
+  an instance has. It is a read of metadata, made once per instance per
+  session; a denial falls back to the engine table, so the permission is
+  optional.

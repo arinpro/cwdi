@@ -283,8 +283,9 @@ users 2 of 5`).
 
 **`internal/aws`:** `Load` takes the slice (a dimension group) and an
 optional scope (one dimension = value) and returns that slice's series.
-`TopSQL` becomes `Top(group, partitionBy, scope)` for any tab; the SQL
-tab keeps its statistics and FB2's retry. A new `Statements(digest)`
+`TopSQL` becomes `Top`, given a tab and the slice its rows are split
+by, for any tab; it takes no scope, since the tab is never filtered by
+one (D11). The SQL tab keeps its statistics and FB2's retry. A new `Statements(digest)`
 serves D13: one `DescribeDimensionKeys` call for `db.sql` asking for
 `db.sql.id` and `db.sql.statement` (the text AWS returns there, which it
 may shorten, drawn on one line). `enter` on a child still fetches the

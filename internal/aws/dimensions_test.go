@@ -1,0 +1,119 @@
+package aws
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/aws/smithy-go/encoding/cbor"
+)
+
+func dimsQuery(id, engine string) DimensionsQuery {
+	return DimensionsQuery{ResourceID: id, Engine: engine}
+}
+
+func TestDimensionsKeepsTheSevenInTabOrder(t *testing.T) {
+	rt := piFixture(t, "pi/dimensions-postgres.json")
+	got := newTestSession(t, rt).Insights().Dimensions(context.Background(), dimsQuery("db-X", "postgres"))
+	want := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers, GroupSessionTypes, GroupApplications, GroupDatabases}
+	if !slices.Equal(got.Groups, want) || got.ByEngine {
+		t.Errorf("Dimensions() = %+v, want all seven in tab order, from AWS (D16)", got)
+	}
+	req := piRequest(t, rt.reqs[0])
+	if m, _ := req["Metrics"].(cbor.List); len(m) != 1 || m[0].(cbor.String) != "db.load" {
+		t.Errorf("Metrics = %v, want db.load only", req["Metrics"])
+	}
+}
+
+func TestDimensionsAlwaysOffersWaitsAndSQL(t *testing.T) {
+	got := newTestSession(t, piFixture(t, "pi/dimensions-partial.json")).Insights().Dimensions(context.Background(), dimsQuery("db-X", "postgres"))
+	want := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers}
+	if !slices.Equal(got.Groups, want) {
+		t.Errorf("Groups = %v, want %v: waits and SQL always, unknown groups dropped (D16)", got.Groups, want)
+	}
+}
+
+func TestDimensionsCachedPerInstance(t *testing.T) {
+	rt := piFixture(t, "pi/dimensions-postgres.json")
+	in := newTestSession(t, rt).Insights()
+	ctx := context.Background()
+	in.Dimensions(ctx, dimsQuery("db-A", "postgres"))
+	in.Dimensions(ctx, dimsQuery("db-A", "postgres"))
+	if n := rt.count("ListAvailableResourceDimensions"); n != 1 {
+		t.Errorf("%d calls for one instance, want 1 (D18)", n)
+	}
+	in.Dimensions(ctx, dimsQuery("db-B", "postgres"))
+	if n := rt.count("ListAvailableResourceDimensions"); n != 2 {
+		t.Errorf("%d calls for two instances, want 2", n)
+	}
+}
+
+func TestDimensionsDeniedFallsBackForTheSession(t *testing.T) {
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piError(t, http.StatusForbidden, "NotAuthorizedException", "not authorized to perform: pi:ListAvailableResourceDimensions")
+	}}
+	in := newTestSession(t, rt).Insights()
+	ctx := context.Background()
+	got := in.Dimensions(ctx, dimsQuery("db-A", "mysql"))
+	want := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers, GroupDatabases}
+	if !got.ByEngine || !slices.Equal(got.Groups, want) {
+		t.Errorf("denied Dimensions() = %+v, want MySQL's table, by engine (D16)", got)
+	}
+	again := in.Dimensions(ctx, dimsQuery("db-B", "oracle-ee"))
+	if n := rt.count(""); n != 1 {
+		t.Errorf("%d calls after a denial, want 1: a denial covers the session", n)
+	}
+	if !again.ByEngine || !slices.Equal(again.Groups, []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers}) {
+		t.Errorf("after a denial Dimensions() = %+v, want Oracle's table", again)
+	}
+}
+
+func TestDimensionsFailureRetriesNextOpen(t *testing.T) {
+	fail := true
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		if fail {
+			return piError(t, http.StatusBadRequest, "InvalidArgumentException", "something else went wrong")
+		}
+		return piReply(t, http.StatusOK, readFixture(t, "pi/dimensions-postgres.json"))
+	}}
+	in := newTestSession(t, rt).Insights()
+	ctx := context.Background()
+	if got := in.Dimensions(ctx, dimsQuery("db-A", "postgres")); !got.ByEngine || len(got.Groups) != 7 {
+		t.Errorf("failed Dimensions() = %+v, want PostgreSQL's table, by engine", got)
+	}
+	fail = false
+	if got := in.Dimensions(ctx, dimsQuery("db-A", "postgres")); got.ByEngine {
+		t.Errorf("second Dimensions() = %+v, want AWS's answer: a failure isn't cached (D16)", got)
+	}
+	if n := rt.count(""); n != 2 {
+		t.Errorf("%d calls, want 2", n)
+	}
+}
+
+func TestDimensionsForAnUnknownEngineOffersWaitsAndSQL(t *testing.T) {
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piError(t, http.StatusForbidden, "NotAuthorizedException", "denied")
+	}}
+	got := newTestSession(t, rt).Insights().Dimensions(context.Background(), dimsQuery("db-A", "docdb"))
+	if !slices.Equal(got.Groups, []Group{GroupSQL, GroupWaits}) {
+		t.Errorf("Groups = %v, want SQL and waits", got.Groups)
+	}
+}
+
+func TestEngineGroupsByFamily(t *testing.T) {
+	all := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers, GroupSessionTypes, GroupApplications, GroupDatabases}
+	mysql := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers, GroupDatabases}
+	other := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers}
+	tests := map[string][]Group{
+		"postgres": all, "aurora-postgresql": all,
+		"mysql": mysql, "mariadb": mysql, "aurora-mysql": mysql,
+		"oracle-ee": other, "custom-oracle-ee-cdb": other, "sqlserver-se": other, "custom-sqlserver-web": other,
+	}
+	for name, want := range tests {
+		e, ok := EngineFor(name)
+		if !ok || !slices.Equal(e.Groups, want) {
+			t.Errorf("EngineFor(%q).Groups = %v, want %v", name, e.Groups, want)
+		}
+	}
+}

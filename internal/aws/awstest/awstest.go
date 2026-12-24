@@ -32,6 +32,9 @@ type Fake struct {
 	// LoadResult and TopResult answer Load and Top.
 	LoadResult aws.Load
 	TopResult  aws.Top
+	// StatementsResult answers Statements, and DimsResult Dimensions.
+	StatementsResult aws.Top
+	DimsResult       aws.Dims
 	// Examples answers ExampleSQL by digest; a missing one is "" (no
 	// statement in the window).
 	Examples map[string]string
@@ -52,6 +55,8 @@ type Fake struct {
 	lastLoad     aws.LoadQuery
 	clusterCalls []string
 	lastTop      aws.TopQuery
+	lastStmts    aws.StatementsQuery
+	lastDims     aws.DimensionsQuery
 	lastText     aws.SQLTextQuery
 	lastEx       aws.ExampleQuery
 }
@@ -82,6 +87,20 @@ func (f *Fake) LastTopQuery() aws.TopQuery {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.lastTop
+}
+
+// LastStatementsQuery returns the query of the latest Statements call.
+func (f *Fake) LastStatementsQuery() aws.StatementsQuery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastStmts
+}
+
+// LastDimensionsQuery returns the query of the latest Dimensions call.
+func (f *Fake) LastDimensionsQuery() aws.DimensionsQuery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastDims
 }
 
 // Calls returns how many times method was called.
@@ -194,6 +213,27 @@ func (f *Fake) Top(ctx context.Context, q aws.TopQuery) (aws.Top, error) {
 		return aws.Top{}, err
 	}
 	return f.TopResult, nil
+}
+
+// Statements implements aws.Insights.
+func (f *Fake) Statements(ctx context.Context, q aws.StatementsQuery) (aws.Top, error) {
+	f.mu.Lock()
+	f.lastStmts = q
+	f.mu.Unlock()
+	if err := f.enter(ctx, "Statements"); err != nil {
+		return aws.Top{}, err
+	}
+	return f.StatementsResult, nil
+}
+
+// Dimensions implements aws.Insights. Like the real one it never fails:
+// Errs and a cancelled Block are ignored, and DimsResult is the answer.
+func (f *Fake) Dimensions(ctx context.Context, q aws.DimensionsQuery) aws.Dims {
+	f.mu.Lock()
+	f.lastDims = q
+	f.mu.Unlock()
+	_ = f.enter(ctx, "Dimensions") // the real call has no error to return
+	return f.DimsResult
 }
 
 // ExampleSQL implements aws.Insights.
