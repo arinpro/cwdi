@@ -301,30 +301,50 @@ cwdi --help
 | `--profile`, `--region`, `--instance`, `--version` | | unchanged |
 
 ### Keys
+Every key in v0.1.0, by where it acts (`internal/tui/keys.go`, enabled
+per screen by `syncKeys`). It supersedes R1's keys table. The key bar
+offers what acts on the screen, and `?` lists it all.
+
 | Where | Key | Action |
 |---|---|---|
-| Instance | `t` | Open the range picker on the current range (B16, ADR 0015) |
-| List, instance | `z` | Show times in local time or UTC (new); no call |
-| List | `Esc` | Cancels calls in flight; with none, clears a kept filter (#24) |
-| List, instance, SQL detail | `g`/`Home`, `G`/`End` | First or last row or line (#23); no call |
-| Instance | `/` | Filter top SQL by statement text; `Esc` clears it, `Enter` keeps it (#24); no call |
+| Everywhere | `q`, `Ctrl-C` | Quit, cancelling calls in flight (AC18); while typing a filter or in the picker, only `Ctrl-C` |
+| Everywhere | `?` | Show or hide every key in a box over the screen (#23); while typing a filter or in the picker, it types or does nothing |
+| `?` box open | `?`, `Esc` | Close it; `q` and `Ctrl-C` still quit, and other keys do nothing (#23) |
+| List | `↑`/`k`, `↓`/`j` | Move |
+| List | `g`/`Home`, `G`/`End` | First or last row (#23) |
+| List | `/` | Filter by substring (AC2) |
+| List | `Enter` | Open the instance |
+| List | `Esc` | Cancel calls in flight; with none, clear a kept filter (#24) |
+| List | `r` | Refresh |
+| List, instance | `z` | Show times in local time or UTC; no call |
+| Typing a filter | text, `q` and `?` included | Type it |
+| Typing a filter | `Backspace` | Drop a character |
+| Typing a filter | `Enter` | Keep the filter |
+| Typing a filter | `Esc` | Clear it and stop typing |
+| Instance | `↑`/`k`, `↓`/`j`, `g`/`Home`, `G`/`End` | Move through top SQL |
+| Instance | `Enter` | Open the statement's full text |
+| Instance | `/` | Filter top SQL by statement text (#24); no call |
 | Instance | `s`, `S` | Sort top SQL by the next column, or reverse the sort (#24); no call |
-| Instance | `←`/`h`, `→`/`l` | The chart's cursor (B18); no call |
-| Instance | `w`, `W` | One wait alone, and top SQL by it (B19); no call |
+| Instance | `t` | Open the range picker on the current range (B16, ADR 0015) |
+| Instance | `r` | Refresh |
 | Instance | `a` | Auto refresh on or off (B20); no call |
-| Instance | `Esc` | Hides the chart's cursor first (B18), then clears a kept filter (#24), then goes back |
-| SQL detail | `PgUp`, `PgDn` | Scroll a page (#23) |
+| Instance, with load drawn | `←`/`h`, `→`/`l` | The chart's cursor (B18); no call |
+| Instance, with load drawn | `w`, `W` | One wait alone, and top SQL by it (B19); no call |
+| Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; else back to the list, cancelling the view's calls (B18, #24) |
+| SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn`, `g`/`Home`, `G`/`End` | Scroll (#23) |
+| SQL detail | `y` | Copy the full text (AC14) |
 | SQL detail | `r` | Only while text is missing: fetch it again |
+| SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
 | Picker | `Tab` | Switch Relative and Absolute |
 | Picker | `↑↓←→` | Move in the relative grid or between fields |
-| Picker | typing | Duration (digits and a unit letter), date (`YYYY/MM/DD`) or time (`hh:mm:ss`) |
+| Picker | typing, `Backspace` | Duration (digits and a unit letter), date (`YYYY/MM/DD`) or time (`hh:mm:ss`) |
 | Picker | `Enter` | Apply; refused with an inline message while a field is invalid |
 | Picker | `Esc` | Close without changes and without calls |
 
-All other keys are unchanged from R1; `Tab` focus is gone (#10). The
-mouse works too (#24): the wheel moves or scrolls, a click selects, and
-a click on the selected row opens it; a click on the chart places its
-cursor (B18).
+On an instance with Performance Insights off, only `z`, `Esc`, `?` and
+`q` act (AC21). The mouse works too (#24): the wheel moves or scrolls, a
+click selects, a click on the selected row opens it, and a click on the
+chart places its cursor (B18).
 
 ### AWS operations
 - New: `rds:DescribeDBClusters`, added to the read-only allow-list
