@@ -30,7 +30,8 @@ code and covered by tests.
 - **SQL text stays private.** Statement text fetched from Performance
   Insights is kept in memory for the session only. It is never written to
   disk, logs or error output, and leaves the process only when you copy it
-  (see the README for where copied text goes).
+  (the [user guide](docs/usage.md#the-sql-detail) says where copied text
+  goes).
 - **Safe terminal output.** Every string from AWS is sanitised before it
   is drawn, so names or SQL text can't inject terminal escape sequences.
 - **No credentials handled directly.** cwdi uses the AWS SDK's standard
