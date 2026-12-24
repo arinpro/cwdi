@@ -246,10 +246,11 @@ type insights struct{ s *Session }
 
 func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 	start, end := q.Start.UTC(), q.End.UTC()
-	if q.Scope.Group != 0 && q.Scope.Key == "" {
-		return Load{}, ErrEmptyScope
+	filter, err := q.Scope.filter()
+	if err != nil {
+		return Load{}, err
 	}
-	slice, filter := q.Slice.slice(), q.Scope.filter()
+	slice := q.Slice.slice()
 	queries := []pitypes.MetricQuery{
 		{Metric: awssdk.String(metricLoad), Filter: filter},
 		{Metric: awssdk.String(metricLoad), Filter: filter, GroupBy: &pitypes.DimensionGroup{Group: awssdk.String(slice.pi), Limit: awssdk.Int32(topWaits)}},
@@ -258,7 +259,7 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 		queries = append(queries, pitypes.MetricQuery{Metric: awssdk.String(metricVCPUs)})
 	}
 	var out *pi.GetResourceMetricsOutput
-	err := in.s.do(ctx, opLoad, func(ctx context.Context) error {
+	err = in.s.do(ctx, opLoad, func(ctx context.Context) error {
 		var err error
 		out, err = in.s.pi.GetResourceMetrics(ctx, &pi.GetResourceMetricsInput{
 			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
@@ -281,21 +282,32 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 		return Load{}, &Error{Kind: KindOther, Op: opLoad, Code: "IncompleteResponse",
 			err: errors.New("response continues on another page")}
 	}
+	// What AWS returns, as seen on RDS for PostgreSQL: the total twice
+	// (once more as the grouped query's own total), each member of the
+	// slice with its dimensions, and under a scope one more series keyed
+	// only by the filter's dimension, echoing the scoped total. So: the
+	// first series with no dimensions is the total; a member has the
+	// slice's label (possibly empty, as an unset application name is);
+	// anything else is the echo; and a key seen twice is the echo of a
+	// member, as when a chart sliced by waits is scoped to one.
 	var l Load
+	seen := map[string]bool{}
 	for _, m := range out.MetricList {
 		if m.Key == nil {
 			continue
 		}
-		points := toPoints(m.DataPoints, end)
+		label, member := m.Key.Dimensions[slice.label]
+		key := m.Key.Dimensions[slice.key]
 		switch {
 		case awssdk.ToString(m.Key.Metric) == metricVCPUs:
-			l.VCPUs = points
+			l.VCPUs = toPoints(m.DataPoints, end)
 		case len(m.Key.Dimensions) == 0:
-			l.Total = points
-		default:
-			// A member's name can be empty, as an application's is when a
-			// session sets none: only the ungrouped query has no dimensions.
-			l.BySlice = append(l.BySlice, Series{Name: m.Key.Dimensions[slice.label], Key: m.Key.Dimensions[slice.key], Points: points})
+			if l.Total == nil {
+				l.Total = toPoints(m.DataPoints, end)
+			}
+		case member && !seen[key]:
+			seen[key] = true
+			l.BySlice = append(l.BySlice, Series{Name: label, Key: key, Points: toPoints(m.DataPoints, end)})
 		}
 	}
 	l.Other = other(l.Total, l.BySlice)
@@ -374,12 +386,13 @@ func (in insights) Top(ctx context.Context, q TopQuery) (Top, error) {
 		// at once could each retry; the TUI keeps one in flight per view.
 		//
 		// R2's slices add a second suspect: a slice AWS rejects (spec D17).
-		// Under any slice but Waits, a retry rejected as well means the slice
-		// was at fault, so the statistics stay; under Waits, v0.1.0's
-		// verdict stands.
+		// Under any slice but Waits, only a retry that answers convicts the
+		// statistics; under Waits, v0.1.0's verdict stands. A slice AWS
+		// keeps rejecting then costs two calls a fetch, until the TUI
+		// removes it (D17), which is what bounds that case (D18).
 		names = nil
 		out, err = in.describeTop(ctx, q, nil)
-		if q.Slice.slice().pi == groupWait || !invalidArgument(err) {
+		if q.Slice.sliceGroup() == GroupWaits || err == nil {
 			in.s.noStats.add(q.ResourceID)
 		}
 	}
@@ -396,7 +409,25 @@ func (in insights) Top(ctx context.Context, q TopQuery) (Top, error) {
 		}
 		return row
 	})
+	if tab == q.Slice.sliceGroup() {
+		splitBySelf(&top)
+	}
 	return top, nil
+}
+
+// splitBySelf makes each row its own one partition. A tab split by its
+// own group isn't asked of AWS, which answers it with half of each row's
+// load in its partition (seen on RDS for PostgreSQL).
+func splitBySelf(top *Top) {
+	top.Partitions, top.PartitionKeys = nil, nil
+	for i := range top.Rows {
+		top.Partitions = append(top.Partitions, top.Rows[i].Text)
+		top.PartitionKeys = append(top.PartitionKeys, top.Rows[i].ID)
+	}
+	for i := range top.Rows {
+		top.Rows[i].BySlice = make([]float64, len(top.Rows))
+		top.Rows[i].BySlice[i] = top.Rows[i].Total
+	}
 }
 
 // toTop reads a DescribeDimensionKeys answer partitioned by slice: row
@@ -418,12 +449,15 @@ func toTop(out *pi.DescribeDimensionKeysOutput, slice groupDims, start, end time
 // describeTop makes Top's one DescribeDimensionKeys call, asking for the
 // statistics in stats.
 func (in insights) describeTop(ctx context.Context, q TopQuery, stats []string) (*pi.DescribeDimensionKeysOutput, error) {
-	return in.describe(ctx, q.ResourceID, q.Start, q.End, q.Period, &pi.DescribeDimensionKeysInput{
+	input := &pi.DescribeDimensionKeysInput{
 		GroupBy:           &pitypes.DimensionGroup{Group: awssdk.String(groups[q.Tab.tab()].pi), Limit: awssdk.Int32(topSQLRows)},
-		PartitionBy:       &pitypes.DimensionGroup{Group: awssdk.String(q.Slice.slice().pi), Limit: awssdk.Int32(topWaits)},
 		MaxResults:        awssdk.Int32(topSQLRows),
 		AdditionalMetrics: stats,
-	})
+	}
+	if q.Tab.tab() != q.Slice.sliceGroup() {
+		input.PartitionBy = &pitypes.DimensionGroup{Group: awssdk.String(q.Slice.slice().pi), Limit: awssdk.Int32(topWaits)}
+	}
+	return in.describe(ctx, q.ResourceID, q.Start, q.End, q.Period, input)
 }
 
 // describe makes one DescribeDimensionKeys call of db.load over a window,

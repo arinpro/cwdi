@@ -48,10 +48,15 @@ var allGroups = []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers, GroupSessi
 
 // slice returns g as a chart's slice: Waits when g is zero or unknown.
 func (g Group) slice() groupDims {
-	if d, ok := groups[g]; ok {
-		return d
+	return groups[g.sliceGroup()]
+}
+
+// sliceGroup is g as a slice's Group: Waits when g is zero or unknown.
+func (g Group) sliceGroup() Group {
+	if _, ok := groups[g]; ok {
+		return g
 	}
-	return groups[GroupWaits]
+	return GroupWaits
 }
 
 // tab returns g as a top table's tab: SQL when g is zero or unknown.
@@ -62,10 +67,11 @@ func (g Group) tab() Group {
 	return GroupSQL
 }
 
-// ErrEmptyScope is Load's answer to a Scope with a Group but no Key: AWS
-// rejects an empty filter value, so a row with an empty name can't be
-// scoped, and the load is never drawn unscoped under a scope line.
-var ErrEmptyScope = errors.New("a row with no name can't be scoped")
+// ErrInvalidScope is Load's answer to a Scope that isn't the zero Scope
+// but lacks a known Group or a Key. AWS rejects an empty filter value, so
+// a row with an empty name can't be scoped; and the load is never drawn
+// unscoped under a scope line.
+var ErrInvalidScope = errors.New("a scope needs one of the seven groups and a row's key")
 
 // Scope narrows a chart to one row of a tab (spec D9): Key is the row's
 // Row.ID. The zero Scope is none.
@@ -77,10 +83,13 @@ type Scope struct {
 }
 
 // filter is the scope as a Performance Insights filter, or nil.
-func (s Scope) filter() map[string]string {
+func (s Scope) filter() (map[string]string, error) {
+	if s == (Scope{}) {
+		return nil, nil
+	}
 	d, ok := groups[s.Group]
 	if !ok || s.Key == "" {
-		return nil
+		return nil, ErrInvalidScope
 	}
-	return map[string]string{d.key: s.Key}
+	return map[string]string{d.key: s.Key}, nil
 }

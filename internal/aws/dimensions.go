@@ -86,7 +86,9 @@ func (in insights) Dimensions(ctx context.Context, q DimensionsQuery) Dims {
 	if err != nil {
 		// A denial covers every instance for the session; any other failure
 		// is asked again on the next open (spec D16).
-		if e, ok := errors.AsType[*Error](err); ok && e.Kind == KindDenied {
+		// A denial naming another action, such as a KMS key's, says
+		// nothing about this permission.
+		if e, ok := errors.AsType[*Error](err); ok && e.Kind == KindDenied && (e.Action == "" || e.Action == opDimensions) {
 			in.s.dims.deny()
 		}
 		return byEngine

@@ -135,3 +135,34 @@ func TestDimensionsAnswerIsTheCallersToChange(t *testing.T) {
 		t.Errorf("EngineFor().Groups = %v after a caller changed it, want SQL first", again.Groups)
 	}
 }
+
+func TestDimensionsDenialOfAnotherActionFallsBackForThisOpenOnly(t *testing.T) {
+	// A denial that names another action (a KMS key, say) says nothing
+	// about this permission: the next instance is still asked.
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piError(t, http.StatusForbidden, "NotAuthorizedException", "not authorized to perform: kms:Decrypt on resource")
+	}}
+	in := newTestSession(t, rt).Insights()
+	ctx := context.Background()
+	if got := in.Dimensions(ctx, dimsQuery("db-A", "postgres")); !got.ByEngine {
+		t.Errorf("Dimensions() = %+v, want the engine table", got)
+	}
+	in.Dimensions(ctx, dimsQuery("db-B", "postgres"))
+	if n := rt.count(""); n != 2 {
+		t.Errorf("%d calls, want 2: only a denial of this call covers the session", n)
+	}
+}
+
+func TestDimensionsDenialNamingNoActionCoversTheSession(t *testing.T) {
+	// AWS's denial may name no action; the call made was this one.
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piError(t, http.StatusForbidden, "AccessDeniedException", "Access denied")
+	}}
+	in := newTestSession(t, rt).Insights()
+	ctx := context.Background()
+	in.Dimensions(ctx, dimsQuery("db-A", "postgres"))
+	in.Dimensions(ctx, dimsQuery("db-B", "postgres"))
+	if n := rt.count(""); n != 1 {
+		t.Errorf("%d calls, want 1", n)
+	}
+}

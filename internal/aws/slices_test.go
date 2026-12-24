@@ -200,6 +200,9 @@ func TestTopTabsGroupByTheirDimension(t *testing.T) {
 			if g, _ := groupOf(t, req, "GroupBy"); g != tc.want {
 				t.Errorf("GroupBy = %s, want %s", g, tc.want)
 			}
+			if tc.tab == GroupWaits {
+				return // split by itself: TestTopWaitsTabUnderTheDefaultSliceIsSplitByItself
+			}
 			if g, _ := groupOf(t, req, "PartitionBy"); g != "db.wait_event" {
 				t.Errorf("PartitionBy = %s, want db.wait_event for the zero slice", g)
 			}
@@ -316,8 +319,8 @@ func TestLoadRefusesAScopeWithNoKey(t *testing.T) {
 	rt := piFixture(t, "pi/load.json")
 	q := hour
 	q.Scope = Scope{Group: GroupApplications}
-	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); !errors.Is(err, ErrEmptyScope) {
-		t.Errorf("Load() error = %v, want ErrEmptyScope", err)
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); !errors.Is(err, ErrInvalidScope) {
+		t.Errorf("Load() error = %v, want ErrInvalidScope", err)
 	}
 	if n := rt.count(""); n != 0 {
 		t.Errorf("%d calls, want 0", n)
@@ -363,5 +366,119 @@ func TestRefusedStatisticsUnderASliceAreStillRemembered(t *testing.T) {
 	}
 	if !s.noStats.has("db-X") {
 		t.Error("refused statistics weren't remembered under a slice (FB2)")
+	}
+}
+
+func TestLoadScopedIgnoresTheFiltersEcho(t *testing.T) {
+	q := hour
+	q.Scope = Scope{Group: GroupUsers, Key: "report_ro"}
+	got, err := newTestSession(t, piFixture(t, "pi/load-scoped.json")).Insights().Load(context.Background(), q)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(got.BySlice) != 2 || got.BySlice[0].Name != "CPU" || got.BySlice[1].Name != "IO:DataFileRead" {
+		t.Errorf("BySlice = %+v, want CPU and IO:DataFileRead only: the db.user.id series echoes the filter", got.BySlice)
+	}
+	if len(got.Total) != 2 || got.Total[0].Value != 1 {
+		t.Errorf("Total = %+v, want the scoped total", got.Total)
+	}
+	if got.Other[0].Value != 0.125 {
+		t.Errorf("Other[0] = %v, want 0.125: the total less CPU and IO", got.Other[0].Value)
+	}
+}
+
+func TestLoadScopedToTheSlicesOwnMemberHasOneSeries(t *testing.T) {
+	// Scoped to a wait and sliced by waits, the echo carries the wait's
+	// name too; the member must still be drawn once.
+	body := []byte(`{"MetricList":[` +
+		`{"Key":{"Metric":"db.load.avg"},"DataPoints":[{"Timestamp":{"$time":"2026-12-18T11:58:00Z"},"Value":0.5}]},` +
+		`{"Key":{"Metric":"db.load.avg","Dimensions":{"db.wait_event.name":"CPU"}},"DataPoints":[{"Timestamp":{"$time":"2026-12-18T11:58:00Z"},"Value":0.5}]},` +
+		`{"Key":{"Metric":"db.load.avg"},"DataPoints":[{"Timestamp":{"$time":"2026-12-18T11:58:00Z"},"Value":0.5}]},` +
+		`{"Key":{"Metric":"db.load.avg","Dimensions":{"db.wait_event.name":"CPU","db.wait_event.type":"CPU"}},"DataPoints":[{"Timestamp":{"$time":"2026-12-18T11:58:00Z"},"Value":0.5}]}]}`)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
+	q := hour
+	q.Scope = Scope{Group: GroupWaits, Key: "CPU"}
+	got, err := newTestSession(t, rt).Insights().Load(context.Background(), q)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(got.BySlice) != 1 || got.BySlice[0].Key != "CPU" {
+		t.Errorf("BySlice = %+v, want CPU once", got.BySlice)
+	}
+	if got.Other[0].Value != 0 {
+		t.Errorf("Other[0] = %v, want 0", got.Other[0].Value)
+	}
+}
+
+func TestLoadRefusesAScopeOfNoKnownGroup(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	q := hour
+	q.Scope = Scope{Group: Group(99), Key: "x"}
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); !errors.Is(err, ErrInvalidScope) {
+		t.Errorf("Load() error = %v, want ErrInvalidScope: an unknown group would draw the load unscoped", err)
+	}
+	if n := rt.count(""); n != 0 {
+		t.Errorf("%d calls, want 0", n)
+	}
+}
+
+func TestTopSplitByItsOwnGroupGivesEachRowItsTotal(t *testing.T) {
+	// AWS halves a row's load when the split is the tab's own group, so
+	// cwdi doesn't ask for that split: each row is its own one partition.
+	rt := piFixture(t, "pi/top-hosts-by-user.json")
+	got, err := newTestSession(t, rt).Insights().Top(context.Background(), topQuery(GroupHosts, GroupHosts))
+	if err != nil {
+		t.Fatalf("Top() error = %v", err)
+	}
+	if _, ok := piRequest(t, rt.reqs[0])["PartitionBy"]; ok {
+		t.Error("request partitions by the tab's own group")
+	}
+	if !slices.Equal(got.Partitions, []string{"10.0.0.7", "10.0.0.8"}) || !slices.Equal(got.PartitionKeys, []string{"10.0.0.7", "10.0.0.8"}) {
+		t.Errorf("Partitions = %v keys %v, want the rows themselves", got.Partitions, got.PartitionKeys)
+	}
+	if !slices.Equal(got.Rows[0].BySlice, []float64{1.5, 0}) || !slices.Equal(got.Rows[1].BySlice, []float64{0, 0.5}) {
+		t.Errorf("BySlice = %v, %v; want each row's total in its own partition", got.Rows[0].BySlice, got.Rows[1].BySlice)
+	}
+}
+
+func TestTopWaitsTabUnderTheDefaultSliceIsSplitByItself(t *testing.T) {
+	rt := piFixture(t, "pi/top-hosts-by-user.json")
+	if _, err := newTestSession(t, rt).Insights().Top(context.Background(), topQuery(GroupWaits, 0)); err != nil {
+		t.Fatalf("Top() error = %v", err)
+	}
+	if _, ok := piRequest(t, rt.reqs[0])["PartitionBy"]; ok {
+		t.Error("the waits tab under the default slice partitions by waits")
+	}
+}
+
+func TestStatisticsUnderASliceSurviveAFailedRetry(t *testing.T) {
+	// The slice is rejected, then the retry fails for another reason: the
+	// statistics were never shown to be at fault.
+	rt := &fixtureTransport{respond: func(_ string, req *http.Request) *http.Response {
+		if askedStats(t, req) != nil {
+			return piError(t, http.StatusBadRequest, "InvalidArgumentException", "This group is not supported")
+		}
+		return piError(t, http.StatusBadRequest, "ThrottlingException", "Rate exceeded")
+	}}
+	s := newTestSession(t, rt)
+	_, _ = s.Insights().Top(context.Background(), topQuery(GroupSQL, GroupApplications))
+	if s.noStats.has("db-X") {
+		t.Error("a throttled retry under a slice turned the statistics off for the session")
+	}
+}
+
+func TestLoadTakesTheFirstUngroupedSeriesAsTheTotal(t *testing.T) {
+	// The ungrouped query answers first; a later series with no
+	// dimensions (a member AWS sent without its name) mustn't replace it.
+	body := []byte(`{"MetricList":[` +
+		`{"Key":{"Metric":"db.load.avg"},"DataPoints":[{"Timestamp":{"$time":"2026-12-18T11:58:00Z"},"Value":3.0}]},` +
+		`{"Key":{"Metric":"db.load.avg"},"DataPoints":[{"Timestamp":{"$time":"2026-12-18T11:58:00Z"},"Value":1.0}]}]}`)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusOK, body) }}
+	got, err := newTestSession(t, rt).Insights().Load(context.Background(), hour)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if got.Total[0].Value != 3 {
+		t.Errorf("Total = %+v, want the first ungrouped series, 3.0", got.Total)
 	}
 }
