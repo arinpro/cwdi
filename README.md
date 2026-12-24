@@ -142,6 +142,7 @@ error.
 | Instance | `Esc` | Hide the cursor, clear the filter, or go back |
 | SQL detail | `↑↓`, `PgUp` `PgDn`, `g` `G` | Scroll |
 | SQL detail | `y` | Copy the statement |
+| SQL detail | `r` | Fetch text still missing |
 | SQL detail | `Esc` | Back |
 
 The mouse works too: scroll, click to select, and click again to open.

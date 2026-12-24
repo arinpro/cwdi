@@ -305,6 +305,7 @@ cwdi --help
 |---|---|---|
 | Instance | `t` | Open the range picker on the current range (B16, ADR 0015) |
 | List, instance | `z` | Show times in local time or UTC (new); no call |
+| List | `Esc` | Cancels calls in flight; with none, clears a kept filter (#24) |
 | List, instance, SQL detail | `g`/`Home`, `G`/`End` | First or last row or line (#23); no call |
 | Instance | `/` | Filter top SQL by statement text; `Esc` clears it, `Enter` keeps it (#24); no call |
 | Instance | `s`, `S` | Sort top SQL by the next column, or reverse the sort (#24); no call |
@@ -320,7 +321,10 @@ cwdi --help
 | Picker | `Enter` | Apply; refused with an inline message while a field is invalid |
 | Picker | `Esc` | Close without changes and without calls |
 
-All other keys are unchanged from R1; `Tab` focus is gone (#10).
+All other keys are unchanged from R1; `Tab` focus is gone (#10). The
+mouse works too (#24): the wheel moves or scrolls, a click selects, and
+a click on the selected row opens it; a click on the chart places its
+cursor (B18).
 
 ### AWS operations
 - New: `rds:DescribeDBClusters`, added to the read-only allow-list

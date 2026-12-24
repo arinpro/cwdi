@@ -37,7 +37,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 |---|---|---|
 | Anywhere | `q`, `Ctrl-C` | Quit, cancelling calls in flight |
 | Anywhere | `?` | Show or hide every key in a box over the screen; while it's open, `?` or `Esc` close it, `q` and `Ctrl-C` still quit, and other keys do nothing |
-| Anywhere | `r` | Refresh what's shown |
+| List, Instance | `r` | Refresh what's shown |
 | List, Instance | `z` | Show times in local time or UTC; the range and data stay the same |
 | List | `↑`/`k`, `↓`/`j` | Move |
 | List, Instance | `g`/`Home`, `G`/`End` | First or last row |

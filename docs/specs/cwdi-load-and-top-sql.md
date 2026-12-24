@@ -285,10 +285,12 @@ cwdi --help
 | SQL detail | `y` | Copy the full text (native tool locally, OSC 52 over SSH) |
 | SQL detail | `↑↓` | Scroll |
 
-*(R1b adds keys: `z` (local time or UTC), `g`/`G` on every list,
-`PgUp`/`PgDn` in the SQL detail, and `/`, `s`/`S`, `←→`, `w`/`W` and `a`
-on the instance view, and changes `Esc` there (B18); its keys table and
-the [user guide](../usage.md#keys) have the current set.)*
+*(R1b adds keys: `z` (local time or UTC), `g`/`G` on every list and the
+SQL detail, `PgUp`/`PgDn` in the detail, and `/`, `s`/`S`, `←→`, `w`/`W`
+and `a` on the instance view. It changes `Esc` on the instance view
+(B18) and the list (#24), and `r` in the detail works only while text is
+missing. Its keys table and the [user guide](../usage.md#keys) have the
+current set.)*
 
 Flags, keys and exit codes count as public behaviour for
 `COMPATIBILITY.md`, which milestone 1 rewrites for a CLI.
