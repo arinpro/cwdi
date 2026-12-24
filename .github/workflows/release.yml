@@ -33,10 +33,20 @@ jobs:
       - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           syft-version: ${{ env.SYFT_VERSION }}
+      # A tag's hand-written notes (docs/releases/<tag>.md) replace the
+      # generated changelog; GoReleaser still appends the config's footer.
+      - name: Pick this release's notes
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -f "docs/releases/${TAG}.md" ]; then
+            echo "args=--release-notes docs/releases/${TAG}.md" >> "$GITHUB_OUTPUT"
+          fi
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: ${{ env.GORELEASER_VERSION }}
-          args: release --clean
+          args: release --clean ${{ steps.notes.outputs.args }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Attest build provenance

@@ -121,6 +121,7 @@ release-check: ## Validate the release config and build a full snapshot release 
 	goreleaser check
 	goreleaser release --snapshot --clean --skip=sign
 	scripts/release_contents.sh
+	scripts/release_notes.sh
 	@echo "Snapshot artifacts in dist/. Nothing was published or signed."
 
 .PHONY: notices

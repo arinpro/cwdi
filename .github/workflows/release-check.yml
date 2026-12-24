@@ -16,6 +16,9 @@ on:
       - tools/**
       - scripts/notices.sh
       - scripts/release_contents.sh
+      - scripts/release_notes.sh
+      - docs/releases/**
+      - docs/usage.md
       - .github/workflows/release*.yml
   schedule:
     - cron: "17 5 * * 1"
@@ -47,8 +50,10 @@ jobs:
         with:
           version: ${{ env.GORELEASER_VERSION }}
           args: release --snapshot --clean --skip=sign
-      - name: Every archive ships THIRD_PARTY_NOTICES
+      - name: Every archive ships THIRD_PARTY_NOTICES, the README and the guide
         run: scripts/release_contents.sh
+      - name: Release notes are named and titled for their tag
+        run: scripts/release_notes.sh
       - name: Snapshot binary reports its version
         run: |
           bin=$(find dist -path '*linux_amd64*' -name cwdi -type f | head -1)

@@ -38,6 +38,14 @@ updating the allow-list and the IAM policy in the README together.
   reproduces the bug.
 - Fill in the PR template; delete sections that don't apply.
 
+## Releases
+A maintainer tags `vX.Y.Z` on `main` and the release workflow does the
+rest. Before tagging, write `docs/releases/vX.Y.Z.md`, starting
+`# cwdi vX.Y.Z`: its highlights become the release notes, in place of
+the generated changelog, and the steps to verify the release are added
+after them. `make release-check` checks every notes file's name and
+title. A tag without one gets the changelog GoReleaser generates.
+
 ## AI assistance
 AI tools are welcome. You are responsible for every line you submit: you
 should be able to explain it, and it must pass the same checks as any other

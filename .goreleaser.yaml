@@ -32,7 +32,7 @@ builds:
 archives:
   - formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-    files: [LICENSE, README.md, THIRD_PARTY_NOTICES]
+    files: [LICENSE, README.md, docs/usage.md, THIRD_PARTY_NOTICES]
 
 source:
   enabled: true
