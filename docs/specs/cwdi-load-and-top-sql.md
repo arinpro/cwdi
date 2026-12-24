@@ -38,7 +38,9 @@ text ever being written to disk, logs or a cache.
    credential providers (STS for assume-role, SSO) obtain credentials and
    are outside this rule.
 2. **Few, predictable API calls.** *(Amended by
-   [R1b](cwdi-r1b-console-parity.md) B14: a view can add FB2's single
+   [R2](cwdi-r2-slice-and-drill.md) D18 and D21: opening an instance adds
+   one dimensions call, and a refresh one more call while a digest is
+   expanded. Amended by [R1b](cwdi-r1b-console-parity.md) B14: a view can add FB2's single
    statistics retry, once per instance per session; a listing with any
    cluster member adds one paged `DescribeDBClusters` sequence, and one
    with none adds no call; opening a cluster member by `--instance` adds
@@ -125,7 +127,7 @@ the fleet view; Windows.
   `.tpc` skipped), else unknown; `db.serverless` is always unknown. Tests cover a
   customised Oracle class, Enhanced Monitoring off, and a `.tpc` class
   across two refreshes.
-- [x] **AC9** *(The call counts are amended by [R1b](cwdi-r1b-console-parity.md) B14.)* Load and top SQL for one window come from exactly 1
+- [x] **AC9** *(The call counts are amended by [R1b](cwdi-r1b-console-parity.md) B14 and [R2](cwdi-r2-slice-and-drill.md) D18.)* Load and top SQL for one window come from exactly 1
   `GetResourceMetrics` call and 1 `DescribeDimensionKeys` call, plus at
   most 1 call for the vCPU count. Opening a view whose instance isn't in
   the listed data (opened with `--instance`) adds 1
@@ -350,7 +352,7 @@ Flags, keys and exit codes count as public behaviour for
 | Information disclosure | Copied SQL ends up in clipboard history or a multiplexer buffer. | **Accepted risk:** copying is an explicit action by the user (`y`), and the docs say where the text goes. |
 | Tampering, Information disclosure | A hostile binary earlier on `PATH` named `pbcopy`, `wl-copy`, `xclip` or `xsel` receives copied SQL, or the tool is abused through its arguments. | **Accepted risk** for `PATH`: it's user configuration, and whoever controls it already runs code as the user. Mitigated otherwise: no shell, fixed arguments, the text only on stdin, a 2 s timeout, and the tool's output discarded (AC14). |
 | Information disclosure | A misconfigured or hostile `AWS_ENDPOINT_URL` captures signed requests. | **Accepted risk:** it's user configuration and the SDK's standard behaviour. The header shows the endpoint whenever it isn't AWS's own (AC24). |
-| Denial of service (cost and quota) *(call counts amended by [R1b](cwdi-r1b-console-parity.md) B14)* | Auto-refresh or retry loops burn Performance Insights quota or cost, or throttle other tools on the account. | Refresh is opt-in, by `--refresh` or `a`, with a 30s floor and a 1-minute default for `a` (AC15, R1b B20). There are at most 3 calls per refresh, plus one filtered listing call when opening by `--instance` (AC9), no overlapping fetches (F6), and retries are capped (F1). |
+| Denial of service (cost and quota) *(call counts amended by [R1b](cwdi-r1b-console-parity.md) B14 and [R2](cwdi-r2-slice-and-drill.md) D18)* | Auto-refresh or retry loops burn Performance Insights quota or cost, or throttle other tools on the account. | Refresh is opt-in, by `--refresh` or `a`, with a 30s floor and a 1-minute default for `a` (AC15, R1b B20). There are at most 3 calls per refresh, plus one filtered listing call when opening by `--instance` (AC9), no overlapping fetches (F6), and retries are capped (F1). |
 | Denial of service (local) | A huge response exhausts memory or freezes the UI. | Results are capped: 25 SQL rows and 10 waits plus "other" (AC6, AC10). Fetches run off the UI loop (AC16), and long text is paged in the view. |
 | Spoofing | Not applicable beyond TLS and SigV4, which the SDK handles. cwdi accepts no inbound connections. | None needed. |
 | Repudiation | Not applicable: cwdi makes only read calls, which CloudTrail records under the user's identity. | None needed. |
