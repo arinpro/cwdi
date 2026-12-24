@@ -14,7 +14,8 @@ change**:
   error.
 - Release artifacts: the binary name (`cwdi`) and the archive layout:
   `cwdi_<version>_<os>_<arch>.tar.gz` holding `cwdi`, `LICENSE`,
-  `README.md` and `THIRD_PARTY_NOTICES` (`.goreleaser.yaml`).
+  `README.md`, `docs/usage.md` and `THIRD_PARTY_NOTICES`
+  (`.goreleaser.yaml`).
 - The AWS permissions cwdi needs (the documented IAM policy). Needing a new
   permission for an existing feature is breaking; a new feature that needs
   one is not.
