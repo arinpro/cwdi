@@ -4,10 +4,11 @@
 - Roadmap: `docs/roadmaps/cwdi.md`, release R2
 - Builds on: `docs/specs/cwdi-load-and-top-sql.md` (R1) and
   `docs/specs/cwdi-r1b-console-parity.md` (R1b)
-- Amends: R1's AC9 and R1b's B14 (call counts: D18 adds the dimensions
-  call on an instance's first open, and a call while a digest is
-  expanded); R1b's B19 (the panel's `Top SQL · <wait>` title becomes the
-  tab bar, D5)
+- Amends: R1's goal 2, AC9 and cost threat, and R1b's goal 9, B14 and
+  cost threat (call counts: D18 adds the dimensions call when an
+  instance opens, and a call while a digest is expanded); R1b's B19 (the
+  panel's `Top SQL · <wait>` title becomes the tab bar, D5, and what the
+  rows follow moves to the panel's first line, D3)
 - Tracking issue: #39
 - ADRs: ADR 0017, ADR 0018
 
@@ -88,9 +89,9 @@ Against the same instance with the AWS CLI:
    where the engine has the dimension, and hidden otherwise.
 6. **The same cost bounds as v0.1.0:** a refresh makes R1b B14's calls,
    plus one only while a digest is expanded; opening an instance adds one
-   call, once per session, to learn its dimensions; a change of slice
-   makes at most 3 calls, of tab or scope at most 2; expanding a digest
-   makes 1.
+   call to learn its dimensions until AWS has answered or denied it; a
+   slice change makes at most 3 calls, a tab change at most 2, a scope
+   change 1, expanding a digest 1 (D21).
 7. **No breaking change:** every v0.1.0 key, flag, exit code and IAM
    permission works as before; the one new permission is optional, so R2 ships as a non-breaking 0.x release
    (`COMPATIBILITY.md`).
@@ -118,7 +119,10 @@ Against the same instance with the AWS CLI:
   digest's first words, shortened as legend names are today.
 - [ ] **D3** `w`/`W` isolate one series of the current slice on its own
   scale, as B19 does for waits; the open tab follows it from rows already
-  fetched, with no call. Sliced by Waits, they behave as in v0.1.0.
+  fetched, with no call. The panel's first line says what the rows
+  follow (`following user report_ro`), where B19's panel title did.
+  Sliced by Waits, they behave as in v0.1.0. A slice change shows all
+  series again (D21).
 - [ ] **D4** Changing the slice makes one `GetResourceMetrics` call for
   the chart, one `DescribeDimensionKeys` call to re-split the open tab's
   rows by the new slice and, while a digest is expanded, one to re-split
@@ -175,10 +179,11 @@ Against the same instance with the AWS CLI:
   time: expanding another collapses the first. Each child shows its load
   bar, split by the slice, and its literal statement on one line.
 - [ ] **D14** Expanding makes one `DescribeDimensionKeys` call (`db.sql`
-  filtered by the digest, partitioned by the slice), cached per digest,
-  range and slice. While the digest is expanded, a refresh refetches its
-  statements (one call) and a slice change re-splits them (one call, D4);
-  collapsed, it costs nothing.
+  filtered by the digest, partitioned by the slice). The statements are
+  kept only until the next refresh, slice or range change: while the
+  digest is expanded, a refresh refetches them (one call) and a slice
+  change re-splits them (one call, D4); collapsed, a digest's statements
+  are dropped, so expanding it again always fetches current ones.
 - [ ] **D15** `enter` on a child opens that statement's detail (today's
   view, for that statement rather than the digest's top example).
 
@@ -190,12 +195,15 @@ Against the same instance with the AWS CLI:
   0017). If that call is denied, cwdi uses a per-engine table for the
   session and says once that it is going by the engine; if it fails
   otherwise, it uses the table for this open and asks again on the next.
-  A dimension the instance lacks is hidden, never shown empty.
+  A dimension AWS doesn't list (or the table doesn't, on the fallback) is
+  hidden; one that is listed but has no load in the range says so (F1).
 - [ ] **D17** If AWS rejects a slice or tab for an instance
   (`InvalidArgumentException`), it's removed for that instance for the
-  session with a one-line message. On the SQL tab FB2's retry without
-  statistics comes first; only a rejection of that retry removes the
-  tab. If the current slice is removed, the chart goes back to Waits.
+  session with a one-line message: a rejected chart call removes the
+  slice, a rejected top-table call removes the tab. On the SQL tab FB2's
+  retry without statistics comes first; only a rejection of that retry
+  removes the tab. What follows is D21's: a removed slice sends the chart
+  back to Waits, a removed tab opens the lowest-numbered remaining tab.
 
 ### Cost and compatibility
 - [ ] **D18** A refresh makes R1b B14's calls (one `GetResourceMetrics`
@@ -203,19 +211,41 @@ Against the same instance with the AWS CLI:
   vCPU lookup, and B14's exceptions: FB2's single retry and the
   `DescribeDBClusters` lookups), plus one `DescribeDimensionKeys` while a
   digest is expanded (D14). Opening an instance adds one
-  `ListAvailableResourceDimensions`, once per instance per session (D16).
-  A slice change makes at most 3 calls (D4), a tab or scope change at most
-  2, an expansion 1. Tests count them. This amends R1's AC9 and R1b's
-  B14.
+  `ListAvailableResourceDimensions` until AWS has answered or denied it
+  for that instance in the session (D16). Every other event makes the
+  calls D21's table gives. Tests count them. This amends R1's AC9 and
+  R1b's B14.
 - [ ] **D19** With the defaults (slice Waits, tab SQL, no scope, nothing
   expanded) the refresh calls are v0.1.0's, so an existing user's cost
-  doesn't change beyond the one call per instance per session (D16).
+  doesn't change beyond the dimensions call when an instance opens
+  (D16).
 - [ ] **D20** Every v0.1.0 key, flag, exit code and IAM permission behaves
   as before; the only IAM addition is the optional
   `pi:ListAvailableResourceDimensions`, which goes in the README's policy
   (described below it as optional, as `rds:DescribeDBClusters` is) so
   the policy test covers it. The README, the user guide and the `?` box
   list the new keys, and a test checks the key bar against the bindings.
+
+### What each event does
+- [ ] **D21** Every event changes the view's state and makes calls as
+  this table says, and tests cover each cell. "Kept" means unchanged;
+  `GRM` is `GetResourceMetrics`, `DDK` is `DescribeDimensionKeys`.
+
+  | Event | Slice | Tab | Scope | Expanded digest | `w` isolation | Filter, cursor | Calls |
+  |---|---|---|---|---|---|---|---|
+  | Refresh (`r`, auto) | kept | kept | kept (D12) | kept, statements refetched | kept if the series is still there, else all (B19) | kept | B14's, plus 1 DDK if a digest is expanded |
+  | Slice change (`b`/`B`, D17 removal) | new | kept | kept | kept, statements re-split | cleared | kept | 1 GRM, 1 DDK, plus 1 DDK if a digest is expanded |
+  | Tab change (`tab`, `1`–`7`, D17 removal) | kept | new | cleared | collapsed | kept | filter cleared, cursor kept | 1 DDK, plus 1 GRM if a scope was cleared |
+  | Scope set, moved or cleared (`space`, `esc`) | kept | kept | new | kept | kept if the series is still there, else all | kept | 1 GRM |
+  | Expand (`+`) | kept | kept | kept | the highlighted digest (another collapses) | kept | kept | 1 DDK |
+  | Collapse (`-`) | kept | kept | kept | none | kept | kept | none |
+  | `w`/`W` | kept | kept | kept | kept | new | kept | none |
+  | Range change (`t`, the picker) | kept | kept | cleared | collapsed | cleared | as v0.1.0 | B14's for the new range |
+  | Another instance opened | kept if it has it, else Waits | kept if it has it, else SQL | cleared | collapsed | cleared | as v0.1.0 | B14's, plus the dimensions call (D16) |
+  | A call fails (throttled, network) | kept | kept | kept | kept | kept | kept | none until the next refresh or event; the panel is marked stale (F4) |
+
+  While the `/` filter takes text or the range picker is open, every key
+  goes to it, so none of these events can start from a typed character.
 
 ## 4. Interfaces
 
@@ -228,8 +258,12 @@ Against the same instance with the AWS CLI:
 | `b` / `B` | next / previous slice | Performance Insights on, load drawn |
 | `tab` / `shift+tab`, `1`–`7` | next / previous tab, jump to a tab | not in a filter or the picker |
 | `space` | scope to the highlighted row, or clear | a row (not a child statement) is highlighted |
-| `+` / `-` | expand / collapse a digest | SQL tab, a digest highlighted |
+| `+` / `-` | expand / collapse a digest | SQL tab; a digest (`+`), or an expanded digest or its child (`-`), highlighted |
 | `w` / `W` | one series of the current slice | as B19 |
+
+While the `/` filter takes text or the range picker is open, every key
+goes to it (as in v0.1.0), so `b`, `space`, `+`, `-` and the digits type
+rather than act.
 | `esc` | hides the chart cursor, then clears the filter, then the scope, then goes back | as now (B18), plus the scope step before going back |
 
 The key bar adds `b slice`, `tab tabs`, `space scope` and `+ expand`,
@@ -269,7 +303,8 @@ optional permission, `pi:ListAvailableResourceDimensions` (ADR 0017).
   name two rows share.
 - **F8 Names from AWS are untrusted:** sanitised before drawing (AC23) and
   cut to the column's width.
-- **F9 More than 25 rows:** the top 25, with `top 25` in the tab's title.
+- **F9 More than 25 rows:** the top 25, with `top 25` on the panel's first
+  line (D3).
 - **F10 A digest with no captured statements:** `+` shows "no statements
   captured for this digest" and makes no further call until the next
   refresh.
@@ -277,9 +312,9 @@ optional permission, `pi:ListAvailableResourceDimensions` (ADR 0017).
   host · user · sess · app · db`), then shows only the open tab between
   `‹ ›`. Support ID is the first column dropped. Below 80×24 the
   too-small screen applies.
-- **F12 A range change** clears the scope, collapses digests, drops the
-  statements cache and fetches the current slice and tab for the new
-  range.
+- **F12 A range change** clears the scope, collapses the digest, drops
+  its statements and fetches the current slice and tab for the new range
+  (D21).
 
 ## 6. Threat model
 
@@ -295,7 +330,7 @@ R2 adds no entry point; its new inputs are more AWS data and more calls.
 | Threat | Mitigation | Criterion |
 |---|---|---|
 | Tampering / elevation: a new call mutates AWS | The one new operation, `ListAvailableResourceDimensions`, is a read; the allow-list refuses anything else before signing (ADR 0009) | D16, D20, AC19 |
-| Denial of service against the bill or quota: cycling `tab`/`b`, many expansions | One fetch per panel, cancelled on change; a change costs at most 3 calls; one digest expanded at a time, cached; a refresh adds at most one call, only while a digest is expanded | D13, D14, D18, D19, F5 |
+| Denial of service against the bill or quota: cycling `tab`/`b`, many expansions | One fetch per panel, cancelled on change; every event's calls are bounded (at most 3, D21); one digest expanded at a time; a refresh adds at most one call, only while a digest is expanded | D13, D14, D18, D19, D21, F5 |
 | Information disclosure: literal statements with values | As today's statement detail: memory only, never on disk or in logs, leaves the process only with `y`; one line in the list | AC13, AC14, D13 |
 | Information disclosure: host addresses and user names on screen | Shown only to someone these credentials already let read them, as the console does; never logged | Accepted risk |
 | Terminal injection through names or statements | Every AWS string sanitised before drawing; fuzz tests cover the new columns | AC23, F8 |
@@ -325,14 +360,17 @@ tests passing (D18, D19).
 | | Milestone | Criteria | Depends on |
 |---|---|---|---|
 | M1 | **The AWS layer.** `Dimensions()` (the allow-listed read, with an entry in ADR 0009's Amendments; the optional IAM permission; the engine fallback); `Load` with a slice and a scope; `Top` for any tab; `Statements(digest)`; fixtures from real responses | D16 and D17 at the AWS layer; D18 at the AWS layer; ADR 0017 | none |
-| M2 | **Tabs.** The tab bar from the instance's dimensions, the seven tables and their columns, `tab` and `1`–`7`, sort and filter per tab, narrow widths, a rejected tab | D5–D8, D16 and D17 (tabs), D19, F1, F3, F4, F5, F8, F9, F11 | M1 |
-| M3 | **Slicing.** `b`/`B` over the instance's slices, the series and legend, `w`/`W` on any slice, tab rows split by the slice, a rejected slice | D1–D4, D16 and D17 (slices), F1, F5 | M1 |
-| M4 | **Scope.** `space`, the scope line, filtered chart calls, `esc`'s order, a scoped row that disappears, a range change | D9–D12, F6, F7, F12 (scope) | M2, M3 |
-| M5 | **Digests.** `+`/`-`, child statements, `enter` on a child, the cache, a range change | D13–D15, F8 (statements), F10, F12 (digests) | M1 |
+| M2 | **Tabs.** The tab bar from the instance's dimensions, the seven tables and their columns, `tab` and `1`–`7`, sort and filter per tab, the panel's first line, narrow widths, a rejected tab | D5–D8, D16 and D17 (tabs), D19, D21 (tab change, failed call), F1, F3, F4, F5, F8, F9, F11 | M1 |
+| M3 | **Slicing.** `b`/`B` over the instance's slices, the series and legend, `w`/`W` on any slice, tab rows split by the slice, a rejected slice | D1–D4, D16 and D17 (slices), D21 (slice change, `w`), F1, F5 | M1 |
+| M4 | **Scope.** `space`, the scope line, filtered chart calls, `esc`'s order, a scoped row that disappears, a range change, another instance opened | D9–D12, D18 (scope change), D21 (scope, range change, another instance), F6, F7, F12 (scope) | M2, M3 |
+| M5 | **Digests.** `+`/`-`, child statements split by the slice, `enter` on a child, refetch and re-split, a range change | D4 (statements), D13–D15, D21 (expand, collapse), F8 (statements), F10, F12 (digests) | M2, M3 |
 
-M2, M3 and M5 can run in parallel once M1 merges. Until #37 captures the
-other engines, the fallback table gives RDS and Aurora PostgreSQL all
-seven dimensions (seen on RDS for PostgreSQL; the documentation lists
-application and session type for Aurora PostgreSQL) and the other
-engines the five the documentation lists for every engine: waits, SQL,
-user, host and database.
+M2 and M3 can run in parallel once M1 merges; M4 and M5 can run in
+parallel once both have. Until #37 captures the other engines, the
+fallback table holds only what is known: RDS and Aurora PostgreSQL get
+all seven (seen on RDS for PostgreSQL; the documentation lists
+application and session type for Aurora PostgreSQL); MySQL, MariaDB and
+Aurora MySQL get waits, SQL, user, host and database (the documentation
+names those engines for each); Oracle and SQL Server get waits, SQL,
+user and host (documented for all engines; the `db` group's list leaves
+them out).

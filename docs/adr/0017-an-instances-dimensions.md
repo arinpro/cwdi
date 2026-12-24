@@ -96,8 +96,8 @@ groups it returns.
   the table for that open and asks again on the next. Until #37's
   captures, the table holds what was seen on RDS for PostgreSQL and the
   documentation's list for the other engines.
-- Spec D18 gains "plus one call on an instance's first open in a
-  session"; refreshes stay at 3 calls.
+- Spec D18 gains "plus one call when an instance opens, until AWS has
+  answered or denied it in the session"; refreshes keep R1b B14's calls.
 
 Option A alone is wrong wherever we haven't checked and goes stale when
 AWS adds a dimension. Option C shows tabs that fail on first use. Option

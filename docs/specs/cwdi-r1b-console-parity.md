@@ -56,7 +56,7 @@ them is free only before the first tag, so R1b ships before v0.1.0.
    where the engine has them; hidden below 110 columns, always in
    the detail pane.
 8. The header shows role and engine version.
-9. No more calls per refresh than R1, except FB2's single retry per instance
+9. *(Amended by [R2](cwdi-r2-slice-and-drill.md) D18.)* No more calls per refresh than R1, except FB2's single retry per instance
    per session. A listing with any cluster member adds one paged
    `rds:DescribeDBClusters` sequence, and opening a cluster member by
    `--instance` at most one filtered call. An absolute range isn't
@@ -395,7 +395,7 @@ unchanged.
 |---|---|
 | Terminal tampering (information disclosure, elevation): role, engine version or cluster names carrying escape sequences | They pass through R1's sanitiser (AC23); a test feeds escape sequences through each new field |
 | Denial of service from input: `9999w`, year 0001, overflowing durations, very long pasted text | Parsers reject out-of-range values before any arithmetic, and fields cap their length. Fuzz tests cover the `--window`, `--from`/`--to` and picker parsers. Retention bounds every range before a call (B6) |
-| Denial of service on cost or quota: custom ranges fetching too much, or stuck retries | One call per fetch (B14); resolution caps points at 600 per series (B5); the statistics retry is at most once per instance per session (FB2); `DescribeDBClusters` once per listing or `--instance` open, never per refresh (B13) |
+| Denial of service on cost or quota: custom ranges fetching too much, or stuck retries *(call counts amended by [R2](cwdi-r2-slice-and-drill.md) D18)* | One call per fetch (B14); resolution caps points at 600 per series (B5); the statistics retry is at most once per instance per session (FB2); `DescribeDBClusters` once per listing or `--instance` open, never per refresh (B13) |
 | Tampering with numbers: an endpoint override returning absurd retention or statistics | Clamped or shown as `-` (FB12) |
 | Elevation: the new operation widens what cwdi can do | `DescribeDBClusters` is read-only and joins the allow-list (ADR 0009) by name; the mutation-refusal test still covers everything else; the README policy test keeps the policy equal to the allow-list |
 | Information disclosure: statistics or role reaching logs or disk | Nothing new is written anywhere (AC20) |
