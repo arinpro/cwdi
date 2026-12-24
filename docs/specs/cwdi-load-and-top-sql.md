@@ -37,7 +37,14 @@ text ever being written to disk, logs or a cache.
    before it reaches the network, and tests check this. The SDK's
    credential providers (STS for assume-role, SSO) obtain credentials and
    are outside this rule.
-2. **Few, predictable API calls.**
+2. **Few, predictable API calls.** *(Amended by
+   [R1b](cwdi-r1b-console-parity.md) B14: a view can add FB2's single
+   statistics retry, once per instance per session; a listing with any
+   cluster member adds one paged `DescribeDBClusters` sequence, and one
+   with none adds no call; opening a cluster member by `--instance` adds
+   one filtered `DescribeDBClusters` call; an absolute range makes no
+   calls on refresh ticks. B20: `a` turns auto refresh on without
+   `--refresh`.)*
    - Opening or refreshing an instance view makes at most 3 AWS calls: 2
      Performance Insights calls, plus at most 1 for the vCPU count.
    - Listing makes one `DescribeDBInstances` call per 100 instances;
@@ -229,6 +236,9 @@ the fleet view; Windows.
 ## 4. Interfaces
 
 ### Command
+*(Superseded by [R1b](cwdi-r1b-console-parity.md)'s synopsis, which adds
+`--from`/`--to` and `--utc`; the [README](../../README.md#usage) has the
+current one.)*
 ```
 cwdi [--profile NAME] [--region REGION] [--instance ID] [--window 1h] [--refresh DURATION]
 cwdi --version
@@ -274,6 +284,9 @@ cwdi --help
 | Instance | `Enter` on SQL | Open full text |
 | SQL detail | `y` | Copy the full text (native tool locally, OSC 52 over SSH) |
 | SQL detail | `↑↓` | Scroll |
+
+*(Superseded by [R1b](cwdi-r1b-console-parity.md#keys)'s keys table,
+which lists every key in v0.1.0.)*
 
 Flags, keys and exit codes count as public behaviour for
 `COMPATIBILITY.md`, which milestone 1 rewrites for a CLI.
