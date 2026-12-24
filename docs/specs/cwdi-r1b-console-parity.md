@@ -309,6 +309,7 @@ offers what acts on the screen, and `?` lists it all.
 |---|---|---|
 | Everywhere | `q`, `Ctrl-C` | Quit, cancelling calls in flight (AC18); while typing a filter or in the picker, only `Ctrl-C` |
 | Everywhere | `?` | Show or hide every key in a box over the screen (#23); while typing a filter or in the picker, it types or does nothing |
+| Terminal under 80×24 (F10) | `q`, `Ctrl-C` | Quit; no other key or the mouse acts |
 | `?` box open | `?`, `Esc` | Close it; `q` and `Ctrl-C` still quit, and other keys do nothing (#23) |
 | List | `↑`/`k`, `↓`/`j` | Move |
 | List | `g`/`Home`, `G`/`End` | First or last row (#23) |
@@ -317,7 +318,7 @@ offers what acts on the screen, and `?` lists it all.
 | List | `Esc` | Cancel calls in flight; with none, clear a kept filter (#24) |
 | List | `r` | Refresh |
 | List, instance | `z` | Show times in local time or UTC; no call |
-| Typing a filter | text, `q` and `?` included | Type it |
+| Typing a filter | text or a paste, `q` and `?` included | Type it |
 | Typing a filter | `Backspace` | Drop a character |
 | Typing a filter | `Enter` | Keep the filter |
 | Typing a filter | `Esc` | Clear it and stop typing |
@@ -336,7 +337,7 @@ offers what acts on the screen, and `?` lists it all.
 | SQL detail | `r` | Only while text is missing: fetch it again |
 | SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
 | Picker | `Tab` | Switch Relative and Absolute |
-| Picker | `↑↓←→` | Move in the relative grid or between fields |
+| Picker | `↑↓←→` | Move in the relative grid or between fields; `↓` from the grid's last row reaches the custom row, and `↑` leaves it |
 | Picker | typing, `Backspace` | Duration (digits and a unit letter), date (`YYYY/MM/DD`) or time (`hh:mm:ss`) |
 | Picker | `Enter` | Apply; refused with an inline message while a field is invalid |
 | Picker | `Esc` | Close without changes and without calls |
@@ -344,7 +345,8 @@ offers what acts on the screen, and `?` lists it all.
 On an instance with Performance Insights off, only `z`, `Esc`, `?` and
 `q` act (AC21). The mouse works too (#24): the wheel moves or scrolls, a
 click selects, a click on the selected row opens it, and a click on the
-chart places its cursor (B18).
+chart places its cursor (B18). It does nothing while the `?` box, the
+picker or a filter being typed is open.
 
 ### AWS operations
 - New: `rds:DescribeDBClusters`, added to the read-only allow-list

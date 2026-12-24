@@ -126,9 +126,9 @@ error.
 
 | Screen | Key | Does |
 |---|---|---|
-| Any | `?` | Show every key |
+| Any | `?` | Show every key (not while typing a filter or in the picker) |
 | List, instance | `r` | Refresh |
-| Any | `q`, `Ctrl-C` | Quit |
+| Any | `q`, `Ctrl-C` | Quit (in a filter or the picker, only `Ctrl-C`) |
 | List, instance | `↑↓` or `jk`, `g` `G` | Move, first, last |
 | List, instance | `/` | Filter |
 | List, instance | `Enter` | Open |

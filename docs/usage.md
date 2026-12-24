@@ -35,8 +35,8 @@ the nearest of, and `NO_COLOR` turns colour off.
 
 | Where | Key | Does |
 |---|---|---|
-| Anywhere | `q`, `Ctrl-C` | Quit, cancelling calls in flight |
-| Anywhere | `?` | Show or hide every key in a box over the screen; while it's open, `?` or `Esc` close it, `q` and `Ctrl-C` still quit, and other keys do nothing |
+| Anywhere | `q`, `Ctrl-C` | Quit, cancelling calls in flight; while typing a filter or in the range picker, only `Ctrl-C` |
+| Anywhere | `?` | Show or hide every key in a box over the screen (while typing a filter or in the picker, it types or does nothing); while it's open, `?` or `Esc` close it, `q` and `Ctrl-C` still quit, and other keys do nothing |
 | List, Instance | `r` | Refresh what's shown |
 | List, Instance | `z` | Show times in local time or UTC; the range and data stay the same |
 | List | `↑`/`k`, `↓`/`j` | Move |
