@@ -105,8 +105,16 @@ func (m *Model) switchTab(g aws.Group) tea.Cmd {
 	v.tab = g
 	v.filter, v.filtering, v.cursor = "", false, 0
 	m.syncKeys()
+	if !v.inst.PIEnabled || v.describeID != noFetch {
+		return nil
+	}
+	// The chart's own instants, so the rows add up to what it shows and
+	// w's wait is the same minutes; a fresh window only when it has none.
+	if v.loadBounds != (timerange.Bounds{}) {
+		return m.fetchTop(v.loadBounds)
+	}
 	b, err := timerange.Resolve(m.rng, m.cfg.Now(), m.retention())
-	if err != nil || !v.inst.PIEnabled || v.describeID != noFetch {
+	if err != nil {
 		return nil // refreshView says why, as for any refresh
 	}
 	return m.fetchTop(b)

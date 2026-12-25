@@ -173,8 +173,10 @@ console's: `SQL · waits · hosts · users · session types · applications
 once per instance and session which of them the instance has
 (`pi:ListAvailableResourceDimensions`); without that permission it goes
 by the instance's engine and says so once. SQL and waits are always
-there. If AWS refuses a tab for an instance, cwdi says so in a line,
-leaves that tab out for the session and opens SQL.
+there. If AWS refuses a tab the first time it opens for an instance,
+while the chart's own call works, cwdi says so in a line, leaves that
+tab out for the session and opens SQL; any other refusal shows in the
+panel, as a failed call does.
 
 Each tab lists up to 25 rows by load, with a bar split by wait: the
 hosts and users tabs add a Support ID column from 110 columns wide.

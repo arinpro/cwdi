@@ -156,7 +156,7 @@ func TestBackToAllRestoresTheList(t *testing.T) {
 	if len(r) != 3 || !strings.HasPrefix(strings.TrimLeft(r[0], " ›"), "3.00") {
 		t.Errorf("back to all: rows %q, want all three, s1 first with 3.00", r)
 	}
-	if l := aboutLine(d.view()); strings.Contains(l, "CPU") || strings.Contains(l, "following") {
+	if l := aboutLine(d.view()); !strings.Contains(l, "load in AAS") || strings.Contains(l, "CPU") || strings.Contains(l, "following") {
 		t.Errorf("the panel's first line %q back on all waits, want no wait named", l)
 	}
 }

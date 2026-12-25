@@ -265,7 +265,11 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		// at all: the class is the next source (ADR 0010).
 		return m.lookUpVCPUs()
 	case topResult:
-		if id == v.top.id && r.err != nil && aws.Rejected(r.err) && v.tab != aws.GroupSQL && v.tab != aws.GroupWaits {
+		// AWS refuses other arguments with the same code, such as a range
+		// past retention: only a tab's first answer, over a range the
+		// chart's call took, says the tab is what it refuses.
+		if id == v.top.id && r.err != nil && aws.Rejected(r.err) && v.tab != aws.GroupSQL && v.tab != aws.GroupWaits &&
+			!v.top.have && v.load.have && v.load.err == nil {
 			v.top.id = noFetch
 			return m.rejectTab() // D17; SQL's and waits' show as any failure
 		}

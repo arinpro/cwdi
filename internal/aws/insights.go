@@ -566,11 +566,11 @@ func statOf(m map[string]float64, name string) Stat {
 	return Stat{Value: v, Known: true}
 }
 
-// invalidArgument reports whether err is Performance Insights refusing a
-// request's arguments, as it refuses a statistic it doesn't know (FB2).
 // codeInvalidArgument is the code AWS refuses a request's arguments with.
 const codeInvalidArgument = "InvalidArgumentException"
 
+// invalidArgument reports whether err is Performance Insights refusing a
+// request's arguments, as it refuses a statistic it doesn't know (FB2).
 func invalidArgument(err error) bool {
 	apiErr, ok := errors.AsType[smithy.APIError](err)
 	return ok && apiErr.ErrorCode() == codeInvalidArgument

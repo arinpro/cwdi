@@ -33,7 +33,6 @@ const (
 	noSQLText  = "no SQL load in this window"
 	// noTabLoadText is any other tab's, F1's words.
 	noTabLoadText = "no load in this range"
-	noMatchText   = "no statement matches the filter"
 	throttled     = "throttled by AWS; press r to retry"
 	goneHint      = "instance may be gone; Esc and r to re-list"
 	staleFormat   = "stale · fetched %s"
@@ -668,7 +667,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		case sqlTab && wide:
 			rest += statCells(r)
 		case support:
-			rest += padRight(truncate(oneLine(sanitize.String(r.SupportID)), supportWidth), supportWidth) + " "
+			rest += pad(truncate(oneLine(sanitize.String(r.SupportID)), supportWidth), supportWidth) + " "
 		}
 		// Names come from AWS: sanitised, then cut to the column (F8).
 		rest += truncate(oneLine(sanitize.String(r.Text)), w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
@@ -685,11 +684,6 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 // supportWidth is the Support ID column's cells on the hosts and users
 // tabs.
 const supportWidth = 16
-
-// padRight pads s with spaces to n cells.
-func padRight(s string, n int) string {
-	return s + strings.Repeat(" ", max(0, n-lipgloss.Width(s)))
-}
 
 func cmpDesc(a, b float64) int {
 	switch {

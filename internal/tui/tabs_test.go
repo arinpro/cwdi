@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -432,6 +433,40 @@ func TestRejectedTabIsRemovedAndSQLOpens(t *testing.T) {
 	}
 }
 
+func TestRejectionOfATabThatAnsweredIsShownNotRemoved(t *testing.T) {
+	// AWS refuses other arguments with the same code, such as a range
+	// past retention: a tab that has answered for this instance isn't
+	// what it refuses.
+	d, f := openTabs(t, aws.GroupHosts)
+	d.key("3")
+	f.TopErrs = map[aws.Group]error{aws.GroupHosts: rejected}
+	d.key("r")
+	if d.m.view.tab != aws.GroupHosts || len(d.m.offered()) != 3 || d.m.view.top.err == nil {
+		t.Errorf("tab %v, offered %v, error %v; want hosts kept, with the error shown (D17, F4)", d.m.view.tab, d.m.offered(), d.m.view.top.err)
+	}
+}
+
+func TestRejectionWhileTheChartFailsIsShownNotRemoved(t *testing.T) {
+	d, f := openTabs(t, aws.GroupHosts)
+	f.Errs = map[string]error{"Load": rejected} // the range itself is refused
+	d.key("r")
+	f.TopErrs = map[aws.Group]error{aws.GroupHosts: rejected}
+	d.key("3")
+	if d.m.view.tab != aws.GroupHosts || len(d.m.offered()) != 3 {
+		t.Errorf("tab %v, offered %v; want hosts kept while the chart's call fails too", d.m.view.tab, d.m.offered())
+	}
+}
+
+func TestTabChangeFetchesTheChartsInstants(t *testing.T) {
+	d, f := openTabs(t, aws.GroupHosts)
+	b := d.m.view.loadBounds
+	d.m.cfg.Now = func() time.Time { return testNow.Add(3 * time.Minute) } // the chart is 3 minutes old
+	d.key("3")
+	if q := f.LastTopQuery(); !q.Start.Equal(b.Start) || !q.End.Equal(b.End) || q.Period != b.Period {
+		t.Errorf("hosts fetched %v–%v by %v, want the chart's %v–%v by %v", q.Start, q.End, q.Period, b.Start, b.End, b.Period)
+	}
+}
+
 func TestRejectedTabStaysRemovedOnReopen(t *testing.T) {
 	d, f := openTabs(t, aws.GroupHosts)
 	f.TopErrs = map[aws.Group]error{aws.GroupHosts: rejected}
@@ -474,11 +509,96 @@ func TestDeniedTabNamesThePermission(t *testing.T) {
 func TestThrottledTabKeepsRowsStale(t *testing.T) {
 	d, f := openTabs(t, aws.GroupHosts)
 	d.key("3")
+	d.key("/")
+	d.typeText("10.0")
+	d.key("enter")
+	d.key("down")
+	if d.m.view.cursor != 1 {
+		t.Fatalf("setup: cursor %d, want 1", d.m.view.cursor)
+	}
 	f.TopErrs = map[aws.Group]error{aws.GroupHosts: &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"}}
 	d.key("r")
 	v := plain(d.view())
 	if !strings.Contains(v, "10.0.0.7") || !strings.Contains(v, "stale") {
 		t.Errorf("a throttled refresh must keep the rows, marked stale (F4):\n%s", v)
+	}
+	// D21's failed-call row: everything kept, and no call until the next
+	// refresh or event.
+	if mv := d.m.view; mv.tab != aws.GroupHosts || mv.filter != "10.0" || mv.cursor != 1 {
+		t.Errorf("after a failed call: tab %v, filter %q, cursor %d; want hosts, 10.0, 1 kept (D21)", mv.tab, mv.filter, mv.cursor)
+	}
+	top, load := f.Calls("Top"), f.Calls("Load")
+	d.quiet()
+	if f.Calls("Top") != top || f.Calls("Load") != load {
+		t.Errorf("a failed call was retried: %d Top and %d Load calls since, want none (D21)", f.Calls("Top")-top, f.Calls("Load")-load)
+	}
+}
+
+func TestFailedCallKeepsTheWaitFollowed(t *testing.T) {
+	d, f := openTabs(t, aws.GroupHosts)
+	d.key("3")
+	d.key("w")
+	only := d.m.view.only
+	f.TopErrs = map[aws.Group]error{aws.GroupHosts: &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"}}
+	d.key("r")
+	if d.m.view.only != only || only == "" {
+		t.Errorf("after a failed call w follows %q, want %q kept (D21)", d.m.view.only, only)
+	}
+}
+
+func TestRangeChangeAndWaitKeepTheTab(t *testing.T) {
+	d, f := openTabs(t, aws.GroupHosts)
+	d.key("3")
+	d.key("w")
+	if d.m.view.tab != aws.GroupHosts {
+		t.Errorf("w moved the tab to %v, want hosts kept (D21)", d.m.view.tab)
+	}
+	d.run(d.m.applyRange(d.m.rng))
+	d.settleAll()
+	if d.m.view.tab != aws.GroupHosts || f.LastTopQuery().Tab != aws.GroupHosts {
+		t.Errorf("after a range change tab %v, last Top for %v; want hosts kept and fetched (D21)", d.m.view.tab, f.LastTopQuery().Tab)
+	}
+}
+
+func TestLoadTiesGoByNameThenID(t *testing.T) {
+	f := tabsFake(aws.GroupHosts)
+	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{
+		{ID: "z", Text: "beta", Total: 1}, {ID: "y", Text: "alpha", Total: 1},
+		{ID: "x2", Text: "gamma", Total: 1}, {ID: "x1", Text: "gamma", Total: 1},
+	}}
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("3")
+	rows := d.m.rows()
+	ids := make([]string, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	if got := strings.Join(ids, ","); got != "y,z,x1,x2" {
+		t.Errorf("equal loads in order %s, want y,z,x1,x2: by name, then ID, whatever AWS's order (D7)", got)
+	}
+}
+
+func TestNameSortMarksTheNameHeading(t *testing.T) {
+	d, _ := openTabs(t, aws.GroupHosts)
+	d.key("3")
+	d.key("s")
+	if l := line(plain(d.view()), "SUPPORT ID"); !strings.Contains(l, "HOST▼") || strings.Contains(l, "LOAD▼") {
+		t.Errorf("headings %q, want the arrow on HOST (D7)", l)
+	}
+	d.key("S")
+	if l := line(plain(d.view()), "SUPPORT ID"); !strings.Contains(l, "HOST▲") {
+		t.Errorf("headings %q, want HOST▲ reversed", l)
+	}
+}
+
+func TestTabThatDoesntSplitOutTheWaitSaysSo(t *testing.T) {
+	d, _ := openTabs(t, aws.GroupUsers)
+	d.key("4") // users: split by CPU only
+	d.key("w")
+	d.key("w") // IO:DataFileRead, which the users call doesn't split out
+	if v := plain(d.view()); !strings.Contains(v, "the users tab doesn't split out IO:DataFileRead, so its users can't be told") {
+		t.Errorf("users tab under a wait it doesn't split out:\n%s", v)
 	}
 }
 
