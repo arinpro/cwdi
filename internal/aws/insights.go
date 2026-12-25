@@ -525,6 +525,11 @@ func (in insights) Statements(ctx context.Context, q StatementsQuery) (Top, erro
 // (InvalidArgumentException), as it refuses a group an instance doesn't
 // have: the caller then stops offering that slice or tab (spec D17).
 func Rejected(err error) bool {
+	// Code is set from AWS's answer, so this holds for any *Error, as the
+	// TUI's tests build them, and not only for one wrapping the SDK's.
+	if e, ok := errors.AsType[*Error](err); ok && e.Code == codeInvalidArgument {
+		return true
+	}
 	return invalidArgument(err)
 }
 
@@ -563,9 +568,12 @@ func statOf(m map[string]float64, name string) Stat {
 
 // invalidArgument reports whether err is Performance Insights refusing a
 // request's arguments, as it refuses a statistic it doesn't know (FB2).
+// codeInvalidArgument is the code AWS refuses a request's arguments with.
+const codeInvalidArgument = "InvalidArgumentException"
+
 func invalidArgument(err error) bool {
 	apiErr, ok := errors.AsType[smithy.APIError](err)
-	return ok && apiErr.ErrorCode() == "InvalidArgumentException"
+	return ok && apiErr.ErrorCode() == codeInvalidArgument
 }
 
 func (in insights) ExampleSQL(ctx context.Context, q ExampleQuery) (string, error) {

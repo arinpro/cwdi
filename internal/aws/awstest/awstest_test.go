@@ -162,3 +162,24 @@ func TestFakeAnswersStatementsAndDimensionsAndCountsThem(t *testing.T) {
 		t.Error("Statements() ignored its configured error")
 	}
 }
+
+func TestFakeAnswersTopByTab(t *testing.T) {
+	hosts := aws.Top{Rows: []aws.Row{{ID: "h1"}}}
+	rejected := errors.New("rejected")
+	f := &awstest.Fake{TopResult: aws.Top{Rows: []aws.Row{{ID: "s1"}}},
+		TopByTab: map[aws.Group]aws.Top{aws.GroupHosts: hosts},
+		TopErrs:  map[aws.Group]error{aws.GroupUsers: rejected}}
+	ctx := context.Background()
+	if got, _ := f.Top(ctx, aws.TopQuery{Tab: aws.GroupHosts}); len(got.Rows) != 1 || got.Rows[0].ID != "h1" {
+		t.Errorf("Top(hosts) = %+v, want TopByTab's", got)
+	}
+	if got, _ := f.Top(ctx, aws.TopQuery{Tab: aws.GroupSQL}); got.Rows[0].ID != "s1" {
+		t.Errorf("Top(SQL) = %+v, want TopResult", got)
+	}
+	if _, err := f.Top(ctx, aws.TopQuery{Tab: aws.GroupUsers}); !errors.Is(err, rejected) {
+		t.Errorf("Top(users) error = %v, want TopErrs'", err)
+	}
+	if n := f.Calls("Top"); n != 3 {
+		t.Errorf("Calls(Top) = %d, want 3: a failed tab still counts", n)
+	}
+}

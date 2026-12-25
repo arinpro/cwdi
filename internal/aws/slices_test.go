@@ -283,6 +283,9 @@ func TestRejectedRecognisesInvalidArgument(t *testing.T) {
 	if Rejected(errors.New("network down")) || Rejected(nil) {
 		t.Error("Rejected is true for an error that isn't an invalid argument")
 	}
+	if !Rejected(&Error{Kind: KindOther, Op: opTopSQL, Code: "InvalidArgumentException"}) {
+		t.Error("Rejected is false for an Error carrying AWS's code, as callers outside this package build it")
+	}
 	if Rejected(&Error{Kind: KindThrottled, Op: opTopSQL}) {
 		t.Error("Rejected is true for a throttle")
 	}
