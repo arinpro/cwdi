@@ -30,6 +30,8 @@ cwdi --instance db-1 --window 30m
 - **Wait events:** show one wait on its own, with the SQL behind it.
 - **Top SQL:** statements by load, split by wait, with calls and rows
   per second and latency per call, sorted and filtered as you need.
+- **Tabs, as in the console:** load by wait, host, user, session type,
+  application and database, each sorted and filtered on its own.
 - **SQL inspection:** the full statement with its values, highlighted,
   and copied to your clipboard with one key, over SSH too.
 - **Any time range:** the console's presets, a custom window, or a fixed
@@ -138,7 +140,8 @@ error.
 | Instance | `a` | Auto refresh on or off |
 | Instance | `←→` or `hl` | Chart cursor |
 | Instance | `w`, `W` | One wait event on its own: next, previous |
-| Instance | `s`, `S` | Sort top SQL by the next column, reverse it |
+| Instance | `tab`, `shift+tab`, `1`–`7` | Next tab, previous tab, a tab by number |
+| Instance | `s`, `S` | Sort the tab by the next column, reverse it |
 | Instance | `Esc` | Hide the cursor, clear the filter, or go back |
 | SQL detail | `↑↓`, `PgUp` `PgDn`, `g` `G` | Scroll |
 | SQL detail | `y` | Copy the statement |

@@ -132,13 +132,13 @@ Against the same instance with the AWS CLI:
   cancelled and their results dropped.
 
 ### Tabs
-- [ ] **D5** The panel under the chart is titled with a tab bar, `SQL ·
+- [x] **D5** The panel under the chart is titled with a tab bar, `SQL ·
   waits · hosts · users · session types · applications · databases`,
   showing the instance's available tabs, the open one highlighted. `tab`
   and `shift+tab` cycle. `1`–`7` are fixed: `1` SQL, `2` waits, `3`
   hosts, `4` users, `5` session types, `6` applications, `7` databases;
   the number of a hidden tab does nothing, and `?` lists the numbers.
-- [ ] **D6** Every tab lists up to 25 rows by load, each with a bar split
+- [x] **D6** Every tab lists up to 25 rows by load, each with a bar split
   by the current slice and its load in AAS (`<0.01` when small). Columns:
 
   | Tab | Columns |
@@ -151,11 +151,11 @@ Against the same instance with the AWS CLI:
   | applications | application |
   | databases | database |
 
-- [ ] **D7** `s`/`S` sort the open tab (the SQL tab by its v0.1.0
+- [x] **D7** `s`/`S` sort the open tab (the SQL tab by its v0.1.0
   columns; the others by load, then name), `/` filters it by name, and
   `g`/`G` move to the first and last row, as on Top SQL today. A tab
   switch clears the filter text.
-- [ ] **D8** Opening a tab makes one `DescribeDimensionKeys` call; a
+- [x] **D8** Opening a tab makes one `DescribeDimensionKeys` call; a
   refresh makes one, for the open tab only.
 
 ### Scope

@@ -46,12 +46,14 @@ the nearest of, and `NO_COLOR` turns colour off.
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Pick the time range (see below) |
 | Instance | `a` | Turn auto refresh on, every minute or at `--refresh`'s interval, or off; it lasts for the session, and the first refresh comes an interval later. The key bar pairs it with `r` (`r/a refresh/auto`) |
-| Instance | `↑`/`k`, `↓`/`j` | Move through top SQL |
-| Instance | `s`, `S` | Sort top SQL by the next column (load, calls/s, rows/s, ms/call), or reverse the sort |
-| Instance | `/` | Filter top SQL by text in the statement; `Esc` clears it, `Enter` keeps it |
-| Instance | `Enter` | Open the statement's full text |
+| Instance | `tab`, `shift+tab` | Open the next or previous tab (see below) |
+| Instance | `1`–`7` | Open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing |
+| Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows |
+| Instance | `s`, `S` | Sort the tab by the next column, or reverse the sort: on SQL load, calls/s, rows/s and ms/call, on the others load and name |
+| Instance | `/` | Filter the tab by text in its rows' names; `Esc` clears it, `Enter` keeps it |
+| Instance | `Enter` | On the SQL tab, open the statement's full text |
 | Instance | `←`/`h`, `→`/`l` | Put a cursor on the load chart and move it a bar; a click on the chart puts it on the nearest bar (see below) |
-| Instance | `w`, `W` | Show the next or previous wait alone on the chart, and only its statements in top SQL; after the last, all again |
+| Instance | `w`, `W` | Show the next or previous wait alone on the chart, and only the rows with load in it on the open tab; after the last, all again |
 | Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; otherwise back to the list, cancelling the view's calls |
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll; the key bar offers `↑↓ scroll` when the statement doesn't fit, and `?` lists the rest |
 | SQL detail | `g`/`Home`, `G`/`End` | First or last line |
@@ -59,7 +61,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 | SQL detail | `r` | Fetch again what's missing, such as text still loading |
 | SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
 
-The key bar shows every key from 160 columns, a few more while auto
+The key bar shows every key from 170 columns, a few more while auto
 refresh counts down; a narrower terminal drops the least used keys
 first, `z` among them, shortening `r/a refresh/auto` to `r refresh`
 before dropping it, and `?` lists them all.
@@ -163,6 +165,27 @@ doesn't split out, that wait, and `other`, can't be told apart, and top
 SQL says so rather than list a wrong share. The SQL detail still
 shows the whole statement. A new range shows all waits again.
 
+## Tabs
+
+The panel under the chart is titled with the instance's tabs, as the
+console's: `SQL · waits · hosts · users · session types · applications
+· databases`, the open one highlighted. cwdi asks Performance Insights
+once per instance and session which of them the instance has
+(`pi:ListAvailableResourceDimensions`); without that permission it goes
+by the instance's engine and says so once. SQL and waits are always
+there. If AWS refuses a tab for an instance, cwdi says so in a line,
+leaves that tab out for the session and opens SQL.
+
+Each tab lists up to 25 rows by load, with a bar split by wait: the
+hosts and users tabs add a Support ID column from 110 columns wide.
+Opening a tab, or refreshing, makes one call, for the open tab only;
+each tab keeps its own sort, and changing tab clears the filter. The
+panel's first line says what the rows are, `top 25` when the call
+returned as many rows as it asks for, and which wait they follow while
+`w` shows one. When the terminal is narrow, the bar shortens the names
+(`SQL · wait · host · user · sess · app · db`), then shows only the open
+tab. The breadcrumb names the tab and the row the cursor is on.
+
 ## Top SQL
 
 Each top-SQL row shows its load in average active sessions (AAS) over
@@ -178,7 +201,8 @@ rows per second counts rows examined. A load under 0.01 AAS shows
 
 Sorting by a column marks it with `▼`, or `▲` when reversed; a statistic
 the engine doesn't report sorts last either way. Below 110 columns,
-where the statistics aren't drawn, the box's title names the column.
+where the statistics aren't drawn, the panel's first line names the
+column.
 
 The same statement can appear twice, as it does in the console: once
 under the ID the database gave it, with its statistics, and once with
