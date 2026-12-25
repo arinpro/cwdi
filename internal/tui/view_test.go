@@ -403,7 +403,7 @@ func TestRefreshCancelsTheFetchInFlight(t *testing.T) {
 	// The cancelled calls end now, the new ones stay blocked; the old
 	// results must not reach the view.
 	d.quiet()
-	if v := d.view(); strings.Contains(v, "context canceled") || d.m.view.load.id == noFetch || d.m.view.sql.id == noFetch {
+	if v := d.view(); strings.Contains(v, "context canceled") || d.m.view.load.id == noFetch || d.m.view.top.id == noFetch {
 		t.Errorf("a cancelled call's result was taken for the new one's:\n%s", v)
 	}
 	close(f.Block)
@@ -859,7 +859,7 @@ func TestEngineWithoutTopSQLOnlyOnceLoadAnswered(t *testing.T) {
 				t.Fatal("no top SQL answer within 5s")
 			}
 			if done, ok := msg.(fetchDoneMsg); ok {
-				if _, isSQL := done.result.(sqlResult); isSQL {
+				if _, isSQL := done.result.(topResult); isSQL {
 					d.send(msg)
 					break
 				}
@@ -884,7 +884,7 @@ func TestViewBeforeAnySizeDoesNotPanic(t *testing.T) {
 	m := New(testConfig(f))
 	m.listed = true
 	m.openView(viewInst())
-	m.view.sql.settle(someSQL(), nil, testNow)
+	m.view.top.settle(someSQL(), nil, testNow)
 	m.view.load.settle(someLoad(), nil, testNow)
 	_ = m.render() // no WindowSizeMsg yet: height 0
 }

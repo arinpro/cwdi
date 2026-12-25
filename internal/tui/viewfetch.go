@@ -47,7 +47,7 @@ type viewState struct {
 	// loadBounds are the instants and period of load's data, which the
 	// x-axis labels: not those of a refresh still in flight (B8).
 	loadBounds timerange.Bounds
-	sql        panel[aws.Top]
+	top        panel[aws.Top]
 	// picker is the custom range picker while it's open (R1b B4).
 	picker *pickerState
 	// vcpus is the count once known (0 until then), vcpuErr why the last
@@ -94,7 +94,7 @@ type (
 		bounds timerange.Bounds
 		err    error
 	}
-	sqlResult struct {
+	topResult struct {
 		top aws.Top
 		err error
 	}
@@ -116,7 +116,7 @@ type refreshTickMsg struct{ gen int }
 func (m *Model) openView(i aws.Instance) tea.Cmd {
 	m.cancelView()
 	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
-		sql: panel[aws.Top]{id: noFetch}, vcpuID: noFetch, gen: m.view.gen + 1}
+		top: panel[aws.Top]{id: noFetch}, vcpuID: noFetch, gen: m.view.gen + 1}
 	m.notice = ""
 	m.setScreen(screenInstance) // with PI off, it offers no fetch keys (AC21)
 	if !i.PIEnabled {
@@ -129,7 +129,7 @@ func (m *Model) openView(i aws.Instance) tea.Cmd {
 // filtered Describe call, then the view's own calls (AC9).
 func (m *Model) openByID(id string) tea.Cmd {
 	m.view = viewState{inst: aws.Instance{ID: id}, load: panel[aws.Load]{id: noFetch},
-		sql: panel[aws.Top]{id: noFetch}, vcpuID: noFetch}
+		top: panel[aws.Top]{id: noFetch}, vcpuID: noFetch}
 	m.setScreen(screenInstance)
 	instances := m.cfg.Instances
 	var cmd tea.Cmd
@@ -169,9 +169,9 @@ func (m *Model) refreshView() tea.Cmd {
 		l, err := insights.Load(ctx, lq)
 		return loadResult{load: l, bounds: b, err: err}
 	})
-	v.sql.id, sqlCmd = m.fetch(func(ctx context.Context) tea.Msg {
+	v.top.id, sqlCmd = m.fetch(func(ctx context.Context) tea.Msg {
 		t, err := insights.Top(ctx, sq)
-		return sqlResult{top: t, err: err}
+		return topResult{top: t, err: err}
 	})
 	cmds := []tea.Cmd{loadCmd, sqlCmd}
 	if v.vcpus == 0 && !v.askedLoad {
@@ -234,10 +234,10 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		// No count from Enhanced Monitoring, 0 being absent, or no answer
 		// at all: the class is the next source (ADR 0010).
 		return m.lookUpVCPUs()
-	case sqlResult:
-		if id == v.sql.id {
+	case topResult:
+		if id == v.top.id {
 			at := m.cursorRow()
-			v.sql.settle(r.top, r.err, m.cfg.Now())
+			v.top.settle(r.top, r.err, m.cfg.Now())
 			m.keepCursorOn(at)
 		}
 	case vcpuResult:
@@ -350,13 +350,13 @@ func (m *Model) autoRefresh(t refreshTickMsg) tea.Cmd {
 
 func (m *Model) panelsInFlight() bool {
 	v := m.view
-	return v.load.id != noFetch || v.sql.id != noFetch || v.vcpuID != noFetch
+	return v.load.id != noFetch || v.top.id != noFetch || v.vcpuID != noFetch
 }
 
 // cancelPanels cancels the view's calls in flight.
 func (m *Model) cancelPanels() {
 	v := &m.view
-	for _, id := range []*int{&v.load.id, &v.sql.id, &v.vcpuID} {
+	for _, id := range []*int{&v.load.id, &v.top.id, &v.vcpuID} {
 		m.finish(*id) // cancels it, if it is in flight
 		*id = noFetch
 	}
@@ -388,7 +388,7 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	m.cancelPanels()
 	m.view.load = panel[aws.Load]{id: noFetch}
 	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
-	m.view.sql = panel[aws.Top]{id: noFetch}
+	m.view.top = panel[aws.Top]{id: noFetch}
 	m.view.cursor = 0
 	// A new range starts on the whole chart: its waits, and so what
 	// other means, are the new range's.

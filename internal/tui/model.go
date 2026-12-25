@@ -146,7 +146,7 @@ func New(c Config) *Model {
 		list:    listState{id: noListing},
 		rng:     c.Range,
 		utc:     c.UTC,
-		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, sql: panel[aws.Top]{id: noFetch}, vcpuID: noFetch},
+		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, top: panel[aws.Top]{id: noFetch}, vcpuID: noFetch},
 		detail:  detailState{id: noFetch, copyID: noFetch},
 		roles:   rolesState{id: noFetch},
 
@@ -649,7 +649,7 @@ func (m *Model) freshness(short bool, ago func(time.Duration) string) string {
 		have bool
 		at   time.Time
 		err  error
-	}{{v.load.have, v.load.fetched, v.load.err}, {v.sql.have, v.sql.fetched, v.sql.err}} {
+	}{{v.load.have, v.load.fetched, v.load.err}, {v.top.have, v.top.fetched, v.top.err}} {
 		if !p.have {
 			continue
 		}

@@ -93,7 +93,7 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.view.cursor = max(0, len(m.rows())-1)
 	case key.Matches(msg, m.keys.Open):
 		rows := m.rows()
-		if !m.view.sql.have || m.view.cursor >= len(rows) {
+		if !m.view.top.have || m.view.cursor >= len(rows) {
 			return nil
 		}
 		return m.openDetail(m.whole(rows[m.view.cursor]))
@@ -186,7 +186,7 @@ func heaviest(rows []aws.Row) float64 {
 // no call, and it can only list the statements that call returned.
 func (m *Model) loadRows() []aws.Row {
 	v := &m.view
-	rows := sortedRows(v.sql.data)
+	rows := sortedRows(v.top.data)
 	if v.only == "" {
 		return rows
 	}
@@ -237,8 +237,8 @@ func (m *Model) loadRows() []aws.Row {
 // sqlWaits are the waits Top SQL splits its rows' load by, sanitized as
 // the chart's labels are (loadSeries), so the two compare like with like.
 func (m *Model) sqlWaits() []string {
-	waits := make([]string, len(m.view.sql.data.Partitions))
-	for k, w := range m.view.sql.data.Partitions {
+	waits := make([]string, len(m.view.top.data.Partitions))
+	for k, w := range m.view.top.data.Partitions {
 		waits[k] = sanitize.String(w)
 	}
 	return waits
@@ -271,7 +271,7 @@ func (m *Model) unsplit() string {
 // row shown under one wait carries only that wait's part, and the
 // detail shows the whole statement.
 func (m *Model) whole(r aws.Row) aws.Row {
-	for _, w := range m.view.sql.data.Rows {
+	for _, w := range m.view.top.data.Rows {
 		if w.ID == r.ID {
 			return w
 		}
@@ -382,7 +382,7 @@ func (m *Model) renderInstance(lines int) string {
 		// brings more statements or fewer.
 		chartN := chartLines(avail)
 		out = append(out, m.loadPanel(chartN, colours)...)
-		out = append(out, m.sqlPanel(avail-chartN, colours)...)
+		out = append(out, m.tabPanel(avail-chartN, colours)...)
 	}
 	if lines > 0 && len(out) > lines {
 		out = out[:lines]
@@ -506,12 +506,12 @@ func shortError(err error) string {
 // maxSQLRows is the most top-SQL rows the panel shows.
 const maxSQLRows = 25
 
-// sqlPanel draws top SQL's box in n lines: a status line when the last
+// tabPanel draws top SQL's box in n lines: a status line when the last
 // fetch failed, the column headings and a row per statement (AC10),
 // blank below the last.
-func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
+func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	v := &m.view
-	p := &v.sql
+	p := &v.top
 	text := errorText(p.err)
 	// Only with no rows of its own: "doesn't report" above stale rows
 	// would contradict itself.
@@ -555,7 +555,7 @@ func (m *Model) sqlPanel(n int, colours map[string]lipgloss.Style) []string {
 		return m.st.box(m.width, n, title, right, append(out, why+m.st.dim.Render(" · w/W for all waits")), true)
 	case len(rows) == 0 && v.only != "" && len(m.loadRows()) == 0:
 		return m.st.box(m.width, n, title, right, append(out, "no statement has load in "+v.only+m.st.dim.Render(" · w/W for all waits")), true)
-	case len(rows) == 0 && filtered && len(v.sql.data.Rows) > 0:
+	case len(rows) == 0 && filtered && len(v.top.data.Rows) > 0:
 		return m.st.box(m.width, n, title, m.st.dim.Render(about), append(out, noMatchText), true)
 	case len(rows) == 0:
 		return m.st.box(m.width, n, title, right, append(out, noSQLText), true)
@@ -791,7 +791,7 @@ func waitOrder(v *viewState) []string {
 	for _, w := range v.load.data.BySlice {
 		add(w.Name)
 	}
-	for _, w := range v.sql.data.Partitions {
+	for _, w := range v.top.data.Partitions {
 		add(w)
 	}
 	return order
