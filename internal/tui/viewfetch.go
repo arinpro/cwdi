@@ -47,8 +47,8 @@ type viewState struct {
 	// loadBounds are the instants and period of load's data, which the
 	// x-axis labels: not those of a refresh still in flight (B8).
 	loadBounds timerange.Bounds
-	// asked are the bounds of the load call in flight, which a tab
-	// opened meanwhile fetches over: the chart will show them.
+	// asked are the bounds the last refresh asked for, which a tab opened
+	// since fetches over: the chart's, once its call answers.
 	asked timerange.Bounds
 	// top is the open tab's rows, tab that tab (spec D5).
 	top panel[aws.Top]

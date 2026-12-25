@@ -184,7 +184,7 @@ func (m *Model) rows() []aws.Row {
 	s := m.sort()
 	if v.tab != aws.GroupSQL {
 		slices.SortStableFunc(rows, func(a, b aws.Row) int {
-			byName := cmp.Or(cmp.Compare(strings.ToLower(a.Text), strings.ToLower(b.Text)), cmp.Compare(a.ID, b.ID))
+			byName := cmp.Or(cmp.Compare(strings.ToLower(a.Text), strings.ToLower(b.Text)), cmp.Compare(a.ID, b.ID), cmp.Compare(a.SupportID, b.SupportID))
 			c := byName
 			if s.by != sortName {
 				c = cmp.Or(cmpDesc(a.Total, b.Total), byName)
@@ -375,17 +375,22 @@ func statCells(r aws.Row) string {
 func (m *Model) cursorRow() string {
 	rows := m.rows()
 	if m.view.cursor < len(rows) {
-		return rows[m.view.cursor].ID
+		return rowKey(rows[m.view.cursor])
 	}
 	return ""
 }
+
+// rowKey tells r from the tab's other rows. On the hosts and users tabs
+// the ID is the name, which two rows can share ("Unknown"), so the
+// Support ID goes with it (spec F7).
+func rowKey(r aws.Row) string { return r.ID + "\x00" + r.SupportID }
 
 // keepCursorOn puts the cursor back on the digest id after new rows
 // arrive, as the list keeps its cursor on an instance; when the digest
 // is gone it stays at its place, within the rows.
 func (m *Model) keepCursorOn(id string) {
 	rows := m.rows()
-	if k := slices.IndexFunc(rows, func(r aws.Row) bool { return r.ID == id }); k >= 0 {
+	if k := slices.IndexFunc(rows, func(r aws.Row) bool { return rowKey(r) == id }); k >= 0 {
 		m.view.cursor = k
 		return
 	}

@@ -890,9 +890,11 @@ func (m *Model) crumb() string {
 	// to give way: the tab bar shows the tab too.
 	var place string
 	if m.screen == screenInstance && m.view.top.have {
+		name := tabInfos[m.view.tab].name
 		if rows := m.rows(); len(rows) > 0 {
-			place = sep + m.st.accent.Render(fmt.Sprintf("%s %d of %d", tabInfos[m.view.tab].name, min(m.view.cursor+1, len(rows)), len(rows)))
+			name += fmt.Sprintf(" %d of %d", min(m.view.cursor+1, len(rows)), len(rows))
 		}
+		place = sep + m.st.accent.Render(name) // the tab, even with no rows
 	}
 	dot := m.st.dim.Render(" · ")
 	engine := strings.TrimSpace(sanitize.String(i.Engine) + " " + sanitize.String(i.EngineVersion))

@@ -492,6 +492,46 @@ func TestRejectionBeforeTheChartAnswersIsShownNotRemoved(t *testing.T) {
 	}
 }
 
+func TestTabOpenedAfterAFailedChartFetchesTheAskedRange(t *testing.T) {
+	d, f := openTabs(t, aws.GroupHosts)
+	d.m.cfg.Now = func() time.Time { return testNow.Add(30 * time.Minute) }
+	f.Errs = map[string]error{"Load": &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"}}
+	d.key("r")
+	want := f.LastLoadQuery()
+	d.key("3")
+	if q := f.LastTopQuery(); !q.Start.Equal(want.Start) || !q.End.Equal(want.End) {
+		t.Errorf("hosts fetched %v–%v, want the refresh's %v–%v, not the stale chart's", q.Start, q.End, want.Start, want.End)
+	}
+}
+
+func TestCursorStaysOnItsRowAmongSharedNames(t *testing.T) {
+	f := tabsFake(aws.GroupHosts)
+	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{
+		{ID: "Unknown", Text: "Unknown", SupportID: "H-2", Total: 1},
+		{ID: "Unknown", Text: "Unknown", SupportID: "H-1", Total: 1},
+	}}
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("3")
+	if rows := d.m.rows(); rows[0].SupportID != "H-1" {
+		t.Errorf("shared names in order %v, want H-1 first: by Support ID after the name", rows)
+	}
+	d.key("down")
+	d.key("r")
+	if r := d.m.rows()[d.m.view.cursor]; r.SupportID != "H-2" {
+		t.Errorf("after a refresh the cursor is on %s, want H-2 kept (F7)", r.SupportID)
+	}
+}
+
+func TestBreadcrumbNamesAnEmptyTab(t *testing.T) {
+	d, f := openTabs(t, aws.GroupHosts)
+	f.TopByTab[aws.GroupHosts] = aws.Top{}
+	d.key("3")
+	if l := line(plain(d.view()), "instances /"); !strings.Contains(l, "instances / db-1 / hosts") {
+		t.Errorf("breadcrumb %q, want the empty tab named", l)
+	}
+}
+
 func TestRejectedTabStaysRemovedOnReopen(t *testing.T) {
 	d, f := openTabs(t, aws.GroupHosts)
 	f.TopErrs = map[aws.Group]error{aws.GroupHosts: rejected}

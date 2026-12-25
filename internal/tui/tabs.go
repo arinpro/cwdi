@@ -108,14 +108,13 @@ func (m *Model) switchTab(g aws.Group) tea.Cmd {
 	if !v.inst.PIEnabled || v.describeID != noFetch {
 		return nil
 	}
-	// The chart's own instants, so the rows add up to what it shows and
-	// w's wait is the same minutes: those its call in flight asked for,
-	// else those it shows, and a fresh window only when it has none.
-	switch {
-	case v.load.id != noFetch:
+	// The range the last refresh asked for: the chart's own instants once
+	// it answers, so the rows add up to what it shows and w's wait is the
+	// same minutes. After a failed chart call they're still the range the
+	// user asked for, not the stale chart's. A fresh window only when no
+	// refresh has asked yet.
+	if v.asked != (timerange.Bounds{}) {
 		return m.fetchTop(v.asked)
-	case v.loadBounds != (timerange.Bounds{}):
-		return m.fetchTop(v.loadBounds)
 	}
 	b, err := timerange.Resolve(m.rng, m.cfg.Now(), m.retention())
 	if err != nil {
