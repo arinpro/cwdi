@@ -69,7 +69,7 @@ func TestTopSQLBoxIsAlwaysAccent(t *testing.T) {
 		if k != "" {
 			d.send(press(k))
 		}
-		sql, load := rawLine(d.view(), "Top SQL"), rawLine(d.view(), "Database load")
+		sql, load := rawLine(d.view(), tabPanelTitle), rawLine(d.view(), "Database load")
 		if !strings.HasPrefix(sql, opening(ts.edgeOn)) || !strings.HasPrefix(load, opening(ts.edge)) {
 			t.Errorf("after %q: borders %q and %q, want the accent on top SQL, where the keys act", k, sql, load)
 		}
@@ -95,8 +95,11 @@ func TestSQLRowCarriesTheSelectionBar(t *testing.T) {
 		t.Errorf("another row %q has the bar", l)
 	}
 	d.send(press("tab"))
+	d.settleAll()
+	d.send(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	d.settleAll()
 	if l := rawLine(d.view(), "SELECT * FROM orders"); !strings.Contains(l, sel) {
-		t.Errorf("cursor row %q lost the bar after Tab", l)
+		t.Errorf("cursor row %q lost the bar after Tab and back", l)
 	}
 }
 
@@ -127,7 +130,7 @@ func TestHeaderBarRightAlignsTheRange(t *testing.T) {
 func TestInstanceHeaderColoursRoleAndStatus(t *testing.T) {
 	d := open(t, clusterFake(member("db-w", "c1")))
 	d.settleAll()
-	h := rawLine(d.view(), "db-w ·")
+	h := rawLine(d.view(), "instances / db-w")
 	if !strings.Contains(h, ts.accent.Render("db-w")) {
 		t.Errorf("header %q, want the identifier in the accent", h)
 	}
@@ -139,7 +142,7 @@ func TestInstanceHeaderColoursRoleAndStatus(t *testing.T) {
 func TestCuesSurviveWithoutColour(t *testing.T) {
 	d := open(t, hourFake())
 	v := plain(d.view())
-	for _, want := range []string{"╭─  Top SQL  ─", "╭─ Database load", "› ", "available"} {
+	for _, want := range []string{"╭─  " + tabPanelTitle + "  ─", "╭─ Database load", "› ", "available"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("without colour the view lacks %q:\n%s", want, v)
 		}

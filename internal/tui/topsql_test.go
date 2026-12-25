@@ -69,7 +69,7 @@ func TestSortByHiddenColumnSaysSoInTitle(t *testing.T) {
 	d := open(t, sortFake())
 	d.resize(80, 24)
 	d.send(press("s"))
-	if title := line(plain(d.view()), "Top SQL"); !strings.Contains(title, "by calls/s") {
+	if title := aboutLine(d.view()); !strings.Contains(title, "by calls/s") {
 		t.Errorf("title %q, want the hidden column it sorts by", title)
 	}
 	if got := order(d.view()); got != "beta gamma alpha" {
@@ -100,7 +100,7 @@ func TestFilterNarrowsTopSQL(t *testing.T) {
 	if got := order(v); got != "beta" {
 		t.Errorf("filtered order %q, want beta only", got)
 	}
-	if title := line(v, "Top SQL"); !strings.Contains(title, "/ ETA") || !strings.Contains(title, "1 of 3") {
+	if title := aboutLine(v); !strings.Contains(title, "/ ETA") || !strings.Contains(title, "1 of 3") {
 		t.Errorf("title %q, want the filter and 1 of 3", title)
 	}
 	if l := line(v, "›"); !strings.Contains(l, "beta") {
@@ -148,9 +148,9 @@ func TestViewFilterTakesEveryKey(t *testing.T) {
 	d.send(press("/"))
 	d.typeText("qt?rsz")
 	d.settleAll()
-	if d.quit || d.m.showHelp || d.m.utc || d.m.view.picker != nil || fk.Calls("Load") != loads || d.m.view.sortBy != sortLoad {
+	if d.quit || d.m.showHelp || d.m.utc || d.m.view.picker != nil || fk.Calls("Load") != loads || d.m.sort().by != sortLoad {
 		t.Errorf("a key acted through the filter: quit %v, help %v, utc %v, picker %v, loads %d→%d, sort %v",
-			d.quit, d.m.showHelp, d.m.utc, d.m.view.picker != nil, loads, fk.Calls("Load"), d.m.view.sortBy)
+			d.quit, d.m.showHelp, d.m.utc, d.m.view.picker != nil, loads, fk.Calls("Load"), d.m.sort().by)
 	}
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "enter keep") || !strings.Contains(bar, "esc clear") || strings.Contains(bar, "t range") {
 		t.Errorf("key bar while typing %q, want the filter's keys only", bar)
@@ -169,11 +169,11 @@ func TestANewViewStartsUnfilteredAndByLoad(t *testing.T) {
 	d.send(press("esc"))
 	d.settleAll()
 	// Left behind by a view however it was left: a new one must not keep them.
-	d.m.view.filter, d.m.view.sortBy, d.m.view.sortUp = "alpha", sortCalls, true
+	d.m.view.filter, d.m.view.sorts[aws.GroupSQL] = "alpha", tabSort{by: sortCalls, up: true}
 	d.send(press("enter"))
 	d.settleAll()
-	if v := d.m.view; v.filter != "" || v.sortBy != sortLoad || v.sortUp {
-		t.Errorf("new view: filter %q, sort %v up %v, want none, load, down", v.filter, v.sortBy, v.sortUp)
+	if v, s := d.m.view, d.m.sort(); v.filter != "" || s.by != sortLoad || s.up {
+		t.Errorf("new view: filter %q, sort %v up %v, want none, load, down", v.filter, s.by, s.up)
 	}
 }
 

@@ -50,7 +50,7 @@ func TestHeaderShowsEngineVersionAndRole(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			d := open(t, clusterFake(tc.i))
-			h := line(d.view(), tc.i.ID+" ·")
+			h := crumbOf(d.view(), tc.i.ID)
 			if !strings.Contains(h, "postgres 16.3") || !strings.Contains(h, "· "+tc.want) {
 				t.Errorf("header %q, want the engine version and role %q (B13)", h, tc.want)
 			}
@@ -111,7 +111,7 @@ func TestInstanceFlagOnClusterMemberMakesOneFilteredCall(t *testing.T) {
 	if c := f.ClusterCalls(); !slices.Equal(c, []string{"c1"}) {
 		t.Errorf("ClusterRoles calls %q, want one filtered to c1 (B14)", c)
 	}
-	if h := line(d.view(), "db-w ·"); !strings.Contains(h, "Writer") {
+	if h := crumbOf(d.view(), "db-w"); !strings.Contains(h, "Writer") {
 		t.Errorf("header %q, want Writer", h)
 	}
 }
@@ -134,7 +134,7 @@ func TestClusterRolesDeniedShowsUnknownWithAction(t *testing.T) {
 	f.Errs = map[string]error{"ClusterRoles": &aws.Error{Kind: aws.KindDenied, Op: "rds:DescribeDBClusters", Action: "rds:DescribeDBClusters"}}
 	f.Clusters = nil // a denial reads no page
 	d := open(t, f)  // opens db-rep, first by identifier
-	if h := line(d.view(), "db-rep ·"); !strings.Contains(h, "Replica") || strings.Contains(h, "unknown") {
+	if h := crumbOf(d.view(), "db-rep"); !strings.Contains(h, "Replica") || strings.Contains(h, "unknown") {
 		t.Errorf("header %q, want Replica unaffected by the denial (FB1)", h)
 	}
 	if !strings.Contains(d.view(), "SELECT * FROM orders") {
@@ -145,7 +145,7 @@ func TestClusterRolesDeniedShowsUnknownWithAction(t *testing.T) {
 	d.send(press("enter"))
 	d.settleAll()
 	v := d.view()
-	if h := line(v, "db-w ·"); !strings.Contains(h, "· role unknown") {
+	if h := crumbOf(v, "db-w"); !strings.Contains(h, "· role unknown") {
 		t.Errorf("header %q, want role unknown (FB1)", h)
 	}
 	if !strings.Contains(v, "role unknown: missing permission rds:DescribeDBClusters") {
@@ -198,12 +198,12 @@ func TestHeaderShowsRolePendingWhileClusterCallRuns(t *testing.T) {
 	d := driveConfig(t, f, func(c *Config) { c.Instances = h })
 	d.settle()
 	d.send(press("enter"))
-	if l := line(d.view(), "db-w ·"); !strings.Contains(l, "· role …") || strings.Contains(d.view(), "unknown") {
+	if l := crumbOf(d.view(), "db-w"); !strings.Contains(l, "· role …") || strings.Contains(d.view(), "unknown") {
 		t.Errorf("header %q while the call runs, want role … and no unknown", l)
 	}
 	close(h.release)
 	d.settleAll()
-	if l := line(d.view(), "db-w ·"); !strings.Contains(l, "· Writer") {
+	if l := crumbOf(d.view(), "db-w"); !strings.Contains(l, "· Writer") {
 		t.Errorf("header %q once the call ends, want Writer", l)
 	}
 }
@@ -213,14 +213,14 @@ func TestRolesReadBeforeAFailureStillShow(t *testing.T) {
 	f.Errs = map[string]error{"ClusterRoles": &aws.Error{Kind: aws.KindThrottled, Op: "rds:DescribeDBClusters"}}
 	d := open(t, f) // opens db-w, first by identifier
 	v := d.view()
-	if l := line(v, "db-w ·"); !strings.Contains(l, "· Writer") || strings.Contains(v, "role unknown:") {
+	if l := crumbOf(v, "db-w"); !strings.Contains(l, "· Writer") || strings.Contains(v, "role unknown:") {
 		t.Errorf("header %q, want Writer and no note: its role was read before the failure\n%s", l, v)
 	}
 	d.send(press("esc"))
 	d.send(press("down"))
 	d.send(press("enter"))
 	d.settleAll()
-	if v := d.view(); !strings.Contains(line(v, "db-x ·"), "· role unknown") || !strings.Contains(v, "role unknown: ") {
+	if v := d.view(); !strings.Contains(crumbOf(v, "db-x"), "· role unknown") || !strings.Contains(v, "role unknown: ") {
 		t.Errorf("db-x, not read, want role unknown with the reason:\n%s", v)
 	}
 }
@@ -241,7 +241,7 @@ func TestEscOnTheListLeavesTheRolesCallRunning(t *testing.T) {
 	d.settleAll()
 	d.send(press("enter"))
 	d.settleAll()
-	if v := d.view(); !strings.Contains(line(v, "db-w ·"), "· Writer") || strings.Contains(v, "canceled") {
+	if v := d.view(); !strings.Contains(crumbOf(v, "db-w"), "· Writer") || strings.Contains(v, "canceled") {
 		t.Errorf("after Esc, want the roles call to finish and show Writer:\n%s", v)
 	}
 }
@@ -304,7 +304,7 @@ func TestHeaderShowsNoRoleWhileInstanceIsLookedUp(t *testing.T) {
 	}
 	close(f.Block)
 	d.settleAll()
-	if l := line(d.view(), "db-w ·"); !strings.Contains(l, "· Writer") {
+	if l := crumbOf(d.view(), "db-w"); !strings.Contains(l, "· Writer") {
 		t.Errorf("header %q once known, want Writer", l)
 	}
 }
@@ -317,7 +317,7 @@ func TestMemberOpenedWhileListingLoadsShowsRolePending(t *testing.T) {
 	d := driveConfig(t, f, func(c *Config) { c.Instances = h })
 	waitFor(t, func() bool { d.next(); return len(d.m.list.rows) == 1 })
 	d.send(press("enter"))
-	if v := d.view(); !strings.Contains(line(v, "db-w ·"), "· role …") || strings.Contains(v, "unknown") {
+	if v := d.view(); !strings.Contains(crumbOf(v, "db-w"), "· role …") || strings.Contains(v, "unknown") {
 		t.Errorf("member opened while the listing loads, want role … and no unknown:\n%s", v)
 	}
 	d.send(press("esc")) // back to the list
@@ -325,7 +325,7 @@ func TestMemberOpenedWhileListingLoadsShowsRolePending(t *testing.T) {
 	d.send(press("enter"))
 	d.settleAll()
 	v := d.view()
-	if !strings.Contains(line(v, "db-w ·"), "· role unknown") || !strings.Contains(v, "role unknown: listing cancelled") {
+	if !strings.Contains(crumbOf(v, "db-w"), "· role unknown") || !strings.Contains(v, "role unknown: listing cancelled") {
 		t.Errorf("after the listing was cancelled, want role unknown with the reason (FB1):\n%s", v)
 	}
 	if c := f.ClusterCalls(); len(c) != 0 {
@@ -351,8 +351,20 @@ func TestStandaloneInstanceShowsNoRole(t *testing.T) {
 	i := viewInst()
 	i.EngineVersion = "16.3"
 	d := open(t, clusterFake(i))
-	h := line(d.view(), i.ID+" ·")
+	h := crumbOf(d.view(), i.ID)
 	if !strings.Contains(h, "postgres 16.3") || strings.Contains(h, "Instance") || strings.Contains(h, "role") {
 		t.Errorf("header %q, want the engine version and no role (B13)", h)
 	}
+}
+
+// crumbOf is the breadcrumb line naming id, as text: "id · …", or
+// "id / <tab> …" once the open tab's place follows it (R2 spec §4).
+func crumbOf(v, id string) string {
+	for _, l := range strings.Split(v, "\n") {
+		p := plain(l)
+		if strings.Contains(p, " "+id+" ·") || strings.Contains(p, " "+id+" /") {
+			return p
+		}
+	}
+	return ""
 }

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -27,13 +28,15 @@ const (
 
 // Messages the view shows; tests and the spec quote them.
 const (
-	piOffText   = "Performance Insights is off for this instance"
-	noLoadText  = "no load data in this window"
-	noSQLText   = "no SQL load in this window"
-	noMatchText = "no statement matches the filter"
-	throttled   = "throttled by AWS; press r to retry"
-	goneHint    = "instance may be gone; Esc and r to re-list"
-	staleFormat = "stale · fetched %s"
+	piOffText  = "Performance Insights is off for this instance"
+	noLoadText = "no load data in this window"
+	noSQLText  = "no SQL load in this window"
+	// noTabLoadText is any other tab's, F1's words.
+	noTabLoadText = "no load in this range"
+	noMatchText   = "no statement matches the filter"
+	throttled     = "throttled by AWS; press r to retry"
+	goneHint      = "instance may be gone; Esc and r to re-list"
+	staleFormat   = "stale · fetched %s"
 	// barWidth is the cells of a top-SQL row's bar.
 	barWidth = 16
 )
@@ -78,13 +81,35 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, m.keys.Up):
 		m.view.cursor = max(0, m.view.cursor-1)
 	case key.Matches(msg, m.keys.Sort), key.Matches(msg, m.keys.SortBack):
-		// s moves to the next column, heaviest first; S reverses it.
-		if key.Matches(msg, m.keys.Sort) {
-			m.view.sortBy, m.view.sortUp = (m.view.sortBy+1)%sortColumns, false
-		} else {
-			m.view.sortUp = !m.view.sortUp
+		// s moves to the next column, heaviest first or A to Z; S
+		// reverses it. The SQL tab has v0.1.0's columns, the others their
+		// load and name (D7).
+		s := &m.view.sorts[m.view.tab]
+		switch {
+		case key.Matches(msg, m.keys.SortBack):
+			s.up = !s.up
+		case m.view.tab == aws.GroupSQL:
+			s.by, s.up = (s.by+1)%sortColumns, false
+		case s.by == sortLoad:
+			s.by, s.up = sortName, false
+		default:
+			s.by, s.up = sortLoad, false
 		}
 		m.view.cursor = 0
+	case key.Matches(msg, m.keys.Tab), key.Matches(msg, m.keys.TabBack):
+		by := 1
+		if key.Matches(msg, m.keys.TabBack) {
+			by = -1
+		}
+		return m.switchTab(m.nextTab(by))
+	case key.Matches(msg, m.keys.TabNum):
+		// 1–7 are fixed; a hidden tab's number, or the open one's, does
+		// nothing (D5).
+		g := aws.Group(msg.Code - '0')
+		if g == m.view.tab || !slices.Contains(m.offered(), g) {
+			return nil
+		}
+		return m.switchTab(g)
 	case key.Matches(msg, m.keys.Down):
 		m.view.cursor = max(0, min(m.view.cursor+1, len(m.rows())-1))
 	case key.Matches(msg, m.keys.Top):
@@ -93,7 +118,7 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.view.cursor = max(0, len(m.rows())-1)
 	case key.Matches(msg, m.keys.Open):
 		rows := m.rows()
-		if !m.view.top.have || m.view.cursor >= len(rows) {
+		if m.view.tab != aws.GroupSQL || !m.view.top.have || m.view.cursor >= len(rows) {
 			return nil
 		}
 		return m.openDetail(m.whole(rows[m.view.cursor]))
@@ -113,6 +138,10 @@ const (
 	sortColumns // how many there are
 )
 
+// sortName sorts a tab other than SQL by its rows' names (D7); SQL's s
+// cycles only the columns above.
+const sortName = sortColumns + 1
+
 // sortHeads are the columns' headings, and sortNames how a title says them.
 var (
 	sortHeads = [sortColumns]string{"LOAD", "CALLS/S", "ROWS/S", "MS/CALL"}
@@ -128,7 +157,7 @@ func (c sortColumn) value(r aws.Row) (float64, bool) {
 		return r.Rows.Value, r.Rows.Known
 	case sortLatency:
 		return r.LatencyMS.Value, r.LatencyMS.Known
-	case sortLoad, sortColumns:
+	case sortLoad, sortColumns, sortName:
 	}
 	return r.Total, true
 }
@@ -140,10 +169,12 @@ func sortedRows(top aws.Top) []aws.Row {
 	return rows
 }
 
-// rows is top SQL as the panel draws it, in the view's sort. The table,
+// rows is the open tab as the panel draws it, in its sort. The table,
 // the cursor, Enter and the detail's place all read it, so they can't
-// disagree. A statistic the engine doesn't report sorts last either way:
-// reversing puts the least first, not the unknown. Ties keep load order.
+// disagree. On the SQL tab a statistic the engine doesn't report sorts
+// last either way: reversing puts the least first, not the unknown. Ties
+// keep load order there; elsewhere a load tie goes by name, then ID, so
+// the order never depends on AWS's.
 func (m *Model) rows() []aws.Row {
 	v := &m.view
 	rows := m.loadRows()
@@ -151,16 +182,31 @@ func (m *Model) rows() []aws.Row {
 		f := strings.ToLower(v.filter)
 		rows = slices.DeleteFunc(rows, func(r aws.Row) bool { return !strings.Contains(strings.ToLower(r.Text), f) })
 	}
+	s := m.sort()
+	if v.tab != aws.GroupSQL {
+		slices.SortStableFunc(rows, func(a, b aws.Row) int {
+			byName := cmp.Or(cmp.Compare(strings.ToLower(a.Text), strings.ToLower(b.Text)), cmp.Compare(a.ID, b.ID))
+			c := byName
+			if s.by != sortName {
+				c = cmp.Or(cmpDesc(a.Total, b.Total), byName)
+			}
+			if s.up {
+				return -c
+			}
+			return c
+		})
+		return rows
+	}
 	slices.SortStableFunc(rows, func(a, b aws.Row) int {
-		x, xok := v.sortBy.value(a)
-		y, yok := v.sortBy.value(b)
+		x, xok := s.by.value(a)
+		y, yok := s.by.value(b)
 		switch {
 		case xok != yok:
 			if xok {
 				return -1
 			}
 			return 1
-		case v.sortUp:
+		case s.up:
 			return -cmpDesc(x, y)
 		}
 		return cmpDesc(x, y)
@@ -503,36 +549,39 @@ func shortError(err error) string {
 	return sanitize.String(err.Error())
 }
 
-// maxSQLRows is the most top-SQL rows the panel shows.
-const maxSQLRows = 25
+// maxRows is the most rows a tab shows: the most its call asks for.
+const maxRows = 25
 
-// tabPanel draws top SQL's box in n lines: a status line when the last
-// fetch failed, the column headings and a row per statement (AC10),
-// blank below the last.
+// tabPanel draws the open tab's box in n lines (D5, D6): titled with the
+// tab bar, then a status line when the last fetch failed, the line
+// saying what the rows are, the column headings and a row each, blank
+// below the last.
 func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	v := &m.view
 	p := &v.top
+	info := tabInfos[v.tab]
+	sqlTab := v.tab == aws.GroupSQL
 	text := errorText(p.err)
 	// Only with no rows of its own: "doesn't report" above stale rows
 	// would contradict itself.
-	if !p.have && noTopSQL(p.err, &v.load) {
+	if sqlTab && !p.have && noTopSQL(p.err, &v.load) {
 		text = sanitize.String(v.inst.Engine) + " doesn't report top SQL" // F12
 	}
 	// Each row's load is its average active sessions (R1b B10), from this
 	// call alone, so the panel needs nothing from the chart (F4).
 	wide := m.width >= statsWidth
 	w := m.inner()
-	title := m.st.pill.Render(" Top SQL ")
-	if v.only != "" {
-		title = m.st.pill.Render(" Top SQL · " + v.only + " ") // B19
-	}
-	var right string
+	// The title is the bar; what the rows are takes the first line
+	// (D3, D5), so a long bar never cuts it.
+	title := m.tabBar(m.width - 8)
+	box := func(lines []string) []string { return m.st.box(m.width, n, title, "", lines, true) } // the view's keys act here
 	var out []string
 	if status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
 		out = append(out, status)
 	}
 	rows := m.rows()
-	about := "load in AAS · " + plural(len(rows), "statement", "statements")
+	s := m.sort()
+	about := "load in AAS · " + plural(len(rows), info.noun, info.nouns)
 	filtered := v.filter != "" || v.filtering
 	if filtered {
 		caret := ""
@@ -541,45 +590,68 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		about = fmt.Sprintf("/ %s%s · %d of %d", sanitize.String(v.filter), caret, len(rows), len(m.loadRows()))
 	}
-	if !wide && v.sortBy != sortLoad {
-		about += " · by " + sortNames[v.sortBy] // the column isn't drawn
+	if sqlTab && !wide && s.by != sortLoad {
+		about += " · by " + sortNames[s.by] // the column isn't drawn
+	}
+	if len(p.data.Rows) >= maxRows {
+		// The call's limit: AWS may have more, which the console doesn't
+		// list either (F9).
+		about += fmt.Sprintf(" · top %d", maxRows)
+	}
+	if v.only != "" {
+		about += " · following wait " + v.only // B19's title, now here (D3)
+	}
+	what := "top SQL"
+	if !sqlTab {
+		what = "the " + info.name + " tab"
 	}
 	switch {
 	case !p.have:
-		return m.st.box(m.width, n, title, right, out, true) // the view's keys act here
+		return box(out)
 	case len(rows) == 0 && m.unsplit() != "":
-		why := "top SQL doesn't split out " + m.unsplit() + ", so its statements can't be told"
+		why := what + " doesn't split out " + m.unsplit() + ", so its " + info.nouns + " can't be told"
 		if v.only == "other" {
-			why = "top SQL doesn't split out " + m.unsplit() + ", so its other can't be told apart"
+			why = what + " doesn't split out " + m.unsplit() + ", so its other can't be told apart"
 		}
-		return m.st.box(m.width, n, title, right, append(out, why+m.st.dim.Render(" · w/W for all waits")), true)
+		return box(append(out, why+m.st.dim.Render(" · w/W for all waits")))
 	case len(rows) == 0 && v.only != "" && len(m.loadRows()) == 0:
-		return m.st.box(m.width, n, title, right, append(out, "no statement has load in "+v.only+m.st.dim.Render(" · w/W for all waits")), true)
-	case len(rows) == 0 && filtered && len(v.top.data.Rows) > 0:
-		return m.st.box(m.width, n, title, m.st.dim.Render(about), append(out, noMatchText), true)
+		return box(append(out, "no "+info.noun+" has load in "+v.only+m.st.dim.Render(" · w/W for all waits")))
+	case len(rows) == 0 && filtered && len(p.data.Rows) > 0:
+		return box(append(out, m.st.dim.Render(about), "no "+info.noun+" matches the filter"))
+	case len(rows) == 0 && sqlTab:
+		return box(append(out, noSQLText))
 	case len(rows) == 0:
-		return m.st.box(m.width, n, title, right, append(out, noSQLText), true)
+		return box(append(out, noTabLoadText)) // F1
 	}
-	right = m.st.dim.Render(about)
+	out = append(out, m.st.dim.Render(about))
 	// The headings sit over their cells: after the marker, load and bar.
 	// The sorted column's arrow points the way its values go down the
 	// panel.
-	h := sortHeads
 	arrow := "▼"
-	if v.sortUp {
+	if s.up {
 		arrow = "▲"
 	}
-	h[v.sortBy] += arrow
-	head := fmt.Sprintf("  %6s %-*s ", h[sortLoad], barWidth, "WAITS")
-	if wide {
-		head += fmt.Sprintf("%8s %8s %8s ", h[sortCalls], h[sortRows], h[sortLatency])
+	h := sortHeads
+	name := info.head
+	if sqlTab || s.by != sortName {
+		h[s.by] += arrow
+	} else {
+		name += arrow
 	}
-	out = append(out, m.st.head.Render(head+"STATEMENT"))
+	support := !sqlTab && info.support && wide // the first column a narrow panel drops (F11)
+	head := fmt.Sprintf("  %6s %-*s ", h[sortLoad], barWidth, "WAITS")
+	switch {
+	case sqlTab && wide:
+		head += fmt.Sprintf("%8s %8s %8s ", h[sortCalls], h[sortRows], h[sortLatency])
+	case support:
+		head += fmt.Sprintf("%-*s ", supportWidth, "SUPPORT ID")
+	}
+	out = append(out, m.st.head.Render(head+name))
 	top := heaviest(m.loadRows())
-	rows = rows[:min(len(rows), maxSQLRows)]
+	rows = rows[:min(len(rows), maxRows)]
 	room := min(len(rows), n-2-len(out))
 	if room <= 0 {
-		return m.st.box(m.width, n, title, right, out, true) // the view's keys act here
+		return box(out)
 	}
 	// The rows shown keep the cursor in view.
 	start := max(0, min(v.cursor-room+1, len(rows)-room))
@@ -592,9 +664,13 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		lead := marker + fmt.Sprintf("%6s ", loadText(r.Total))
 		rest := " "
-		if wide {
+		switch {
+		case sqlTab && wide:
 			rest += statCells(r)
+		case support:
+			rest += padRight(truncate(oneLine(sanitize.String(r.SupportID)), supportWidth), supportWidth) + " "
 		}
+		// Names come from AWS: sanitised, then cut to the column (F8).
 		rest += truncate(oneLine(sanitize.String(r.Text)), w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
 		row := lead + m.st.bar(r, p.data.Partitions, top, colours) + rest
 		if selected {
@@ -603,8 +679,16 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		out = append(out, row)
 	}
-	box := m.st.box(m.width, n, title, right, out, true) // the view's keys act here
-	return m.st.scrollbar(box, from, room, start, len(rows))
+	return m.st.scrollbar(box(out), from, room, start, len(rows))
+}
+
+// supportWidth is the Support ID column's cells on the hosts and users
+// tabs.
+const supportWidth = 16
+
+// padRight pads s with spaces to n cells.
+func padRight(s string, n int) string {
+	return s + strings.Repeat(" ", max(0, n-lipgloss.Width(s)))
 }
 
 func cmpDesc(a, b float64) int {
