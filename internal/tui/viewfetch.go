@@ -47,6 +47,9 @@ type viewState struct {
 	// loadBounds are the instants and period of load's data, which the
 	// x-axis labels: not those of a refresh still in flight (B8).
 	loadBounds timerange.Bounds
+	// asked are the bounds of the load call in flight, which a tab
+	// opened meanwhile fetches over: the chart will show them.
+	asked timerange.Bounds
 	// top is the open tab's rows, tab that tab (spec D5).
 	top panel[aws.Top]
 	tab aws.Group
@@ -203,6 +206,7 @@ func (m *Model) refreshView() tea.Cmd {
 		l, err := insights.Load(ctx, lq)
 		return loadResult{load: l, bounds: b, err: err}
 	})
+	v.asked = b
 	cmds := []tea.Cmd{loadCmd, m.fetchTop(b)}
 	if v.vcpus == 0 && !v.askedLoad {
 		cmds = append(cmds, m.lookUpVCPUs())

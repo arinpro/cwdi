@@ -467,6 +467,31 @@ func TestTabChangeFetchesTheChartsInstants(t *testing.T) {
 	}
 }
 
+func TestTabOpenedDuringARefreshFetchesItsInstants(t *testing.T) {
+	d, f := openTabs(t, aws.GroupHosts)
+	d.m.cfg.Now = func() time.Time { return testNow.Add(3 * time.Minute) }
+	f.Block = make(chan struct{})
+	d.send(press("r"))
+	waitFor(t, func() bool { return f.Calls("Load") == 2 })
+	want := f.LastLoadQuery()
+	d.send(press("3"))
+	close(f.Block)
+	d.settleAll()
+	if q := f.LastTopQuery(); q.Tab != aws.GroupHosts || !q.Start.Equal(want.Start) || !q.End.Equal(want.End) {
+		t.Errorf("hosts fetched %v–%v, want the refresh's %v–%v: the chart will show those", q.Start, q.End, want.Start, want.End)
+	}
+}
+
+func TestRejectionBeforeTheChartAnswersIsShownNotRemoved(t *testing.T) {
+	d, f := openTabs(t, aws.GroupHosts)
+	d.m.view.load = panel[aws.Load]{id: noFetch} // as before the first load answers
+	f.TopErrs = map[aws.Group]error{aws.GroupHosts: rejected}
+	d.key("3")
+	if d.m.view.tab != aws.GroupHosts || len(d.m.offered()) != 3 {
+		t.Errorf("tab %v, offered %v; want hosts kept: without the chart's answer the range may be what AWS refused", d.m.view.tab, d.m.offered())
+	}
+}
+
 func TestRejectedTabStaysRemovedOnReopen(t *testing.T) {
 	d, f := openTabs(t, aws.GroupHosts)
 	f.TopErrs = map[aws.Group]error{aws.GroupHosts: rejected}

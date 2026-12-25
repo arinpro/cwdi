@@ -109,8 +109,12 @@ func (m *Model) switchTab(g aws.Group) tea.Cmd {
 		return nil
 	}
 	// The chart's own instants, so the rows add up to what it shows and
-	// w's wait is the same minutes; a fresh window only when it has none.
-	if v.loadBounds != (timerange.Bounds{}) {
+	// w's wait is the same minutes: those its call in flight asked for,
+	// else those it shows, and a fresh window only when it has none.
+	switch {
+	case v.load.id != noFetch:
+		return m.fetchTop(v.asked)
+	case v.loadBounds != (timerange.Bounds{}):
 		return m.fetchTop(v.loadBounds)
 	}
 	b, err := timerange.Resolve(m.rng, m.cfg.Now(), m.retention())
