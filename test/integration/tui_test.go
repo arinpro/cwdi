@@ -94,11 +94,11 @@ func TestBinaryOpensAnInstanceAgainstTheEmulator(t *testing.T) {
 	if _, err := term.Write([]byte("\r")); err != nil {
 		t.Fatal(err)
 	}
-	waitForText(t, s, "Top SQL")
+	waitForText(t, s, "SQL · waits") // the tab bar, the panel's title since R2
 	// The load panel answers with a chart, or with the emulator's 501 for
 	// grouped metrics, shown like any AWS error (F14, ADR 0012).
 	waitForText(t, s, "vCPU", "pi:GetResourceMetrics")
-	waitForText(t, s, "no SQL load in this window", "load in AAS ·") // top SQL answered: no load, or rows counted in its border
+	waitForText(t, s, "no SQL load in this window", "load in AAS ·") // top SQL answered: no load, or rows counted on its first line
 	if _, err := term.Write([]byte("q")); err != nil {
 		t.Fatal(err)
 	}
