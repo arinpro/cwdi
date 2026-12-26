@@ -39,13 +39,13 @@ func thumbRows(t *testing.T, view, title string) []int {
 func TestScrollbarShowsOnlyWhenRowsOverflow(t *testing.T) {
 	few := open(t, manySQL(2)())
 	few.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	if r := thumbRows(t, few.view(), "Top SQL"); len(r) != 0 {
+	if r := thumbRows(t, few.view(), tabPanelTitle); len(r) != 0 {
 		t.Errorf("top SQL with 2 statements has a thumb on rows %v, want none: they all show", r)
 	}
 	many := open(t, manySQL(25)())
 	many.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	r := thumbRows(t, many.view(), "Top SQL")
-	room := panelLines(many.view(), "Top SQL") - 3 // borders and headings
+	r := thumbRows(t, many.view(), tabPanelTitle)
+	room := panelLines(many.view(), tabPanelTitle) - 4 // borders, the first line and headings
 	if len(r) == 0 || len(r) >= room {
 		t.Fatalf("top SQL with 25 statements, %d in view: thumb on rows %v, want a share of them", room, r)
 	}
@@ -58,14 +58,16 @@ func TestScrollbarShowsOnlyWhenRowsOverflow(t *testing.T) {
 func TestScrollbarThumbFollowsTheScroll(t *testing.T) {
 	d := open(t, manySQL(25)())
 	d.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	room := panelLines(d.view(), "Top SQL") - 3
-	if r := thumbRows(t, d.view(), "Top SQL"); len(r) == 0 || r[0] != 2 {
-		t.Errorf("at the top, the thumb is on rows %v, want it from the first statement's row, 2", r)
+	room := panelLines(d.view(), tabPanelTitle) - 4
+	// The first statement's row is 3: under the panel's first line
+	// (R2 D3) and the headings.
+	if r := thumbRows(t, d.view(), tabPanelTitle); len(r) == 0 || r[0] != 3 {
+		t.Errorf("at the top, the thumb is on rows %v, want it from the first statement's row, 3", r)
 	}
 	d.send(press("G"))
-	r := thumbRows(t, d.view(), "Top SQL")
-	if len(r) == 0 || r[len(r)-1] != room+1 || r[0] == 2 {
-		t.Errorf("at the end, the thumb is on rows %v, want it ending on the last row, %d", r, room+1)
+	r := thumbRows(t, d.view(), tabPanelTitle)
+	if len(r) == 0 || r[len(r)-1] != room+2 || r[0] == 3 {
+		t.Errorf("at the end, the thumb is on rows %v, want it ending on the last row, %d", r, room+2)
 	}
 }
 

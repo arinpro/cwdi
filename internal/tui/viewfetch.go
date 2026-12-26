@@ -47,7 +47,16 @@ type viewState struct {
 	// loadBounds are the instants and period of load's data, which the
 	// x-axis labels: not those of a refresh still in flight (B8).
 	loadBounds timerange.Bounds
-	sql        panel[aws.Top]
+	// asked are the bounds the last refresh asked for, which a tab opened
+	// since fetches over: the chart's, once its call answers.
+	asked timerange.Bounds
+	// top is the open tab's rows, tab that tab (spec D5).
+	top panel[aws.Top]
+	tab aws.Group
+	// dims are the instance's dimensions once dimsID, their call, has
+	// answered: the tabs it offers (D16).
+	dims   aws.Dims
+	dimsID int
 	// picker is the custom range picker while it's open (R1b B4).
 	picker *pickerState
 	// vcpus is the count once known (0 until then), vcpuErr why the last
@@ -60,16 +69,15 @@ type viewState struct {
 	// gen tells this view's auto-refresh ticks from those of a view left
 	// before: leaving or opening a view changes it.
 	gen int
-	// cursor is the top-SQL row under the marker, in the order the panel
-	// draws them. Top SQL is the view's only list, so its keys need no
-	// focus to move between panels.
+	// cursor is the open tab's row under the marker, in the order the
+	// panel draws them. The tab is the view's only list, so its keys need
+	// no focus to move between panels.
 	cursor int
-	// sortBy is the column top SQL is sorted by, heaviest or busiest
-	// first unless sortUp reverses it.
-	sortBy sortColumn
-	sortUp bool
-	// filter keeps the statements containing it, case aside; filtering
-	// says it's being typed, when it takes every key.
+	// sorts are each tab's sort, by group: going back to a tab keeps its
+	// own.
+	sorts [aws.GroupDatabases + 1]tabSort
+	// filter keeps the rows whose names contain it, case aside;
+	// filtering says it's being typed, when it takes every key.
 	filter    string
 	filtering bool
 	// nextAt is when the next auto-refresh is due, by the injected clock.
@@ -94,9 +102,12 @@ type (
 		bounds timerange.Bounds
 		err    error
 	}
-	sqlResult struct {
+	topResult struct {
 		top aws.Top
 		err error
+	}
+	dimsResult struct {
+		dims aws.Dims
 	}
 	vcpuResult struct {
 		n   int
@@ -116,20 +127,47 @@ type refreshTickMsg struct{ gen int }
 func (m *Model) openView(i aws.Instance) tea.Cmd {
 	m.cancelView()
 	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
-		sql: panel[aws.Top]{id: noFetch}, vcpuID: noFetch, gen: m.view.gen + 1}
+		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1}
 	m.notice = ""
 	m.setScreen(screenInstance) // with PI off, it offers no fetch keys (AC21)
 	if !i.PIEnabled {
 		return nil
 	}
-	return tea.Batch(m.refreshView(), m.tick())
+	return tea.Batch(m.refreshView(), m.fetchDims(), m.tick())
+}
+
+// fetchDims asks which dimensions the open instance has (D16): once an
+// open, alongside the panels' calls, so opening is no slower. The AWS
+// layer caches the answer for the session, so a reopen costs no call.
+func (m *Model) fetchDims() tea.Cmd {
+	v := &m.view
+	insights := m.cfg.Insights
+	q := aws.DimensionsQuery{ResourceID: v.inst.ResourceID, Engine: v.inst.Engine}
+	var cmd tea.Cmd
+	v.dimsID, cmd = m.fetch(func(ctx context.Context) tea.Msg {
+		return dimsResult{dims: insights.Dimensions(ctx, q)}
+	})
+	return cmd
+}
+
+// fetchTop fetches the open tab's rows over b: one call (D8).
+func (m *Model) fetchTop(b timerange.Bounds) tea.Cmd {
+	v := &m.view
+	insights := m.cfg.Insights
+	q := aws.TopQuery{ResourceID: v.inst.ResourceID, Engine: v.inst.Engine, Tab: v.tab, Start: b.Start, End: b.End, Period: b.Period}
+	var cmd tea.Cmd
+	v.top.id, cmd = m.fetch(func(ctx context.Context) tea.Msg {
+		t, err := insights.Top(ctx, q)
+		return topResult{top: t, err: err}
+	})
+	return cmd
 }
 
 // openByID opens the view of the instance named by --instance: one
 // filtered Describe call, then the view's own calls (AC9).
 func (m *Model) openByID(id string) tea.Cmd {
 	m.view = viewState{inst: aws.Instance{ID: id}, load: panel[aws.Load]{id: noFetch},
-		sql: panel[aws.Top]{id: noFetch}, vcpuID: noFetch}
+		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, dimsID: noFetch, vcpuID: noFetch}
 	m.setScreen(screenInstance)
 	instances := m.cfg.Instances
 	var cmd tea.Cmd
@@ -163,17 +201,13 @@ func (m *Model) refreshView() tea.Cmd {
 	v.askedLoad = askLoad && v.vcpus == 0
 	insights := m.cfg.Insights
 	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, WithVCPUs: v.askedLoad}
-	sq := aws.TopQuery{ResourceID: v.inst.ResourceID, Engine: v.inst.Engine, Start: b.Start, End: b.End, Period: b.Period}
-	var loadCmd, sqlCmd tea.Cmd
+	var loadCmd tea.Cmd
 	v.load.id, loadCmd = m.fetch(func(ctx context.Context) tea.Msg {
 		l, err := insights.Load(ctx, lq)
 		return loadResult{load: l, bounds: b, err: err}
 	})
-	v.sql.id, sqlCmd = m.fetch(func(ctx context.Context) tea.Msg {
-		t, err := insights.Top(ctx, sq)
-		return sqlResult{top: t, err: err}
-	})
-	cmds := []tea.Cmd{loadCmd, sqlCmd}
+	v.asked = b
+	cmds := []tea.Cmd{loadCmd, m.fetchTop(b)}
 	if v.vcpus == 0 && !v.askedLoad {
 		cmds = append(cmds, m.lookUpVCPUs())
 	}
@@ -234,12 +268,30 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		// No count from Enhanced Monitoring, 0 being absent, or no answer
 		// at all: the class is the next source (ADR 0010).
 		return m.lookUpVCPUs()
-	case sqlResult:
-		if id == v.sql.id {
+	case topResult:
+		// AWS refuses other arguments with the same code, such as a range
+		// past retention: only a tab's first answer, over a range the
+		// chart's call took, says the tab is what it refuses.
+		if id == v.top.id && r.err != nil && aws.Rejected(r.err) && v.tab != aws.GroupSQL && v.tab != aws.GroupWaits &&
+			!v.top.have && v.load.have && v.load.err == nil {
+			v.top.id = noFetch
+			return m.rejectTab() // D17; SQL's and waits' show as any failure
+		}
+		if id == v.top.id {
 			at := m.cursorRow()
-			v.sql.settle(r.top, r.err, m.cfg.Now())
+			v.top.settle(r.top, r.err, m.cfg.Now())
 			m.keepCursorOn(at)
 		}
+	case dimsResult:
+		if id != v.dimsID {
+			return nil
+		}
+		v.dimsID, v.dims = noFetch, r.dims
+		if r.dims.ByEngine && !m.saidByEngine {
+			m.saidByEngine = true // once a session (D16)
+			m.setFlash("going by the engine: can't list this instance's dimensions", false)
+		}
+		m.syncKeys()
 	case vcpuResult:
 		if id != v.vcpuID {
 			return nil
@@ -350,13 +402,13 @@ func (m *Model) autoRefresh(t refreshTickMsg) tea.Cmd {
 
 func (m *Model) panelsInFlight() bool {
 	v := m.view
-	return v.load.id != noFetch || v.sql.id != noFetch || v.vcpuID != noFetch
+	return v.load.id != noFetch || v.top.id != noFetch || v.vcpuID != noFetch
 }
 
 // cancelPanels cancels the view's calls in flight.
 func (m *Model) cancelPanels() {
 	v := &m.view
-	for _, id := range []*int{&v.load.id, &v.sql.id, &v.vcpuID} {
+	for _, id := range []*int{&v.load.id, &v.top.id, &v.vcpuID} {
 		m.finish(*id) // cancels it, if it is in flight
 		*id = noFetch
 	}
@@ -367,7 +419,8 @@ func (m *Model) cancelPanels() {
 func (m *Model) cancelView() {
 	m.cancelPanels()
 	m.finish(m.view.describeID)
-	m.view.describeID = noFetch
+	m.finish(m.view.dimsID)
+	m.view.describeID, m.view.dimsID = noFetch, noFetch
 	m.view.gen++
 }
 
@@ -388,7 +441,7 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	m.cancelPanels()
 	m.view.load = panel[aws.Load]{id: noFetch}
 	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
-	m.view.sql = panel[aws.Top]{id: noFetch}
+	m.view.top = panel[aws.Top]{id: noFetch}
 	m.view.cursor = 0
 	// A new range starts on the whole chart: its waits, and so what
 	// other means, are the new range's.

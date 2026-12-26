@@ -108,7 +108,7 @@ func osc52(msgs []tea.Msg) (string, bool) {
 	return "", false
 }
 
-func TestTabDoesNothingInTheView(t *testing.T) {
+func TestTabMovesBetweenTabsNotFocus(t *testing.T) {
 	f := fakeDetail()
 	d := open(t, f)
 	if l := line(d.view(), "›"); !strings.Contains(l, "orders") {
@@ -118,14 +118,22 @@ func TestTabDoesNothingInTheView(t *testing.T) {
 	if l := line(d.view(), "›"); !strings.Contains(l, "stock") {
 		t.Fatalf("cursor line after j = %q, want the next statement", l)
 	}
-	before := d.view()
-	d.send(press("tab")) // no focus to move: top SQL is the view's only list
-	if v := d.view(); v != before {
-		t.Errorf("Tab changed the view:\n%s\nwas:\n%s", v, before)
+	// No focus to move: the tab is the view's only list. Tab opens the
+	// next tab and shift+tab comes back, on the first row (spec D5, D21).
+	d.send(press("tab"))
+	d.settleAll()
+	if d.m.view.tab != aws.GroupWaits {
+		t.Fatalf("Tab opened %v, want the waits tab", d.m.view.tab)
 	}
+	d.send(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	d.settleAll()
+	if l := line(d.view(), "›"); d.m.view.tab != aws.GroupSQL || !strings.Contains(l, "orders") {
+		t.Fatalf("after Tab and shift+Tab: tab %v, cursor line %q; want SQL, on the heaviest", d.m.view.tab, l)
+	}
+	d.send(press("j"))
 	d.send(press("k"))
 	if l := line(d.view(), "›"); !strings.Contains(l, "orders") {
-		t.Fatalf("cursor line after Tab and k = %q, want the heaviest again", l)
+		t.Fatalf("cursor line after j and k = %q, want the heaviest again", l)
 	}
 	d.send(press("enter"))
 	d.settleAll()

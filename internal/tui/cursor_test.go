@@ -437,13 +437,15 @@ func TestReadoutOfAPerSecondChartShowsSeconds(t *testing.T) {
 // Every key fits at 160 columns whatever Esc says (back, hide cursor or
 // clear a kept filter); with auto refresh on, its countdown takes a few
 // more.
-func TestKeyBarAt160FitsEveryKeyInEachState(t *testing.T) {
+func TestKeyBarAt170FitsEveryKeyInEachState(t *testing.T) {
+	// 160 and 165 until R2's tab key (spec D20), which a narrower bar
+	// drops first.
 	for _, state := range []string{"back", "cursor", "filter", "auto"} {
 		d := openChart(t)
-		d.resize(160, 40)
+		d.resize(170, 40)
 		switch state {
 		case "auto":
-			d.resize(165, 40)
+			d.resize(175, 40)
 			d.send(press("a"))
 			d.clockAt(4 * time.Second) // past the flash: the freshness at its longest
 			d.send(clockMsg{})
@@ -454,7 +456,7 @@ func TestKeyBarAt160FitsEveryKeyInEachState(t *testing.T) {
 			d.typeText("SEL")
 			d.send(press("enter"))
 		}
-		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "? help") {
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "tab tabs") || !strings.Contains(bar, "? help") {
 			t.Errorf("%s: key bar %q, want every key", state, bar)
 		}
 	}

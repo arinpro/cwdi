@@ -60,8 +60,8 @@ func TestOneWaitListsOnlyStatementsWithLoadInIt(t *testing.T) {
 	if strings.Contains(rows, "UPDATE stock") || !strings.Contains(rows, "SELECT * FROM orders") {
 		t.Errorf("CPU's rows:\n%s\nwant s1 and s3, not s2, which has no CPU load", rows)
 	}
-	if l := line(d.view(), "Top SQL"); !strings.Contains(l, "Top SQL · CPU") || !strings.Contains(l, "2 statements") {
-		t.Errorf("Top SQL's title %q, want it to name CPU and count 2 statements", l)
+	if l := aboutLine(d.view()); !strings.Contains(l, "following wait CPU") || !strings.Contains(l, "2 statements") {
+		t.Errorf("the panel's first line %q, want it to name CPU and count 2 statements (R2 D3)", l)
 	}
 }
 
@@ -143,8 +143,8 @@ func TestTextFilterAppliesOnTopOfTheWait(t *testing.T) {
 	d.send(press("/"))
 	d.typeText("e")
 	d.send(press("enter"))
-	if l := line(d.view(), "Top SQL"); !strings.Contains(l, "of 2") {
-		t.Errorf("Top SQL's title %q, want the filter counted out of CPU's 2 statements", l)
+	if l := aboutLine(d.view()); !strings.Contains(l, "of 2") {
+		t.Errorf("the panel's first line %q, want the filter counted out of CPU's 2 statements", l)
 	}
 }
 
@@ -156,8 +156,8 @@ func TestBackToAllRestoresTheList(t *testing.T) {
 	if len(r) != 3 || !strings.HasPrefix(strings.TrimLeft(r[0], " ›"), "3.00") {
 		t.Errorf("back to all: rows %q, want all three, s1 first with 3.00", r)
 	}
-	if l := line(d.view(), "Top SQL"); strings.Contains(l, "·  CPU") || strings.Contains(l, "Top SQL · ") {
-		t.Errorf("Top SQL's title %q back on all waits, want no wait named", l)
+	if l := aboutLine(d.view()); !strings.Contains(l, "load in AAS") || strings.Contains(l, "CPU") || strings.Contains(l, "following") {
+		t.Errorf("the panel's first line %q back on all waits, want no wait named", l)
 	}
 }
 

@@ -27,6 +27,10 @@ type keyMap struct {
 	// both. Wait and WaitBack step through the waits the chart shows
 	// alone (B19); Wait's help names both.
 	Left, Right, Wait, WaitBack key.Binding
+	// Tab and TabBack step through the instance's tabs, and TabNum opens
+	// one by its fixed number (spec D5); Tab's help names TabBack, and
+	// TabNum shows only in the ? help.
+	Tab, TabBack, TabNum key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -54,6 +58,9 @@ func newKeyMap() keyMap {
 		Right:    key.NewBinding(key.WithKeys("right", "l"), key.WithDisabled()),
 		Wait:     key.NewBinding(key.WithKeys("w"), key.WithHelp("w/W", "wait"), key.WithDisabled()),
 		WaitBack: key.NewBinding(key.WithKeys("W"), key.WithDisabled()),
+		Tab:      key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "tabs"), key.WithDisabled()),
+		TabBack:  key.NewBinding(key.WithKeys("shift+tab"), key.WithDisabled()),
+		TabNum:   key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6", "7"), key.WithHelp("1–7", "a tab"), key.WithDisabled()),
 	}
 }
 
@@ -63,13 +70,15 @@ func newKeyMap() keyMap {
 // the ? help.
 func (k keyMap) ShortHelp() []key.Binding {
 	return []key.Binding{
-		k.Up, k.Open, k.Left, k.Wait, k.Sort, k.Filter, k.Window, k.Zone, k.Copy,
+		k.Up, k.Open, k.Left, k.Wait, k.Sort, k.Filter, k.Tab, k.Window, k.Zone, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
 
 // narrowDrops are the bar's keys in the order a narrow terminal drops
 // them, until the rest fits beside "? more": each stays in the ? help.
+// R2's tab goes first, so any terminal shows the v0.1.0 keys it showed
+// before (spec D20); the tab bar over the panel shows the tabs anyway.
 func (k keyMap) narrowDrops() []key.Binding {
-	return []key.Binding{k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Tab, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }

@@ -100,7 +100,7 @@ type (
 // openDetail shows row's statement: from memory when this session has it,
 // otherwise with at most an ExampleSQL and a SQLText call (AC9, AC12).
 func (m *Model) openDetail(row aws.Row) tea.Cmd {
-	top := m.view.sql.data
+	top := m.view.top.data
 	m.detail = detailState{
 		row: row, id: noFetch, copyID: noFetch, rng: m.rng,
 		waits: slices.Clone(top.Partitions), palette: waitOrder(&m.view), k: m.view.cursor + 1, n: len(m.rows()),

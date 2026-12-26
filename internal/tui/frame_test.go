@@ -101,7 +101,7 @@ func TestChartTakesAboutHalfTheScreen(t *testing.T) {
 	for _, n := range []int{2, 25} {
 		d := open(t, manySQL(n)())
 		d.send(tea.WindowSizeMsg{Width: 160, Height: 45})
-		chart, sql := panelLines(d.view(), "Database load"), panelLines(d.view(), "Top SQL")
+		chart, sql := panelLines(d.view(), "Database load"), panelLines(d.view(), tabPanelTitle)
 		if chart == 0 || sql == 0 {
 			t.Fatalf("with %d statements, a panel is missing:\n%s", n, plain(d.view()))
 		}
@@ -119,7 +119,7 @@ func TestTopSQLFillsItsShareWithFewRows(t *testing.T) {
 	for _, d := range []*driver{few, many} {
 		d.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	}
-	if a, b := panelLines(few.view(), "Top SQL"), panelLines(many.view(), "Top SQL"); a != b {
+	if a, b := panelLines(few.view(), tabPanelTitle), panelLines(many.view(), tabPanelTitle); a != b {
 		t.Errorf("top SQL is %d lines with 2 statements and %d with 25, want its share either way", a, b)
 	}
 	if a, b := panelLines(few.view(), "Database load"), panelLines(many.view(), "Database load"); a != b {
@@ -130,11 +130,14 @@ func TestTopSQLFillsItsShareWithFewRows(t *testing.T) {
 func TestSmallTerminalKeepsBothPanels(t *testing.T) {
 	d := open(t, manySQL(25)())
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
-	chart, sql := panelLines(d.view(), "Database load"), panelLines(d.view(), "Top SQL")
-	// 10: 2 borders, 5 plot rows, the axis's 2 rows and the legend; 4:
-	// 2 borders, the headings and a statement.
-	if chart < minChartLines || sql < 4 {
-		t.Errorf("at 80×24 the chart is %d lines and top SQL %d; want at least %d and 4", chart, sql, minChartLines)
+	chart, sql := panelLines(d.view(), "Database load"), panelLines(d.view(), tabPanelTitle)
+	// 10: 2 borders, 5 plot rows, the axis's 2 rows and the legend; 5:
+	// 2 borders, the first line (R2 D3), the headings and a statement.
+	if chart < minChartLines || sql < 5 {
+		t.Errorf("at 80×24 the chart is %d lines and top SQL %d; want at least %d and 5", chart, sql, minChartLines)
+	}
+	if !strings.Contains(plain(d.view()), "› ") {
+		t.Error("at 80×24 no statement row shows")
 	}
 	if n := len(strings.Split(d.view(), "\n")); n > 24 {
 		t.Errorf("the view is %d lines at 80×24", n)
@@ -326,7 +329,7 @@ func TestChartBoxFillsTheRestWithoutData(t *testing.T) {
 	f.Errs = map[string]error{"Load": errors.New("load failed")}
 	d := open(t, f)
 	lines := strings.Split(plain(d.view()), "\n")
-	chart, sql := panelLines(d.view(), "Database load"), panelLines(d.view(), "Top SQL")
+	chart, sql := panelLines(d.view(), "Database load"), panelLines(d.view(), tabPanelTitle)
 	// The header, its blank line and the breadcrumb on top; the key bar below.
 	if top, bar := 3, 1; chart+sql != len(lines)-top-bar {
 		t.Errorf("chart %d + Top SQL %d lines, want them to fill %d lines:\n%s", chart, sql, len(lines)-top-bar, plain(d.view()))

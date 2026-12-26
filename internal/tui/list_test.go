@@ -418,7 +418,7 @@ func TestEnterOpensInstanceViewAndEscReturns(t *testing.T) {
 	d.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	v := d.view()
-	if !strings.Contains(v, "bravo") || strings.Contains(v, "beta") || !strings.Contains(v, "Top SQL") {
+	if !strings.Contains(v, "bravo") || strings.Contains(v, "beta") || !strings.Contains(plain(v), tabPanelTitle) {
 		t.Errorf("instance view =\n%s\nwant bravo's view (AC5)", v)
 	}
 	d.send(press("esc"))

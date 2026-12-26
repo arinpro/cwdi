@@ -42,6 +42,7 @@ type Insights interface {
 	Top(ctx context.Context, q aws.TopQuery) (aws.Top, error)
 	ExampleSQL(ctx context.Context, q aws.ExampleQuery) (string, error)
 	SQLText(ctx context.Context, q aws.SQLTextQuery) (aws.SQLText, error)
+	Dimensions(ctx context.Context, q aws.DimensionsQuery) aws.Dims
 }
 
 // VCPUs looks up an instance class's vCPU count (ADR 0010).
@@ -118,8 +119,12 @@ type Model struct {
 	rng    timerange.Range // the view's time range; t and T step it
 	utc    bool            // times are shown in UTC, not the local zone (B9)
 	view   viewState
-	detail detailState
-	roles  rolesState
+	// removed are the tabs AWS rejected, by instance resource ID, for the
+	// session (D17); saidByEngine says D16's line was shown.
+	removed      map[string][]aws.Group
+	saidByEngine bool
+	detail       detailState
+	roles        rolesState
 	// examples and texts keep what the SQL detail fetched, in memory only
 	// and for the session (AC12): a digest's heaviest statement in a
 	// window, and a statement's text once Performance Insights has it.
@@ -146,7 +151,7 @@ func New(c Config) *Model {
 		list:    listState{id: noListing},
 		rng:     c.Range,
 		utc:     c.UTC,
-		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, sql: panel[aws.Top]{id: noFetch}, vcpuID: noFetch},
+		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, dimsID: noFetch, vcpuID: noFetch},
 		detail:  detailState{id: noFetch, copyID: noFetch},
 		roles:   rolesState{id: noFetch},
 
@@ -383,7 +388,9 @@ func (m *Model) syncKeys() {
 			m.keys.Up.SetHelp("↑↓", "scroll")
 		}
 	}
-	set(onList || live, &m.keys.Open)
+	// enter opens a statement's detail: only the SQL tab has one.
+	set(onList || (live && m.view.tab == aws.GroupSQL), &m.keys.Open)
+	set(live, &m.keys.Tab, &m.keys.TabBack, &m.keys.TabNum)
 	set(!onList, &m.keys.Return)
 	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
 	set(live && m.view.load.have && anyPoint(m.view.load.data.Total), &m.keys.Left, &m.keys.Right, &m.keys.Wait, &m.keys.WaitBack)
@@ -649,7 +656,7 @@ func (m *Model) freshness(short bool, ago func(time.Duration) string) string {
 		have bool
 		at   time.Time
 		err  error
-	}{{v.load.have, v.load.fetched, v.load.err}, {v.sql.have, v.sql.fetched, v.sql.err}} {
+	}{{v.load.have, v.load.fetched, v.load.err}, {v.top.have, v.top.fetched, v.top.err}} {
 		if !p.have {
 			continue
 		}
@@ -879,6 +886,16 @@ func (m *Model) crumb() string {
 		// doesn't move it.
 		path += sep + m.st.accent.Render(fmt.Sprintf("SQL %d of %d", m.detail.k, m.detail.n))
 	}
+	// The open tab and the cursor's row in it (spec §4), the first part
+	// to give way: the tab bar shows the tab too.
+	var place string
+	if m.screen == screenInstance && m.view.top.have {
+		name := tabInfos[m.view.tab].name
+		if rows := m.rows(); len(rows) > 0 {
+			name += fmt.Sprintf(" %d of %d", min(m.view.cursor+1, len(rows)), len(rows))
+		}
+		place = sep + m.st.accent.Render(name) // the tab, even with no rows
+	}
 	dot := m.st.dim.Render(" · ")
 	engine := strings.TrimSpace(sanitize.String(i.Engine) + " " + sanitize.String(i.EngineVersion))
 	var rest []string
@@ -893,7 +910,7 @@ func (m *Model) crumb() string {
 	if s := sanitize.String(i.Status); s != "" {
 		status = m.st.status(s).Render("●") + " " + m.st.status(s).Render(s)
 	}
-	join := func(withPrefix, withClass bool) string {
+	join := func(withPlace, withPrefix, withClass bool) string {
 		parts := slices.Clone(rest)
 		if withClass && class != "" {
 			parts = append(parts, class)
@@ -905,17 +922,20 @@ func (m *Model) crumb() string {
 		if withPrefix {
 			lead = prefix + path
 		}
+		if withPlace {
+			lead += place
+		}
 		return " " + strings.Join(append([]string{lead}, parts...), dot)
 	}
-	// The class gives way first, then the "instances /" prefix: the role
-	// and the status say more, and the role stays after the longest
-	// identifier at 80 columns (R1b B13).
-	for _, withClass := range []bool{true, false} {
-		if line := join(true, withClass); m.width <= 0 || lipgloss.Width(line) <= m.width {
+	// The tab's place gives way first, then the class, then the
+	// "instances /" prefix: the role and the status say more, and the
+	// role stays after the longest identifier at 80 columns (R1b B13).
+	for _, fit := range [][2]bool{{true, true}, {false, true}, {false, false}} {
+		if line := join(fit[0], true, fit[1]); m.width <= 0 || lipgloss.Width(line) <= m.width {
 			return line
 		}
 	}
-	return truncate(join(false, false), m.width)
+	return truncate(join(false, false, false), m.width)
 }
 
 // rangeText is a fixed range as the header shows it, in the selected zone:

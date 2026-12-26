@@ -338,7 +338,7 @@ func TestTopSQLRowsShowAASAndWaitSplit(t *testing.T) {
 	if !strings.Contains(first, "  3.00 ") || !strings.Contains(second, "  1.00 ") || strings.Contains(v, "%") {
 		t.Errorf("rows %q and %q, want loads 3.00 and 1.00 AAS and no share (R1b B10)", first, second)
 	}
-	if h := line(v, "Top SQL"); !strings.Contains(h, "load in AAS") {
+	if h := aboutLine(v); !strings.Contains(h, "load in AAS") {
 		t.Errorf("view lacks the AAS heading:\n%s", v)
 	}
 	if strings.Index(v, "SELECT * FROM orders") > strings.Index(v, "UPDATE stock") {
@@ -397,13 +397,13 @@ func TestRefreshCancelsTheFetchInFlight(t *testing.T) {
 	waitFor(t, func() bool { return f.Calls("Load") == 1 && f.Calls("Top") == 1 })
 	d.send(press("r"))
 	waitFor(t, func() bool { return f.Cancelled() == 2 })
-	if n := len(d.m.fetches); n != 2 {
-		t.Errorf("%d calls in flight after r, want 2: one per panel (F6)", n)
+	if n := len(d.m.fetches); n != 3 || f.Calls("Dimensions") != 1 {
+		t.Errorf("%d calls in flight after r, %d dimensions calls; want 3, one per panel and the dimensions call r doesn't repeat (F6, D18)", n, f.Calls("Dimensions"))
 	}
 	// The cancelled calls end now, the new ones stay blocked; the old
 	// results must not reach the view.
 	d.quiet()
-	if v := d.view(); strings.Contains(v, "context canceled") || d.m.view.load.id == noFetch || d.m.view.sql.id == noFetch {
+	if v := d.view(); strings.Contains(v, "context canceled") || d.m.view.load.id == noFetch || d.m.view.top.id == noFetch {
 		t.Errorf("a cancelled call's result was taken for the new one's:\n%s", v)
 	}
 	close(f.Block)
@@ -478,7 +478,7 @@ func TestEscLeavesViewAndCancelsItsCalls(t *testing.T) {
 	d.send(press("enter"))
 	waitFor(t, func() bool { return f.Calls("Load") == 1 && f.Calls("Top") == 1 })
 	d.send(press("esc"))
-	waitFor(t, func() bool { return f.Cancelled() == 2 })
+	waitFor(t, func() bool { return f.Cancelled() == 3 }) // load, top SQL and dimensions
 	if d.m.screen != screenList || len(d.m.fetches) != 0 {
 		t.Errorf("after Esc: screen %v with %d calls in flight; want the list and none (AC17)", d.m.screen, len(d.m.fetches))
 	}
@@ -859,7 +859,7 @@ func TestEngineWithoutTopSQLOnlyOnceLoadAnswered(t *testing.T) {
 				t.Fatal("no top SQL answer within 5s")
 			}
 			if done, ok := msg.(fetchDoneMsg); ok {
-				if _, isSQL := done.result.(sqlResult); isSQL {
+				if _, isSQL := done.result.(topResult); isSQL {
 					d.send(msg)
 					break
 				}
@@ -884,7 +884,7 @@ func TestViewBeforeAnySizeDoesNotPanic(t *testing.T) {
 	m := New(testConfig(f))
 	m.listed = true
 	m.openView(viewInst())
-	m.view.sql.settle(someSQL(), nil, testNow)
+	m.view.top.settle(someSQL(), nil, testNow)
 	m.view.load.settle(someLoad(), nil, testNow)
 	_ = m.render() // no WindowSizeMsg yet: height 0
 }

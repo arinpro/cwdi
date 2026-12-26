@@ -53,7 +53,7 @@ func TestBinaryOpensRelativeAndFixedRangesAgainstTheEmulator(t *testing.T) {
 
 	answered := func(s *screen) {
 		t.Helper()
-		waitForText(t, s, "Top SQL")
+		waitForText(t, s, "SQL · waits") // the tab bar, the panel's title since R2
 		waitForText(t, s, "vCPU", "pi:GetResourceMetrics")
 		waitForText(t, s, "no SQL load in this window", "load in AAS ·")
 	}

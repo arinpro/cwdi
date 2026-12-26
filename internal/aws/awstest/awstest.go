@@ -32,6 +32,10 @@ type Fake struct {
 	// LoadResult and TopResult answer Load and Top.
 	LoadResult aws.Load
 	TopResult  aws.Top
+	// TopByTab answers Top for a tab it holds, in place of TopResult, and
+	// TopErrs fails it, after the call is counted.
+	TopByTab map[aws.Group]aws.Top
+	TopErrs  map[aws.Group]error
 	// StatementsResult answers Statements, and DimsResult Dimensions.
 	StatementsResult aws.Top
 	DimsResult       aws.Dims
@@ -211,6 +215,12 @@ func (f *Fake) Top(ctx context.Context, q aws.TopQuery) (aws.Top, error) {
 	f.mu.Unlock()
 	if err := f.enter(ctx, "Top"); err != nil {
 		return aws.Top{}, err
+	}
+	if err := f.TopErrs[q.Tab]; err != nil {
+		return aws.Top{}, err
+	}
+	if t, ok := f.TopByTab[q.Tab]; ok {
+		return t, nil
 	}
 	return f.TopResult, nil
 }

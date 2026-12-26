@@ -132,13 +132,13 @@ Against the same instance with the AWS CLI:
   cancelled and their results dropped.
 
 ### Tabs
-- [ ] **D5** The panel under the chart is titled with a tab bar, `SQL ·
+- [x] **D5** The panel under the chart is titled with a tab bar, `SQL ·
   waits · hosts · users · session types · applications · databases`,
   showing the instance's available tabs, the open one highlighted. `tab`
   and `shift+tab` cycle. `1`–`7` are fixed: `1` SQL, `2` waits, `3`
   hosts, `4` users, `5` session types, `6` applications, `7` databases;
   the number of a hidden tab does nothing, and `?` lists the numbers.
-- [ ] **D6** Every tab lists up to 25 rows by load, each with a bar split
+- [x] **D6** Every tab lists up to 25 rows by load, each with a bar split
   by the current slice and its load in AAS (`<0.01` when small). Columns:
 
   | Tab | Columns |
@@ -151,11 +151,11 @@ Against the same instance with the AWS CLI:
   | applications | application |
   | databases | database |
 
-- [ ] **D7** `s`/`S` sort the open tab (the SQL tab by its v0.1.0
+- [x] **D7** `s`/`S` sort the open tab (the SQL tab by its v0.1.0
   columns; the others by load, then name), `/` filters it by name, and
   `g`/`G` move to the first and last row, as on Top SQL today. A tab
   switch clears the filter text.
-- [ ] **D8** Opening a tab makes one `DescribeDimensionKeys` call; a
+- [x] **D8** Opening a tab makes one `DescribeDimensionKeys` call; a
   refresh makes one, for the open tab only.
 
 ### Scope
@@ -204,12 +204,17 @@ Against the same instance with the AWS CLI:
 - [ ] **D17** If AWS rejects a slice or tab for an instance
   (`InvalidArgumentException`), it's removed for that instance for the
   session with a one-line message: a rejected chart call removes the
-  slice, a rejected top-table call removes the tab. On the SQL tab FB2's
-  retry without statistics comes first; only a rejection of that retry
-  removes the tab. What follows is D21's: a removed slice sends the chart
-  back to Waits, a removed tab opens the lowest-numbered remaining tab.
-  Waits and SQL are never removed: a rejection of them is shown in their
-  panel as v0.1.0 shows any failed call (F3, F4).
+  slice, a rejected top-table call removes the tab when it is that
+  tab's first answer since it opened and the chart's call over the
+  same range has answered without error. AWS refuses other arguments
+  with the same code, such as a range past retention: any other
+  rejection shows in the panel as a failed call does (F4). On the SQL
+  tab FB2's retry without statistics comes first; only a rejection of
+  that retry removes the tab. What follows is D21's: a removed slice
+  sends the chart back to Waits, a removed tab opens the
+  lowest-numbered remaining tab. Waits and SQL are never removed: a
+  rejection of them is shown in their panel as v0.1.0 shows any failed
+  call (F3, F4).
 
 ### Cost and compatibility
 - [ ] **D18** A refresh makes R1b B14's calls (one `GetResourceMetrics`
