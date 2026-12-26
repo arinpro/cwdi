@@ -163,6 +163,33 @@ func TestFakeAnswersStatementsAndDimensionsAndCountsThem(t *testing.T) {
 	}
 }
 
+func TestFakeAnswersBySlice(t *testing.T) {
+	byUser := aws.Load{BySlice: []aws.Series{{Name: "app"}}}
+	usersTop := aws.Top{Partitions: []string{"app"}}
+	rejected := errors.New("rejected")
+	f := &awstest.Fake{LoadResult: aws.Load{BySlice: []aws.Series{{Name: "CPU"}}},
+		LoadBySlice: map[aws.Group]aws.Load{aws.GroupUsers: byUser},
+		LoadErrs:    map[aws.Group]error{aws.GroupHosts: rejected},
+		TopResult:   aws.Top{Partitions: []string{"CPU"}},
+		TopBySlice:  map[aws.Group]aws.Top{aws.GroupUsers: usersTop}}
+	ctx := context.Background()
+	if got, _ := f.Load(ctx, aws.LoadQuery{Slice: aws.GroupUsers}); got.BySlice[0].Name != "app" {
+		t.Errorf("Load(users) = %+v, want LoadBySlice's", got)
+	}
+	if got, _ := f.Load(ctx, aws.LoadQuery{}); got.BySlice[0].Name != "CPU" {
+		t.Errorf("Load(waits) = %+v, want LoadResult", got)
+	}
+	if _, err := f.Load(ctx, aws.LoadQuery{Slice: aws.GroupHosts}); !errors.Is(err, rejected) {
+		t.Errorf("Load(hosts) error = %v, want LoadErrs'", err)
+	}
+	if got, _ := f.Top(ctx, aws.TopQuery{Slice: aws.GroupUsers}); got.Partitions[0] != "app" {
+		t.Errorf("Top(by users) = %+v, want TopBySlice's", got)
+	}
+	if n := f.Calls("Load"); n != 3 {
+		t.Errorf("Calls(Load) = %d, want 3: a failed slice still counts", n)
+	}
+}
+
 func TestFakeAnswersTopByTab(t *testing.T) {
 	hosts := aws.Top{Rows: []aws.Row{{ID: "h1"}}}
 	rejected := errors.New("rejected")
