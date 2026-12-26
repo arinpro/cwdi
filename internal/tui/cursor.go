@@ -43,7 +43,7 @@ type chartGeom struct {
 // ends, and the labels are those of the width drawn.
 func (m *Model) chartGeometry() chartGeom {
 	v := &m.view
-	series, labels := loadSeries(v.load.data)
+	series, labels := seriesOf(v)
 	// All-zero or tiny load keeps a readable scale: the vCPU count, else
 	// one session (FB8).
 	g := chartGeom{spec: chart.Spec{Series: series, Line: float64(v.vcpus), Min: 1}, labels: labels, all: labels, gutter: len("0.00")}
@@ -254,7 +254,7 @@ func (m *Model) stepWait(by int) {
 	if !v.load.have || !anyPoint(v.load.data.Total) {
 		return
 	}
-	_, labels := loadSeries(v.load.data)
+	_, labels := seriesOf(v)
 	// All is one more step in the cycle, after the last and before the
 	// first: index len(labels).
 	k := slices.Index(labels, v.only)

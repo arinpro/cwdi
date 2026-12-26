@@ -103,7 +103,7 @@ func (m *Model) openDetail(row aws.Row) tea.Cmd {
 	top := m.view.top.data
 	m.detail = detailState{
 		row: row, id: noFetch, copyID: noFetch, rng: m.rng,
-		waits: slices.Clone(top.Partitions), palette: waitOrder(&m.view), k: m.view.cursor + 1, n: len(m.rows()),
+		waits: m.sqlWaits(), palette: labelsOf(&m.view).order, k: m.view.cursor + 1, n: len(m.rows()),
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,
@@ -496,7 +496,6 @@ func (m *Model) detailHead(w int) []string {
 // its class, the part before the last : or /, so IO:WalSync is WalSync
 // and synch/sxlock/innodb/hash_table_locks is hash_table_locks.
 func waitName(wait string, narrow bool) string {
-	wait = sanitize.String(wait)
 	if i := strings.LastIndexAny(wait, ":/"); narrow && i >= 0 && i < len(wait)-1 {
 		wait = wait[i+1:]
 	}

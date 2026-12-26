@@ -249,7 +249,7 @@ func (m *Model) loadRows() []aws.Row {
 		if v.only != "other" {
 			return at(slices.Index(waits, v.only))
 		}
-		_, named := loadSeries(v.load.data)
+		_, named := seriesOf(v)
 		rest := r.Total
 		for k, w := range waits {
 			if w != "other" && slices.Contains(named, w) {
@@ -281,13 +281,7 @@ func (m *Model) loadRows() []aws.Row {
 
 // sqlWaits are the waits Top SQL splits its rows' load by, sanitized as
 // the chart's labels are (loadSeries), so the two compare like with like.
-func (m *Model) sqlWaits() []string {
-	waits := make([]string, len(m.view.top.data.Partitions))
-	for k, w := range m.view.top.data.Partitions {
-		waits[k] = sanitize.String(w)
-	}
-	return waits
-}
+func (m *Model) sqlWaits() []string { return labelsOf(&m.view).parts }
 
 // unsplit is the wait the chart names that Top SQL doesn't split its
 // rows by and that the wait shown alone needs, or "". The two calls each
@@ -303,7 +297,7 @@ func (m *Model) unsplit() string {
 		}
 		return ""
 	}
-	_, labels := loadSeries(v.load.data)
+	_, labels := seriesOf(v)
 	for _, l := range labels {
 		if l != "other" && !slices.Contains(waits, l) {
 			return l
@@ -676,7 +670,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		// Names come from AWS: sanitised, then cut to the column (F8).
 		rest += truncate(oneLine(sanitize.String(r.Text)), w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
-		row := lead + m.st.bar(r, p.data.Partitions, top, colours) + rest
+		row := lead + m.st.bar(r, m.sqlWaits(), top, colours) + rest
 		if selected {
 			// The selection fills the row, behind the wait bar's colours.
 			row = m.st.on(m.st.sel, row, w)
@@ -815,7 +809,7 @@ func isKind(err error, k aws.Kind) bool {
 // loadSeries returns the chart's series, the top waits then "other", on
 // the total's time axis, and their labels. A point the total lacks a time
 // for can't be placed, so it's left out.
-func loadSeries(l aws.Load) ([]chart.Series, []string) {
+func loadSeries(l aws.Load, names []string) ([]chart.Series, []string) {
 	at := make(map[int64]int, len(l.Total))
 	for k, p := range l.Total {
 		at[p.Time.UnixNano()] = k
@@ -834,8 +828,8 @@ func loadSeries(l aws.Load) ([]chart.Series, []string) {
 	}
 	series := make([]chart.Series, 0, len(l.BySlice)+1)
 	labels := make([]string, 0, len(l.BySlice)+1)
-	for _, w := range l.BySlice {
-		name := sanitize.String(w.Name)
+	for k, w := range l.BySlice {
+		name := names[k]
 		series = append(series, chart.Series{Label: name, Values: values(w.Points)})
 		labels = append(labels, name)
 	}
@@ -857,27 +851,12 @@ func anyPoint(points []aws.Point) bool {
 // order, then any other wait top SQL names, so a wait has one colour in
 // both panels. Wait names are sanitised, as the labels are.
 func (s styles) waitColours(v *viewState) map[string]lipgloss.Style {
-	return s.coloursFor(waitOrder(v))
+	return s.coloursFor(labelsOf(v).order)
 }
 
-// waitOrder is the order waits take colours in: the chart's waits in
-// stack order, then any other wait top SQL names, sanitised, once each.
-func waitOrder(v *viewState) []string {
-	var order []string
-	seen := map[string]bool{"other": true}
-	add := func(name string) {
-		if name = sanitize.String(name); !seen[name] {
-			seen[name] = true
-			order = append(order, name)
-		}
-	}
-	for _, w := range v.load.data.BySlice {
-		add(w.Name)
-	}
-	for _, w := range v.top.data.Partitions {
-		add(w)
-	}
-	return order
+// seriesOf is v's chart series and their labels (labelsOf).
+func seriesOf(v *viewState) ([]chart.Series, []string) {
+	return loadSeries(v.load.data, labelsOf(v).series)
 }
 
 // coloursFor gives the waits in order the theme's wait colours in turn,
@@ -890,8 +869,8 @@ func (s styles) coloursFor(order []string) map[string]lipgloss.Style {
 	return c
 }
 
-func (s styles) styleFor(c map[string]lipgloss.Style, wait string) lipgloss.Style {
-	if s, ok := c[sanitize.String(wait)]; ok {
+func (s styles) styleFor(c map[string]lipgloss.Style, label string) lipgloss.Style {
+	if s, ok := c[label]; ok {
 		return s
 	}
 	return s.other

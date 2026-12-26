@@ -53,6 +53,9 @@ type viewState struct {
 	// top is the open tab's rows, tab that tab (spec D5).
 	top panel[aws.Top]
 	tab aws.Group
+	// slice is what the chart and the rows are split by: zero is Waits,
+	// as LoadQuery's is (spec D1).
+	slice aws.Group
 	// dims are the instance's dimensions once dimsID, their call, has
 	// answered: the tabs it offers (D16).
 	dims   aws.Dims
@@ -243,7 +246,7 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		if r.err == nil {
 			v.loadBounds = r.bounds
 		}
-		if _, labels := loadSeries(v.load.data); v.only != "" && !slices.Contains(labels, v.only) {
+		if _, labels := seriesOf(v); v.only != "" && !slices.Contains(labels, v.only) {
 			// The refresh no longer names it: all again, the row cursor
 			// kept on its statement as w/W keep it.
 			id := m.cursorRow()
