@@ -204,12 +204,17 @@ Against the same instance with the AWS CLI:
 - [ ] **D17** If AWS rejects a slice or tab for an instance
   (`InvalidArgumentException`), it's removed for that instance for the
   session with a one-line message: a rejected chart call removes the
-  slice, a rejected top-table call removes the tab. On the SQL tab FB2's
-  retry without statistics comes first; only a rejection of that retry
-  removes the tab. What follows is D21's: a removed slice sends the chart
-  back to Waits, a removed tab opens the lowest-numbered remaining tab.
-  Waits and SQL are never removed: a rejection of them is shown in their
-  panel as v0.1.0 shows any failed call (F3, F4).
+  slice, a rejected top-table call removes the tab when it is that
+  tab's first answer since it opened and the chart's call over the
+  same range has answered without error. AWS refuses other arguments
+  with the same code, such as a range past retention: any other
+  rejection shows in the panel as a failed call does (F4). On the SQL
+  tab FB2's retry without statistics comes first; only a rejection of
+  that retry removes the tab. What follows is D21's: a removed slice
+  sends the chart back to Waits, a removed tab opens the
+  lowest-numbered remaining tab. Waits and SQL are never removed: a
+  rejection of them is shown in their panel as v0.1.0 shows any failed
+  call (F3, F4).
 
 ### Cost and compatibility
 - [ ] **D18** A refresh makes R1b B14's calls (one `GetResourceMetrics`
