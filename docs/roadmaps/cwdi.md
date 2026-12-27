@@ -48,6 +48,10 @@ shows, as far as it can be read:
 - **Line view of the load chart.** Stacked lines in character cells overlap
   and read worse than bars; a line for the total load alone is possible.
 - **A calendar for the absolute range**, beside the typed fields.
+- **Charts drawn as pixels** where the terminal supports it (the kitty,
+  iTerm2 and Sixel graphics protocols), for lines like the console's.
+  R3 draws them with Braille characters, which every terminal can show
+  and which stay the fallback.
 - **Windows terminals.**
 
 ## Not planned

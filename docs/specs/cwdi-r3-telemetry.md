@@ -1,0 +1,149 @@
+# Spec: cwdi R3, telemetry
+
+- Status: Draft
+- Roadmap: `docs/roadmaps/cwdi.md`, release R3
+- Builds on: `docs/specs/cwdi-load-and-top-sql.md` (R1),
+  `docs/specs/cwdi-r1b-console-parity.md` (R1b) and
+  `docs/specs/cwdi-r2-slice-and-drill.md` (R2)
+- Tracking issue: #51
+- ADRs: to be listed once the open topics below are settled
+
+This draft records the decisions made so far. Sections marked
+*Pending* are still being discussed, one question at a time.
+
+## 1. Problem and users
+
+The users are R1's: engineers and DBAs who already have AWS credentials
+and live in a terminal, usually in the middle of an incident on an RDS or
+Aurora instance.
+
+After R2, cwdi answers "what is the database waiting on, which SQL causes
+it, and who runs it?". It doesn't answer "what was the host doing at the
+time?": CPU, memory, disk and network, and the database's own counters
+(connections, transactions, cache hits, deadlocks). Nor does it show what
+happened to the instance (a failover, a reboot, a parameter change). For
+these, users still open the console's **Database Telemetry** tab.
+
+### The console, as observed
+
+On one instance per engine in Database Insights standard mode
+(us-east-1, 2026-12-28; Performance Insights on, Enhanced Monitoring off
+on all of them):
+
+- **Database Telemetry** has five tabs: Metrics, Logs, Slow SQL Queries,
+  Events and OS Processes. In standard mode, Logs, Slow SQL Queries,
+  Events and OS Processes say "You need to onboard to Database Insights
+  Advanced". The RDS console still shows events, the process list and
+  logs for the same instance, and the APIs behind them answer in
+  standard mode, so by the roadmap's rule they are not Advanced-only.
+- **Metrics** is a grid of line-chart widgets, three across, each with a
+  title naming its unit, a y axis, a time axis and a legend naming each
+  series. The dashboard can be customised (Create widget, Reset
+  dashboard). An empty widget says "No data available within the time
+  range."
+- **The default widgets differ by engine**, in number and in source:
+
+| Engine (as observed) | Widgets | From CloudWatch |
+|---|---|---|
+| RDS PostgreSQL 18.3 | 19 | 9 |
+| RDS MySQL 8.4 and MariaDB | 23 | 10 |
+| Aurora MySQL 3.10 (reader) | 21 | about 16 |
+| Aurora PostgreSQL 17.9 (reader) | 18 | 3 |
+| Oracle SE2 19c | 14 | 6 |
+| SQL Server Express 2019 | 13 | 2 |
+
+  The rest come from Performance Insights' `os.*` and `db.*` counters.
+  A widget's title doesn't fix its source: "EBS I/O operations" is
+  CloudWatch's ReadIOPS and WriteIOPS on MySQL and Performance Insights'
+  `os.diskIO.*` on Oracle. SQL Server's OS counters are Windows ones
+  (`os.disks.*`, `os.memory.physAvailKb`) and it has no CPU total.
+  Oracle's and SQL Server's counter names contain spaces
+  (`db.SQL Statistics.Batch Requests`). The full lists, widget by widget,
+  go in the engine table (§4).
+- **No replica-lag widget** on either Aurora reader by default.
+- **The OS counters arrive without Enhanced Monitoring** on every engine
+  above, `os.general.numVCPUs` included. ADR 0010 assumed they need it.
+
+## 2. Goals and non-goals
+
+### Goals (agreed so far)
+
+1. **Where it lives.** A key switches the panel under the load chart
+   between **Load analysis** (R2's top tables) and **Telemetry**, which
+   has two tabs, **Metrics** and **Events**, as the console's Database
+   Telemetry tab does. Nothing for Telemetry is fetched until it opens.
+2. **Which metrics.** The console's default Metrics widgets for the
+   instance's engine: the same titles, series and sources (Performance
+   Insights or CloudWatch), for the load chart's window.
+3. **How they're drawn.** A grid of small line charts, as many across as
+   the terminal's width allows (three at about 120 columns), scrolling
+   for the rest. Each chart has its title (with a mark on those from
+   CloudWatch, which are billed per metric), y labels at the top, middle
+   and bottom of its range, the time axis, and a coloured legend, one
+   colour per series. Lines are drawn with Braille characters: each
+   character cell holds a 2×4 grid of dots, so a chart 27 columns by
+   5 rows has 54×20 points, and several series can overlay. The load
+   chart's cursor shows as a column in every chart.
+4. **A fallback for fonts without Braille.** A setting draws each chart
+   with block characters instead: single-series widgets as filled bars,
+   multi-series ones one series at a time.
+5. **One chart in full.** Enter on a chart opens it full size, in the
+   load chart's columns, with each series' value at the cursor, its
+   minimum and its maximum.
+
+### Non-goals
+
+- **Pixel-accurate lines.** A terminal draws characters on a grid, so
+  any text chart approximates the console's line; Braille is the closest
+  that works in every terminal. Charts drawn as pixels (the kitty, iTerm2
+  and Sixel graphics protocols) are a later option, on the roadmap's
+  "Decided later" list.
+- **Customising the dashboard** (Create widget, Reset dashboard): cwdi
+  shows the defaults.
+- **Box-drawing lines** (`─╭╯`): solid, but 5 heights per chart against
+  Braille's 20, and overlapping series hide each other (compared on the
+  design canvas, 2026-12-28).
+- Logs, the process list and slow SQL: R3b and R5.
+
+## 3. Behaviour and acceptance criteria
+
+*Pending.* Settled so far, to be numbered with the rest:
+
+- Opening Telemetry fetches its metrics; switching back to Load analysis
+  doesn't.
+- Every chart covers the load chart's window, and its cursor column is
+  the load chart's.
+- A widget with no data says so, as the console does.
+- Widget titles, series and sources match the engine table for the
+  instance's engine.
+
+## 4. Interfaces
+
+*Pending:* keys, the fallback setting, the engine table (widget by
+widget, from the observation notes), the AWS calls and the IAM policy.
+
+## 5. Failure modes and edge cases
+
+*Pending:* missing `cloudwatch:GetMetricData`, instances without
+Performance Insights, an engine or version not in the table.
+
+## 6. Threat model
+
+*Pending.*
+
+## 7. Open questions
+
+1. **Events:** the list's columns, and how they're marked on the time
+   axis.
+2. **Refresh and cost:** when metrics are fetched again, at what period,
+   and how the CloudWatch cost per engine is stated (Aurora MySQL's
+   defaults hold about 16 CloudWatch metrics, SQL Server's 2).
+3. **Permissions:** whether `cloudwatch:GetMetricData` (and
+   `rds:DescribeEvents`) are optional, and what shows without them.
+4. **ADR 0010:** the OS counters, `os.general.numVCPUs` included, came
+   without Enhanced Monitoring on every engine observed. Whether cwdi
+   stops calling EC2 for the vCPU count is an ADR decision.
+5. **Replica lag:** the roadmap lists it, but the console shows no
+   replica-lag widget by default on Aurora readers. An RDS read replica
+   wasn't observed: RDS refuses to create one when RDS manages the
+   source's master password.
