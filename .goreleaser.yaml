@@ -57,6 +57,30 @@ signs:
     artifacts: checksum
     output: true
 
+# The Homebrew cask (#36): `brew install arinpro/tap/cwdi`, macOS and
+# Linux. GoReleaser only renders it: the release workflow pushes it to the
+# tap with scripts/publish_cask.sh once the release is public, since the
+# release is a draft until then and its downloads don't work yet.
+homebrew_casks:
+  - repository:
+      owner: arinpro
+      name: homebrew-tap
+    skip_upload: true
+    homepage: https://github.com/arinpro/cwdi
+    description: Terminal UI for CloudWatch Database Insights on RDS and Aurora
+    binaries: [cwdi]
+    # cwdi isn't notarized by Apple, so macOS would refuse to run a binary
+    # Homebrew downloaded (it marks cask downloads as quarantined). Lift
+    # the mark from cwdi alone; Homebrew has already checked its sha256.
+    # install_steps is Homebrew's steps language (run, on_macos), not
+    # Ruby; {{ .StagedPath }} renders as Homebrew's {{staged_path}}.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/cwdi"]
+          end
+
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot.{{ .ShortCommit }}"
 

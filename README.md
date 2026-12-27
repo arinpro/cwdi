@@ -61,6 +61,7 @@ API calls, and their cost, few and predictable.
 
 | Method | Command |
 |---|---|
+| Homebrew | `brew install arinpro/tap/cwdi` (macOS and Linux; from v0.1.2) |
 | Binary | Download from [Releases](https://github.com/arinpro/cwdi/releases) (macOS and Linux, amd64 and arm64) |
 | Go | `go install github.com/arinpro/cwdi/cmd/cwdi@latest` (Go 1.26 or later) |
 | From source | `make build`, then `bin/cwdi` |
