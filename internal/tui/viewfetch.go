@@ -65,6 +65,8 @@ type viewState struct {
 	// keep is the tab and slice waiting for the dimensions, or nil; no
 	// panel's call starts until they answer.
 	keep *kept
+	// tabHeld is a tab's first refusal waiting for the chart's answer.
+	tabHeld bool
 	// dims are the instance's dimensions once dimsID, their call, has
 	// answered: the tabs it offers (D16).
 	dims   aws.Dims
@@ -141,6 +143,9 @@ func (m *Model) openView(i aws.Instance) tea.Cmd {
 	// The last view's tab and slice are kept if this instance has them
 	// (D21); the scope, w, the filter and the cursors start afresh.
 	tab, slice := m.view.tab, m.view.slice
+	// The last chart's clean answer over this range is D17's evidence
+	// that a kept slice's refusal is the slice's.
+	clean := m.view.load.have && m.view.load.err == nil
 	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
 		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1}
 	m.notice = ""
@@ -157,16 +162,22 @@ func (m *Model) openView(i aws.Instance) tea.Cmd {
 		// Whether the instance has them is the dimensions' to say: they
 		// go first, and their answer starts the panels' calls. The AWS
 		// layer keeps an instance's answer, so a reopen waits for no call.
-		v.keep = &kept{tab: tab, slice: slice}
+		v.keep = &kept{tab: tab, slice: slice, clean: clean}
 		v.tab, v.slice = aws.GroupSQL, aws.GroupWaits
+		m.syncKeys()
 		return tea.Batch(m.fetchDims(), m.tick())
 	}
-	return tea.Batch(m.refreshView(), m.fetchDims(), m.tick())
+	cmd := m.refreshView()
+	v.sliceProbe = clean && v.slice != aws.GroupWaits
+	return tea.Batch(cmd, m.fetchDims(), m.tick())
 }
 
 // kept is the tab and slice a view opened with keeps once its instance's
 // dimensions say it has them (D21).
-type kept struct{ tab, slice aws.Group }
+type kept struct {
+	tab, slice aws.Group
+	clean      bool // the last view's chart answered without error
+}
 
 // fetchDims asks which dimensions the open instance has (D16): once an
 // open, alongside the panels' calls, so opening is no slower. The AWS
@@ -288,6 +299,12 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		if r.err == nil {
 			v.loadBounds = r.bounds
 		}
+		if v.tabHeld {
+			v.tabHeld = false
+			if r.err == nil {
+				return m.rejectTab() // D17: the range is fine, so the tab isn't
+			}
+		}
 		if _, labels := seriesOf(v); v.only != "" && !slices.Contains(labels, v.only) {
 			// The refresh no longer names it: all again, the row cursor
 			// kept on its statement as w/W keep it.
@@ -323,6 +340,12 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			v.top.id = noFetch
 			return m.rejectTab() // D17; SQL's and waits' show as any failure
 		}
+		if id == v.top.id && r.err != nil && aws.Rejected(r.err) && v.tab != aws.GroupSQL && v.tab != aws.GroupWaits &&
+			v.slice == aws.GroupWaits && !v.top.have && !v.load.have && v.load.id != noFetch {
+			// A view opened on a kept tab asks for both at once: the
+			// chart's answer decides whose refusal this is.
+			v.tabHeld = true
+		}
 		if id == v.top.id {
 			at := m.cursorRow()
 			v.top.settle(r.top, r.err, m.cfg.Now())
@@ -346,7 +369,9 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 				v.slice = k.slice
 			}
 			m.syncKeys()
-			return m.refreshView()
+			cmd := m.refreshView()
+			v.sliceProbe = k.clean && v.slice != aws.GroupWaits
+			return cmd
 		}
 		m.syncKeys()
 	case vcpuResult:

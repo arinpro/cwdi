@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/arinpro/cwdi/internal/aws"
@@ -51,11 +53,11 @@ func (m *Model) setScope(s *scoped) tea.Cmd {
 
 // restartChart cancels the chart's call and starts it again from empty,
 // as its series are another scope's or slice's: over the range the last
-// refresh asked for, so it matches the rows. A slice probe and the vCPU
-// question in flight carry over to the new call (D17, D4).
+// refresh asked for, so it matches the rows. The vCPU question in flight
+// carries over to the new call (D4); a slice probe doesn't, as a scoped
+// refusal, or one just after, may be the scope's (D17).
 func (m *Model) restartChart() tea.Cmd {
 	v := &m.view
-	probe := v.sliceProbe
 	asking := v.askedLoad && v.load.id != noFetch
 	m.finish(v.load.id)
 	v.load = panel[aws.Load]{id: noFetch}
@@ -64,9 +66,7 @@ func (m *Model) restartChart() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	cmd := m.fetchLoad(b)
-	v.sliceProbe = probe
-	return cmd
+	return m.fetchLoad(b)
 }
 
 // scopeText is the scope line: the row's kind and name, its Support ID
@@ -78,17 +78,10 @@ func (m *Model) scopeText() string {
 	if s.row.SupportID != "" {
 		text += " · " + sanitize.String(s.row.SupportID)
 	}
-	if v.top.have && s.tab == v.tab {
-		listed := false
-		for _, r := range v.top.data.Rows {
-			if rowKey(r) == rowKey(s.row) {
-				listed = true
-				break
-			}
-		}
-		if !listed {
-			text += " · not in this range's top 25"
-		}
+	// A scope is set on a listed row and goes with its tab, so the rows
+	// are its tab's.
+	if !slices.ContainsFunc(v.top.data.Rows, func(r aws.Row) bool { return rowKey(r) == rowKey(s.row) }) {
+		text += " · not in this range's top 25"
 	}
 	return text
 }

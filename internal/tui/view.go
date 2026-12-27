@@ -491,7 +491,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), errorText(p.err))
 	var out []string
 	if v.scope != nil {
-		out = append(out, truncate(m.st.accent.Render(m.scopeText()), w)) // D9
+		out = append(out, m.st.accent.Render(m.scopeText())) // D9; box cuts it to fit
 	}
 	if status != "" {
 		out = append(out, status)
@@ -679,7 +679,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	for k, r := range rows[start : start+room] {
 		selected := start+k == v.cursor
 		marker := "  "
-		isScope := v.scope != nil && v.scope.tab == v.tab && rowKey(v.scope.row) == rowKey(r)
+		isScope := v.scope != nil && rowKey(v.scope.row) == rowKey(r)
 		switch {
 		case selected && isScope:
 			marker = "›◆"

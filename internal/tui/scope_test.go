@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -167,6 +168,10 @@ func TestHostsScopeBySupportID(t *testing.T) {
 	}
 	if v := plain(d.view()); !strings.Contains(v, "›◆") {
 		t.Errorf("the scoped row isn't marked:\n%s", v)
+	}
+	d.key("k")
+	if l := line(plain(d.view()), "◆ "); l == "" {
+		t.Errorf("the scoped row isn't marked once the cursor leaves it")
 	}
 	d.key("k")
 	d.key("space") // the other Unknown: moves, not clears
@@ -382,5 +387,205 @@ func TestKeptTabWaitsForTheDimensions(t *testing.T) {
 	d.settleAll()
 	if q := f.LastTopQuery(); q.Tab != aws.GroupUsers || f.Calls("Top")-tops != 1 {
 		t.Errorf("after the dimensions: tab query %+v, %d calls; want users, 1", q, f.Calls("Top")-tops)
+	}
+}
+
+func TestSpaceWorksWhenTheRowsAnswerAfterTheChart(t *testing.T) {
+	d, f := openSlices(t, aws.GroupHosts)
+	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{{ID: "", Total: 2}, {ID: "10.0.0.9", Text: "10.0.0.9", Total: 1}}}
+	d.key("3")
+	if d.m.keys.Scope.Enabled() {
+		t.Fatalf("space offered on a row with no name")
+	}
+	d.key("j") // a named row
+	if !d.m.keys.Scope.Enabled() {
+		t.Errorf("space not offered on a named row after j")
+	}
+	d.key("space")
+	if f.LastLoadQuery().Scope.Key != "10.0.0.9" {
+		t.Errorf("space on 10.0.0.9 scoped %+v", f.LastLoadQuery().Scope)
+	}
+}
+
+func TestSpaceOfferedOnceTheRowsArrive(t *testing.T) {
+	d, f := openSlices(t, aws.GroupHosts)
+	f.TopByTab[aws.GroupHosts] = aws.Top{}
+	d.key("3") // no rows: space is off
+	f.TopByTab[aws.GroupHosts] = hostsTop()
+	d.key("r")
+	if !d.m.keys.Scope.Enabled() {
+		t.Errorf("space not offered once the rows arrived")
+	}
+}
+
+func TestScopedRefusalDoesNotRemoveTheSlice(t *testing.T) {
+	d, f := openSlices(t, aws.GroupUsers)
+	f.Block = make(chan struct{})
+	d.send(press("b")) // by SQL, probing
+	waitFor(t, func() bool { return f.Calls("Load") == 2 })
+	f.LoadErrs = map[aws.Group]error{aws.GroupSQL: rejected} // the scope's refusal, say
+	d.send(press("space"))
+	waitFor(t, func() bool { return f.Cancelled() >= 1 })
+	close(f.Block)
+	d.settleAll()
+	if d.m.view.slice != aws.GroupSQL || len(d.m.slices()) != 3 {
+		t.Errorf("slice %v, offered %v; want SQL kept: a scoped call's refusal may be the scope's", d.m.view.slice, d.m.slices())
+	}
+	d.key("esc") // unscoped: the chart answers by SQL again
+	f.LoadErrs = nil
+	d.key("r")
+	f.LoadErrs = map[aws.Group]error{aws.GroupUsers: rejected}
+	d.key("space") // scoped again
+	d.key("b")     // by user, while scoped
+	if d.m.view.slice != aws.GroupUsers || len(d.m.slices()) != 3 {
+		t.Errorf("slice %v, offered %v; want users kept: the slice changed while scoped", d.m.view.slice, d.m.slices())
+	}
+}
+
+func TestKeptSliceRefusedOnTheNextInstanceIsRemoved(t *testing.T) {
+	f := twoViews([]aws.Group{aws.GroupUsers}, aws.GroupUsers)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("b")
+	d.key("b") // by user
+	f.LoadErrs = map[aws.Group]error{aws.GroupUsers: rejected}
+	openSecond(d)
+	if d.m.view.slice != aws.GroupWaits || slices.Contains(d.m.slices(), aws.GroupUsers) {
+		t.Errorf("db-2 by %v, offered %v; want users removed and waits open (D17)", d.m.view.slice, d.m.slices())
+	}
+}
+
+func TestKeptTabRefusedOnTheNextInstanceIsRemoved(t *testing.T) {
+	f := twoViews([]aws.Group{aws.GroupHosts}, aws.GroupHosts)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("3") // hosts
+	f.TopErrs = map[aws.Group]error{aws.GroupHosts: rejected}
+	openSecond(d)
+	if d.m.view.tab != aws.GroupSQL || slices.Contains(d.m.offered(), aws.GroupHosts) {
+		t.Errorf("db-2 on %v, offered %v; want hosts removed and SQL open (D17)", d.m.view.tab, d.m.offered())
+	}
+}
+
+func TestKeysWaitForTheDimensions(t *testing.T) {
+	f := twoViews([]aws.Group{aws.GroupUsers}, aws.GroupUsers)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("4")
+	for d.m.screen != screenList {
+		d.key("esc")
+	}
+	d.key("j")
+	f.Block = make(chan struct{})
+	d.send(press("enter"))
+	waitFor(t, func() bool { return d.m.view.keep != nil })
+	d.send(press("1"))
+	d.send(press("b"))
+	if d.m.view.tab != aws.GroupSQL || d.m.view.slice != aws.GroupWaits || d.m.keys.Tab.Enabled() {
+		t.Errorf("keys acted before the dimensions answered: tab %v, slice %v", d.m.view.tab, d.m.view.slice)
+	}
+	close(f.Block)
+	d.settleAll()
+	if d.m.view.tab != aws.GroupUsers || !d.m.keys.Tab.Enabled() {
+		t.Errorf("after the dimensions: tab %v, keys on %v; want users and the keys back", d.m.view.tab, d.m.keys.Tab.Enabled())
+	}
+}
+
+func TestScopeChangeAsksNoVCPUCount(t *testing.T) {
+	i := viewInst()
+	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
+	f := slicesFake(aws.GroupUsers)
+	f.Pages = [][]aws.Instance{{i}}
+	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
+	d := open(t, f)
+	d.resize(140, 40)
+	lookups := f.Calls("ForClass")
+	d.key("space")
+	if f.LastLoadQuery().WithVCPUs || f.Calls("ForClass") != lookups {
+		t.Errorf("a scope change asked for the vCPU count again (D4)")
+	}
+}
+
+func TestScopeBeforeTheFirstChartKeepsAskingTheVCPUCount(t *testing.T) {
+	i := viewInst()
+	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
+	f := slicesFake(aws.GroupUsers)
+	f.Pages = [][]aws.Instance{{i}}
+	d := open(t, f)
+	d.resize(140, 40)
+	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
+	f.Block = make(chan struct{})
+	d.send(press("r"))
+	waitFor(t, func() bool { return f.Calls("Load") == 2 })
+	d.send(press("space")) // cancels the call that asked
+	close(f.Block)
+	d.settleAll()
+	if d.m.view.vcpus != 2 {
+		t.Errorf("vCPUs %d after space before the chart answered, want 2", d.m.view.vcpus)
+	}
+}
+
+func TestAnotherInstanceKeepsASliceUnderTheSQLTab(t *testing.T) {
+	f := twoViews([]aws.Group{aws.GroupUsers}, aws.GroupUsers)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("b")
+	d.key("b") // by user, on the SQL tab
+	for d.m.screen != screenList {
+		d.key("esc")
+	}
+	d.key("j")
+	dims, loads := f.Calls("Dimensions"), f.Calls("Load")
+	f.Block = make(chan struct{})
+	d.send(press("enter"))
+	waitFor(t, func() bool { return f.Calls("Dimensions") == dims+1 })
+	d.quiet()
+	if n := f.Calls("Load") - loads; n != 0 {
+		t.Errorf("%d chart calls before the dimensions answered, want none (D21)", n)
+	}
+	close(f.Block)
+	d.settleAll()
+	if d.m.view.slice != aws.GroupUsers || f.LastLoadQuery().Slice != aws.GroupUsers {
+		t.Errorf("db-2 by %v, want users kept", d.m.view.slice)
+	}
+}
+
+func TestAnotherInstanceWithoutTheSliceOpensByWaits(t *testing.T) {
+	f := twoViews(nil, aws.GroupUsers)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("b")
+	d.key("b") // by user, on the SQL tab
+	openSecond(d)
+	if d.m.view.slice != aws.GroupWaits || f.LastLoadQuery().ResourceID != "db-RES2" || f.LastLoadQuery().Slice != 0 {
+		t.Errorf("db-2 by %v, want waits", d.m.view.slice)
+	}
+}
+
+func TestNarrowKeyBarDropsSpaceFirst(t *testing.T) {
+	d, _ := openSlices(t, aws.GroupUsers)
+	for w := 194; w > 150; w-- {
+		d.resize(w, 40)
+		bar := plain(lastLine(d.view()))
+		if strings.Contains(bar, "space scope") {
+			continue
+		}
+		if !strings.Contains(bar, "tab tabs") || !strings.Contains(bar, "b/B slice") {
+			t.Errorf("at %d columns the bar %q lost tab or b/B with space, or before it", w, bar)
+		}
+		return
+	}
+	t.Errorf("space scope never dropped")
+}
+
+func TestScopeLineFitsTheWidth(t *testing.T) {
+	d, f := openSlices(t, aws.GroupHosts)
+	long := strings.Repeat("h", 300)
+	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{{ID: long, Text: long, Total: 1}}}
+	d.resize(100, 30)
+	d.key("3")
+	d.key("space")
+	if l := scopeLine(d); !strings.Contains(l, "h…") || len([]rune(l)) > 100 {
+		t.Errorf("scope line %d cells at 100 columns, want it cut with …", len([]rune(l)))
 	}
 }

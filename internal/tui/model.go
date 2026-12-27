@@ -352,7 +352,9 @@ func (m *Model) setScreen(s screen) {
 // offers r only while it lacks text.
 func (m *Model) syncKeys() {
 	onList, onView, onSQL := m.screen == screenList, m.screen == screenInstance, m.screen == screenSQL
-	live := onView && m.view.inst.PIEnabled
+	// Until the dimensions say which tab and slice a view keeps, its keys
+	// wait: a choice made sooner would be overwritten (D21).
+	live := onView && m.view.inst.PIEnabled && m.view.keep == nil
 	set := func(on bool, bs ...*key.Binding) {
 		for _, b := range bs {
 			b.SetEnabled(on)
