@@ -90,6 +90,12 @@ on all of them):
 5. **One chart in full.** Enter on a chart opens it full size, in the
    load chart's columns, with each series' value at the cursor, its
    minimum and its maximum.
+6. **Events, as the console lists them.** The Events tab lists the RDS
+   events in the load chart's window: time, severity, category and the
+   event's note, as the console's Events tab does. Nothing is marked on
+   the charts, as in the console. Enter on an event moves the load
+   chart's cursor to its minute, so the load, top SQL and metrics show
+   that moment; this one key goes beyond the console.
 
 ### Non-goals
 
@@ -103,6 +109,10 @@ on all of them):
 - **Box-drawing lines** (`─╭╯`): solid, but 5 heights per chart against
   Braille's 20, and overlapping series hide each other (compared on the
   design canvas, 2026-12-28).
+- **Event marks on the time axis.** The list already gives each event's
+  time, and the console marks nothing; marks would also crowd a long
+  window (daily backups over 7 days). On the roadmap's "Decided later"
+  list.
 - Logs, the process list and slow SQL: R3b and R5.
 
 ## 3. Behaviour and acceptance criteria
@@ -114,6 +124,8 @@ on all of them):
 - Every chart covers the load chart's window, and its cursor column is
   the load chart's.
 - A widget with no data says so, as the console does.
+- Events cover the load chart's window; Enter on one moves the cursor to
+  its minute.
 - Widget titles, series and sources match the engine table for the
   instance's engine.
 
@@ -133,17 +145,15 @@ Performance Insights, an engine or version not in the table.
 
 ## 7. Open questions
 
-1. **Events:** the list's columns, and how they're marked on the time
-   axis.
-2. **Refresh and cost:** when metrics are fetched again, at what period,
+1. **Refresh and cost:** when metrics are fetched again, at what period,
    and how the CloudWatch cost per engine is stated (Aurora MySQL's
    defaults hold about 16 CloudWatch metrics, SQL Server's 2).
-3. **Permissions:** whether `cloudwatch:GetMetricData` (and
+2. **Permissions:** whether `cloudwatch:GetMetricData` (and
    `rds:DescribeEvents`) are optional, and what shows without them.
-4. **ADR 0010:** the OS counters, `os.general.numVCPUs` included, came
+3. **ADR 0010:** the OS counters, `os.general.numVCPUs` included, came
    without Enhanced Monitoring on every engine observed. Whether cwdi
    stops calling EC2 for the vCPU count is an ADR decision.
-5. **Replica lag:** the roadmap lists it, but the console shows no
+4. **Replica lag:** the roadmap lists it, but the console shows no
    replica-lag widget by default on Aurora readers. An RDS read replica
    wasn't observed: RDS refuses to create one when RDS manages the
    source's master password.
