@@ -43,6 +43,7 @@ type Insights interface {
 	ExampleSQL(ctx context.Context, q aws.ExampleQuery) (string, error)
 	SQLText(ctx context.Context, q aws.SQLTextQuery) (aws.SQLText, error)
 	Dimensions(ctx context.Context, q aws.DimensionsQuery) aws.Dims
+	Statements(ctx context.Context, q aws.StatementsQuery) (aws.Top, error)
 }
 
 // VCPUs looks up an instance class's vCPU count (ADR 0010).
@@ -176,6 +177,7 @@ func (m *Model) Init() tea.Cmd {
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
+	cmd = tea.Batch(cmd, m.shownAgain())
 	// Some keys' offers follow state a key press doesn't change, such as
 	// a listing ending, so they're brought up to date after every message.
 	m.syncKeys()
@@ -397,8 +399,9 @@ func (m *Model) syncKeys() {
 	// enter opens a statement's detail: only the SQL tab has one.
 	set(onList || (live && m.view.tab == aws.GroupSQL), &m.keys.Open)
 	set(live, &m.keys.Tab, &m.keys.TabBack, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
-	rows := m.rows()
-	set(live && m.view.cursor < len(rows) && rows[m.view.cursor].ID != "", &m.keys.Scope)
+	l, ok := m.lineAt()
+	set(live && ok && scopable(l), &m.keys.Scope)
+	set(live && ok && (expandable(&m.view, l) || collapsible(&m.view, l)), &m.keys.Expand)
 	m.keys.Wait.SetHelp("w/W", sliceInfos[m.view.slice].short) // w follows the slice's series (D3)
 	set(!onList, &m.keys.Return)
 	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
@@ -901,7 +904,7 @@ func (m *Model) crumb() string {
 	if m.screen == screenInstance && m.view.top.have {
 		name := tabInfos[m.view.tab].name
 		if rows := m.rows(); len(rows) > 0 {
-			name += fmt.Sprintf(" %d of %d", min(m.view.cursor+1, len(rows)), len(rows))
+			name += fmt.Sprintf(" %d of %d", min(m.digestNumber(), len(rows)), len(rows))
 		}
 		place = sep + m.st.accent.Render(name) // the tab, even with no rows
 	}

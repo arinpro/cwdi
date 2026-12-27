@@ -28,11 +28,11 @@ func (s *scoped) query() aws.Scope {
 // scope when that row is the scoped one (D9).
 func (m *Model) toggleScope() tea.Cmd {
 	v := &m.view
-	rows := m.rows()
-	if v.cursor >= len(rows) || rows[v.cursor].ID == "" {
-		return nil // AWS refuses an empty filter (aws.ErrInvalidScope)
+	l, ok := m.lineAt()
+	if !ok || !scopable(l) {
+		return nil
 	}
-	row := rows[v.cursor]
+	row := l.row
 	if v.scope != nil && rowKey(v.scope.row) == rowKey(row) {
 		return m.setScope(nil)
 	}
@@ -85,3 +85,8 @@ func (m *Model) scopeText() string {
 	}
 	return text
 }
+
+// scopable says whether space can scope the chart to l: a row with a
+// name (AWS refuses an empty filter, aws.ErrInvalidScope), not a
+// digest's statement or a note (spec D12).
+func scopable(l tabLine) bool { return !l.child && l.note == "" && l.row.ID != "" }

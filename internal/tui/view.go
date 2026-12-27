@@ -106,6 +106,14 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.switchTab(m.nextTab(by))
 	case key.Matches(msg, m.keys.Scope):
 		return m.toggleScope()
+	case key.Matches(msg, m.keys.Expand):
+		if msg.String() == "-" {
+			if l, ok := m.lineAt(); ok && collapsible(&m.view, l) {
+				m.collapse() // not from another digest's line
+			}
+			return nil
+		}
+		return m.expand()
 	case key.Matches(msg, m.keys.Slice), key.Matches(msg, m.keys.SliceBack):
 		by := 1
 		if key.Matches(msg, m.keys.SliceBack) {
@@ -121,17 +129,20 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.switchTab(g)
 	case key.Matches(msg, m.keys.Down):
-		m.view.cursor = max(0, min(m.view.cursor+1, len(m.rows())-1))
+		m.view.cursor = max(0, min(m.view.cursor+1, len(m.lines())-1))
 	case key.Matches(msg, m.keys.Top):
 		m.view.cursor = 0
 	case key.Matches(msg, m.keys.Bottom):
-		m.view.cursor = max(0, len(m.rows())-1)
+		m.view.cursor = max(0, len(m.lines())-1)
 	case key.Matches(msg, m.keys.Open):
-		rows := m.rows()
-		if m.view.tab != aws.GroupSQL || !m.view.top.have || m.view.cursor >= len(rows) {
+		l, ok := m.lineAt()
+		if m.view.tab != aws.GroupSQL || !m.view.top.have || !ok || l.note != "" {
 			return nil
 		}
-		return m.openDetail(m.whole(rows[m.view.cursor]))
+		if l.child {
+			return m.openStatement(l.row)
+		}
+		return m.openDetail(m.whole(l.row))
 	}
 	return nil
 }
@@ -241,14 +252,19 @@ func heaviest(rows []aws.Row) float64 {
 // It reads the per-wait split the Top SQL call already has, so it makes
 // no call, and it can only list the statements that call returned.
 func (m *Model) loadRows() []aws.Row {
+	return m.following(sortedRows(m.view.top.data), m.partitions())
+}
+
+// following narrows rows, split by waits (their labels), to the series w
+// follows, as the chart draws it alone; rows without load in it go. With
+// no series followed they're as given.
+func (m *Model) following(rows []aws.Row, waits []string) []aws.Row {
 	v := &m.view
-	rows := sortedRows(v.top.data)
 	if v.only == "" {
 		return rows
 	}
-	waits := m.partitions()
-	if m.unsplit() != "" {
-		return nil // the wait can't be told apart: sqlPanel says why
+	if m.unsplitIn(waits) != "" {
+		return nil // the wait can't be told apart: the caller says why
 	}
 	part := func(r aws.Row) float64 {
 		at := func(k int) float64 {
@@ -300,9 +316,12 @@ func (m *Model) partitions() []string { return labelsOf(&m.view).parts }
 // take their own top waits, so a statement's load in such a wait is in
 // no part Top SQL gives: shown alone, it can't be told; under other, it
 // can't be told apart from other.
-func (m *Model) unsplit() string {
+func (m *Model) unsplit() string { return m.unsplitIn(m.partitions()) }
+
+// unsplitIn is unsplit for an answer split by waits, such as the
+// statements', whose call picks its own top waits.
+func (m *Model) unsplitIn(waits []string) string {
 	v := &m.view
-	waits := m.partitions()
 	if v.only != "other" {
 		if v.only != "" && !slices.Contains(waits, v.only) {
 			return v.only
@@ -372,16 +391,18 @@ func loadText(v float64) string {
 	return ">999k"
 }
 
+// blankStats is statCells' width in spaces, for a line with none.
+var blankStats = fmt.Sprintf("%8s %8s %8s ", "", "", "")
+
 // statCells are r's three statistics as right-aligned cells.
 func statCells(r aws.Row) string {
 	return fmt.Sprintf("%8s %8s %8s ", statText(r.Calls), statText(r.Rows), statText(r.LatencyMS))
 }
 
-// cursorRow is the digest under the top-SQL cursor, or "".
+// cursorRow is the key of the line under the cursor, or "".
 func (m *Model) cursorRow() string {
-	rows := m.rows()
-	if m.view.cursor < len(rows) {
-		return rowKey(rows[m.view.cursor])
+	if l, ok := m.lineAt(); ok {
+		return lineKey(l)
 	}
 	return ""
 }
@@ -395,12 +416,12 @@ func rowKey(r aws.Row) string { return r.ID + "\x00" + r.SupportID }
 // arrive, as the list keeps its cursor on an instance; when the digest
 // is gone it stays at its place, within the rows.
 func (m *Model) keepCursorOn(id string) {
-	rows := m.rows()
-	if k := slices.IndexFunc(rows, func(r aws.Row) bool { return rowKey(r) == id }); k >= 0 {
+	lines := m.lines()
+	if k := slices.IndexFunc(lines, func(l tabLine) bool { return lineKey(l) == id }); k >= 0 {
 		m.view.cursor = k
 		return
 	}
-	m.view.cursor = max(0, min(m.view.cursor, len(rows)-1))
+	m.view.cursor = max(0, min(m.view.cursor, len(lines)-1))
 }
 
 // renderInstance draws the instance view in lines lines, under the
@@ -668,15 +689,17 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	}
 	out = append(out, m.st.head.Render(head+name))
 	top := heaviest(m.loadRows())
-	rows = rows[:min(len(rows), maxRows)]
-	room := min(len(rows), n-2-len(out))
+	lines := m.lines()
+	room := min(len(lines), n-2-len(out))
 	if room <= 0 {
 		return box(out)
 	}
-	// The rows shown keep the cursor in view.
-	start := max(0, min(v.cursor-room+1, len(rows)-room))
+	// The lines shown keep the cursor in view.
+	start := max(0, min(v.cursor-room+1, len(lines)-room))
 	from := len(out) // the rows' first line
-	for k, r := range rows[start : start+room] {
+	stmtLabels := labelsOf(v).stmts
+	for k, l := range lines[start : start+room] {
+		r := l.row
 		selected := start+k == v.cursor
 		marker := "  "
 		isScope := v.scope != nil && rowKey(v.scope.row) == rowKey(r)
@@ -688,24 +711,46 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		case isScope:
 			marker = "◆ " // the row the chart is scoped to
 		}
+		if l.note != "" {
+			// A note sits where a statement's text would.
+			lead := marker + strings.Repeat(" ", 7+barWidth+1)
+			if sqlTab && wide {
+				lead += blankStats
+			}
+			row := lead + m.st.dim.Render(truncate(l.note, w-lipgloss.Width(lead)))
+			if selected {
+				row = m.st.on(m.st.sel, row, w)
+			}
+			out = append(out, row)
+			continue
+		}
 		lead := marker + fmt.Sprintf("%6s ", loadText(r.Total))
 		rest := " "
 		switch {
+		case l.child && sqlTab && wide:
+			rest += blankStats // a statement's call has no statistics
 		case sqlTab && wide:
 			rest += statCells(r)
 		case support:
 			rest += pad(truncate(oneLine(sanitize.String(r.SupportID)), supportWidth), supportWidth) + " "
 		}
 		// Names come from AWS: sanitised, then cut to the column (F8).
-		rest += truncate(oneLine(sanitize.String(r.Text)), w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
-		row := lead + m.st.bar(r, m.partitions(), top, colours) + rest
+		text, waits := oneLine(sanitize.String(r.Text)), m.partitions()
+		switch {
+		case l.child:
+			text, waits = childText(text), stmtLabels
+		case v.open != nil && sqlTab && r.ID == v.open.digest.ID:
+			text = "▾ " + text
+		}
+		rest += truncate(text, w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
+		row := lead + m.st.bar(r, waits, top, colours) + rest
 		if selected {
 			// The selection fills the row, behind the wait bar's colours.
 			row = m.st.on(m.st.sel, row, w)
 		}
 		out = append(out, row)
 	}
-	return m.st.scrollbar(box(out), from, room, start, len(rows))
+	return m.st.scrollbar(box(out), from, room, start, len(lines))
 }
 
 // supportWidth is the Support ID column's cells on the hosts and users

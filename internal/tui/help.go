@@ -20,7 +20,7 @@ type helpGroup struct {
 func (m *Model) helpGroups() []helpGroup {
 	k := m.keys
 	all := []helpGroup{
-		{"Move", []key.Binding{k.Up, k.Top, k.PageUp, k.Open, k.Return, k.Back}},
+		{"Move", []key.Binding{k.Up, k.Top, k.PageUp, k.Open, k.Expand, k.Return, k.Back}},
 		{"Find", []key.Binding{k.Sort, k.Filter}},
 		{"Tabs", []key.Binding{k.Tab, k.TabNum}},
 		{"Chart", []key.Binding{k.Left, k.Wait, k.Slice, k.Scope}},

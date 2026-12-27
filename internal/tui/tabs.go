@@ -103,6 +103,7 @@ func (m *Model) switchTab(g aws.Group) tea.Cmd {
 	m.finish(v.top.id)
 	v.top = panel[aws.Top]{id: noFetch}
 	v.tab = g
+	m.collapse() // the digest is the SQL tab's (D21)
 	v.filter, v.filtering, v.cursor = "", false, 0
 	// The scope is a row of the tab left, so it goes, and the chart with
 	// it: one more chart call, only then (D10, D21).

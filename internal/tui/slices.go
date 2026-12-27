@@ -22,6 +22,8 @@ const sqlLabelWidth = 24
 type labelSet struct {
 	// series follows v.load.data.BySlice, parts v.top.data.Partitions.
 	series, parts []string
+	// stmts follows the expanded digest's statements' partitions.
+	stmts []string
 	// order is every label once, the chart's first: the colours' order.
 	order []string
 }
@@ -63,6 +65,18 @@ func labelsOf(v *viewState) labelSet {
 			key = t.PartitionKeys[k]
 		}
 		set.parts = append(set.parts, label(key, name))
+	}
+	if v.open != nil {
+		// The statements' splits take the rows' labels, by key, so their
+		// bars match the chart's colours.
+		t := v.open.stmts.data
+		for k, name := range t.Partitions {
+			key := ""
+			if k < len(t.PartitionKeys) {
+				key = t.PartitionKeys[k]
+			}
+			set.stmts = append(set.stmts, label(key, name))
+		}
 	}
 	return set
 }
@@ -156,6 +170,12 @@ func (m *Model) switchSlice(s aws.Group) tea.Cmd {
 	// heading, or kept after a failed re-split, it would name the wrong
 	// series.
 	v.top.data = withoutSplit(v.top.data)
+	if v.open != nil {
+		// Its statements are re-split too, with one call (D4).
+		m.finish(v.open.stmts.id)
+		v.open.stmts.id = noFetch
+		v.open.stmts.data = withoutSplit(v.open.stmts.data)
+	}
 	v.load = panel[aws.Load]{id: noFetch}
 	v.slice, v.only = s, ""
 	v.askedLoad = asking
@@ -165,6 +185,7 @@ func (m *Model) switchSlice(s aws.Group) tea.Cmd {
 		return nil
 	}
 	cmd := tea.Batch(m.fetchLoad(b), m.fetchTop(b))
+	cmd = tea.Batch(cmd, m.statementsFor(b))
 	v.sliceProbe = probe
 	return cmd
 }

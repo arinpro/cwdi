@@ -102,16 +102,45 @@ type (
 // openDetail shows row's statement: from memory when this session has it,
 // otherwise with at most an ExampleSQL and a SQLText call (AC9, AC12).
 func (m *Model) openDetail(row aws.Row) tea.Cmd {
+	m.newDetail(row)
+	m.setScreen(screenSQL)
+	return m.loadDetail()
+}
+
+// newDetail sets the detail up for row, a digest, starting no call.
+func (m *Model) newDetail(row aws.Row) {
 	top := m.view.top.data
 	m.detail = detailState{
 		row: row, id: noFetch, copyID: noFetch, rng: m.rng,
-		waits: m.partitions(), palette: labelsOf(&m.view).order, slice: m.view.slice, k: m.view.cursor + 1, n: len(m.rows()),
+		waits: m.partitions(), palette: labelsOf(&m.view).order, slice: m.view.slice, k: m.digestNumber(), n: len(m.rows()),
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,
 			Start: top.Start, End: top.End, Period: timerange.Period(m.rng.Length()),
 		},
 	}
+}
+
+// openStatement shows an expanded digest's statement (spec D15): its own
+// text, with at most a SQLText call, as its db.sql id needs no example.
+// Its bar is its own split; it counts among the digest's statements.
+func (m *Model) openStatement(row aws.Row) tea.Cmd {
+	v := &m.view
+	// Under w the line shows the followed series' part; the detail
+	// shows the whole statement, as a digest's does (m.whole).
+	for _, w := range v.open.stmts.data.Rows {
+		if w.ID == row.ID {
+			row = w
+			break
+		}
+	}
+	m.newDetail(row)
+	children := v.open.stmts.data.Rows
+	d := &m.detail
+	d.sqlID = row.ID
+	d.waits = labelsOf(v).stmts
+	d.k = slices.IndexFunc(sortedRows(v.open.stmts.data), func(r aws.Row) bool { return r.ID == row.ID }) + 1
+	d.n = len(children)
 	m.setScreen(screenSQL)
 	return m.loadDetail()
 }

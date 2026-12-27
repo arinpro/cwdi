@@ -58,6 +58,8 @@ type viewState struct {
 	slice aws.Group
 	// scope is the row the chart is narrowed to, or nil (spec D9).
 	scope *scoped
+	// open is the SQL tab's expanded digest, or nil (spec D13).
+	open *expansion
 	// sliceProbe is set while the chart's call in flight is a slice's
 	// first, over a range the chart last answered for without error: a
 	// refusal of it is the slice's (D17).
@@ -240,6 +242,7 @@ func (m *Model) refreshView() tea.Cmd {
 	v.askedLoad = askLoad && v.vcpus == 0
 	v.asked = b
 	cmds := []tea.Cmd{m.fetchLoad(b), m.fetchTop(b)}
+	cmds = append(cmds, m.statementsFor(b)) // D14, D18
 	if v.vcpus == 0 && !v.askedLoad {
 		cmds = append(cmds, m.lookUpVCPUs())
 	}
@@ -333,8 +336,11 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		if id == v.top.id {
 			at := m.cursorRow()
 			v.top.settle(r.top, r.err, m.cfg.Now())
+			m.openListed() // a failed call keeps the rows, and so the digest
 			m.keepCursorOn(at)
 		}
+	case stmtsResult:
+		m.stmtsSettled(id, r)
 	case dimsResult:
 		if id != v.dimsID {
 			return nil
@@ -466,7 +472,8 @@ func (m *Model) autoRefresh(t refreshTickMsg) tea.Cmd {
 
 func (m *Model) panelsInFlight() bool {
 	v := m.view
-	return v.load.id != noFetch || v.top.id != noFetch || v.vcpuID != noFetch
+	return v.load.id != noFetch || v.top.id != noFetch || v.vcpuID != noFetch ||
+		v.open != nil && v.open.stmts.id != noFetch
 }
 
 // cancelPanels cancels the view's calls in flight.
@@ -475,6 +482,10 @@ func (m *Model) cancelPanels() {
 	for _, id := range []*int{&v.load.id, &v.top.id, &v.vcpuID} {
 		m.finish(*id) // cancels it, if it is in flight
 		*id = noFetch
+	}
+	if v.open != nil {
+		m.finish(v.open.stmts.id)
+		v.open.stmts.id = noFetch
 	}
 }
 
@@ -506,6 +517,7 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	m.view.load = panel[aws.Load]{id: noFetch}
 	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
 	m.view.top = panel[aws.Top]{id: noFetch}
+	m.view.open = nil // its statements are the old range's (F12)
 	m.view.cursor = 0
 	// A new range starts on the whole chart: its waits, and so what
 	// other means, are the new range's.
