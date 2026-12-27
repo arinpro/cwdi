@@ -1,12 +1,69 @@
 {
-  "_comment": "Hand-built from the Performance Insights API reference; not captured from an account.",
-  "AlignedStartTime": {
-    "$time": "2026-12-18T11:00:00Z"
-  },
+  "_comment": "Captured from RDS for MySQL 8.4.13 (us-east-1, 2026-12-27, #37) through cwdi's own top-SQL request, under the test load (shop schema): DescribeDimensionKeys by db.sql_tokenized, split by waits, with MySQL's statistics. The INSERT row really has no AdditionalMetrics. The digests (db.sql_tokenized.id and db_id) are placeholders of the same length.",
   "AlignedEndTime": {
-    "$time": "2026-12-18T12:00:00Z"
+    "$time": "2026-12-27T20:03:00Z"
   },
+  "AlignedStartTime": {
+    "$time": "2026-12-27T19:18:00Z"
+  },
+  "Keys": [
+    {
+      "AdditionalMetrics": {
+        "db.sql_tokenized.stats.count_star_per_sec.avg": 0.3950757575757576,
+        "db.sql_tokenized.stats.sum_rows_examined_per_sec.avg": 39507.57575757576,
+        "db.sql_tokenized.stats.sum_timer_wait_per_call.avg": 158.19057943720037
+      },
+      "Dimensions": {
+        "db.sql_tokenized.db_id": "ddddddddddddddddddddddddddddddd1",
+        "db.sql_tokenized.id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1",
+        "db.sql_tokenized.statement": "SELECT `region` , COUNT ( * ) , SUM ( `total` ) FROM `orders` JOIN `customers` ON `customers` . `id` = `orders` . `customer_id` GROUP BY `region`"
+      },
+      "Partitions": [
+        0.040668947168377045,
+        0.031166856708475865,
+        0.0003800836183960471
+      ],
+      "Total": 0.07221588749524896
+    },
+    {
+      "AdditionalMetrics": {
+        "db.sql_tokenized.stats.count_star_per_sec.avg": 0.37386363636363634,
+        "db.sql_tokenized.stats.sum_rows_examined_per_sec.avg": 18696.920454545456,
+        "db.sql_tokenized.stats.sum_timer_wait_per_call.avg": 23.912248054711245
+      },
+      "Dimensions": {
+        "db.sql_tokenized.db_id": "ddddddddddddddddddddddddddddddd2",
+        "db.sql_tokenized.id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA2",
+        "db.sql_tokenized.statement": "SELECT `id` , `total` FROM `orders` WHERE STATUS = ? ORDER BY `total` DESC LIMIT ?"
+      },
+      "Partitions": [
+        0.009122006841505131,
+        0,
+        0
+      ],
+      "Total": 0.009122006841505131
+    },
+    {
+      "Dimensions": {
+        "db.sql_tokenized.db_id": "ddddddddddddddddddddddddddddddd3",
+        "db.sql_tokenized.id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA3",
+        "db.sql_tokenized.statement": "INSERT INTO `orders` ( `customer_id` , STATUS , `total` ) SELECT ? + `n` % ? , `ELT` ( ? + `n` % ?, ... ) , `n` % ? FROM ( WITH RECURSIVE `s` ( `n` ) AS ( SELECT ? UNION ALL SELECT `n` + ? FROM `s` WHERE `n` < ? ) SELECT `n` FROM `s` ) `t`"
+      },
+      "Partitions": [
+        0.0003800836183960471,
+        0,
+        0
+      ],
+      "Total": 0.0003800836183960471
+    }
+  ],
   "PartitionKeys": [
+    {
+      "Dimensions": {
+        "db.wait_event.name": "wait/io/table/sql/handler",
+        "db.wait_event.type": "io"
+      }
+    },
     {
       "Dimensions": {
         "db.wait_event.name": "CPU",
@@ -15,35 +72,9 @@
     },
     {
       "Dimensions": {
-        "db.wait_event.name": "IO:DataFileRead",
-        "db.wait_event.type": "IO"
+        "db.wait_event.name": "wait/synch/sxlock/innodb/hash_table_locks",
+        "db.wait_event.type": "synch"
       }
-    }
-  ],
-  "Keys": [
-    {
-      "Dimensions": {
-        "db.sql_tokenized.id": "MYS0000000000000000000000000000000000000",
-        "db.sql_tokenized.statement": "SELECT * FROM `users` WHERE `email` = ?",
-        "db.sql_tokenized.db_id": "app"
-      },
-      "Total": 2.5,
-      "Partitions": [
-        1.5,
-        1.0
-      ]
-    },
-    {
-      "Dimensions": {
-        "db.sql_tokenized.id": "MYS0000000000000000000000000000000000001",
-        "db.sql_tokenized.statement": "UPDATE `users` SET `last_seen` = ? WHERE `id` = ?",
-        "db.sql_tokenized.db_id": "app"
-      },
-      "Total": 0.75,
-      "Partitions": [
-        0.45,
-        0.3
-      ]
     }
   ]
 }

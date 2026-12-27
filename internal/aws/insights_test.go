@@ -156,12 +156,13 @@ func TestLoadAsksForVCPUsOnlyWhenTold(t *testing.T) {
 	}
 }
 
+// The hand-built fixtures of each engine but MySQL, whose real response
+// has its own test (TestTopSQLMapsARealMySQLResponse).
 func TestTopSQLMapsEachEngineFixture(t *testing.T) {
 	tests := []struct{ engine, first string }{
 		{"aurora-postgresql", "SELECT * FROM orders WHERE customer_id = $1"},
 		{"aurora-mysql", "SELECT `id`, `total` FROM `orders` WHERE `status` = ?"},
 		{"postgres", "SELECT count ( * ) FROM sessions WHERE expires_at < $1"},
-		{"mysql", "SELECT * FROM `users` WHERE `email` = ?"},
 		{"mariadb", "SELECT `sku` FROM `stock` WHERE `qty` < ?"},
 		{"oracle-ee", "SELECT order_id FROM orders WHERE ROWNUM <= :1"},
 		{"sqlserver-se", "SELECT TOP ( @P0 ) id FROM dbo.orders WHERE status = @P1"},
@@ -226,6 +227,40 @@ func TestTopSQLReportsTheWindowItsRowsCover(t *testing.T) {
 	}
 	if end := cborTime(t, req["EndTime"]); !top.End.Equal(end) {
 		t.Errorf("TopSQL.End = %v, want the end it asked for, %v", top.End, end)
+	}
+}
+
+// A real RDS for MySQL top-SQL response (#37, spec AC11): every row, its
+// split by waits, MySQL's statistics, and a row AWS gave no statistics for.
+func TestTopSQLMapsARealMySQLResponse(t *testing.T) {
+	rt := piFixture(t, "pi/topsql-mysql.json")
+	got, err := newTestSession(t, rt).Insights().Top(context.Background(), TopQuery{
+		ResourceID: "db-X", Engine: "mysql", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute,
+	})
+	if err != nil {
+		t.Fatalf("Top() error = %v", err)
+	}
+	if want := []string{"wait/io/table/sql/handler", "CPU", "wait/synch/sxlock/innodb/hash_table_locks"}; !slices.Equal(got.Partitions, want) {
+		t.Errorf("waits = %v, want %v", got.Partitions, want)
+	}
+	if len(got.Rows) != 3 {
+		t.Fatalf("rows = %d, want 3", len(got.Rows))
+	}
+	first := got.Rows[0]
+	if want := "SELECT `region` , COUNT ( * ) , SUM ( `total` ) FROM `orders` JOIN `customers` ON `customers` . `id` = `orders` . `customer_id` GROUP BY `region`"; first.Text != want {
+		t.Errorf("first text = %q, want %q", first.Text, want)
+	}
+	if first.ID != "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1" || first.Total != 0.07221588749524896 {
+		t.Errorf("first ID, Total = %q, %v, want the digest's id and 0.0722…", first.ID, first.Total)
+	}
+	if want := []float64{0.040668947168377045, 0.031166856708475865, 0.0003800836183960471}; !slices.Equal(first.BySlice, want) {
+		t.Errorf("first split = %v, want %v", first.BySlice, want)
+	}
+	if first.Calls != (Stat{0.3950757575757576, true}) || first.Rows != (Stat{39507.57575757576, true}) || first.LatencyMS != (Stat{158.19057943720037, true}) {
+		t.Errorf("first stats = %+v %+v %+v, want MySQL's count_star, rows examined and timer wait", first.Calls, first.Rows, first.LatencyMS)
+	}
+	if last := got.Rows[2]; last.Calls.Known || last.Rows.Known || last.LatencyMS.Known || !slices.Equal(last.BySlice, []float64{0.0003800836183960471, 0, 0}) {
+		t.Errorf("last row = %+v, want unknown stats (AWS gave none) and its split", last)
 	}
 }
 
