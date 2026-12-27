@@ -69,7 +69,9 @@ func TestDenialNamesTheMissingAction(t *testing.T) {
 			wantAction: "pi:GetResourceMetrics", wantCode: "NotAuthorizedException",
 		},
 		{
-			name: "a customer-managed key names kms:Decrypt",
+			// Load works without kms:Decrypt in fact (#37); this is the
+			// parse of a NotAuthorizedException naming another action.
+			name: "a NotAuthorizedException naming another action keeps that action",
 			call: loadCall,
 			respond: func(t *testing.T) *http.Response {
 				return piError(t, http.StatusBadRequest, "NotAuthorizedException",
@@ -234,17 +236,11 @@ func TestRetriesStayCappedWhenTheUserAsksForMore(t *testing.T) {
 	}
 }
 
-// piErrorFixture answers with a Performance Insights error body as it was
-// captured, keys and all: the SDK reads an unmodelled error's message only
-// from "message", and AWS sends "Message".
-func piErrorFixture(t *testing.T, status int, name string) *http.Response {
-	t.Helper()
-	return piReply(t, status, readFixture(t, name))
-}
-
 // The denials AWS really returned (#37) name the missing action (AC22).
 // Performance Insights denies with AccessDeniedException, whose message
-// the SDK loses, so the call's own permission is the one denied; and a
+// the SDK loses (AWS sends "Message"; for an error its model lacks the SDK
+// reads only "message"), so the call's own permission is the one denied
+// (the fixtures go to the SDK as captured, keys and all); and a
 // customer-managed key without kms:Decrypt isn't a denial at all but an
 // InvalidArgumentException asking for that permission, answered by top SQL
 // and statement text, while load still works.
@@ -271,13 +267,19 @@ func TestRealDenialsNameTheAction(t *testing.T) {
 			return rdsReply(http.StatusForbidden, readFixture(t, "rds/error-access-denied-clusters.xml"))
 		}, "rds:DescribeDBClusters"},
 		{"PI GetResourceMetrics", loadCall, func(t *testing.T) *http.Response {
-			return piErrorFixture(t, http.StatusForbidden, "pi/error-access-denied.json")
+			return piReply(t, http.StatusForbidden, readFixture(t, "pi/error-access-denied.json"))
 		}, "pi:GetResourceMetrics"},
+		{"PI DescribeDimensionKeys", topCall, func(t *testing.T) *http.Response {
+			return piReply(t, http.StatusForbidden, readFixture(t, "pi/error-access-denied.json"))
+		}, "pi:DescribeDimensionKeys"},
+		{"PI GetDimensionKeyDetails", textCall, func(t *testing.T) *http.Response {
+			return piReply(t, http.StatusForbidden, readFixture(t, "pi/error-access-denied.json"))
+		}, "pi:GetDimensionKeyDetails"},
 		{"a key's kms:Decrypt on top SQL", topCall, func(t *testing.T) *http.Response {
-			return piErrorFixture(t, http.StatusBadRequest, "pi/error-kms-decrypt.json")
+			return piReply(t, http.StatusBadRequest, readFixture(t, "pi/error-kms-decrypt.json"))
 		}, "kms:Decrypt"},
 		{"a key's kms:Decrypt on statement text", textCall, func(t *testing.T) *http.Response {
-			return piErrorFixture(t, http.StatusBadRequest, "pi/error-kms-decrypt.json")
+			return piReply(t, http.StatusBadRequest, readFixture(t, "pi/error-kms-decrypt.json"))
 		}, "kms:Decrypt"},
 	}
 	for _, tc := range tests {

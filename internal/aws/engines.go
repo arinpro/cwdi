@@ -28,8 +28,8 @@ type StatNames struct {
 	Latency string
 }
 
-// The statistics of each engine family, from AWS's per-engine SQL
-// statistics pages (R1b open question 2). MySQL has no single rows
+// The statistics of each engine family, as real instances list them
+// (#37; testdata/pi/names-*.json). MySQL has no single rows
 // statistic; cwdi shows rows examined, what makes a statement costly.
 var (
 	postgresStats = StatNames{

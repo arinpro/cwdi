@@ -5,5 +5,5 @@
     <Code>AccessDenied</Code>
     <Message>User: arn:aws:sts::123456789012:federated-user/reader is not authorized to perform: rds:DescribeDBInstances on resource: arn:aws:rds:us-east-1:123456789012:db:* because no session policy allows the rds:DescribeDBInstances action</Message>
   </Error>
-  <RequestId>43a9cf0b-c392-4d61-91b1-6c14274457fe</RequestId>
+  <RequestId>4f1c8a2e-0000-0000-0000-000000000001</RequestId>
 </ErrorResponse>

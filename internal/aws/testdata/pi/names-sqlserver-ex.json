@@ -1,5 +1,5 @@
 {
-  "_comment": "Captured from RDS sqlserver-ex 15.00.4510.2.v1 (us-east-1) on 2026-12-27 for #37: ListAvailableResourceMetrics (db.sql_tokenized.stats) and ListAvailableResourceDimensions (db.load), as the API returned them.",
+  "_comment": "Captured from RDS sqlserver-ex 15.00.4510.2.v1 (us-east-1) on 2026-12-27 for #37: ListAvailableResourceMetrics (db.sql_tokenized.stats) and ListAvailableResourceDimensions (db.load), as the API returned them. Express stands for the other SQL Server editions (SE, EE, Web, Custom); checked against names only, not live load.",
   "Metrics": {
     "Metrics": [
       {

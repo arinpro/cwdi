@@ -5,5 +5,5 @@
     <Code>AccessDenied</Code>
     <Message>User: arn:aws:sts::123456789012:federated-user/reader is not authorized to perform: rds:DescribeDBClusters on resource: arn:aws:rds:us-east-1:123456789012:cluster:* because no session policy allows the rds:DescribeDBClusters action</Message>
   </Error>
-  <RequestId>985fc7d4-b581-4c61-aba8-b98dd1dc7829</RequestId>
+  <RequestId>4f1c8a2e-0000-0000-0000-000000000004</RequestId>
 </ErrorResponse>
