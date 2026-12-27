@@ -121,17 +121,17 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.switchTab(g)
 	case key.Matches(msg, m.keys.Down):
-		m.view.cursor = max(0, min(m.view.cursor+1, len(m.rows())-1))
+		m.view.cursor = max(0, min(m.view.cursor+1, len(m.lines())-1))
 	case key.Matches(msg, m.keys.Top):
 		m.view.cursor = 0
 	case key.Matches(msg, m.keys.Bottom):
-		m.view.cursor = max(0, len(m.rows())-1)
+		m.view.cursor = max(0, len(m.lines())-1)
 	case key.Matches(msg, m.keys.Open):
-		rows := m.rows()
-		if m.view.tab != aws.GroupSQL || !m.view.top.have || m.view.cursor >= len(rows) {
+		l, ok := m.lineAt()
+		if m.view.tab != aws.GroupSQL || !m.view.top.have || !ok || l.note != "" {
 			return nil
 		}
-		return m.openDetail(m.whole(rows[m.view.cursor]))
+		return m.openDetail(m.whole(l.row))
 	}
 	return nil
 }
@@ -377,11 +377,10 @@ func statCells(r aws.Row) string {
 	return fmt.Sprintf("%8s %8s %8s ", statText(r.Calls), statText(r.Rows), statText(r.LatencyMS))
 }
 
-// cursorRow is the digest under the top-SQL cursor, or "".
+// cursorRow is the key of the line under the cursor, or "".
 func (m *Model) cursorRow() string {
-	rows := m.rows()
-	if m.view.cursor < len(rows) {
-		return rowKey(rows[m.view.cursor])
+	if l, ok := m.lineAt(); ok {
+		return lineKey(l)
 	}
 	return ""
 }
@@ -395,12 +394,12 @@ func rowKey(r aws.Row) string { return r.ID + "\x00" + r.SupportID }
 // arrive, as the list keeps its cursor on an instance; when the digest
 // is gone it stays at its place, within the rows.
 func (m *Model) keepCursorOn(id string) {
-	rows := m.rows()
-	if k := slices.IndexFunc(rows, func(r aws.Row) bool { return rowKey(r) == id }); k >= 0 {
+	lines := m.lines()
+	if k := slices.IndexFunc(lines, func(l tabLine) bool { return lineKey(l) == id }); k >= 0 {
 		m.view.cursor = k
 		return
 	}
-	m.view.cursor = max(0, min(m.view.cursor, len(rows)-1))
+	m.view.cursor = max(0, min(m.view.cursor, len(lines)-1))
 }
 
 // renderInstance draws the instance view in lines lines, under the

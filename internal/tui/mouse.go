@@ -73,9 +73,14 @@ func (m *Model) click(y int) tea.Cmd {
 		}
 	case m.screen == screenInstance && m.view.inst.PIEnabled:
 		cursor = &m.view.cursor
-		// Every row starts with its load, as no other line does.
-		for _, r := range m.rows() {
-			labels = append(labels, loadText(r.Total))
+		// Every row starts with its load, as no other line does; a note
+		// with its text.
+		for _, l := range m.lines() {
+			if l.note != "" {
+				labels = append(labels, l.note)
+				continue
+			}
+			labels = append(labels, loadText(l.row.Total))
 		}
 	default:
 		return nil
