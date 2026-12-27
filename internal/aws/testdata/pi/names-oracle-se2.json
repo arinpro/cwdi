@@ -1,0 +1,174 @@
+{
+  "_comment": "Captured from RDS oracle-se2 19.0.0.0.ru-2026-10.mrp-2026-12.r1 (us-east-1) on 2026-12-27 for #37: ListAvailableResourceMetrics (db.sql_tokenized.stats) and ListAvailableResourceDimensions (db.load), as the API returned them.",
+  "Metrics": {
+    "Metrics": [
+      {
+        "Metric": "db.sql_tokenized.stats.executions_per_sec",
+        "Description": "executions",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.elapsed_time_per_sec",
+        "Description": "AAE",
+        "Unit": ""
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.rows_processed_per_sec",
+        "Description": "rows processed",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.buffer_gets_per_sec",
+        "Description": "buffer gets",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.physical_read_requests_per_sec",
+        "Description": "physical reads",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.physical_write_requests_per_sec",
+        "Description": "physical writes",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.total_sharable_mem_per_sec",
+        "Description": "total shareable memory (bytes)",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.cpu_time_per_sec",
+        "Description": "CPU time (ms)",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.elapsed_time_per_exec",
+        "Description": "elapsed time (ms)",
+        "Unit": "/exec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.rows_processed_per_exec",
+        "Description": "rows processed",
+        "Unit": "/exec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.buffer_gets_per_exec",
+        "Description": "buffer gets",
+        "Unit": "/exec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.physical_read_requests_per_exec",
+        "Description": "physical reads",
+        "Unit": "/exec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.physical_write_requests_per_exec",
+        "Description": "physical writes",
+        "Unit": "/exec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.total_sharable_mem_per_exec",
+        "Description": "total shareable memory (bytes)",
+        "Unit": "/exec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.cpu_time_per_exec",
+        "Description": "CPU time (ms)",
+        "Unit": "/exec"
+      }
+    ]
+  },
+  "Dimensions": {
+    "MetricDimensions": [
+      {
+        "Metric": "db.load",
+        "Groups": [
+          {
+            "Group": "db.wait_event_type",
+            "Dimensions": [
+              {
+                "Identifier": "db.wait_event_type.name"
+              }
+            ]
+          },
+          {
+            "Group": "db.user",
+            "Dimensions": [
+              {
+                "Identifier": "db.user.id"
+              },
+              {
+                "Identifier": "db.user.name"
+              }
+            ]
+          },
+          {
+            "Group": "db.sql_tokenized",
+            "Dimensions": [
+              {
+                "Identifier": "db.sql_tokenized.id"
+              },
+              {
+                "Identifier": "db.sql_tokenized.db_id"
+              },
+              {
+                "Identifier": "db.sql_tokenized.statement"
+              }
+            ]
+          },
+          {
+            "Group": "db.tenant_db",
+            "Dimensions": [
+              {
+                "Identifier": "db.tenant_db.id"
+              },
+              {
+                "Identifier": "db.tenant_db.name"
+              }
+            ]
+          },
+          {
+            "Group": "db.wait_event",
+            "Dimensions": [
+              {
+                "Identifier": "db.wait_event.name"
+              },
+              {
+                "Identifier": "db.wait_event.type"
+              }
+            ]
+          },
+          {
+            "Group": "db.host",
+            "Dimensions": [
+              {
+                "Identifier": "db.host.id"
+              },
+              {
+                "Identifier": "db.host.name"
+              }
+            ]
+          },
+          {
+            "Group": "db.sql",
+            "Dimensions": [
+              {
+                "Identifier": "db.sql.id"
+              },
+              {
+                "Identifier": "db.sql.db_id"
+              },
+              {
+                "Identifier": "db.sql.statement"
+              },
+              {
+                "Identifier": "db.sql.tokenized_id"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
