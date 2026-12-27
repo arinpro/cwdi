@@ -442,7 +442,9 @@ func TestScopedRefusalDoesNotRemoveTheSlice(t *testing.T) {
 	}
 }
 
-func TestKeptSliceRefusedOnTheNextInstanceIsRemoved(t *testing.T) {
+// Another instance's clean chart is no evidence for this one's, so a
+// kept slice or tab refused there shows as a failure (D17).
+func TestKeptSliceRefusedOnTheNextInstanceShowsAsAFailure(t *testing.T) {
 	f := twoViews([]aws.Group{aws.GroupUsers}, aws.GroupUsers)
 	d := open(t, f)
 	d.resize(140, 40)
@@ -450,20 +452,31 @@ func TestKeptSliceRefusedOnTheNextInstanceIsRemoved(t *testing.T) {
 	d.key("b") // by user
 	f.LoadErrs = map[aws.Group]error{aws.GroupUsers: rejected}
 	openSecond(d)
-	if d.m.view.slice != aws.GroupWaits || slices.Contains(d.m.slices(), aws.GroupUsers) {
-		t.Errorf("db-2 by %v, offered %v; want users removed and waits open (D17)", d.m.view.slice, d.m.slices())
+	if d.m.view.slice != aws.GroupUsers || !slices.Contains(d.m.slices(), aws.GroupUsers) || d.m.view.load.err == nil {
+		t.Errorf("db-2 by %v, offered %v, chart error %v; want users kept and the refusal shown (D17)", d.m.view.slice, d.m.slices(), d.m.view.load.err)
 	}
 }
 
-func TestKeptTabRefusedOnTheNextInstanceIsRemoved(t *testing.T) {
+func TestKeptTabRefusedBeforeTheChartShowsAsAFailure(t *testing.T) {
 	f := twoViews([]aws.Group{aws.GroupHosts}, aws.GroupHosts)
 	d := open(t, f)
 	d.resize(140, 40)
 	d.key("3") // hosts
 	f.TopErrs = map[aws.Group]error{aws.GroupHosts: rejected}
-	openSecond(d)
-	if d.m.view.tab != aws.GroupSQL || slices.Contains(d.m.offered(), aws.GroupHosts) {
-		t.Errorf("db-2 on %v, offered %v; want hosts removed and SQL open (D17)", d.m.view.tab, d.m.offered())
+	for d.m.screen != screenList {
+		d.key("esc")
+	}
+	d.key("j")
+	d.send(press("enter"))
+	// The dimensions answer, then the tab's refusal before the chart's
+	// answer: fed in that order, as the calls race.
+	waitFor(t, func() bool { return d.m.view.dimsID != noFetch })
+	d.send(fetchDoneMsg{id: d.m.view.dimsID, result: dimsResult{dims: f.DimsByID["db-RES2"]}})
+	d.send(fetchDoneMsg{id: d.m.view.top.id, result: topResult{err: rejected}})
+	d.send(fetchDoneMsg{id: d.m.view.load.id, result: loadResult{load: aws.Load{Total: pts(1)}}})
+	d.settleAll()
+	if d.m.view.tab != aws.GroupHosts || !slices.Contains(d.m.offered(), aws.GroupHosts) || d.m.view.top.err == nil {
+		t.Errorf("db-2 on %v, offered %v; want hosts kept with its refusal shown (D17)", d.m.view.tab, d.m.offered())
 	}
 }
 
@@ -587,5 +600,22 @@ func TestScopeLineFitsTheWidth(t *testing.T) {
 	d.key("space")
 	if l := scopeLine(d); !strings.Contains(l, "h…") || len([]rune(l)) > 100 {
 		t.Errorf("scope line %d cells at 100 columns, want it cut with …", len([]rune(l)))
+	}
+}
+
+func TestClickOnTheScopedRowSelectsThenOpensIt(t *testing.T) {
+	d, _ := openSlices(t, aws.GroupUsers)
+	d.key("j")
+	d.key("space") // s2, marked ◆
+	d.key("k")
+	y := lineOf(d.view(), "◆ ") // the row, not the scope line naming it
+	d.send(click(y))
+	if d.m.view.cursor != 1 {
+		t.Fatalf("a click on the scoped row left the cursor on %d", d.m.view.cursor)
+	}
+	d.send(click(y))
+	d.settleAll()
+	if d.m.screen != screenSQL {
+		t.Errorf("a click on the selected scoped row didn't open it")
 	}
 }
