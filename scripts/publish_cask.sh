@@ -12,13 +12,26 @@ api=repos/arinpro/homebrew-tap/contents/Casks/cwdi.rb
 
 [ -f "$cask" ] || { echo "no $cask: GoReleaser renders it" >&2; exit 1; }
 
-# The file's current sha, which the API needs to replace it. Only a 404
-# means there is none yet; any other failure stops here.
-sha=
-if ! out=$(gh api "$api" --jq .sha 2>&1); then
-  grep -qF "HTTP 404" < <(printf '%s\n' "$out") || { echo "can't read the tap: $out" >&2; exit 1; }
-else
-  sha=$out
+# The file's current sha, which the API needs to replace it, and the
+# version its cask names. Only a 404 means there is none yet; any other
+# failure stops here. gh's own notices go to stderr, kept apart.
+err=$(mktemp "${TMPDIR:-/tmp}/publish_cask.XXXXXX") # macOS ignores TMPDIR without a template
+trap 'rm -f "$err"' EXIT
+sha= current=
+if out=$(gh api "$api" --jq '[.sha, (first(.content | @base64d | capture("version \"(?<v>[^\"]+)\"") | .v) // "")] | @tsv' 2>"$err"); then
+  IFS=$'\t' read -r sha current < <(printf '%s\n' "$out")
+elif ! grep -qF "HTTP 404" "$err"; then
+  echo "can't read the tap: $(cat "$err")" >&2
+  exit 1
+fi
+
+# Never move brew users back: a patch on an older line leaves a newer
+# cask alone. The same version is rewritten, so a re-run is harmless.
+new=${tag#v}
+if [ -n "$current" ] && [ "$current" != "$new" ] &&
+  [ "$(printf '%s\n%s\n' "$current" "$new" | sort -V | tail -1)" = "$current" ]; then
+  echo "arinpro/homebrew-tap: Casks/cwdi.rb is at $current, newer than $tag: left as it is"
+  exit 0
 fi
 
 args=(-X PUT "$api" -f "message=cwdi $tag" -f "content=$(base64 < "$cask" | tr -d '\n')")

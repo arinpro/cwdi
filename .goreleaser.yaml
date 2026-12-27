@@ -72,11 +72,13 @@ homebrew_casks:
     # cwdi isn't notarized by Apple, so macOS would refuse to run a binary
     # Homebrew downloaded (it marks cask downloads as quarantined). Lift
     # the mark from cwdi alone; Homebrew has already checked its sha256.
+    # install_steps is Homebrew's steps language (run, on_macos), not
+    # Ruby; {{ .StagedPath }} renders as Homebrew's {{staged_path}}.
     hooks:
       post:
         install_steps: |
-          if OS.mac?
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/cwdi"]
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/cwdi"]
           end
 
 snapshot:

@@ -52,7 +52,11 @@ jobs:
         with:
           version: ${{ env.GORELEASER_VERSION }}
           args: release --snapshot --clean --skip=sign
-      - name: Every archive ships THIRD_PARTY_NOTICES, the README and the guide
+      # The runner image has Homebrew, off PATH; release_contents.sh loads
+      # the rendered cask with it.
+      - name: Put Homebrew on PATH
+        run: echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+      - name: Every archive ships THIRD_PARTY_NOTICES, the README and the guide; the cask loads
         run: scripts/release_contents.sh
       - name: Release notes are named and titled for their tag
         run: scripts/release_notes.sh

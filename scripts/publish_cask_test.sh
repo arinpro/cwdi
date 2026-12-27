@@ -25,7 +25,8 @@ has() { grep -qF -- "$2" "$1"; }
 log=$work/new.log
 FAKE_SHA= run "$log"
 put=$(grep -F -- "-X PUT" "$log" || true)
-if [ "$rc" -eq 0 ] && has "$log" "api repos/arinpro/homebrew-tap/contents/Casks/cwdi.rb --jq .sha" &&
+if [ "$rc" -eq 0 ] && has "$log" "api repos/arinpro/homebrew-tap/contents/Casks/cwdi.rb --jq" &&
+  grep -qF -- "-X PUT repos/arinpro/homebrew-tap/contents/Casks/cwdi.rb " < <(printf '%s\n' "$put") &&
   grep -qF -- "-f message=cwdi v1.2.3" < <(printf '%s\n' "$put") &&
   grep -qF -- "-f content=$content" < <(printf '%s\n' "$put") &&
   ! grep -qF -- "-f sha=" < <(printf '%s\n' "$put"); then
@@ -33,10 +34,22 @@ if [ "$rc" -eq 0 ] && has "$log" "api repos/arinpro/homebrew-tap/contents/Casks/
 else fail "new cask" "rc=$rc, calls: $(cat "$log")"; fi
 
 log=$work/update.log
-FAKE_SHA=abc123 run "$log"
+FAKE_SHA=abc123 FAKE_VERSION=1.2.2 run "$log"
 if [ "$rc" -eq 0 ] && grep -F -- "-X PUT" "$log" | grep -qF -- "-f sha=abc123"; then
-  pass "updates the cask with its current sha"
+  pass "updates an older cask with its current sha, past gh's warnings"
 else fail "update" "rc=$rc, calls: $(cat "$log")"; fi
+
+log=$work/same.log
+FAKE_SHA=abc123 FAKE_VERSION=1.2.3 run "$log"
+if [ "$rc" -eq 0 ] && has "$log" "-X PUT"; then
+  pass "rewrites the cask for the same version (a re-run)"
+else fail "same version" "rc=$rc, calls: $(cat "$log")"; fi
+
+log=$work/older.log
+FAKE_SHA=abc123 FAKE_VERSION=1.10.0 run "$log"
+if [ "$rc" -eq 0 ] && ! has "$log" "-X PUT" && has "$work/out" "1.10.0"; then
+  pass "leaves a newer cask alone (an older line's patch)"
+else fail "older tag" "rc=$rc, out: $(cat "$work/out"), calls: $(cat "$log")"; fi
 
 log=$work/denied.log
 FAKE_SHA= FAKE_GET_ERR="Bad credentials (HTTP 401)" run "$log"
