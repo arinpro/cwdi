@@ -125,7 +125,7 @@ Against the same instance with the AWS CLI:
   follow (`following user report_ro`), where B19's panel title did.
   Sliced by Waits, they behave as in v0.1.0. A slice change shows all
   series again (D21).
-- [ ] **D4** Changing the slice makes one `GetResourceMetrics` call for
+- [x] **D4** Changing the slice makes one `GetResourceMetrics` call for
   the chart, one `DescribeDimensionKeys` call to re-split the open tab's
   rows by the new slice and, while a digest is expanded, one to re-split
   its statements (D14). If the slice changes again first, they are
@@ -175,18 +175,18 @@ Against the same instance with the AWS CLI:
   rows can't be scoped, as in the console.
 
 ### Digests
-- [ ] **D13** On the SQL tab, `+` expands the highlighted digest into up
+- [x] **D13** On the SQL tab, `+` expands the highlighted digest into up
   to 10 child statements and `-` collapses it (on a child row, `-`
   collapses its parent and highlights it). One digest is expanded at a
   time: expanding another collapses the first. Each child shows its load
   bar, split by the slice, and its literal statement on one line.
-- [ ] **D14** Expanding makes one `DescribeDimensionKeys` call (`db.sql`
+- [x] **D14** Expanding makes one `DescribeDimensionKeys` call (`db.sql`
   filtered by the digest, partitioned by the slice). The statements are
   kept only until the next refresh, slice or range change: while the
   digest is expanded, a refresh refetches them (one call) and a slice
   change re-splits them (one call, D4); collapsed, a digest's statements
   are dropped, so expanding it again always fetches current ones.
-- [ ] **D15** `enter` on a child opens that statement's detail (today's
+- [x] **D15** `enter` on a child opens that statement's detail (today's
   view, for that statement rather than the digest's top example).
 
 ### Engines
@@ -220,7 +220,7 @@ Against the same instance with the AWS CLI:
   panel as v0.1.0 shows any failed call (F3, F4).
 
 ### Cost and compatibility
-- [ ] **D18** A refresh makes R1b B14's calls (one `GetResourceMetrics`
+- [x] **D18** A refresh makes R1b B14's calls (one `GetResourceMetrics`
   for the chart, one `DescribeDimensionKeys` for the open tab, at most one
   vCPU lookup, and B14's exceptions: FB2's single retry and the
   `DescribeDBClusters` lookups), plus one `DescribeDimensionKeys` while a
@@ -229,11 +229,11 @@ Against the same instance with the AWS CLI:
   instance, or denied it once in the session (D16). Every other event makes the
   calls D21's table gives. Tests count them. This amends R1's AC9 and
   R1b's B14.
-- [ ] **D19** With the defaults (slice Waits, tab SQL, no scope, nothing
+- [x] **D19** With the defaults (slice Waits, tab SQL, no scope, nothing
   expanded) the refresh calls are v0.1.0's, so an existing user's cost
   doesn't change beyond the dimensions call when an instance opens
   (D16).
-- [ ] **D20** Every v0.1.0 key, flag, exit code and IAM permission behaves
+- [x] **D20** Every v0.1.0 key, flag, exit code and IAM permission behaves
   as before; the only IAM addition is the optional
   `pi:ListAvailableResourceDimensions`, which goes in the README's policy
   (described below it as optional, as `rds:DescribeDBClusters` is) so
@@ -241,7 +241,7 @@ Against the same instance with the AWS CLI:
   list the new keys, and a test checks the key bar against the bindings.
 
 ### What each event does
-- [ ] **D21** Every event changes the view's state and makes calls as
+- [x] **D21** Every event changes the view's state and makes calls as
   this table says, and tests cover each cell. "Kept" means unchanged;
   `GRM` is `GetResourceMetrics`, `DDK` is `DescribeDimensionKeys`.
 

@@ -51,7 +51,8 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows |
 | Instance | `s`, `S` | Sort the tab by the next column, or reverse the sort: on SQL load, calls/s, rows/s and ms/call, on the others load and name |
 | Instance | `/` | Filter the tab by text in its rows' names; `Esc` clears it, `Enter` keeps it |
-| Instance | `Enter` | On the SQL tab, open the statement's full text |
+| Instance | `Enter` | On the SQL tab, open the statement's full text; on an expanded digest's statement, that statement's |
+| Instance | `+`, `-` | On the SQL tab, expand the highlighted digest into its statements, or collapse it (see below) |
 | Instance | `←`/`h`, `→`/`l` | Put a cursor on the load chart and move it a bar; a click on the chart puts it on the nearest bar (see below) |
 | Instance | `w`, `W` | Show the next or previous series of the slice alone on the chart (a wait, a user, …), and only the rows with load in it on the open tab; after the last, all again |
 | Instance | `b`, `B` | Split the chart and the rows' bars by the next or previous slice |
@@ -248,6 +249,21 @@ Insights' SQL statistics; the SQL detail always shows them. A statistic
 the engine doesn't report shows `-`. On MySQL, MariaDB and Aurora MySQL,
 rows per second counts rows examined. A load under 0.01 AAS shows
 `<0.01`, as in the console.
+
+### Digests
+
+A SQL row is a digest: the statement with its literals replaced by `?`.
+`+` expands it into up to 10 of the statements that ran, as the console
+does, each with its own load bar split by the slice and its text as
+Performance Insights keeps it, which may be shortened. `Enter` on one
+opens its full text. `-` on the digest or any of its statements
+collapses it. One digest is expanded at a time.
+
+Expanding makes one call. While expanded, a refresh fetches the
+statements again and a slice change splits them anew, one call each;
+changing tab, range or instance collapses it, and so does a refresh
+that no longer lists the digest. A digest with no statements captured
+says so. Statements can't be scoped.
 
 Sorting by a column marks it with `▼`, or `▲` when reversed; a statistic
 the engine doesn't report sorts last either way. Below 110 columns,
