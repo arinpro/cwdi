@@ -383,6 +383,39 @@ func TestSliceChangeAsksNoVCPUCount(t *testing.T) {
 	}
 }
 
+func TestSliceChangeBeforeTheFirstChartKeepsAskingTheVCPUCount(t *testing.T) {
+	i := viewInst()
+	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60 // only the load call asks
+	f := slicesFake(aws.GroupUsers)
+	f.Pages = [][]aws.Instance{{i}}
+	d := open(t, f) // EC2 doesn't know the class: the count stays unknown
+	d.resize(140, 40)
+	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
+	f.Block = make(chan struct{})
+	d.send(press("r")) // asks the load call for the count again
+	waitFor(t, func() bool { return f.Calls("Load") == 2 })
+	d.send(press("b")) // cancels the call that asked
+	close(f.Block)
+	d.settleAll()
+	if d.m.view.vcpus != 2 {
+		t.Errorf("vCPUs %d after b before the first chart, want 2: the count is still asked for", d.m.view.vcpus)
+	}
+}
+
+func TestRefusedSliceReachedQuicklyIsRemoved(t *testing.T) {
+	d, f := openSlices(t, aws.GroupUsers)
+	f.LoadErrs = map[aws.Group]error{aws.GroupUsers: rejected}
+	f.Block = make(chan struct{})
+	d.send(press("b")) // SQL
+	d.send(press("b")) // users, before SQL's chart answers
+	waitFor(t, func() bool { return f.Cancelled() == 2 })
+	close(f.Block)
+	d.settleAll()
+	if slices.Contains(d.m.slices(), aws.GroupUsers) || d.m.view.slice != aws.GroupWaits {
+		t.Errorf("slice %v, offered %v; want users removed and waits open: the range was proven before both presses (D17)", d.m.view.slice, d.m.slices())
+	}
+}
+
 func TestSliceKeyWithOneSliceMakesNoCall(t *testing.T) {
 	f := slicesFake()
 	f.DimsResult = aws.Dims{Groups: []aws.Group{aws.GroupWaits}} // SQL is offered anyway (D16)
