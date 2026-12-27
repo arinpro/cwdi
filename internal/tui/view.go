@@ -106,6 +106,12 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.switchTab(m.nextTab(by))
 	case key.Matches(msg, m.keys.Scope):
 		return m.toggleScope()
+	case key.Matches(msg, m.keys.Expand):
+		if msg.String() == "-" {
+			m.collapse()
+			return nil
+		}
+		return m.expand()
 	case key.Matches(msg, m.keys.Slice), key.Matches(msg, m.keys.SliceBack):
 		by := 1
 		if key.Matches(msg, m.keys.SliceBack) {
@@ -130,6 +136,9 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		l, ok := m.lineAt()
 		if m.view.tab != aws.GroupSQL || !m.view.top.have || !ok || l.note != "" {
 			return nil
+		}
+		if l.child {
+			return m.openStatement(l.row)
 		}
 		return m.openDetail(m.whole(l.row))
 	}
@@ -373,6 +382,9 @@ func loadText(v float64) string {
 }
 
 // statCells are r's three statistics as right-aligned cells.
+// blankStats is statCells' width in spaces, for a line with none.
+var blankStats = fmt.Sprintf("%8s %8s %8s ", "", "", "")
+
 func statCells(r aws.Row) string {
 	return fmt.Sprintf("%8s %8s %8s ", statText(r.Calls), statText(r.Rows), statText(r.LatencyMS))
 }
@@ -667,18 +679,20 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	}
 	out = append(out, m.st.head.Render(head+name))
 	top := heaviest(m.loadRows())
-	rows = rows[:min(len(rows), maxRows)]
-	room := min(len(rows), n-2-len(out))
+	lines := m.lines()
+	room := min(len(lines), n-2-len(out))
 	if room <= 0 {
 		return box(out)
 	}
-	// The rows shown keep the cursor in view.
-	start := max(0, min(v.cursor-room+1, len(rows)-room))
+	// The lines shown keep the cursor in view.
+	start := max(0, min(v.cursor-room+1, len(lines)-room))
 	from := len(out) // the rows' first line
-	for k, r := range rows[start : start+room] {
+	stmtLabels := labelsOf(v).stmts
+	for k, l := range lines[start : start+room] {
+		r := l.row
 		selected := start+k == v.cursor
 		marker := "  "
-		isScope := v.scope != nil && rowKey(v.scope.row) == rowKey(r)
+		isScope := v.scope != nil && !l.child && l.note == "" && rowKey(v.scope.row) == rowKey(r)
 		switch {
 		case selected && isScope:
 			marker = "›◆"
@@ -687,24 +701,46 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		case isScope:
 			marker = "◆ " // the row the chart is scoped to
 		}
+		if l.note != "" {
+			// A note sits where a statement's text would.
+			lead := marker + strings.Repeat(" ", 7+barWidth+1)
+			if sqlTab && wide {
+				lead += blankStats
+			}
+			row := lead + m.st.dim.Render(truncate(l.note, w-lipgloss.Width(lead)))
+			if selected {
+				row = m.st.on(m.st.sel, row, w)
+			}
+			out = append(out, row)
+			continue
+		}
 		lead := marker + fmt.Sprintf("%6s ", loadText(r.Total))
 		rest := " "
 		switch {
+		case l.child && sqlTab && wide:
+			rest += blankStats // a statement's call has no statistics
 		case sqlTab && wide:
 			rest += statCells(r)
 		case support:
 			rest += pad(truncate(oneLine(sanitize.String(r.SupportID)), supportWidth), supportWidth) + " "
 		}
 		// Names come from AWS: sanitised, then cut to the column (F8).
-		rest += truncate(oneLine(sanitize.String(r.Text)), w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
-		row := lead + m.st.bar(r, m.partitions(), top, colours) + rest
+		text, waits := oneLine(sanitize.String(r.Text)), m.partitions()
+		switch {
+		case l.child:
+			text, waits = childText(text), stmtLabels
+		case v.open != nil && sqlTab && r.ID == v.open.digest.ID:
+			text = "▾ " + text
+		}
+		rest += truncate(text, w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
+		row := lead + m.st.bar(r, waits, top, colours) + rest
 		if selected {
 			// The selection fills the row, behind the wait bar's colours.
 			row = m.st.on(m.st.sel, row, w)
 		}
 		out = append(out, row)
 	}
-	return m.st.scrollbar(box(out), from, room, start, len(rows))
+	return m.st.scrollbar(box(out), from, room, start, len(lines))
 }
 
 // supportWidth is the Support ID column's cells on the hosts and users

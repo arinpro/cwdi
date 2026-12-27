@@ -1,6 +1,37 @@
 package tui
 
-import "github.com/arinpro/cwdi/internal/aws"
+import (
+	"context"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/timerange"
+)
+
+// expansion is the SQL tab's expanded digest, as it was when expanded,
+// and its statements (spec D13, D14). They're kept only while it stays
+// expanded: collapsing drops them.
+type expansion struct {
+	digest aws.Row
+	stmts  panel[aws.Top]
+}
+
+// stmtsResult is a Statements call's answer.
+type stmtsResult struct {
+	top aws.Top
+	err error
+}
+
+// The notes an expanded digest shows in place of, or under, its
+// statements.
+const (
+	noteLoading = "loading statements…"
+	noteEmpty   = "no statements captured for this digest" // F10
+	noteFailed  = "can't list statements: "
+)
 
 // tabLine is one line of the open tab under the cursor: a row, or, under
 // an expanded digest, one of its statements or a note about them (spec
@@ -14,13 +45,128 @@ type tabLine struct {
 // lines is the open tab's rows, in m.rows' order, with the expanded
 // digest's statements under it. The row cursor counts these.
 func (m *Model) lines() []tabLine {
+	v := &m.view
 	rows := m.rows()
 	out := make([]tabLine, 0, len(rows))
-	for _, r := range rows {
+	for _, r := range rows[:min(len(rows), maxRows)] { // the call's limit
 		out = append(out, tabLine{row: r})
+		if v.tab != aws.GroupSQL || v.open == nil || r.ID != v.open.digest.ID {
+			continue
+		}
+		p := &v.open.stmts
+		for _, c := range sortedRows(p.data) {
+			out = append(out, tabLine{row: c, child: true})
+		}
+		switch {
+		case p.err != nil:
+			out = append(out, tabLine{note: noteFailed + errorText(p.err)})
+		case !p.have:
+			out = append(out, tabLine{note: noteLoading})
+		case len(p.data.Rows) == 0:
+			out = append(out, tabLine{note: noteEmpty})
+		}
 	}
 	return out
 }
+
+// expand opens the digest under the cursor into its statements with one
+// call over the rows' range, collapsing any other (D13, D14); on the open
+// digest it does nothing.
+func (m *Model) expand() tea.Cmd {
+	v := &m.view
+	l, ok := m.lineAt()
+	if !ok || !expandable(v, l) || v.open != nil && v.open.digest.ID == l.row.ID {
+		return nil
+	}
+	m.collapse()
+	v.open = &expansion{digest: l.row, stmts: panel[aws.Top]{id: noFetch}}
+	m.keepCursorOn(rowKey(l.row))
+	b, ok := m.switchBounds()
+	if !ok {
+		return nil
+	}
+	return m.fetchStatements(b)
+}
+
+// collapse closes the expanded digest, if any, dropping its statements
+// and cancelling their call; the cursor goes to the digest. No call.
+func (m *Model) collapse() {
+	v := &m.view
+	if v.open == nil {
+		return
+	}
+	at := m.cursorRow()
+	if l, ok := m.lineAt(); ok && (l.child || l.note != "") {
+		at = rowKey(v.open.digest)
+	}
+	m.finish(v.open.stmts.id)
+	v.open = nil
+	m.keepCursorOn(at)
+}
+
+// expandable says whether + acts on l: a digest of the SQL tab.
+func expandable(v *viewState, l tabLine) bool {
+	return v.tab == aws.GroupSQL && !l.child && l.note == ""
+}
+
+// collapsible says whether - acts on l: the expanded digest, one of its
+// statements, or its note.
+func collapsible(v *viewState, l tabLine) bool {
+	return v.open != nil && (l.child || l.note != "" || l.row.ID == v.open.digest.ID)
+}
+
+// fetchStatements starts the expanded digest's call over b, split by the
+// open slice (D14). The statements drawn meanwhile stay.
+func (m *Model) fetchStatements(b timerange.Bounds) tea.Cmd {
+	v := &m.view
+	insights := m.cfg.Insights
+	q := aws.StatementsQuery{ResourceID: v.inst.ResourceID, Digest: v.open.digest.ID, Slice: wire(v.slice), Start: b.Start, End: b.End, Period: b.Period}
+	var cmd tea.Cmd
+	v.open.stmts.id, cmd = m.fetch(func(ctx context.Context) tea.Msg {
+		t, err := insights.Statements(ctx, q)
+		return stmtsResult{top: t, err: err}
+	})
+	return cmd
+}
+
+// stmtsSettled records the statements' answer, the cursor kept on its
+// line.
+func (m *Model) stmtsSettled(id int, r stmtsResult) {
+	v := &m.view
+	if v.open == nil || id != v.open.stmts.id {
+		return
+	}
+	at := m.cursorRow()
+	v.open.stmts.settle(r.top, r.err, m.cfg.Now())
+	m.keepCursorOn(at)
+}
+
+// openListed collapses the expanded digest once the rows no longer list
+// it: its statements have no row to sit under.
+func (m *Model) openListed() {
+	v := &m.view
+	if v.open != nil && !slices.ContainsFunc(v.top.data.Rows, func(r aws.Row) bool { return r.ID == v.open.digest.ID }) {
+		m.collapse()
+	}
+}
+
+// digestNumber is the place among the rows of the cursor's digest, or of
+// the digest whose statement or note it is on, counted from 1.
+func (m *Model) digestNumber() int {
+	n := 0
+	for k, l := range m.lines() {
+		if !l.child && l.note == "" {
+			n++
+		}
+		if k == m.view.cursor {
+			break
+		}
+	}
+	return n
+}
+
+// childText is how a statement's line reads after its bar.
+func childText(text string) string { return "↳ " + strings.TrimSpace(text) }
 
 // lineKey tells l from the tab's other lines: a statement's db.sql id
 // and a note are kept apart from the rows' keys.

@@ -1,0 +1,387 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/aws/awstest"
+)
+
+// stmts is a digest's statements: s1's two literals, split by wait in
+// the opposite order to the rows' partitions.
+func stmts() aws.Top {
+	return aws.Top{
+		Partitions:    []string{"IO:DataFileRead", "CPU"},
+		PartitionKeys: []string{"IO:DataFileRead", "CPU"},
+		Rows: []aws.Row{
+			{ID: "q7", Text: "SELECT * FROM orders WHERE id = 7", Total: 2, BySlice: []float64{2, 0}},
+			{ID: "q9", Text: "SELECT * FROM orders WHERE id = 9", Total: 1, BySlice: []float64{0, 1}},
+		},
+	}
+}
+
+// digestsFake is slicesFake with users, answering Statements.
+func digestsFake() *awstest.Fake {
+	f := slicesFake(aws.GroupUsers)
+	f.StatementsResult = stmts()
+	return f
+}
+
+func openDigests(t *testing.T) (*driver, *awstest.Fake) {
+	t.Helper()
+	f := digestsFake()
+	d := open(t, f)
+	d.resize(140, 40)
+	return d, f
+}
+
+func TestPlusExpandsTheDigestIntoItsStatements(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	if n := f.Calls("Statements"); n != 1 {
+		t.Errorf("expanding made %d Statements calls, want 1 (D14)", n)
+	}
+	if q := f.LastStatementsQuery(); q.Digest != "s1" || q.Slice != 0 || q.ResourceID != "db-RES1" {
+		t.Errorf("Statements query %+v, want s1's, by waits", q)
+	}
+	v := plain(d.view())
+	for _, want := range []string{"▾ SELECT * FROM orders WHERE id = ?", "↳ SELECT * FROM orders WHERE id = 7", "↳ SELECT * FROM orders WHERE id = 9"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("view lacks %q (D13):\n%s", want, v)
+		}
+	}
+	if l, _ := d.m.lineAt(); l.child || l.row.ID != "s1" {
+		t.Errorf("cursor on %+v, want the digest", l)
+	}
+}
+
+func TestPlusOnTheOpenDigestDoesNothing(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	d.key("+")
+	if n := f.Calls("Statements"); n != 1 {
+		t.Errorf("+ on the open digest made a call: %d, want 1 in all", n)
+	}
+}
+
+func TestPlusOnAnotherDigestCollapsesTheFirst(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	d.key("G") // s2, under s1's two statements
+	d.key("+")
+	if d.m.view.open == nil || d.m.view.open.digest.ID != "s2" || f.LastStatementsQuery().Digest != "s2" {
+		t.Fatalf("after + on s2 the open digest is %+v, want s2", d.m.view.open)
+	}
+	if n := strings.Count(plain(d.view()), "↳"); n != 2 {
+		t.Errorf("%d statements drawn, want s2's 2 only: s1 collapsed", n)
+	}
+}
+
+func TestMinusCollapsesFromAChild(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	d.key("j")
+	if l, _ := d.m.lineAt(); !l.child {
+		t.Fatalf("j from the digest isn't on its statement")
+	}
+	calls := f.Calls("Statements") + f.Calls("Load") + f.Calls("Top")
+	d.key("-")
+	if d.m.view.open != nil || d.m.view.cursor != 0 || strings.Contains(plain(d.view()), "↳") {
+		t.Errorf("- on a child: open %v, cursor %d; want collapsed onto the digest", d.m.view.open, d.m.view.cursor)
+	}
+	if n := f.Calls("Statements") + f.Calls("Load") + f.Calls("Top"); n != calls {
+		t.Errorf("collapsing made %d calls, want none", n-calls)
+	}
+}
+
+func TestCursorMovesThroughChildren(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("+")
+	ids := make([]string, 0, 4)
+	for range 4 {
+		l, _ := d.m.lineAt()
+		ids = append(ids, l.row.ID)
+		d.key("j")
+	}
+	if got := strings.Join(ids, ","); got != "s1,q7,q9,s2" {
+		t.Errorf("j stepped %s, want s1,q7,q9,s2", got)
+	}
+}
+
+func TestRefreshRefetchesTheStatements(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	s, l, tp := f.Calls("Statements"), f.Calls("Load"), f.Calls("Top")
+	d.key("r")
+	if a, b, c := f.Calls("Statements")-s, f.Calls("Load")-l, f.Calls("Top")-tp; a != 1 || b != 1 || c != 1 {
+		t.Errorf("a refresh made %d Statements, %d Load, %d Top calls; want 1 each (D18)", a, b, c)
+	}
+	if d.m.view.open == nil {
+		t.Errorf("a refresh collapsed the digest")
+	}
+}
+
+func TestSliceChangeResplitsTheStatements(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	s := f.Calls("Statements")
+	d.key("b") // by SQL
+	if n := f.Calls("Statements") - s; n != 1 || f.LastStatementsQuery().Slice != aws.GroupSQL {
+		t.Errorf("slice change made %d Statements calls by %v, want 1 by SQL (D4)", n, f.LastStatementsQuery().Slice)
+	}
+	f.Block = make(chan struct{})
+	d.send(press("b"))
+	waitFor(t, func() bool { return f.Calls("Statements") == s+2 })
+	cancelled := f.Cancelled()
+	d.send(press("b")) // again, before it answers
+	waitFor(t, func() bool { return f.Cancelled() >= cancelled+3 })
+	close(f.Block)
+	d.settleAll()
+	if d.m.view.open == nil || d.m.view.open.stmts.err != nil {
+		t.Errorf("after quick slice changes: open %v; want the digest open, its statements clean", d.m.view.open)
+	}
+}
+
+func TestTabChangeCollapses(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	d.key("tab")
+	d.key("shift+tab")
+	if d.m.view.open != nil || f.Calls("Statements") != 1 {
+		t.Errorf("tab and back: open %v, %d Statements calls; want collapsed, no new call (D21)", d.m.view.open, f.Calls("Statements"))
+	}
+}
+
+func TestRangeChangeCollapses(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	pick(d, 30*time.Minute)
+	d.settleAll()
+	if d.m.view.open != nil || f.Calls("Statements") != 1 {
+		t.Errorf("range change: open %v, %d Statements calls; want collapsed, no new call (F12)", d.m.view.open, f.Calls("Statements"))
+	}
+}
+
+func TestAnotherInstanceOpensCollapsed(t *testing.T) {
+	f := twoViews(nil)
+	f.StatementsResult = stmts()
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("+")
+	openSecond(d)
+	if d.m.view.open != nil || f.Calls("Statements") != 1 {
+		t.Errorf("db-2 opened with %v open, %d Statements calls; want collapsed (D21)", d.m.view.open, f.Calls("Statements"))
+	}
+}
+
+func TestScopeAndWaitKeepTheDigestOpen(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	d.key("space")
+	d.key("w")
+	if d.m.view.open == nil || f.Calls("Statements") != 1 {
+		t.Errorf("scope and w: open %v, %d Statements calls; want kept, no call (D21)", d.m.view.open, f.Calls("Statements"))
+	}
+}
+
+func TestCollapsedThenExpandedFetchesAgain(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	d.key("-")
+	d.key("+")
+	if n := f.Calls("Statements"); n != 2 {
+		t.Errorf("%d Statements calls, want 2: collapsed statements are dropped (D14)", n)
+	}
+}
+
+func TestRefreshWithoutTheDigestCollapses(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	f.TopResult.Rows = f.TopResult.Rows[1:] // s1 gone
+	d.key("r")
+	if d.m.view.open != nil || strings.Contains(plain(d.view()), "↳") {
+		t.Errorf("rows without s1: open %v; want collapsed", d.m.view.open)
+	}
+}
+
+func TestDefaultsMakeNoStatementsCall(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("r")
+	if n := f.Calls("Statements"); n != 0 {
+		t.Errorf("%d Statements calls with nothing expanded, want none (D19)", n)
+	}
+}
+
+func TestChildBarsUseTheChartsColours(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("+")
+	colours := d.m.st.waitColours(&d.m.view)
+	prefix := func(label string) string {
+		return strings.Split(d.m.st.styleFor(colours, label).Render("x"), "x")[0]
+	}
+	io, cpu := prefix("IO:DataFileRead"), prefix("CPU")
+	if io == "" || io == cpu {
+		t.Skip("no colours to tell apart")
+	}
+	if raw := rawLine(d.view(), "id = 7"); !strings.Contains(raw, io) || strings.Contains(raw, cpu) {
+		t.Errorf("q7's bar, all IO, isn't drawn in IO's colour alone: %q", raw)
+	}
+}
+
+func TestEmptyDigestSaysNoStatementsCaptured(t *testing.T) {
+	d, f := openDigests(t)
+	f.StatementsResult = aws.Top{}
+	d.key("+")
+	if !strings.Contains(plain(d.view()), "no statements captured for this digest") || d.m.view.open == nil {
+		t.Errorf("an empty digest doesn't say so, or collapsed (F10)")
+	}
+	d.key("j")
+	if d.m.keys.Scope.Enabled() {
+		t.Errorf("space offered on the note")
+	}
+}
+
+func TestStatementsFailureShowsAndKeepsChildren(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	f.Errs = map[string]error{"Statements": &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"}}
+	d.key("r")
+	v := plain(d.view())
+	if !strings.Contains(v, "id = 7") || !strings.Contains(v, "can't list statements") {
+		t.Errorf("a failed refetch should keep the statements and say so (F4):\n%s", v)
+	}
+	d.key("-")
+	d.key("+")
+	if v := plain(d.view()); strings.Contains(v, "id = 7") || !strings.Contains(v, "can't list statements") {
+		t.Errorf("a failed first fetch should say so alone:\n%s", v)
+	}
+}
+
+func TestChildTextIsSanitisedOnOneLine(t *testing.T) {
+	d, f := openDigests(t)
+	f.StatementsResult.Rows[0].Text = "SELECT 1\n-- \x1b]52;c;aGk=\x07 evil"
+	d.key("+")
+	v := d.view()
+	if strings.Contains(v, "\x1b]52") || !strings.Contains(plain(v), `↳ SELECT 1\x0a-- \x1b]52`) {
+		t.Errorf("a statement's escape or newline reached the screen (F8):\n%s", plain(v))
+	}
+}
+
+func TestSpaceIsNotOfferedOnAChild(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	d.key("j")
+	loads := f.Calls("Load")
+	d.key("space")
+	if d.m.keys.Scope.Enabled() || d.m.view.scope != nil || f.Calls("Load") != loads {
+		t.Errorf("space on a statement scoped the chart (D12)")
+	}
+}
+
+func TestEnterOnAChildOpensThatStatement(t *testing.T) {
+	d, f := openDigests(t)
+	f.SQLTexts = map[string]aws.SQLText{"q9": {Text: "SELECT * FROM orders WHERE id = 9 -- full", Status: "AVAILABLE"}}
+	d.key("+")
+	d.key("j")
+	d.key("j") // q9
+	d.key("enter")
+	if d.m.screen != screenSQL || f.Calls("ExampleSQL") != 0 || f.LastSQLTextQuery().SQLID != "q9" {
+		t.Fatalf("enter on q9: screen %v, %d ExampleSQL calls, text of %q; want q9's detail with no example call (D15)", d.m.screen, f.Calls("ExampleSQL"), f.LastSQLTextQuery().SQLID)
+	}
+	if !strings.Contains(plain(d.view()), "id = 9 -- full") {
+		t.Errorf("detail lacks q9's text")
+	}
+	if !strings.Contains(plain(d.view()), "2 of 2") {
+		t.Errorf("detail doesn't count q9 among the digest's statements")
+	}
+}
+
+func TestClickOnAChildSelectsThenOpensIt(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("+")
+	y := lineOf(d.view(), "↳ SELECT * FROM orders WHERE id = 9")
+	d.send(click(y))
+	if l, _ := d.m.lineAt(); l.row.ID != "q9" {
+		t.Fatalf("a click on q9 put the cursor on %q", l.row.ID)
+	}
+	d.send(click(y))
+	d.settleAll()
+	if d.m.screen != screenSQL {
+		t.Errorf("a second click on q9 didn't open it")
+	}
+}
+
+func TestHelpListsPlusMinus(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("?")
+	if !strings.Contains(plain(d.view()), "+/-") {
+		t.Errorf("? help lacks +/-")
+	}
+}
+
+func TestNarrowKeyBarDropsPlusMinusFirst(t *testing.T) {
+	d, _ := openDigests(t)
+	for w := 209; w > 150; w-- {
+		d.resize(w, 40)
+		bar := plain(lastLine(d.view()))
+		if strings.Contains(bar, "+/- expand") {
+			continue
+		}
+		if !strings.Contains(bar, "space scope") || !strings.Contains(bar, "tab tabs") {
+			t.Errorf("at %d columns the bar %q lost space or tab with +/-, or before it", w, bar)
+		}
+		return
+	}
+	t.Errorf("+/- expand never dropped")
+}
+
+func TestSliceChangeDrawsStatementsWithoutTheOldSplit(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	f.Block = make(chan struct{})
+	d.send(press("b"))
+	waitFor(t, func() bool { return f.Calls("Statements") == 2 })
+	if r := d.m.view.open.stmts.data.Rows[0]; r.BySlice != nil {
+		t.Errorf("q7 keeps its waits split %v under the SQL slice's heading while it's re-split", r.BySlice)
+	}
+	close(f.Block)
+	d.settleAll()
+}
+
+func TestPlusOnAnotherDigestCancelsTheFirstsCall(t *testing.T) {
+	d, f := openDigests(t)
+	f.Block = make(chan struct{})
+	d.send(press("+"))
+	waitFor(t, func() bool { return f.Calls("Statements") == 1 })
+	d.send(press("G"))
+	d.send(press("+"))
+	waitFor(t, func() bool { return f.Cancelled() >= 1 })
+	close(f.Block)
+	d.settleAll()
+	if d.m.view.open == nil || d.m.view.open.digest.ID != "s2" {
+		t.Errorf("open %+v, want s2", d.m.view.open)
+	}
+}
+
+func TestChildBarsTakeTheirDigestsColourBySQL(t *testing.T) {
+	d, f := openDigests(t)
+	f.LoadBySlice[aws.GroupSQL] = aws.Load{Total: pts(3, 3), BySlice: []aws.Series{
+		{Name: "UPDATE stock SET n = n - ?", Key: "s2", Points: pts(1, 1)},
+		{Name: "SELECT * FROM orders WHERE id = ?", Key: "s1", Points: pts(2, 2)},
+	}}
+	d.key("b") // by SQL
+	// Split by SQL, a statement's one partition is its digest, unnamed.
+	f.StatementsResult = aws.Top{Partitions: []string{""}, PartitionKeys: []string{"s1"},
+		Rows: []aws.Row{{ID: "q7", Text: "SELECT * FROM orders WHERE id = 7", Total: 2, BySlice: []float64{2}}}}
+	d.key("+")
+	colours := d.m.st.waitColours(&d.m.view)
+	s1 := strings.Split(d.m.st.styleFor(colours, labelsOf(&d.m.view).series[1]).Render("x"), "x")[0]
+	if s1 == "" {
+		t.Skip("no colours")
+	}
+	if raw := rawLine(d.view(), "id = 7"); !strings.Contains(raw, s1) {
+		t.Errorf("q7's bar isn't in its digest's colour %q: %q", s1, raw)
+	}
+}
