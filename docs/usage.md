@@ -233,7 +233,8 @@ Opening another instance keeps the tab and slice when that instance has
 them, and otherwise opens SQL by waits; the scope, `w`, the filter and
 the cursors start afresh. If the new instance refuses the kept slice,
 the chart shows the refusal until you change slice: the last instance's
-answers say nothing about this one's, so the slice isn't left out.
+answers say nothing about this one's, so the slice isn't left out. A
+kept tab it refuses is left out only once its own chart has answered.
 
 ## Top SQL
 

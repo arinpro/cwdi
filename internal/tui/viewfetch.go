@@ -140,17 +140,21 @@ func (m *Model) openView(i aws.Instance) tea.Cmd {
 	m.cancelView()
 	// The last view's tab and slice are kept if this instance has them
 	// (D21); the scope, w, the filter and the cursors start afresh.
-	// Another instance's answers are no D17 evidence for this one: a
-	// kept tab or slice it refuses shows as a failure, not removed.
+	// Another instance's answers are no D17 evidence for this one: only
+	// this instance's own chart can say a refusal is the tab's or slice's.
 	tab, slice := m.view.tab, m.view.slice
+	if k := m.view.keep; k != nil {
+		tab, slice = k.tab, k.slice // the last view never got to choose
+	}
 	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
 		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1}
 	m.notice = ""
 	m.setScreen(screenInstance) // with PI off, it offers no fetch keys (AC21)
+	v := &m.view
 	if !i.PIEnabled {
+		v.keep = &kept{tab: tab, slice: slice} // for the next view
 		return nil
 	}
-	v := &m.view
 	v.tab = tab
 	if slices.Contains(m.slices(), slice) {
 		v.slice = slice // Waits, or SQL unless D17 removed it here

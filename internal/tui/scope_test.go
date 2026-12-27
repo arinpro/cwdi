@@ -619,3 +619,69 @@ func TestClickOnTheScopedRowSelectsThenOpensIt(t *testing.T) {
 		t.Errorf("a click on the selected scoped row didn't open it")
 	}
 }
+
+func TestLeavingBeforeTheDimensionsKeepsTheChoice(t *testing.T) {
+	f := twoViews([]aws.Group{aws.GroupUsers}, aws.GroupUsers)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("4")
+	d.key("b")
+	d.key("b") // users by user
+	for d.m.screen != screenList {
+		d.key("esc")
+	}
+	d.key("j")
+	f.Block = make(chan struct{})
+	d.send(press("enter")) // db-2: its dimensions held
+	waitFor(t, func() bool { return d.m.view.keep != nil })
+	d.send(press("esc"))
+	close(f.Block)
+	d.settleAll()
+	d.key("k")
+	d.key("enter") // db-1 again
+	if v := &d.m.view; v.tab != aws.GroupUsers || v.slice != aws.GroupUsers {
+		t.Errorf("db-1 reopened on %v by %v, want users by users: db-2 never chose (D21)", v.tab, v.slice)
+	}
+}
+
+func TestAnInstanceWithoutInsightsKeepsTheChoice(t *testing.T) {
+	f := twoViews([]aws.Group{aws.GroupUsers}, aws.GroupUsers)
+	off := viewInst()
+	off.ID, off.ResourceID, off.PIEnabled = "db-off", "db-RESOFF", false
+	f.Pages = [][]aws.Instance{{f.Pages[0][0], off}}
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("4")
+	openSecond(d) // Performance Insights off
+	for d.m.screen != screenList {
+		d.key("esc")
+	}
+	d.key("k")
+	d.key("enter")
+	if d.m.view.tab != aws.GroupUsers {
+		t.Errorf("db-1 reopened on %v after an instance without Performance Insights, want users (D21)", d.m.view.tab)
+	}
+}
+
+func TestKeptTabRefusedAfterTheChartAnsweredIsRemoved(t *testing.T) {
+	f := twoViews([]aws.Group{aws.GroupHosts}, aws.GroupHosts)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("3") // hosts
+	for d.m.screen != screenList {
+		d.key("esc")
+	}
+	d.key("j")
+	f.Block = make(chan struct{})
+	d.send(press("enter"))
+	waitFor(t, func() bool { return d.m.view.dimsID != noFetch })
+	d.send(fetchDoneMsg{id: d.m.view.dimsID, result: dimsResult{dims: f.DimsByID["db-RES2"]}})
+	// This instance's chart answers cleanly first: its evidence (D17).
+	d.send(fetchDoneMsg{id: d.m.view.load.id, result: loadResult{load: aws.Load{Total: pts(1)}}})
+	d.send(fetchDoneMsg{id: d.m.view.top.id, result: topResult{err: rejected}})
+	close(f.Block)
+	d.settleAll()
+	if slices.Contains(d.m.offered(), aws.GroupHosts) {
+		t.Errorf("offered %v, want hosts removed: db-2's own chart answered (D17)", d.m.offered())
+	}
+}
