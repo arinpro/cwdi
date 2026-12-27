@@ -634,10 +634,13 @@ func TestFilterHidingTheDigestKeepsItOpenWithoutCalls(t *testing.T) {
 
 func TestWaitHidingTheDigestKeepsItOpen(t *testing.T) {
 	d, f := openDigests(t)
-	d.key("G") // s2: IO 0, CPU 1
+	d.key("G") // s2: CPU 0, IO 1
 	d.key("+")
-	for d.m.view.only != "IO:DataFileRead" {
+	for d.m.view.only != "CPU" {
 		d.key("w")
+	}
+	if d.m.openShown() {
+		t.Fatalf("w on CPU didn't hide s2")
 	}
 	for d.m.view.only != "" {
 		d.key("w")
@@ -689,5 +692,23 @@ func TestStatementsThatDontSplitOutANamedWaitHaveNoOther(t *testing.T) {
 	v := plain(d.view())
 	if strings.Contains(v, "↳") || !strings.Contains(v, "statements don't split out IO:DataFileRead") {
 		t.Errorf("following other, statements without IO: IO's load would read as other:\n%s", v)
+	}
+}
+
+func TestSliceChangeAfterASkippedRefreshMakesOneCall(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("G") // s2: no CPU
+	d.key("+")
+	for d.m.view.only != "CPU" {
+		d.key("w") // hides s2
+	}
+	if d.m.openShown() {
+		t.Fatalf("w on CPU didn't hide s2")
+	}
+	d.key("r") // skipped: s2 is hidden
+	n := f.Calls("Statements")
+	d.key("b") // a new slice clears w: s2 shows
+	if got := f.Calls("Statements") - n; got != 1 {
+		t.Errorf("the slice change made %d Statements calls, want 1", got)
 	}
 }

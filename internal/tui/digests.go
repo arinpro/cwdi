@@ -130,6 +130,7 @@ func collapsible(v *viewState, l tabLine) bool {
 // open slice (D14). The statements drawn meanwhile stay.
 func (m *Model) fetchStatements(b timerange.Bounds) tea.Cmd {
 	v := &m.view
+	v.open.stale = false // this call is the one a hidden digest skipped
 	insights := m.cfg.Insights
 	q := aws.StatementsQuery{ResourceID: v.inst.ResourceID, Digest: v.open.digest.ID, Slice: wire(v.slice), Start: b.Start, End: b.End, Period: b.Period}
 	var cmd tea.Cmd
