@@ -16,7 +16,9 @@ change**:
   `cwdi_<version>_<os>_<arch>.tar.gz` holding `cwdi`, `LICENSE`,
   `README.md`, `docs/usage.md` and `THIRD_PARTY_NOTICES`
   (`.goreleaser.yaml`), and the build provenance attached beside them as
-  `cwdi_<version>.intoto.jsonl` (`.github/workflows/release.yml`).
+  `cwdi_<version>.intoto.jsonl` (`.github/workflows/release.yml`), and
+  the Homebrew install name `arinpro/tap/cwdi` (the cask in
+  `arinpro/homebrew-tap`).
 - The AWS permissions cwdi needs (the documented IAM policy). Needing a new
   permission for an existing feature is breaking; a new feature that needs
   one is not. A permission the README calls optional (such as

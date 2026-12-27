@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# A stand-in for gh in scripts/publish_cask_test.sh: logs every call to
+# $FAKE_GH_LOG. A GET of the tap file prints $FAKE_SHA; when that's empty
+# it fails with $FAKE_GET_ERR (default: a 404, as for a missing file).
+set -euo pipefail
+printf '%s\n' "$*" >> "$FAKE_GH_LOG"
+case " $* " in
+  *" -X PUT "*) exit 0 ;;
+esac
+if [ -n "${FAKE_SHA:-}" ]; then printf '%s\n' "$FAKE_SHA"; exit 0; fi
+echo "gh: ${FAKE_GET_ERR:-Not Found (HTTP 404)}" >&2
+exit 1

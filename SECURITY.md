@@ -58,3 +58,9 @@ Every release's checksums are signed with cosign (keyless) and come with
 SPDX SBOMs and build-provenance attestations. The provenance is also
 attached to the release as `cwdi_<version>.intoto.jsonl`. The commands to
 verify a download are at the bottom of each release's notes.
+
+The Homebrew cask (`brew install arinpro/tap/cwdi`) installs the same
+archives, checked against their sha256. cwdi isn't notarized by Apple,
+so on macOS the cask removes the quarantine mark from the `cwdi` binary
+after install; otherwise macOS would refuse to run it. To check a
+download yourself, use the commands in the release notes.

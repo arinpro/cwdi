@@ -81,3 +81,12 @@ jobs:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$TAG" --draft=false
+      # After publishing, so the cask never points at a draft's downloads;
+      # never for a pre-release, which `brew upgrade` would pick up (#36).
+      # The token can write only the tap repository.
+      - name: Update the Homebrew cask
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: scripts/publish_cask.sh "$TAG"
