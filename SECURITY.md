@@ -55,5 +55,6 @@ code and covered by tests.
 
 ## Verifying a release
 Every release's checksums are signed with cosign (keyless) and come with
-SPDX SBOMs and build-provenance attestations. The commands to verify a
-download are at the bottom of each release's notes.
+SPDX SBOMs and build-provenance attestations. The provenance is also
+attached to the release as `cwdi_<version>.intoto.jsonl`. The commands to
+verify a download are at the bottom of each release's notes.

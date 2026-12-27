@@ -86,6 +86,9 @@ changelog:
       - '^ci(\(.+\))?:'
 
 release:
+  # A draft until the release workflow has attached the provenance the
+  # footer names; its last step publishes it (#38).
+  draft: true
   footer: |
     ## Verify this release
     ```bash
@@ -98,4 +101,8 @@ release:
 
     # Build provenance of any downloaded archive
     gh attestation verify <archive>.tar.gz --repo arinpro/cwdi
+
+    # The same, against the provenance attached to this release
+    gh attestation verify <archive>.tar.gz --repo arinpro/cwdi \
+      --bundle cwdi_{{ .Version }}.intoto.jsonl
     ```
