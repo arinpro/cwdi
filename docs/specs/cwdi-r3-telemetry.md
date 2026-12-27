@@ -124,6 +124,10 @@ on all of them):
   that works in every terminal. Charts drawn as pixels (the kitty, iTerm2
   and Sixel graphics protocols) are a later option, on the roadmap's
   "Decided later" list.
+- **Replica lag.** The console's default dashboard has no replica-lag
+  widget on Aurora readers (2026-12-28), so neither does cwdi. An RDS
+  read replica wasn't observed: RDS refuses to create one when it manages
+  the source's master password. On the roadmap's "Decided later" list.
 - **Customising the dashboard** (Create widget, Reset dashboard): cwdi
   shows the defaults.
 - **Box-drawing lines** (`─╭╯`): solid, but 5 heights per chart against
@@ -172,7 +176,3 @@ Performance Insights, an engine or version not in the table.
 1. **ADR 0010:** the OS counters, `os.general.numVCPUs` included, came
    without Enhanced Monitoring on every engine observed. Whether cwdi
    stops calling EC2 for the vCPU count is an ADR decision.
-2. **Replica lag:** the roadmap lists it, but the console shows no
-   replica-lag widget by default on Aurora readers. An RDS read replica
-   wasn't observed: RDS refuses to create one when RDS manages the
-   source's master password.
