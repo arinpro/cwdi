@@ -108,7 +108,9 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.toggleScope()
 	case key.Matches(msg, m.keys.Expand):
 		if msg.String() == "-" {
-			m.collapse()
+			if l, ok := m.lineAt(); ok && collapsible(&m.view, l) {
+				m.collapse() // not from another digest's line
+			}
 			return nil
 		}
 		return m.expand()

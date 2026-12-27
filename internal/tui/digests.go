@@ -138,6 +138,9 @@ func (m *Model) stmtsSettled(id int, r stmtsResult) {
 		return
 	}
 	at := m.cursorRow()
+	if l, ok := m.lineAt(); ok && l.note != "" {
+		at = rowKey(v.open.digest) // the note may go with this answer
+	}
 	v.open.stmts.settle(r.top, r.err, m.cfg.Now())
 	m.keepCursorOn(at)
 }

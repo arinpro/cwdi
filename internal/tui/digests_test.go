@@ -417,3 +417,28 @@ func TestWaitNarrowsTheStatementsToo(t *testing.T) {
 		t.Errorf("q9 reads %q, want its CPU part 1.00", l)
 	}
 }
+
+func TestMinusOnAnotherDigestDoesNothing(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("+")
+	d.key("G") // s2, not expanded
+	d.key("-")
+	if d.m.view.open == nil {
+		t.Errorf("- on s2 collapsed s1")
+	}
+}
+
+func TestCursorOnAGoneNoteMovesToItsDigest(t *testing.T) {
+	d, f := openDigests(t)
+	f.Errs = map[string]error{"Statements": &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"}}
+	d.key("+")
+	d.key("j") // the note
+	if l, _ := d.m.lineAt(); l.note == "" {
+		t.Fatalf("j isn't on the note")
+	}
+	f.Errs = nil
+	d.key("r")
+	if l, _ := d.m.lineAt(); l.row.ID != "s1" || l.child {
+		t.Errorf("after the note went the cursor is on %+v, want its digest s1", l)
+	}
+}
