@@ -17,6 +17,9 @@ import (
 type expansion struct {
 	digest aws.Row
 	stmts  panel[aws.Top]
+	// stale says a refresh or slice change skipped the call while the
+	// filter or w hid the digest: it's made once the digest shows again.
+	stale bool
 }
 
 // stmtsResult is a Statements call's answer.
@@ -31,7 +34,8 @@ const (
 	noteLoading = "loading statements…"
 	noteEmpty   = "no statements captured for this digest" // F10
 	noteFailed  = "can't list statements: "
-	noteNone    = "no statement has load in " // under w
+	noteNone    = "no statement has load in "   // under w
+	noteUnsplit = "statements don't split out " // under w
 )
 
 // tabLine is one line of the open tab under the cursor: a row, or, under
@@ -60,7 +64,10 @@ func (m *Model) lines() []tabLine {
 		for _, c := range children {
 			out = append(out, tabLine{row: c, child: true})
 		}
+		gone := m.unsplitIn(labelsOf(v).stmts)
 		switch {
+		case gone != "" && len(p.data.Rows) > 0 && p.err == nil:
+			out = append(out, tabLine{note: noteUnsplit + gone})
 		case len(children) == 0 && len(p.data.Rows) > 0 && p.err == nil:
 			out = append(out, tabLine{note: noteNone + v.only})
 		case p.err != nil:
@@ -148,19 +155,48 @@ func (m *Model) stmtsSettled(id int, r stmtsResult) {
 	m.keepCursorOn(at)
 }
 
-// openListed collapses the expanded digest once the tab no longer draws
-// it, as when a refresh drops it or the filter or w hides it: its
-// statements have no row to sit under, and refetching them would cost a
-// call nobody sees.
+// openListed collapses the expanded digest once a rows answer no longer
+// lists it: its statements have nothing to sit under. The filter or w
+// only hiding it keeps it open (D21).
 func (m *Model) openListed() {
 	v := &m.view
-	if v.open == nil || !v.top.have {
-		return
-	}
-	rows := m.rows()
-	if !slices.ContainsFunc(rows[:min(len(rows), maxRows)], func(r aws.Row) bool { return r.ID == v.open.digest.ID }) {
+	if v.open != nil && !slices.ContainsFunc(v.top.data.Rows, func(r aws.Row) bool { return r.ID == v.open.digest.ID }) {
 		m.collapse()
 	}
+}
+
+// openShown says whether the tab draws the expanded digest now.
+func (m *Model) openShown() bool {
+	rows := m.rows()
+	return slices.ContainsFunc(rows[:min(len(rows), maxRows)], func(r aws.Row) bool { return r.ID == m.view.open.digest.ID })
+}
+
+// statementsFor is the statements call a refresh or slice change makes
+// over b: none while the digest is hidden, as nobody would see it.
+func (m *Model) statementsFor(b timerange.Bounds) tea.Cmd {
+	v := &m.view
+	if v.open == nil {
+		return nil
+	}
+	if !m.openShown() {
+		v.open.stale = true
+		return nil
+	}
+	return m.fetchStatements(b)
+}
+
+// shownAgain makes the call a hidden digest skipped, once it shows.
+func (m *Model) shownAgain() tea.Cmd {
+	v := &m.view
+	if m.screen != screenInstance || v.open == nil || !v.open.stale || !m.openShown() {
+		return nil
+	}
+	b, ok := m.switchBounds()
+	if !ok {
+		return nil
+	}
+	v.open.stale = false
+	return m.fetchStatements(b)
 }
 
 // digestNumber is the place among the rows of the cursor's digest, or of

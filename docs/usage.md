@@ -262,8 +262,11 @@ collapses it. One digest is expanded at a time.
 Expanding makes one call. While expanded, a refresh fetches the
 statements again and a slice change splits them anew, one call each;
 changing tab, range or instance collapses it, and so does a refresh
-that no longer lists the digest. A digest with no statements captured
-says so. Statements can't be scoped.
+that no longer lists the digest. While the filter or `w` hides the
+digest it stays expanded and makes no call; it fetches once when it
+shows again. Under `w` the statements follow the wait too, and say so
+when none has load in it, or when their own split doesn't name it. A
+digest with no statements captured says so. Statements can't be scoped.
 
 Sorting by a column marks it with `▼`, or `▲` when reversed; a statistic
 the engine doesn't report sorts last either way. Below 110 columns,

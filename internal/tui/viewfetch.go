@@ -242,9 +242,7 @@ func (m *Model) refreshView() tea.Cmd {
 	v.askedLoad = askLoad && v.vcpus == 0
 	v.asked = b
 	cmds := []tea.Cmd{m.fetchLoad(b), m.fetchTop(b)}
-	if v.open != nil {
-		cmds = append(cmds, m.fetchStatements(b)) // D14, D18
-	}
+	cmds = append(cmds, m.statementsFor(b)) // D14, D18
 	if v.vcpus == 0 && !v.askedLoad {
 		cmds = append(cmds, m.lookUpVCPUs())
 	}
@@ -338,6 +336,7 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		if id == v.top.id {
 			at := m.cursorRow()
 			v.top.settle(r.top, r.err, m.cfg.Now())
+			m.openListed() // a failed call keeps the rows, and so the digest
 			m.keepCursorOn(at)
 		}
 	case stmtsResult:

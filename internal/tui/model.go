@@ -177,9 +177,7 @@ func (m *Model) Init() tea.Cmd {
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
-	if m.screen == screenInstance {
-		m.openListed() // whatever hid the digest: a refresh, the filter, w
-	}
+	cmd = tea.Batch(cmd, m.shownAgain())
 	// Some keys' offers follow state a key press doesn't change, such as
 	// a listing ending, so they're brought up to date after every message.
 	m.syncKeys()

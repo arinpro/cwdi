@@ -185,9 +185,7 @@ func (m *Model) switchSlice(s aws.Group) tea.Cmd {
 		return nil
 	}
 	cmd := tea.Batch(m.fetchLoad(b), m.fetchTop(b))
-	if v.open != nil {
-		cmd = tea.Batch(cmd, m.fetchStatements(b))
-	}
+	cmd = tea.Batch(cmd, m.statementsFor(b))
 	v.sliceProbe = probe
 	return cmd
 }

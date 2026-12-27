@@ -610,18 +610,54 @@ func TestWaitHidingEveryStatementSaysSo(t *testing.T) {
 	}
 }
 
-func TestFilterHidingTheDigestCollapses(t *testing.T) {
+func TestFilterHidingTheDigestKeepsItOpenWithoutCalls(t *testing.T) {
 	d, f := openDigests(t)
 	d.key("+")
 	d.key("/")
 	d.typeText("UPDATE")
 	d.key("enter")
-	if d.m.view.open != nil {
-		t.Errorf("a filter hiding s1 left it expanded")
+	if d.m.view.open == nil {
+		t.Fatalf("a filter hiding s1 collapsed it (D21)")
 	}
 	d.key("r")
 	if n := f.Calls("Statements"); n != 1 {
 		t.Errorf("a refresh with s1 hidden made %d Statements calls in all, want 1", n)
+	}
+	d.key("esc") // the filter goes: s1 shows again
+	if n := f.Calls("Statements"); n != 2 {
+		t.Errorf("s1 shown again after a skipped refresh: %d Statements calls in all, want 2", n)
+	}
+	if !strings.Contains(plain(d.view()), "↳") {
+		t.Errorf("s1 shown again without its statements")
+	}
+}
+
+func TestWaitHidingTheDigestKeepsItOpen(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("G") // s2: IO 0, CPU 1
+	d.key("+")
+	for d.m.view.only != "IO:DataFileRead" {
+		d.key("w")
+	}
+	for d.m.view.only != "" {
+		d.key("w")
+	}
+	if d.m.view.open == nil || f.Calls("Statements") != 1 {
+		t.Errorf("w through IO and back: open %v, %d Statements calls; want open, 1 (D21)", d.m.view.open != nil, f.Calls("Statements"))
+	}
+}
+
+func TestStatementsThatDontSplitOutTheWaitSaySo(t *testing.T) {
+	d, f := openDigests(t)
+	f.StatementsResult = aws.Top{Partitions: []string{"CPU"}, PartitionKeys: []string{"CPU"},
+		Rows: []aws.Row{{ID: "q7", Text: "SELECT * FROM orders WHERE id = 7", Total: 2, BySlice: []float64{2}}}}
+	d.key("+")
+	for d.m.view.only != "IO:DataFileRead" {
+		d.key("w")
+	}
+	v := plain(d.view())
+	if !strings.Contains(v, "statements don't split out IO:DataFileRead") || strings.Contains(v, noteNone) {
+		t.Errorf("statements without IO, following IO:\n%s", v)
 	}
 }
 
@@ -636,5 +672,22 @@ func TestNoteLinesUpWithTheStatements(t *testing.T) {
 	}
 	if n, o := col(line(v, noteEmpty), noteEmpty), col(line(v, "▾ SELECT"), "▾"); n != o {
 		t.Errorf("the note starts at column %d, the digest's text at %d", n, o)
+	}
+}
+
+func TestStatementsThatDontSplitOutANamedWaitHaveNoOther(t *testing.T) {
+	f := digestsFake()
+	f.TopResult.Rows[0].Total = 4 // s1: CPU 2, IO 1, so 1 of other
+	d := open(t, f)
+	d.resize(140, 40)
+	f.StatementsResult = aws.Top{Partitions: []string{"CPU"}, PartitionKeys: []string{"CPU"},
+		Rows: []aws.Row{{ID: "q7", Text: "SELECT * FROM orders WHERE id = 7", Total: 2, BySlice: []float64{1}}}}
+	d.key("+")
+	for d.m.view.only != "other" {
+		d.key("w")
+	}
+	v := plain(d.view())
+	if strings.Contains(v, "↳") || !strings.Contains(v, "statements don't split out IO:DataFileRead") {
+		t.Errorf("following other, statements without IO: IO's load would read as other:\n%s", v)
 	}
 }

@@ -263,8 +263,8 @@ func (m *Model) following(rows []aws.Row, waits []string) []aws.Row {
 	if v.only == "" {
 		return rows
 	}
-	if m.unsplit() != "" {
-		return nil // the wait can't be told apart: sqlPanel says why
+	if m.unsplitIn(waits) != "" {
+		return nil // the wait can't be told apart: the caller says why
 	}
 	part := func(r aws.Row) float64 {
 		at := func(k int) float64 {
@@ -316,9 +316,12 @@ func (m *Model) partitions() []string { return labelsOf(&m.view).parts }
 // take their own top waits, so a statement's load in such a wait is in
 // no part Top SQL gives: shown alone, it can't be told; under other, it
 // can't be told apart from other.
-func (m *Model) unsplit() string {
+func (m *Model) unsplit() string { return m.unsplitIn(m.partitions()) }
+
+// unsplitIn is unsplit for an answer split by waits, such as the
+// statements', whose call picks its own top waits.
+func (m *Model) unsplitIn(waits []string) string {
 	v := &m.view
-	waits := m.partitions()
 	if v.only != "other" {
 		if v.only != "" && !slices.Contains(waits, v.only) {
 			return v.only
