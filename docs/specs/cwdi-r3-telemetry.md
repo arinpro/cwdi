@@ -96,6 +96,18 @@ on all of them):
    the charts, as in the console. Enter on an event moves the load
    chart's cursor to its minute, so the load, top SQL and metrics show
    that moment; this one key goes beyond the console.
+7. **Fetched only while visible.** Telemetry's metrics and events are
+   fetched when Telemetry opens, on `r`, and when the range changes,
+   for the load chart's window and period (never finer than 1 minute
+   for CloudWatch's RDS metrics, which have no finer data). With
+   `--refresh`, auto-refresh fetches them again only while Telemetry is
+   the panel on screen; while it's hidden, nothing of it is fetched.
+   CloudWatch's `GetMetricData` is billed per metric requested (about
+   $0.01 per 1,000 in us-east-1, 2026-12): one fetch of Aurora MySQL's
+   defaults, about 16 CloudWatch metrics, costs about $0.00016, and a
+   10-second auto-refresh for an hour about $0.06. Performance
+   Insights' counters cost nothing extra. The help screen states how
+   many CloudWatch metrics one fetch requests for the open instance.
 
 ### Non-goals
 
@@ -126,6 +138,8 @@ on all of them):
 - A widget with no data says so, as the console does.
 - Events cover the load chart's window; Enter on one moves the cursor to
   its minute.
+- Telemetry fetches nothing while hidden, auto-refresh included; it
+  fetches on open, `r` and a range change.
 - Widget titles, series and sources match the engine table for the
   instance's engine.
 
@@ -145,15 +159,12 @@ Performance Insights, an engine or version not in the table.
 
 ## 7. Open questions
 
-1. **Refresh and cost:** when metrics are fetched again, at what period,
-   and how the CloudWatch cost per engine is stated (Aurora MySQL's
-   defaults hold about 16 CloudWatch metrics, SQL Server's 2).
-2. **Permissions:** whether `cloudwatch:GetMetricData` (and
+1. **Permissions:** whether `cloudwatch:GetMetricData` (and
    `rds:DescribeEvents`) are optional, and what shows without them.
-3. **ADR 0010:** the OS counters, `os.general.numVCPUs` included, came
+2. **ADR 0010:** the OS counters, `os.general.numVCPUs` included, came
    without Enhanced Monitoring on every engine observed. Whether cwdi
    stops calling EC2 for the vCPU count is an ADR decision.
-4. **Replica lag:** the roadmap lists it, but the console shows no
+3. **Replica lag:** the roadmap lists it, but the console shows no
    replica-lag widget by default on Aurora readers. An RDS read replica
    wasn't observed: RDS refuses to create one when RDS manages the
    source's master password.
