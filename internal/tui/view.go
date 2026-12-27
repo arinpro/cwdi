@@ -625,9 +625,9 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		if v.only == "other" {
 			why = what + " doesn't split out " + m.unsplit() + ", so its other can't be told apart"
 		}
-		return box(append(out, why+m.st.dim.Render(" · w/W for all waits")))
+		return box(append(out, why+m.st.dim.Render(" · w/W for all "+sliceInfos[v.slice].all)))
 	case len(rows) == 0 && v.only != "" && len(m.loadRows()) == 0:
-		return box(append(out, "no "+info.noun+" has load in "+v.only+m.st.dim.Render(" · w/W for all waits")))
+		return box(append(out, "no "+info.noun+" has load in "+v.only+m.st.dim.Render(" · w/W for all "+sliceInfos[v.slice].all)))
 	case len(rows) == 0 && filtered && len(p.data.Rows) > 0:
 		return box(append(out, m.st.dim.Render(about), "no "+info.noun+" matches the filter"))
 	case len(rows) == 0 && sqlTab:

@@ -89,17 +89,19 @@ var sliceOrder = []aws.Group{aws.GroupWaits, aws.GroupSQL, aws.GroupUsers, aws.G
 	aws.GroupDatabases, aws.GroupApplications, aws.GroupSessionTypes}
 
 // sliceInfo names a slice: in the chart's title ("by user") and the
-// legend's F1 line, and as the rows' bar heading.
-type sliceInfo struct{ name, head string }
+// legend's F1 line; as the rows' bar heading; for all its series in a
+// hint (w/W for all users); and in w/W's key, as the tab bar's short
+// names, so no slice widens the key bar past wait (D20).
+type sliceInfo struct{ name, head, all, short string }
 
 var sliceInfos = map[aws.Group]sliceInfo{
-	aws.GroupWaits:        {"wait", "WAITS"},
-	aws.GroupSQL:          {"SQL", "SQL"},
-	aws.GroupUsers:        {"user", "USERS"},
-	aws.GroupHosts:        {"host", "HOSTS"},
-	aws.GroupDatabases:    {"database", "DATABASES"},
-	aws.GroupApplications: {"application", "APPLICATIONS"},
-	aws.GroupSessionTypes: {"session type", "SESSION TYPES"},
+	aws.GroupWaits:        {"wait", "WAITS", "waits", "wait"},
+	aws.GroupSQL:          {"SQL", "SQL", "statements", "SQL"},
+	aws.GroupUsers:        {"user", "USERS", "users", "user"},
+	aws.GroupHosts:        {"host", "HOSTS", "hosts", "host"},
+	aws.GroupDatabases:    {"database", "DATABASES", "databases", "db"},
+	aws.GroupApplications: {"application", "APPLICATIONS", "applications", "app"},
+	aws.GroupSessionTypes: {"session type", "SESSION TYPES", "session types", "sess"},
 }
 
 // slices are the instance's slices in order: Waits and SQL always (D16),

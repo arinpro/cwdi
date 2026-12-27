@@ -496,6 +496,33 @@ func TestChartCursorUnderHostsKeepsWholeNames(t *testing.T) {
 	}
 }
 
+func TestKeyBarAt180FitsEveryKeyUnderEverySlice(t *testing.T) {
+	d, _ := openSlices(t, aws.GroupHosts, aws.GroupUsers, aws.GroupSessionTypes, aws.GroupApplications, aws.GroupDatabases)
+	d.resize(180, 40)
+	for range len(sliceOrder) {
+		for _, cursor := range []bool{false, true} {
+			if cursor {
+				d.key("left")
+			}
+			if bar := plain(lastLine(d.view())); !strings.Contains(bar, "tab tabs") || !strings.Contains(bar, "b/B slice") || !strings.Contains(bar, "? help") {
+				t.Errorf("by %s, cursor %v: key bar %q, want every key", sliceInfos[d.m.view.slice].name, cursor, bar)
+			}
+		}
+		d.key("esc") // hide the cursor
+		d.key("b")
+	}
+}
+
+func TestAllSeriesHintNamesTheSlice(t *testing.T) {
+	d, _ := openSlices(t, aws.GroupUsers)
+	d.key("b")
+	d.key("b")
+	d.key("W") // other: no statement has load in it
+	if v := plain(d.view()); !strings.Contains(v, "w/W for all users") || strings.Contains(v, "all waits") {
+		t.Errorf("hint doesn't name the users slice:\n%s", v)
+	}
+}
+
 func TestWaitKeyNamesTheSlicesSeries(t *testing.T) {
 	d, _ := openSlices(t, aws.GroupUsers)
 	d.resize(200, 40)
