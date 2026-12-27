@@ -50,9 +50,11 @@ type detailState struct {
 	// later doesn't move them.
 	waits   []string
 	palette []string
-	k, n    int
-	key     exampleKey
-	query   aws.ExampleQuery
+	// slice is what waits are: only a wait's name shortens to its event.
+	slice aws.Group
+	k, n  int
+	key   exampleKey
+	query aws.ExampleQuery
 	// rng is the range the rows came from.
 	rng timerange.Range
 	// sqlID is the example's db.sql id, "" until known; noExample says
@@ -103,7 +105,7 @@ func (m *Model) openDetail(row aws.Row) tea.Cmd {
 	top := m.view.top.data
 	m.detail = detailState{
 		row: row, id: noFetch, copyID: noFetch, rng: m.rng,
-		waits: m.sqlWaits(), palette: labelsOf(&m.view).order, k: m.view.cursor + 1, n: len(m.rows()),
+		waits: m.sqlWaits(), palette: labelsOf(&m.view).order, slice: m.view.slice, k: m.view.cursor + 1, n: len(m.rows()),
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,
@@ -451,14 +453,14 @@ func (m *Model) detailHead(w int) []string {
 	shares := d.shares()
 	nameW := 0
 	for _, sh := range shares {
-		nameW = max(nameW, lipgloss.Width(waitName(sh.name, narrow)))
+		nameW = max(nameW, lipgloss.Width(waitName(sh.name, narrow && d.slice == aws.GroupWaits)))
 	}
 	// The column fits the longest name, but the rates stay on screen
 	// (B12): past that, names are cut.
 	const around = 2 + 2 + 4 + 2 // "■ ", a gap, "100%", a gap
 	waitW = max(waitW, min(around+nameW, w-loadW-rates))
 	nameW = max(1, min(nameW, waitW-around))
-	name := func(wait string) string { return truncate(waitName(wait, narrow), nameW) }
+	name := func(wait string) string { return truncate(waitName(wait, narrow && d.slice == aws.GroupWaits), nameW) }
 	colours := m.st.coloursFor(d.palette) // in the theme now in use
 	waits := make([]string, len(shares))
 	for k, sh := range shares {
@@ -468,7 +470,7 @@ func (m *Model) detailHead(w int) []string {
 	out := []string{
 		truncate(m.st.highlight([]string{oneLine(sanitize.String(d.row.Text))})[0], w),
 		"",
-		truncate(m.st.head.Render(pad(sortHeads[sortLoad], loadW)+pad("WAITS", waitW)+
+		truncate(m.st.head.Render(pad(sortHeads[sortLoad], loadW)+pad(sliceInfos[d.slice].head, waitW)+
 			fmt.Sprintf("%*s%*s%*s", rateWidth, sortHeads[sortCalls], rateWidth, sortHeads[sortRows], rateWidth, sortHeads[sortLatency])), w),
 	}
 	for k := range max(2, len(waits)) {

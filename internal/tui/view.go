@@ -101,6 +101,12 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 			by = -1
 		}
 		return m.switchTab(m.nextTab(by))
+	case key.Matches(msg, m.keys.Slice), key.Matches(msg, m.keys.SliceBack):
+		by := 1
+		if key.Matches(msg, m.keys.SliceBack) {
+			by = -1
+		}
+		return m.switchSlice(m.nextSlice(by))
 	case key.Matches(msg, m.keys.TabNum):
 		// 1–7 are fixed; a hidden tab's number, or the open one's, does
 		// nothing (D5).
@@ -462,10 +468,14 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	p := &v.load
 	w := m.inner()
 	title := lipgloss.NewStyle().Bold(true).Render("Database load")
-	if m.width >= statsWidth {
-		title += m.st.dim.Render(" · average active sessions (AAS) by wait")
-	} else {
-		title += m.st.dim.Render(" · AAS")
+	by := sliceInfos[v.slice].name
+	switch {
+	case m.width >= statsWidth:
+		title += m.st.dim.Render(" · average active sessions (AAS) by " + by)
+	case v.slice == aws.GroupWaits:
+		title += m.st.dim.Render(" · AAS") // v0.1.0's (D20)
+	default:
+		title += m.st.dim.Render(" · by " + by) // the slice before the unit (D1)
 	}
 	line := m.vcpuLabel()
 	if v.only != "" {
@@ -518,9 +528,12 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		out = append(out, noLoadText) // F5: gaps, not a flat zero line (FB5)
 	case cursor >= 0:
 		when := g.read(cursor).at.In(m.location()).Format(g.readoutLayout(m.location()))
-		out = append(out, m.st.readout(when, labels, g.read(cursor), colours, w, v.only == ""))
+		out = append(out, m.st.readout(when, labels, g.read(cursor), colours, w, v.only == "", v.slice == aws.GroupWaits))
+	case len(p.data.BySlice) == 0 && v.slice != aws.GroupWaits:
+		// The slice names no series: only other, which is all of it (F1).
+		out = append(out, m.st.other.Render("■")+" no "+by+" data")
 	default:
-		out = append(out, m.st.legend(g.all, colours, w, v.only))
+		out = append(out, m.st.legend(g.all, colours, w, v.only, v.slice == aws.GroupWaits))
 	}
 	return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
 }
@@ -597,7 +610,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		about += fmt.Sprintf(" · top %d", maxRows)
 	}
 	if v.only != "" {
-		about += " · following wait " + v.only // B19's title, now here (D3)
+		about += " · following " + sliceInfos[v.slice].name + " " + v.only // B19's title, now here (D3)
 	}
 	what := "top SQL"
 	if !sqlTab {
@@ -637,7 +650,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		name += arrow
 	}
 	support := !sqlTab && info.support && wide // the first column a narrow panel drops (F11)
-	head := fmt.Sprintf("  %6s %-*s ", h[sortLoad], barWidth, "WAITS")
+	head := fmt.Sprintf("  %6s %-*s ", h[sortLoad], barWidth, sliceInfos[v.slice].head)
 	switch {
 	case sqlTab && wide:
 		head += fmt.Sprintf("%8s %8s %8s ", h[sortCalls], h[sortRows], h[sortLatency])
@@ -921,7 +934,7 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 // unless two would share one; when even those don't fit, the lightest
 // waits go, "other" stays, and +N counts what went. labels are the
 // waits, heaviest first, then "other"; colours are keyed by full name.
-func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string) string {
+func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string, events bool) string {
 	draw := func(names []string, keep []int, dropped int) string {
 		items := make([]string, 0, len(keep)+1)
 		for _, k := range keep {
@@ -941,7 +954,7 @@ func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width
 	for k := range all {
 		all[k] = k
 	}
-	return narrow(labels, all, only, draw, width)
+	return narrow(labels, all, only, draw, width, events)
 }
 
 // eventNames is each label's part after its last ":", the label itself

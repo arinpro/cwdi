@@ -23,7 +23,7 @@ func (m *Model) helpGroups() []helpGroup {
 		{"Move", []key.Binding{k.Up, k.Top, k.PageUp, k.Open, k.Return, k.Back}},
 		{"Find", []key.Binding{k.Sort, k.Filter}},
 		{"Tabs", []key.Binding{k.Tab, k.TabNum}},
-		{"Chart", []key.Binding{k.Left, k.Wait}},
+		{"Chart", []key.Binding{k.Left, k.Wait, k.Slice}},
 		{"Statement", []key.Binding{k.Copy}},
 		{"Time", []key.Binding{k.Window, k.Zone, k.Refresh}},
 		{"App", []key.Binding{k.Help, k.Quit}},

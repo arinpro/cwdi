@@ -3,7 +3,10 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/tui/sanitize"
@@ -79,4 +82,91 @@ func firstWords(s string, width int) string {
 		out += " " + w
 	}
 	return truncate(out, width)
+}
+
+// sliceOrder is the slices in the console's order (spec D1).
+var sliceOrder = []aws.Group{aws.GroupWaits, aws.GroupSQL, aws.GroupUsers, aws.GroupHosts,
+	aws.GroupDatabases, aws.GroupApplications, aws.GroupSessionTypes}
+
+// sliceInfo names a slice: in the chart's title ("by user") and the
+// legend's F1 line, and as the rows' bar heading.
+type sliceInfo struct{ name, head string }
+
+var sliceInfos = map[aws.Group]sliceInfo{
+	aws.GroupWaits:        {"wait", "WAITS"},
+	aws.GroupSQL:          {"SQL", "SQL"},
+	aws.GroupUsers:        {"user", "USERS"},
+	aws.GroupHosts:        {"host", "HOSTS"},
+	aws.GroupDatabases:    {"database", "DATABASES"},
+	aws.GroupApplications: {"application", "APPLICATIONS"},
+	aws.GroupSessionTypes: {"session type", "SESSION TYPES"},
+}
+
+// slices are the instance's slices in order: Waits always, the others
+// as its dimensions name them, less those D17 removed this session.
+func (m *Model) slices() []aws.Group {
+	v := &m.view
+	removed := m.removedSlices[v.inst.ResourceID]
+	out := make([]aws.Group, 0, len(sliceOrder))
+	for _, g := range sliceOrder {
+		if g != aws.GroupWaits && (!slices.Contains(v.dims.Groups, g) || slices.Contains(removed, g)) {
+			continue
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// nextSlice is the slice by steps from the open one, wrapping around.
+func (m *Model) nextSlice(by int) aws.Group {
+	all := m.slices()
+	k := max(0, slices.Index(all, m.view.slice))
+	return all[((k+by)%len(all)+len(all))%len(all)]
+}
+
+// switchSlice splits the chart and the open tab's rows by s, as D21's
+// slice-change row: w is cleared; the tab, filter, cursor and range are
+// kept, and the rows stay until their re-split answer. The chart starts
+// again, as the old series are another slice's. One chart call and one
+// tab call, over the range the last refresh asked for (D4); a change
+// before they answer cancels them (F5).
+func (m *Model) switchSlice(s aws.Group) tea.Cmd {
+	v := &m.view
+	// The chart answered over this range under another slice: a refusal
+	// now is the slice's, not the range's (D17).
+	probe := v.load.have && v.load.err == nil && v.loadBounds == v.asked
+	m.finish(v.load.id)
+	m.finish(v.top.id)
+	v.top.id = noFetch
+	v.load = panel[aws.Load]{id: noFetch}
+	v.slice, v.only = s, ""
+	m.syncKeys()
+	b, ok := m.switchBounds()
+	if !ok {
+		return nil
+	}
+	cmd := tea.Batch(m.fetchLoad(b), m.fetchTop(b))
+	v.sliceProbe = probe
+	return cmd
+}
+
+// wire is s as a query takes it: Waits is the zero slice, so with the
+// defaults the requests are v0.1.0's exactly (D19).
+func wire(s aws.Group) aws.Group {
+	if s == aws.GroupWaits {
+		return 0
+	}
+	return s
+}
+
+// rejectSlice removes the open slice for this instance for the session
+// and goes back to Waits (D17).
+func (m *Model) rejectSlice() tea.Cmd {
+	v := &m.view
+	if m.removedSlices == nil {
+		m.removedSlices = map[string][]aws.Group{}
+	}
+	m.removedSlices[v.inst.ResourceID] = append(m.removedSlices[v.inst.ResourceID], v.slice)
+	m.setFlash("by "+sliceInfos[v.slice].name+" isn't available for this instance", false)
+	return m.switchSlice(aws.GroupWaits)
 }
