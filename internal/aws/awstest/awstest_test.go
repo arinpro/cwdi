@@ -190,6 +190,18 @@ func TestFakeAnswersBySlice(t *testing.T) {
 	}
 }
 
+func TestFakeAnswersDimensionsByInstance(t *testing.T) {
+	f := &awstest.Fake{DimsResult: aws.Dims{Groups: []aws.Group{aws.GroupSQL}},
+		DimsByID: map[string]aws.Dims{"db-B": {Groups: []aws.Group{aws.GroupHosts}}}}
+	ctx := context.Background()
+	if got := f.Dimensions(ctx, aws.DimensionsQuery{ResourceID: "db-B"}); len(got.Groups) != 1 || got.Groups[0] != aws.GroupHosts {
+		t.Errorf("Dimensions(db-B) = %+v, want DimsByID's", got)
+	}
+	if got := f.Dimensions(ctx, aws.DimensionsQuery{ResourceID: "db-A"}); got.Groups[0] != aws.GroupSQL {
+		t.Errorf("Dimensions(db-A) = %+v, want DimsResult", got)
+	}
+}
+
 func TestFakeAnswersTopByTab(t *testing.T) {
 	hosts := aws.Top{Rows: []aws.Row{{ID: "h1"}}}
 	rejected := errors.New("rejected")

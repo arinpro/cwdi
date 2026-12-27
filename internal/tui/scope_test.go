@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/aws/awstest"
 )
 
 // scopeLine is the chart's scope line, or "".
@@ -233,5 +234,153 @@ func TestHelpListsSpace(t *testing.T) {
 	d.key("?")
 	if !strings.Contains(plain(d.view()), "space") {
 		t.Errorf("? help lacks space")
+	}
+}
+
+// twoViews is slicesFake listing db-1 and db-2; db-2's dimensions
+// are groups2.
+func twoViews(groups2 []aws.Group, groups ...aws.Group) *awstest.Fake {
+	f := slicesFake(groups...)
+	second := viewInst()
+	second.ID, second.ResourceID = "db-2", "db-RES2"
+	f.Pages = [][]aws.Instance{{viewInst(), second}}
+	f.DimsByID = map[string]aws.Dims{"db-RES2": {Groups: append([]aws.Group{aws.GroupSQL, aws.GroupWaits}, groups2...)}}
+	return f
+}
+
+// openSecond leaves the view and opens the list's second instance.
+func openSecond(d *driver) {
+	d.t.Helper()
+	for d.m.screen != screenList {
+		d.key("esc")
+	}
+	d.key("j")
+	d.key("enter")
+}
+
+func TestAnotherInstanceKeepsATabAndSliceItHas(t *testing.T) {
+	f := twoViews([]aws.Group{aws.GroupUsers}, aws.GroupUsers)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("4") // users
+	d.key("b")
+	d.key("b") // by user
+	openSecond(d)
+	v := &d.m.view
+	if v.inst.ID != "db-2" || v.tab != aws.GroupUsers || v.slice != aws.GroupUsers {
+		t.Errorf("db-2 opened on tab %v by %v, want users by users (D21)", v.tab, v.slice)
+	}
+	if q := f.LastTopQuery(); q.ResourceID != "db-RES2" || q.Tab != aws.GroupUsers || q.Slice != aws.GroupUsers {
+		t.Errorf("db-2's tab query %+v, want users by users", q)
+	}
+}
+
+func TestAnotherInstanceFallsBackToSQLAndWaits(t *testing.T) {
+	f := twoViews(nil, aws.GroupUsers)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("4")
+	d.key("b")
+	d.key("b")
+	openSecond(d)
+	if v := &d.m.view; v.tab != aws.GroupSQL || v.slice != aws.GroupWaits {
+		t.Errorf("db-2, without users, opened on tab %v by %v; want SQL by waits (D21)", v.tab, v.slice)
+	}
+	if q := f.LastLoadQuery(); q.ResourceID != "db-RES2" || q.Slice != 0 {
+		t.Errorf("db-2's chart query %+v, want by waits", q)
+	}
+}
+
+func TestAnotherInstanceKeepsTheSQLSlice(t *testing.T) {
+	f := twoViews(nil, aws.GroupUsers)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("b") // by SQL, which every instance has
+	openSecond(d)
+	if d.m.view.slice != aws.GroupSQL || f.LastLoadQuery().Slice != aws.GroupSQL {
+		t.Errorf("db-2 opened by %v, want SQL kept", d.m.view.slice)
+	}
+}
+
+func TestAnotherInstanceClearsScopeWaitFilterCursors(t *testing.T) {
+	f := twoViews([]aws.Group{aws.GroupUsers}, aws.GroupUsers)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("j")
+	d.key("space")
+	d.key("w")
+	d.key("/")
+	d.key("S")
+	d.key("enter")
+	d.key("left")
+	openSecond(d)
+	v := &d.m.view
+	if v.scope != nil || v.only != "" || v.filter != "" || v.cursor != 0 || v.cursorOn {
+		t.Errorf("db-2: scope %v, following %q, filter %q, cursor %d, chart cursor %v; want all cleared (D21)", v.scope, v.only, v.filter, v.cursor, v.cursorOn)
+	}
+	if f.LastLoadQuery().Scope != (aws.Scope{}) {
+		t.Errorf("db-2's chart was scoped")
+	}
+}
+
+func TestReopenWithDefaultsStartsCallsAtOnce(t *testing.T) {
+	f := twoViews(nil)
+	d := open(t, f)
+	d.resize(140, 40)
+	for d.m.screen != screenList {
+		d.key("esc")
+	}
+	d.key("j")
+	loads, tops := f.Calls("Load"), f.Calls("Top")
+	f.Block = make(chan struct{})
+	d.send(press("enter"))
+	// With the dimensions call held, the panels' calls have started (D19).
+	waitFor(t, func() bool { return f.Calls("Load") == loads+1 && f.Calls("Top") == tops+1 })
+	close(f.Block)
+	d.settleAll()
+}
+
+func TestKeptSQLSliceStartsCallsAtOnce(t *testing.T) {
+	f := twoViews(nil)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("b") // by SQL: every instance has it
+	for d.m.screen != screenList {
+		d.key("esc")
+	}
+	d.key("j")
+	loads := f.Calls("Load")
+	f.Block = make(chan struct{})
+	d.send(press("enter"))
+	waitFor(t, func() bool { return f.Calls("Load") == loads+1 })
+	close(f.Block)
+	d.settleAll()
+	if q := f.LastLoadQuery(); q.Slice != aws.GroupSQL {
+		t.Errorf("db-2's chart by %v, want SQL", q.Slice)
+	}
+}
+
+func TestKeptTabWaitsForTheDimensions(t *testing.T) {
+	f := twoViews([]aws.Group{aws.GroupUsers}, aws.GroupUsers)
+	d := open(t, f)
+	d.resize(140, 40)
+	d.key("4")
+	for d.m.screen != screenList {
+		d.key("esc")
+	}
+	d.key("j")
+	dims, tops := f.Calls("Dimensions"), f.Calls("Top")
+	f.Block = make(chan struct{})
+	d.send(press("enter"))
+	waitFor(t, func() bool { return f.Calls("Dimensions") == dims+1 })
+	d.send(press("r")) // a refresh can't start them either
+	d.quiet()
+	if n := f.Calls("Top") - tops; n != 0 {
+		t.Errorf("%d tab calls before the dimensions answered, want none: users may not be db-2's (D21)", n)
+	}
+	close(f.Block)
+	d.settleAll()
+	if q := f.LastTopQuery(); q.Tab != aws.GroupUsers || f.Calls("Top")-tops != 1 {
+		t.Errorf("after the dimensions: tab query %+v, %d calls; want users, 1", q, f.Calls("Top")-tops)
 	}
 }
