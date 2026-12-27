@@ -476,7 +476,8 @@ func (m *Model) autoRefresh(t refreshTickMsg) tea.Cmd {
 
 func (m *Model) panelsInFlight() bool {
 	v := m.view
-	return v.load.id != noFetch || v.top.id != noFetch || v.vcpuID != noFetch
+	return v.load.id != noFetch || v.top.id != noFetch || v.vcpuID != noFetch ||
+		v.open != nil && v.open.stmts.id != noFetch
 }
 
 // cancelPanels cancels the view's calls in flight.

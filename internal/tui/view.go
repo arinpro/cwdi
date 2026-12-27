@@ -250,12 +250,17 @@ func heaviest(rows []aws.Row) float64 {
 // It reads the per-wait split the Top SQL call already has, so it makes
 // no call, and it can only list the statements that call returned.
 func (m *Model) loadRows() []aws.Row {
+	return m.following(sortedRows(m.view.top.data), m.partitions())
+}
+
+// following narrows rows, split by waits (their labels), to the series w
+// follows, as the chart draws it alone; rows without load in it go. With
+// no series followed they're as given.
+func (m *Model) following(rows []aws.Row, waits []string) []aws.Row {
 	v := &m.view
-	rows := sortedRows(v.top.data)
 	if v.only == "" {
 		return rows
 	}
-	waits := m.partitions()
 	if m.unsplit() != "" {
 		return nil // the wait can't be told apart: sqlPanel says why
 	}

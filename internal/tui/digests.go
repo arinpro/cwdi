@@ -54,7 +54,8 @@ func (m *Model) lines() []tabLine {
 			continue
 		}
 		p := &v.open.stmts
-		for _, c := range sortedRows(p.data) {
+		// Under w they follow the series as the digest does (D3).
+		for _, c := range m.following(sortedRows(p.data), labelsOf(v).stmts) {
 			out = append(out, tabLine{row: c, child: true})
 		}
 		switch {

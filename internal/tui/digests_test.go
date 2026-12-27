@@ -385,3 +385,35 @@ func TestChildBarsTakeTheirDigestsColourBySQL(t *testing.T) {
 		t.Errorf("q7's bar isn't in its digest's colour %q: %q", s1, raw)
 	}
 }
+
+func TestTickLeavesTheStatementsCallInFlight(t *testing.T) {
+	f := digestsFake()
+	d := openConfig(t, f, func(c *Config) { c.Refresh = time.Minute })
+	d.resize(140, 40)
+	f.Block = make(chan struct{})
+	d.send(press("+"))
+	waitFor(t, func() bool { return f.Calls("Statements") == 1 })
+	id := d.m.view.open.stmts.id
+	d.send(refreshTickMsg{gen: d.m.view.gen})
+	if d.m.view.open.stmts.id != id {
+		t.Errorf("a tick with the statements in flight restarted their call; want it left alone (F6)")
+	}
+	close(f.Block)
+	d.settleAll()
+}
+
+func TestWaitNarrowsTheStatementsToo(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("+")
+	d.key("w") // CPU
+	if d.m.view.only != "CPU" {
+		t.Fatalf("following %q, want CPU", d.m.view.only)
+	}
+	v := plain(d.view())
+	if strings.Contains(v, "id = 7") {
+		t.Errorf("q7, all IO, is shown while following CPU:\n%s", v)
+	}
+	if l := line(v, "id = 9"); !strings.Contains(l, "1.00") {
+		t.Errorf("q9 reads %q, want its CPU part 1.00", l)
+	}
+}
