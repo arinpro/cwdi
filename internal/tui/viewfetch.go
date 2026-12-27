@@ -56,6 +56,8 @@ type viewState struct {
 	// slice is what the chart and the rows are split by: zero is Waits,
 	// as LoadQuery's is (spec D1).
 	slice aws.Group
+	// scope is the row the chart is narrowed to, or nil (spec D9).
+	scope *scoped
 	// sliceProbe is set while the chart's call in flight is a slice's
 	// first, over a range the chart last answered for without error: a
 	// refusal of it is the slice's (D17).
@@ -219,7 +221,7 @@ func (m *Model) fetchLoad(b timerange.Bounds) tea.Cmd {
 	v := &m.view
 	v.sliceProbe = false
 	insights := m.cfg.Insights
-	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, WithVCPUs: v.askedLoad, Slice: wire(v.slice)}
+	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, WithVCPUs: v.askedLoad, Slice: wire(v.slice), Scope: v.scope.query()}
 	var cmd tea.Cmd
 	v.load.id, cmd = m.fetch(func(ctx context.Context) tea.Msg {
 		l, err := insights.Load(ctx, lq)
@@ -467,6 +469,7 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	// A new range starts on the whole chart: its waits, and so what
 	// other means, are the new range's.
 	m.view.cursorOn, m.view.only = false, ""
+	m.view.scope = nil // the row may not be the new range's (F12)
 	m.syncKeys()
 	if wasFixed && !r.IsFixed() {
 		m.view.gen++ // a tick still due from before the fixed range is void

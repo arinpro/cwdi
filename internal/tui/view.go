@@ -63,6 +63,9 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		// A kept filter goes first; the next Esc leaves.
 		m.view.filter, m.view.cursor = "", 0
 		m.syncKeys()
+	case key.Matches(msg, m.keys.Return) && m.view.scope != nil:
+		// Then the scope, before the view is left.
+		return m.setScope(nil)
 	case key.Matches(msg, m.keys.Filter):
 		m.view.filtering = true
 	case key.Matches(msg, m.keys.Return):
@@ -101,6 +104,8 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 			by = -1
 		}
 		return m.switchTab(m.nextTab(by))
+	case key.Matches(msg, m.keys.Scope):
+		return m.toggleScope()
 	case key.Matches(msg, m.keys.Slice), key.Matches(msg, m.keys.SliceBack):
 		by := 1
 		if key.Matches(msg, m.keys.SliceBack) {
@@ -485,6 +490,9 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	right := m.st.dim.Render(m.zoneName() + " · " + line)
 	status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), errorText(p.err))
 	var out []string
+	if v.scope != nil {
+		out = append(out, truncate(m.st.accent.Render(m.scopeText()), w)) // D9
+	}
 	if status != "" {
 		out = append(out, status)
 	}
@@ -671,8 +679,14 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	for k, r := range rows[start : start+room] {
 		selected := start+k == v.cursor
 		marker := "  "
-		if selected {
+		isScope := v.scope != nil && v.scope.tab == v.tab && rowKey(v.scope.row) == rowKey(r)
+		switch {
+		case selected && isScope:
+			marker = "›◆"
+		case selected:
 			marker = "› "
+		case isScope:
+			marker = "◆ " // the row the chart is scoped to
 		}
 		lead := marker + fmt.Sprintf("%6s ", loadText(r.Total))
 		rest := " "

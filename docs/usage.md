@@ -62,7 +62,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 | SQL detail | `r` | Fetch again what's missing, such as text still loading |
 | SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
 
-The key bar shows every key from 180 columns, a few more while auto
+The key bar shows every key from 195 columns, a few more while auto
 refresh counts down; a narrower terminal drops the least used keys
 first, `z` among them, shortening `r/a refresh/auto` to `r refresh`
 before dropping it, and `?` lists them all.

@@ -148,6 +148,8 @@ func (m *Model) switchSlice(s aws.Group) tea.Cmd {
 	asking := v.askedLoad && v.load.id != noFetch
 	m.finish(v.load.id)
 	m.finish(v.top.id)
+	// restartChart has these steps; the slice's probe is set after both
+	// calls start, so it isn't shared.
 	v.top.id = noFetch
 	// The rows stay, without the old split: drawn under the new slice's
 	// heading, or kept after a failed re-split, it would name the wrong
