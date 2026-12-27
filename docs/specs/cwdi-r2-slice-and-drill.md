@@ -207,15 +207,17 @@ Against the same instance with the AWS CLI:
   slice when it is that slice's first answer since it was chosen and
   the chart's last answer, over the same range, had no error; a
   rejected top-table call removes the tab when it is that tab's first
-  answer since it opened and the chart's call over the same range has
-  answered without error. AWS refuses other arguments with the same
-  code, such as a range past retention: any other rejection shows in
-  its panel as a failed call does (F4). On the SQL tab FB2's retry
-  without statistics comes first; only a rejection of that retry
-  removes the tab. What follows is D21's: a removed slice sends the
-  chart back to Waits, a removed tab opens the lowest-numbered
-  remaining tab. Waits and SQL are never removed: a rejection of them
-  is shown in their panel as v0.1.0 shows any failed call (F3, F4).
+  answer since it opened, the chart is sliced by Waits (under another
+  slice the refusal may be the slice's) and the chart's call over the
+  same range has answered without error. AWS refuses other arguments
+  with the same code, such as a range past retention: any other
+  rejection shows in its panel as a failed call does (F4). On the SQL
+  tab FB2's retry without statistics comes first; only a rejection of
+  that retry removes the tab. What follows is D21's: a removed slice
+  sends the chart back to Waits, a removed tab opens the
+  lowest-numbered remaining tab. The Waits slice, and the SQL and
+  waits tabs, are never removed: a rejection of them is shown in its
+  panel as v0.1.0 shows any failed call (F3, F4).
 
 ### Cost and compatibility
 - [ ] **D18** A refresh makes R1b B14's calls (one `GetResourceMetrics`
@@ -268,7 +270,7 @@ Against the same instance with the AWS CLI:
 
 | Key | Action | Enabled when |
 |---|---|---|
-| `b` / `B` | next / previous slice | Performance Insights on, load drawn |
+| `b` / `B` | next / previous slice | Performance Insights on (a failed slice must not trap the chart) |
 | `tab` / `shift+tab`, `1`–`7` | next / previous tab, jump to a tab | not in a filter or the picker |
 | `space` | scope to the highlighted row, or clear | a row (not a child statement) is highlighted |
 | `+` / `-` | expand / collapse a digest | SQL tab; a digest (`+`), or an expanded digest or its child (`-`), highlighted |

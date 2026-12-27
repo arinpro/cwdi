@@ -105,7 +105,7 @@ func (m *Model) openDetail(row aws.Row) tea.Cmd {
 	top := m.view.top.data
 	m.detail = detailState{
 		row: row, id: noFetch, copyID: noFetch, rng: m.rng,
-		waits: m.sqlWaits(), palette: labelsOf(&m.view).order, slice: m.view.slice, k: m.view.cursor + 1, n: len(m.rows()),
+		waits: m.partitions(), palette: labelsOf(&m.view).order, slice: m.view.slice, k: m.view.cursor + 1, n: len(m.rows()),
 		key: exampleKey{digest: row.ID, start: top.Start.UnixNano(), end: top.End.UnixNano()},
 		query: aws.ExampleQuery{
 			ResourceID: m.view.inst.ResourceID, TokenizedID: row.ID,

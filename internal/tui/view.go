@@ -241,7 +241,7 @@ func (m *Model) loadRows() []aws.Row {
 	if v.only == "" {
 		return rows
 	}
-	waits := m.sqlWaits()
+	waits := m.partitions()
 	if m.unsplit() != "" {
 		return nil // the wait can't be told apart: sqlPanel says why
 	}
@@ -285,9 +285,10 @@ func (m *Model) loadRows() []aws.Row {
 	return out // rows sorts it, by the part for the load sort
 }
 
-// sqlWaits are the waits Top SQL splits its rows' load by, sanitized as
-// the chart's labels are (loadSeries), so the two compare like with like.
-func (m *Model) sqlWaits() []string { return labelsOf(&m.view).parts }
+// partitions are the labels of what the open tab splits its rows' load
+// by, the slice's series, labelled as the chart's are (labelsOf), so the
+// two compare like with like.
+func (m *Model) partitions() []string { return labelsOf(&m.view).parts }
 
 // unsplit is the wait the chart names that Top SQL doesn't split its
 // rows by and that the wait shown alone needs, or "". The two calls each
@@ -296,7 +297,7 @@ func (m *Model) sqlWaits() []string { return labelsOf(&m.view).parts }
 // can't be told apart from other.
 func (m *Model) unsplit() string {
 	v := &m.view
-	waits := m.sqlWaits()
+	waits := m.partitions()
 	if v.only != "other" {
 		if v.only != "" && !slices.Contains(waits, v.only) {
 			return v.only
@@ -683,7 +684,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		// Names come from AWS: sanitised, then cut to the column (F8).
 		rest += truncate(oneLine(sanitize.String(r.Text)), w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
-		row := lead + m.st.bar(r, m.sqlWaits(), top, colours) + rest
+		row := lead + m.st.bar(r, m.partitions(), top, colours) + rest
 		if selected {
 			// The selection fills the row, behind the wait bar's colours.
 			row = m.st.on(m.st.sel, row, w)

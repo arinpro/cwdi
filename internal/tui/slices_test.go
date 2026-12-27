@@ -114,10 +114,10 @@ func TestSliceChangeMakesOneChartAndOneTabCall(t *testing.T) {
 
 func TestDefaultSliceMakesV010Queries(t *testing.T) {
 	_, f := openSlices(t, aws.GroupUsers)
-	if s := f.LastLoadQuery().Slice; s != 0 && s != aws.GroupWaits {
+	if s := f.LastLoadQuery().Slice; s != 0 {
 		t.Errorf("default chart by %v, want waits (D19)", s)
 	}
-	if s := f.LastTopQuery().Slice; s != 0 && s != aws.GroupWaits {
+	if s := f.LastTopQuery().Slice; s != 0 {
 		t.Errorf("default rows by %v, want waits (D19)", s)
 	}
 }
@@ -141,12 +141,20 @@ func TestFastSliceSwitchingDropsTheEarlierResults(t *testing.T) {
 func TestSliceChangeKeepsTabFilterCursorClearsWait(t *testing.T) {
 	d, _ := openSlices(t, aws.GroupUsers)
 	d.key("w")
+	d.key("w") // IO:DataFileRead: both statements
 	d.key("/")
 	d.key("o")
 	d.key("enter")
 	d.key("j")
-	filter, cursor := d.m.view.filter, d.m.view.cursor
+	d.key("left") // the chart's cursor
+	filter, cursor, at := d.m.view.filter, d.m.view.cursor, d.m.view.cursorAt
+	if cursor != 1 || filter == "" || d.m.view.only == "" {
+		t.Fatalf("set-up: cursor %d, filter %q, following %q; want 1, a filter, a wait", cursor, filter, d.m.view.only)
+	}
 	d.key("b")
+	if !d.m.view.cursorOn || !d.m.view.cursorAt.Equal(at) {
+		t.Errorf("chart cursor %v at %v, want kept at %v (D21)", d.m.view.cursorOn, d.m.view.cursorAt, at)
+	}
 	v := &d.m.view
 	if v.only != "" || v.tab != aws.GroupSQL || v.filter != filter || v.cursor != cursor {
 		t.Errorf("after b: following %q, tab %v, filter %q, cursor %d; want none, SQL, %q, %d (D21)", v.only, v.tab, v.filter, v.cursor, filter, cursor)
@@ -262,9 +270,9 @@ func TestRejectionOfASliceThatAnsweredIsShownNotRemoved(t *testing.T) {
 
 func TestWaitsIsNeverRemoved(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
-	d.key("B") // users
-	f.LoadErrs = map[aws.Group]error{aws.GroupWaits: rejected, 0: rejected}
-	d.key("b") // waits
+	d.key("B")                                    // users
+	f.LoadErrs = map[aws.Group]error{0: rejected} // waits, as the query has it
+	d.key("b")                                    // waits
 	if d.m.view.slice != aws.GroupWaits && d.m.view.slice != 0 {
 		t.Errorf("slice %v, want waits kept", d.m.view.slice)
 	}
@@ -357,6 +365,111 @@ func TestNarrowLegendKeepsAHostsWholeName(t *testing.T) {
 	got := plain(s.legend(labels, s.coloursFor(labels[:2]), 30, "", false))
 	if !strings.Contains(got, "fe80::1") {
 		t.Errorf("narrow host legend %q, want names whole, not cut after a colon", got)
+	}
+}
+
+func TestSliceChangeAsksNoVCPUCount(t *testing.T) {
+	i := viewInst()
+	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60 // the load call asks first
+	f := slicesFake(aws.GroupUsers)
+	f.Pages = [][]aws.Instance{{i}}
+	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
+	d := open(t, f)
+	d.resize(140, 40)
+	lookups := f.Calls("ForClass")
+	d.key("b")
+	if f.LastLoadQuery().WithVCPUs || f.Calls("ForClass") != lookups {
+		t.Errorf("a slice change asked for the vCPU count again: with the load %v, by class %d times; want neither (D4)", f.LastLoadQuery().WithVCPUs, f.Calls("ForClass")-lookups)
+	}
+}
+
+func TestSliceKeyWithOneSliceMakesNoCall(t *testing.T) {
+	f := slicesFake()
+	f.DimsResult = aws.Dims{Groups: []aws.Group{aws.GroupWaits}} // SQL is offered anyway (D16)
+	f.LoadErrs = map[aws.Group]error{aws.GroupSQL: rejected}
+	d := open(t, f)
+	d.resize(140, 40)
+	if got := d.m.slices(); !slices.Equal(got, []aws.Group{aws.GroupWaits, aws.GroupSQL}) {
+		t.Fatalf("slices %v with no dimension listed, want waits and SQL (D16)", got)
+	}
+	d.key("b") // SQL, refused and removed: waits alone
+	f.LoadErrs = nil
+	loads, tops := f.Calls("Load"), f.Calls("Top")
+	d.key("b")
+	d.key("B")
+	if f.Calls("Load") != loads || f.Calls("Top") != tops || !d.m.view.load.have {
+		t.Errorf("b and B with waits alone made %d chart and %d tab calls, chart drawn %v; want none, and the chart kept", f.Calls("Load")-loads, f.Calls("Top")-tops, d.m.view.load.have)
+	}
+}
+
+func TestRowsLoseTheOldSplitWhenTheReSplitFails(t *testing.T) {
+	d, f := openSlices(t, aws.GroupUsers)
+	f.Errs = map[string]error{"Top": &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"}}
+	d.key("b")
+	d.key("b")
+	if p := d.m.view.top.data.Partitions; len(p) != 0 || len(d.m.rows()) != 2 {
+		t.Errorf("partitions %q, %d rows; want the rows kept with no split: the old one is waits', not users'", p, len(d.m.rows()))
+	}
+	for _, r := range d.m.view.top.data.Rows {
+		if len(r.BySlice) != 0 {
+			t.Errorf("row %s keeps the old split %v", r.ID, r.BySlice)
+		}
+	}
+}
+
+func TestTabRefusedUnderASliceIsShownNotRemoved(t *testing.T) {
+	d, f := openSlices(t, aws.GroupHosts, aws.GroupUsers)
+	d.key("b")
+	d.key("b") // users
+	f.TopErrs = map[aws.Group]error{aws.GroupHosts: rejected}
+	d.key("3")
+	if d.m.view.tab != aws.GroupHosts || len(d.m.offered()) != 4 {
+		t.Errorf("tab %v, offered %v; want hosts kept: the refusal may be the slice's", d.m.view.tab, d.m.offered())
+	}
+}
+
+func TestThrottledSliceIsShownNotRemoved(t *testing.T) {
+	d, f := openSlices(t, aws.GroupUsers)
+	f.LoadErrs = map[aws.Group]error{aws.GroupSQL: &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"}}
+	d.key("b")
+	if d.m.view.slice != aws.GroupSQL || d.m.view.load.err == nil || len(d.m.slices()) != 3 {
+		t.Errorf("slice %v, error %v, offered %v; want SQL kept with the error shown: only a refusal removes (D17, F4)", d.m.view.slice, d.m.view.load.err, d.m.slices())
+	}
+}
+
+func TestNarrowReadoutKeepsAHostsWholeName(t *testing.T) {
+	labels := []string{"fe80::1", "10.0.0.7:5432", "other"}
+	s := newStyles(newTheme(true))
+	r := reading{values: []float64{1, 1, 1}, total: 3}
+	got := plain(s.readout("12:00", labels, r, s.coloursFor(labels[:2]), 45, false, false))
+	if !strings.Contains(got, "fe80::1") {
+		t.Errorf("narrow host readout %q, want names whole, not cut after a colon", got)
+	}
+}
+
+func TestChartCursorUnderHostsKeepsWholeNames(t *testing.T) {
+	d, f := openSlices(t, aws.GroupHosts)
+	f.LoadBySlice[aws.GroupHosts] = aws.Load{Total: pts(1, 1, 1, 1), Other: pts(0, 0, 0, 0), BySlice: []aws.Series{
+		{Name: "fe80::abcd:1234:5678:9abc", Points: pts(0.5, 0.5, 0.5, 0.5)},
+		{Name: "fe80::1111:2222:3333:4444:5432", Points: pts(0.5, 0.5, 0.5, 0.5)},
+	}}
+	d.resize(80, 40)
+	for d.m.view.slice != aws.GroupHosts {
+		d.key("b")
+	}
+	d.key("left")
+	if l := legendLine(d); !strings.Contains(l, "fe80::abcd") {
+		t.Errorf("narrow readout %q, want a host's name whole, not its last part", l)
+	}
+}
+
+func TestWaitKeyNamesTheSlicesSeries(t *testing.T) {
+	d, _ := openSlices(t, aws.GroupUsers)
+	d.resize(200, 40)
+	d.key("b")
+	d.key("b")
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "w/W user") {
+		t.Errorf("key bar %q, want w/W to name the user slice's series", bar)
 	}
 }
 

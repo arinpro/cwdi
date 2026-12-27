@@ -292,8 +292,9 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		// AWS refuses other arguments with the same code, such as a range
 		// past retention: only a tab's first answer, over a range the
 		// chart's call took, says the tab is what it refuses.
+		// Under another slice the refusal may be the slice's, or the pair's.
 		if id == v.top.id && r.err != nil && aws.Rejected(r.err) && v.tab != aws.GroupSQL && v.tab != aws.GroupWaits &&
-			!v.top.have && v.load.have && v.load.err == nil {
+			v.slice == aws.GroupWaits && !v.top.have && v.load.have && v.load.err == nil {
 			v.top.id = noFetch
 			return m.rejectTab() // D17; SQL's and waits' show as any failure
 		}

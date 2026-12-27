@@ -102,14 +102,15 @@ var sliceInfos = map[aws.Group]sliceInfo{
 	aws.GroupSessionTypes: {"session type", "SESSION TYPES"},
 }
 
-// slices are the instance's slices in order: Waits always, the others
-// as its dimensions name them, less those D17 removed this session.
+// slices are the instance's slices in order: Waits and SQL always (D16),
+// the others as its dimensions name them, less those D17 removed this
+// session; only Waits is never removed.
 func (m *Model) slices() []aws.Group {
 	v := &m.view
 	removed := m.removedSlices[v.inst.ResourceID]
 	out := make([]aws.Group, 0, len(sliceOrder))
 	for _, g := range sliceOrder {
-		if g != aws.GroupWaits && (!slices.Contains(v.dims.Groups, g) || slices.Contains(removed, g)) {
+		if g != aws.GroupWaits && ((g != aws.GroupSQL && !slices.Contains(v.dims.Groups, g)) || slices.Contains(removed, g)) {
 			continue
 		}
 		out = append(out, g)
@@ -132,14 +133,22 @@ func (m *Model) nextSlice(by int) aws.Group {
 // before they answer cancels them (F5).
 func (m *Model) switchSlice(s aws.Group) tea.Cmd {
 	v := &m.view
+	if s == v.slice {
+		return nil // one slice to step through: nothing changes, so no call
+	}
 	// The chart answered over this range under another slice: a refusal
 	// now is the slice's, not the range's (D17).
 	probe := v.load.have && v.load.err == nil && v.loadBounds == v.asked
 	m.finish(v.load.id)
 	m.finish(v.top.id)
 	v.top.id = noFetch
+	// The rows stay, without the old split: drawn under the new slice's
+	// heading, or kept after a failed re-split, it would name the wrong
+	// series.
+	v.top.data = withoutSplit(v.top.data)
 	v.load = panel[aws.Load]{id: noFetch}
 	v.slice, v.only = s, ""
+	v.askedLoad = false // the count is a refresh's to ask, not a slice change's (D4)
 	m.syncKeys()
 	b, ok := m.switchBounds()
 	if !ok {
@@ -157,6 +166,16 @@ func wire(s aws.Group) aws.Group {
 		return 0
 	}
 	return s
+}
+
+// withoutSplit is t's rows with their totals and nothing split by.
+func withoutSplit(t aws.Top) aws.Top {
+	t.Partitions, t.PartitionKeys = nil, nil
+	t.Rows = slices.Clone(t.Rows)
+	for k := range t.Rows {
+		t.Rows[k].BySlice = nil
+	}
+	return t
 }
 
 // rejectSlice removes the open slice for this instance for the session
