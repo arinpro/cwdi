@@ -1,0 +1,5 @@
+{
+  "_comment": "Captured from a real account (us-east-1, 2026-12-28, #37) through the SDK's CBOR protocol, with a federation token whose policy left out pi:GetResourceMetrics; the account, user and IDs are placeholders. AWS names the message Message, which the SDK doesn't read for an error its model lacks: the SDK reports AccessDeniedException: UnknownError.",
+  "Message": "User: arn:aws:sts::123456789012:federated-user/reader is not authorized to perform: pi:GetResourceMetrics on resource: db-X because no session policy allows the pi:GetResourceMetrics action",
+  "__type": "com.amazon.coral.service#AccessDeniedException"
+}

@@ -1,0 +1,307 @@
+{
+  "_comment": "Captured from RDS aurora-postgresql 17.9 (us-east-1) on 2026-12-27 for #37: ListAvailableResourceMetrics (db.sql_tokenized.stats) and ListAvailableResourceDimensions (db.load), as the API returned them.",
+  "Metrics": {
+    "Metrics": [
+      {
+        "Metric": "db.sql_tokenized.stats.calls_per_sec",
+        "Description": "calls",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.rows_per_sec",
+        "Description": "rows",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.total_time_per_sec",
+        "Description": "AAE",
+        "Unit": ""
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.shared_blks_hit_per_sec",
+        "Description": "blk hits",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.shared_blks_read_per_sec",
+        "Description": "blk reads",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.shared_blks_dirtied_per_sec",
+        "Description": "blk dirty",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.shared_blks_written_per_sec",
+        "Description": "blk writes",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.local_blks_hit_per_sec",
+        "Description": "local blk hits",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.local_blks_read_per_sec",
+        "Description": "local blk reads",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.local_blks_dirtied_per_sec",
+        "Description": "local blk dirty",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.local_blks_written_per_sec",
+        "Description": "local blk writes",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.local_blk_read_time_per_sec",
+        "Description": "local blk read time",
+        "Unit": ""
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.temp_blks_written_per_sec",
+        "Description": "temp writes",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.temp_blks_read_per_sec",
+        "Description": "temp reads",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.orcache_blks_hit_per_sec",
+        "Description": "orcache blk hits",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.orcache_blk_read_time_per_sec",
+        "Description": "orcache blk read time",
+        "Unit": ""
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.storage_blks_read_per_sec",
+        "Description": "storage blk reads",
+        "Unit": "/sec"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.storage_blk_read_time_per_sec",
+        "Description": "storage blk read time",
+        "Unit": ""
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.blk_read_time_per_sec",
+        "Description": "AAE read",
+        "Unit": ""
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.blk_write_time_per_sec",
+        "Description": "AAE write",
+        "Unit": ""
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.rows_per_call",
+        "Description": "rows",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.avg_latency_per_call",
+        "Description": "avg latency (ms)",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.shared_blks_hit_per_call",
+        "Description": "blk hits",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.shared_blks_read_per_call",
+        "Description": "blk reads",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.shared_blks_written_per_call",
+        "Description": "blk writes",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.shared_blks_dirtied_per_call",
+        "Description": "blk dirty",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.local_blks_hit_per_call",
+        "Description": "local blk hits",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.local_blks_read_per_call",
+        "Description": "local blk reads",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.local_blks_dirtied_per_call",
+        "Description": "local blk dirty",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.local_blks_written_per_call",
+        "Description": "local blk writes",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.local_blk_read_time_per_call",
+        "Description": "local blk read time (ms)",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.temp_blks_written_per_call",
+        "Description": "tmp blk write",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.temp_blks_read_per_call",
+        "Description": "tmp blk read",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.orcache_blks_hit_per_call",
+        "Description": "orcache blk hits",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.orcache_blk_read_time_per_call",
+        "Description": "orcache blk read time (ms)",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.storage_blks_read_per_call",
+        "Description": "storage blk reads",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.storage_blk_read_time_per_call",
+        "Description": "storage blk read time (ms)",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.blk_read_time_per_call",
+        "Description": "read time (ms)",
+        "Unit": "/call"
+      },
+      {
+        "Metric": "db.sql_tokenized.stats.blk_write_time_per_call",
+        "Description": "write time (ms)",
+        "Unit": "/call"
+      }
+    ]
+  },
+  "Dimensions": {
+    "MetricDimensions": [
+      {
+        "Metric": "db.load",
+        "Groups": [
+          {
+            "Group": "db.wait_event_type",
+            "Dimensions": [
+              {
+                "Identifier": "db.wait_event_type.name"
+              }
+            ]
+          },
+          {
+            "Group": "db.user",
+            "Dimensions": [
+              {
+                "Identifier": "db.user.id"
+              },
+              {
+                "Identifier": "db.user.name"
+              }
+            ]
+          },
+          {
+            "Group": "db.session_type",
+            "Dimensions": [
+              {
+                "Identifier": "db.session_type.name"
+              }
+            ]
+          },
+          {
+            "Group": "db.sql_tokenized",
+            "Dimensions": [
+              {
+                "Identifier": "db.sql_tokenized.id"
+              },
+              {
+                "Identifier": "db.sql_tokenized.db_id"
+              },
+              {
+                "Identifier": "db.sql_tokenized.statement"
+              }
+            ]
+          },
+          {
+            "Group": "db.wait_event",
+            "Dimensions": [
+              {
+                "Identifier": "db.wait_event.name"
+              },
+              {
+                "Identifier": "db.wait_event.type"
+              }
+            ]
+          },
+          {
+            "Group": "db.application",
+            "Dimensions": [
+              {
+                "Identifier": "db.application.name"
+              }
+            ]
+          },
+          {
+            "Group": "db.host",
+            "Dimensions": [
+              {
+                "Identifier": "db.host.id"
+              },
+              {
+                "Identifier": "db.host.name"
+              }
+            ]
+          },
+          {
+            "Group": "db.sql",
+            "Dimensions": [
+              {
+                "Identifier": "db.sql.id"
+              },
+              {
+                "Identifier": "db.sql.db_id"
+              },
+              {
+                "Identifier": "db.sql.statement"
+              },
+              {
+                "Identifier": "db.sql.tokenized_id"
+              }
+            ]
+          },
+          {
+            "Group": "db",
+            "Dimensions": [
+              {
+                "Identifier": "db.name"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

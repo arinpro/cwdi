@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-built from the Performance Insights API reference; not captured from an account.",
+  "_comment": "Hand-built rows, not live load: the response layout is the same API for every engine (see topsql-mysql.json, captured). Its dimension names appear in names-oracle-se2.json (the engine table, not this fixture, is tested against that file), captured from Oracle SE2 19 (#37), which stands for EE, CDB and Custom.",
   "AlignedStartTime": {
     "$time": "2026-12-18T11:00:00Z"
   },

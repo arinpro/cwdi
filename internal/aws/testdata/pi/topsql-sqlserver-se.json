@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-built from the Performance Insights API reference; not captured from an account.",
+  "_comment": "Hand-built rows, not live load: the response layout is the same API for every engine (see topsql-mysql.json, captured). Its dimension names appear in names-sqlserver-ex.json (the engine table, not this fixture, is tested against that file), captured from SQL Server Express (#37), which stands for SE, EE, Web and Custom.",
   "AlignedStartTime": {
     "$time": "2026-12-18T11:00:00Z"
   },
