@@ -1,11 +1,12 @@
 name: release
 
-# Push a semver tag (vX.Y.Z) to release. GoReleaser builds and
-# publishes binaries, source, SBOMs and a signed checksums file; this
+# Push a semver tag (vX.Y.Z) to release. GoReleaser builds binaries,
+# source, SBOMs and a signed checksums file into a draft release; this
 # workflow then attests build provenance so anyone can verify with
-# `gh attestation verify`, and attaches it to the release as
-# cwdi_<version>.intoto.jsonl, for checks without GitHub's store and for
-# tools that read release assets (#38). No container image (ADR 0007).
+# `gh attestation verify`, attaches it to the release as
+# cwdi_<version>.intoto.jsonl (for checks without GitHub's store and for
+# tools that read release assets, #38), and only then publishes the
+# draft. No container image (ADR 0007).
 on:
   push:
     tags: ["v*"]
@@ -73,3 +74,10 @@ jobs:
           file="dist/cwdi_${TAG#v}.intoto.jsonl"
           cp "$BUNDLE" "$file"
           gh release upload "$TAG" "$file"
+      # Last: if any step above fails, the release stays an unpublished
+      # draft to fix or delete, never public without its provenance.
+      - name: Publish the release
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --draft=false
