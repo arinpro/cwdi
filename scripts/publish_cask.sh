@@ -23,6 +23,16 @@ if [ "$new" != "${tag#v}" ]; then
   exit 1
 fi
 
+# Only a public, stable release: a draft's downloads don't work yet, and
+# `brew upgrade` would pick up a pre-release. A token that can't see the
+# release (a draft, to the tap's token) stops here too.
+state=$(gh release view "$tag" -R arinpro/cwdi --json isDraft,isPrerelease --jq '"\(.isDraft) \(.isPrerelease)"' 2>&1) ||
+  { echo "can't see release $tag: $state" >&2; exit 1; }
+if [ "$state" != "false false" ]; then
+  echo "release $tag isn't public and stable (draft, pre-release: $state)" >&2
+  exit 1
+fi
+
 # The file's current sha, which the API needs to replace it, and its
 # content. Only a 404 means there is none yet; any other failure stops
 # here. gh's own notices go to stderr, kept apart.

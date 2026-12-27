@@ -63,6 +63,14 @@ if [ "$rc" -ne 0 ] && [ ! -s "$log" ] && has "$work/out" "1.2.3"; then
   pass "refuses a cask whose version isn't the tag (a snapshot left in dist/)"
 else fail "mismatch" "rc=$rc, out: $(cat "$work/out"), calls: $(cat "$log")"; fi
 
+for state in draft prerelease missing; do
+  log=$work/$state.log
+  FAKE_SHA= FAKE_RELEASE=$state run "$log"
+  if [ "$rc" -ne 0 ] && ! has "$log" "-X PUT" && ! has "$log" "contents/Casks"; then
+    pass "refuses while the release is $state"
+  else fail "$state release" "rc=$rc, out: $(cat "$work/out"), calls: $(cat "$log")"; fi
+done
+
 log=$work/denied.log
 FAKE_SHA= FAKE_GET_ERR="Bad credentials (HTTP 401)" run "$log"
 if [ "$rc" -ne 0 ] && ! has "$log" "-X PUT"; then

@@ -68,6 +68,13 @@ if [ "$(yq "$step.run" "$steps")" = 'scripts/publish_cask.sh "$TAG"' ] &&
 else
   fail "$steps" "the cask step doesn't run scripts/publish_cask.sh \"\$TAG\" with secrets.HOMEBREW_TAP_TOKEN"
 fi
+keep=".jobs.goreleaser.steps[${at_keep:=$(at "Keep the rendered cask")}]"
+if [ -n "$at_keep" ] && [ "$(yq "$keep.if" "$steps")" = "\${{ !cancelled() && steps.publish.outcome == 'success' }}" ] &&
+  [ "$(yq ".jobs.goreleaser.steps[$publish].id" "$steps")" = publish ]; then
+  pass "the rendered cask is kept only once the release is public"
+else
+  fail "$steps" "\"Keep the rendered cask\" isn't limited to a published release"
+fi
 others=$(grep -oE 'secrets\.[A-Za-z_]+' "$steps" | sort -u | grep -vxF secrets.HOMEBREW_TAP_TOKEN || true)
 if [ -z "$others" ]; then pass "the release uses no secret but the tap's token"; else fail "$steps" "other secrets: $others"; fi
 

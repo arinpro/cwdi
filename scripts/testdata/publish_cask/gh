@@ -9,6 +9,17 @@ set -euo pipefail
 printf '%s\n' "$*" >> "$FAKE_GH_LOG"
 case " $* " in
   *" -X PUT "*) exit 0 ;;
+  " release view "*)
+    # The release's state as publish_cask.sh's --jq asks: draft, then
+    # pre-release. FAKE_RELEASE=missing fails as for a release the token
+    # can't see (a draft, to a token without access to cwdi).
+    [ "${FAKE_RELEASE:-public}" != missing ] || { echo "release not found" >&2; exit 1; }
+    case ${FAKE_RELEASE:-public} in
+      draft) echo "true false" ;;
+      prerelease) echo "false true" ;;
+      *) echo "false false" ;;
+    esac
+    exit 0 ;;
 esac
 if [ -n "${FAKE_SHA:-}" ]; then
   echo "A new release of gh is available" >&2

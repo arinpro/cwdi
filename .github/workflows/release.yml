@@ -77,6 +77,7 @@ jobs:
       # Last: if any step above fails, the release stays an unpublished
       # draft to fix or delete, never public without its provenance.
       - name: Publish the release
+        id: publish
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
@@ -90,11 +91,13 @@ jobs:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: scripts/publish_cask.sh "$TAG"
-      # Kept for 90 days, even when the push above fails, so the push can
-      # be redone from any machine: download the artifact, then run
+      # Kept for 90 days once the release is public, even when the push
+      # above fails, so the push can be redone from any machine: download
+      # the artifact, then run
       # GH_TOKEN=<tap token> scripts/publish_cask.sh <tag> <path to cwdi.rb>
+      # (it refuses a draft or pre-release itself).
       - name: Keep the rendered cask
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: homebrew-cask
