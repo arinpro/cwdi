@@ -94,7 +94,7 @@ func (m *Model) click(y int) tea.Cmd {
 	// The line clicked must start the way that row does, after the
 	// border and the marker: its identifier, or its load.
 	if marker < 0 || y < 0 || y >= len(lines) || row < 0 || row >= len(labels) ||
-		!strings.HasPrefix(strings.TrimLeft(lines[y], " │›"), labels[row]) {
+		!strings.HasPrefix(strings.TrimLeft(lines[y], " │›◆"), labels[row]) { // ◆: the scoped row
 		return nil
 	}
 	if row == *cursor {

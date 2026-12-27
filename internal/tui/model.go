@@ -352,7 +352,9 @@ func (m *Model) setScreen(s screen) {
 // offers r only while it lacks text.
 func (m *Model) syncKeys() {
 	onList, onView, onSQL := m.screen == screenList, m.screen == screenInstance, m.screen == screenSQL
-	live := onView && m.view.inst.PIEnabled
+	// Until the dimensions say which tab and slice a view keeps, its keys
+	// wait: a choice made sooner would be overwritten (D21).
+	live := onView && m.view.inst.PIEnabled && m.view.keep == nil
 	set := func(on bool, bs ...*key.Binding) {
 		for _, b := range bs {
 			b.SetEnabled(on)
@@ -379,6 +381,8 @@ func (m *Model) syncKeys() {
 		m.keys.Return.SetHelp("esc", "hide cursor")
 	case onView && m.view.filter != "":
 		m.keys.Return.SetHelp("esc", "clear")
+	case onView && m.view.scope != nil:
+		m.keys.Return.SetHelp("esc", "unscope")
 	}
 	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
 	// In the SQL detail the arrows scroll the statement, offered only
@@ -393,6 +397,8 @@ func (m *Model) syncKeys() {
 	// enter opens a statement's detail: only the SQL tab has one.
 	set(onList || (live && m.view.tab == aws.GroupSQL), &m.keys.Open)
 	set(live, &m.keys.Tab, &m.keys.TabBack, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
+	rows := m.rows()
+	set(live && m.view.cursor < len(rows) && rows[m.view.cursor].ID != "", &m.keys.Scope)
 	m.keys.Wait.SetHelp("w/W", sliceInfos[m.view.slice].short) // w follows the slice's series (D3)
 	set(!onList, &m.keys.Return)
 	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)

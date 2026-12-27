@@ -73,7 +73,7 @@ func barKeys(k *keyMap) map[string]*key.Binding {
 		"Quit": &k.Quit, "Help": &k.Help, "Back": &k.Back, "Refresh": &k.Refresh,
 		"Up": &k.Up, "Filter": &k.Filter, "Open": &k.Open, "Return": &k.Return,
 		"Window": &k.Window, "Copy": &k.Copy, "Zone": &k.Zone,
-		"Left": &k.Left, "Wait": &k.Wait, "Tab": &k.Tab, "Slice": &k.Slice,
+		"Left": &k.Left, "Wait": &k.Wait, "Tab": &k.Tab, "Slice": &k.Slice, "Scope": &k.Scope,
 	}
 }
 
@@ -82,10 +82,10 @@ func TestKeyBarListsEveryOfferedKey(t *testing.T) {
 	d.settleAll()
 	screens := map[string]*driver{"list": d, "instance": open(t, fakeDetail()), "detail": openDetail(t, fakeDetail(), func(*Config) {})}
 	for name, d := range screens {
-		// Every key fits from 180 columns; the instance screen's chart
+		// Every key fits from 195 columns; the instance screen's chart
 		// keys take it past 120 (B18), r/a past 150 (B20) and tab past
 		// 160 (R2 D20).
-		d.resize(180, 40)
+		d.resize(195, 40)
 		bar := plain(lastLine(d.view()))
 		items := strings.Split(strings.TrimSpace(bar), "   ")
 		for field, b := range barKeys(&d.m.keys) {
@@ -113,9 +113,9 @@ func TestKeyBarFallsBackToMore(t *testing.T) {
 	if strings.Contains(bar, "? help") || strings.Contains(bar, "…") {
 		t.Errorf("80-column key bar %q, want ? more and no cut", bar)
 	}
-	d.resize(180, 40)
+	d.resize(195, 40)
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "? help") || strings.Contains(bar, "more") {
-		t.Errorf("180-column key bar %q, want every key and ? help", bar)
+		t.Errorf("195-column key bar %q, want every key and ? help", bar)
 	}
 }
 

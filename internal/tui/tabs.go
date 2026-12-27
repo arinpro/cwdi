@@ -104,12 +104,19 @@ func (m *Model) switchTab(g aws.Group) tea.Cmd {
 	v.top = panel[aws.Top]{id: noFetch}
 	v.tab = g
 	v.filter, v.filtering, v.cursor = "", false, 0
+	// The scope is a row of the tab left, so it goes, and the chart with
+	// it: one more chart call, only then (D10, D21).
+	var chart tea.Cmd
+	if v.scope != nil {
+		v.scope = nil
+		chart = m.restartChart()
+	}
 	m.syncKeys()
 	b, ok := m.switchBounds()
 	if !ok {
-		return nil
+		return chart
 	}
-	return m.fetchTop(b)
+	return tea.Batch(chart, m.fetchTop(b))
 }
 
 // switchBounds is the range a tab or slice change fetches over, and

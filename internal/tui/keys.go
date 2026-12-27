@@ -33,6 +33,8 @@ type keyMap struct {
 	Tab, TabBack, TabNum key.Binding
 	// Slice and SliceBack step the chart's slice (spec D1).
 	Slice, SliceBack key.Binding
+	// Scope narrows the chart to the highlighted row, or clears it (D9).
+	Scope key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -65,6 +67,7 @@ func newKeyMap() keyMap {
 		TabNum:    key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6", "7"), key.WithHelp("1–7", "a tab"), key.WithDisabled()),
 		Slice:     key.NewBinding(key.WithKeys("b"), key.WithHelp("b/B", "slice"), key.WithDisabled()),
 		SliceBack: key.NewBinding(key.WithKeys("B"), key.WithDisabled()),
+		Scope:     key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "scope"), key.WithDisabled()),
 	}
 }
 
@@ -74,7 +77,7 @@ func newKeyMap() keyMap {
 // the ? help.
 func (k keyMap) ShortHelp() []key.Binding {
 	return []key.Binding{
-		k.Up, k.Open, k.Left, k.Wait, k.Sort, k.Filter, k.Tab, k.Slice, k.Window, k.Zone, k.Copy,
+		k.Up, k.Open, k.Left, k.Wait, k.Sort, k.Filter, k.Tab, k.Slice, k.Scope, k.Window, k.Zone, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
@@ -84,5 +87,5 @@ func (k keyMap) ShortHelp() []key.Binding {
 // R2's tab goes first, so any terminal shows the v0.1.0 keys it showed
 // before (spec D20); the tab bar over the panel shows the tabs anyway.
 func (k keyMap) narrowDrops() []key.Binding {
-	return []key.Binding{k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Scope, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }

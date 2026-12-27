@@ -80,6 +80,10 @@ type Scope struct {
 	Group Group
 	// Key is the row's Row.ID: a name, or a digest's id on the SQL tab.
 	Key string
+	// SupportID is the row's Row.SupportID. When the group has one (hosts
+	// and users) the scope filters on it, as two rows can share a name
+	// (spec F7); otherwise on Key.
+	SupportID string
 }
 
 // filter is the scope as a Performance Insights filter, or nil.
@@ -90,6 +94,9 @@ func (s Scope) filter() (map[string]string, error) {
 	d, ok := groups[s.Group]
 	if !ok || s.Key == "" {
 		return nil, ErrInvalidScope
+	}
+	if d.support != "" && s.SupportID != "" {
+		return map[string]string{d.support: s.SupportID}, nil
 	}
 	return map[string]string{d.key: s.Key}, nil
 }

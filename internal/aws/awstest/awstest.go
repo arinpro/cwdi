@@ -45,6 +45,9 @@ type Fake struct {
 	// StatementsResult answers Statements, and DimsResult Dimensions.
 	StatementsResult aws.Top
 	DimsResult       aws.Dims
+	// DimsByID answers Dimensions for an instance it holds, by resource
+	// id, in place of DimsResult.
+	DimsByID map[string]aws.Dims
 	// Examples answers ExampleSQL by digest; a missing one is "" (no
 	// statement in the window).
 	Examples map[string]string
@@ -258,6 +261,9 @@ func (f *Fake) Dimensions(ctx context.Context, q aws.DimensionsQuery) aws.Dims {
 	f.lastDims = q
 	f.mu.Unlock()
 	_ = f.enter(ctx, "Dimensions") // the real call has no error to return
+	if d, ok := f.DimsByID[q.ResourceID]; ok {
+		return d
+	}
 	return f.DimsResult
 }
 

@@ -56,10 +56,15 @@ type viewState struct {
 	// slice is what the chart and the rows are split by: zero is Waits,
 	// as LoadQuery's is (spec D1).
 	slice aws.Group
+	// scope is the row the chart is narrowed to, or nil (spec D9).
+	scope *scoped
 	// sliceProbe is set while the chart's call in flight is a slice's
 	// first, over a range the chart last answered for without error: a
 	// refusal of it is the slice's (D17).
 	sliceProbe bool
+	// keep is the tab and slice waiting for the dimensions, or nil; no
+	// panel's call starts until they answer.
+	keep *kept
 	// dims are the instance's dimensions once dimsID, their call, has
 	// answered: the tabs it offers (D16).
 	dims   aws.Dims
@@ -133,15 +138,42 @@ type refreshTickMsg struct{ gen int }
 // off there: then it makes no call at all (AC21).
 func (m *Model) openView(i aws.Instance) tea.Cmd {
 	m.cancelView()
+	// The last view's tab and slice are kept if this instance has them
+	// (D21); the scope, w, the filter and the cursors start afresh.
+	// Another instance's answers are no D17 evidence for this one: only
+	// this instance's own chart can say a refusal is the tab's or slice's.
+	tab, slice := m.view.tab, m.view.slice
+	if k := m.view.keep; k != nil {
+		tab, slice = k.tab, k.slice // the last view never got to choose
+	}
 	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
 		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1}
 	m.notice = ""
 	m.setScreen(screenInstance) // with PI off, it offers no fetch keys (AC21)
+	v := &m.view
 	if !i.PIEnabled {
+		v.keep = &kept{tab: tab, slice: slice} // for the next view
 		return nil
+	}
+	v.tab = tab
+	if slices.Contains(m.slices(), slice) {
+		v.slice = slice // Waits, or SQL unless D17 removed it here
+	}
+	if tab != aws.GroupSQL && tab != aws.GroupWaits || v.slice != slice {
+		// Whether the instance has them is the dimensions' to say: they
+		// go first, and their answer starts the panels' calls. The AWS
+		// layer keeps an instance's answer, so a reopen waits for no call.
+		v.keep = &kept{tab: tab, slice: slice}
+		v.tab, v.slice = aws.GroupSQL, aws.GroupWaits
+		m.syncKeys()
+		return tea.Batch(m.fetchDims(), m.tick())
 	}
 	return tea.Batch(m.refreshView(), m.fetchDims(), m.tick())
 }
+
+// kept is the tab and slice a view opened with keeps once its instance's
+// dimensions say it has them (D21).
+type kept struct{ tab, slice aws.Group }
 
 // fetchDims asks which dimensions the open instance has (D16): once an
 // open, alongside the panels' calls, so opening is no slower. The AWS
@@ -192,7 +224,7 @@ func (m *Model) refreshView() tea.Cmd {
 	v := &m.view
 	// A view waiting for --instance's Describe has a placeholder instance,
 	// PI off, so the first check covers it too; the second says so.
-	if !v.inst.PIEnabled || v.describeID != noFetch {
+	if !v.inst.PIEnabled || v.describeID != noFetch || v.keep != nil {
 		return nil
 	}
 	m.cancelPanels()
@@ -219,7 +251,7 @@ func (m *Model) fetchLoad(b timerange.Bounds) tea.Cmd {
 	v := &m.view
 	v.sliceProbe = false
 	insights := m.cfg.Insights
-	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, WithVCPUs: v.askedLoad, Slice: wire(v.slice)}
+	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, WithVCPUs: v.askedLoad, Slice: wire(v.slice), Scope: v.scope.query()}
 	var cmd tea.Cmd
 	v.load.id, cmd = m.fetch(func(ctx context.Context) tea.Msg {
 		l, err := insights.Load(ctx, lq)
@@ -311,6 +343,17 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		if r.dims.ByEngine && !m.saidByEngine {
 			m.saidByEngine = true // once a session (D16)
 			m.setFlash("going by the engine: can't list this instance's dimensions", false)
+		}
+		if k := v.keep; k != nil {
+			v.keep = nil
+			if slices.Contains(m.offered(), k.tab) {
+				v.tab = k.tab
+			}
+			if slices.Contains(m.slices(), k.slice) {
+				v.slice = k.slice
+			}
+			m.syncKeys()
+			return m.refreshView()
 		}
 		m.syncKeys()
 	case vcpuResult:
@@ -467,6 +510,7 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	// A new range starts on the whole chart: its waits, and so what
 	// other means, are the new range's.
 	m.view.cursorOn, m.view.only = false, ""
+	m.view.scope = nil // the row may not be the new range's (F12)
 	m.syncKeys()
 	if wasFixed && !r.IsFixed() {
 		m.view.gen++ // a tick still due from before the fixed range is void

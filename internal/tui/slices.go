@@ -141,13 +141,16 @@ func (m *Model) switchSlice(s aws.Group) tea.Cmd {
 	// The chart answered over this range under another slice, or a slice
 	// change since that answer is still in flight: a refusal now is the
 	// slice's, not the range's (D17).
-	probe := v.sliceProbe || (v.load.have && v.load.err == nil && v.loadBounds == v.asked)
+	// While scoped, a refusal may be the scope's: no probe.
+	probe := v.scope == nil && (v.sliceProbe || (v.load.have && v.load.err == nil && v.loadBounds == v.asked))
 	// A chart call in flight that asked for the vCPU count hands the
 	// question on: the count rides in the same call, so it adds none. Once
 	// a call has answered it, the count is a refresh's to ask (D4).
 	asking := v.askedLoad && v.load.id != noFetch
 	m.finish(v.load.id)
 	m.finish(v.top.id)
+	// restartChart has these steps; the slice's probe is set after both
+	// calls start, so it isn't shared.
 	v.top.id = noFetch
 	// The rows stay, without the old split: drawn under the new slice's
 	// heading, or kept after a failed re-split, it would name the wrong
