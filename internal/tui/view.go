@@ -101,6 +101,12 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 			by = -1
 		}
 		return m.switchTab(m.nextTab(by))
+	case key.Matches(msg, m.keys.Slice), key.Matches(msg, m.keys.SliceBack):
+		by := 1
+		if key.Matches(msg, m.keys.SliceBack) {
+			by = -1
+		}
+		return m.switchSlice(m.nextSlice(by))
 	case key.Matches(msg, m.keys.TabNum):
 		// 1–7 are fixed; a hidden tab's number, or the open one's, does
 		// nothing (D5).
@@ -235,7 +241,7 @@ func (m *Model) loadRows() []aws.Row {
 	if v.only == "" {
 		return rows
 	}
-	waits := m.sqlWaits()
+	waits := m.partitions()
 	if m.unsplit() != "" {
 		return nil // the wait can't be told apart: sqlPanel says why
 	}
@@ -249,7 +255,7 @@ func (m *Model) loadRows() []aws.Row {
 		if v.only != "other" {
 			return at(slices.Index(waits, v.only))
 		}
-		_, named := loadSeries(v.load.data)
+		_, named := seriesOf(v)
 		rest := r.Total
 		for k, w := range waits {
 			if w != "other" && slices.Contains(named, w) {
@@ -279,15 +285,10 @@ func (m *Model) loadRows() []aws.Row {
 	return out // rows sorts it, by the part for the load sort
 }
 
-// sqlWaits are the waits Top SQL splits its rows' load by, sanitized as
-// the chart's labels are (loadSeries), so the two compare like with like.
-func (m *Model) sqlWaits() []string {
-	waits := make([]string, len(m.view.top.data.Partitions))
-	for k, w := range m.view.top.data.Partitions {
-		waits[k] = sanitize.String(w)
-	}
-	return waits
-}
+// partitions are the labels of what the open tab splits its rows' load
+// by, the slice's series, labelled as the chart's are (labelsOf), so the
+// two compare like with like.
+func (m *Model) partitions() []string { return labelsOf(&m.view).parts }
 
 // unsplit is the wait the chart names that Top SQL doesn't split its
 // rows by and that the wait shown alone needs, or "". The two calls each
@@ -296,14 +297,14 @@ func (m *Model) sqlWaits() []string {
 // can't be told apart from other.
 func (m *Model) unsplit() string {
 	v := &m.view
-	waits := m.sqlWaits()
+	waits := m.partitions()
 	if v.only != "other" {
 		if v.only != "" && !slices.Contains(waits, v.only) {
 			return v.only
 		}
 		return ""
 	}
-	_, labels := loadSeries(v.load.data)
+	_, labels := seriesOf(v)
 	for _, l := range labels {
 		if l != "other" && !slices.Contains(waits, l) {
 			return l
@@ -468,10 +469,14 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	p := &v.load
 	w := m.inner()
 	title := lipgloss.NewStyle().Bold(true).Render("Database load")
-	if m.width >= statsWidth {
-		title += m.st.dim.Render(" · average active sessions (AAS) by wait")
-	} else {
-		title += m.st.dim.Render(" · AAS")
+	by := sliceInfos[v.slice].name
+	switch {
+	case m.width >= statsWidth:
+		title += m.st.dim.Render(" · average active sessions (AAS) by " + by)
+	case v.slice == aws.GroupWaits:
+		title += m.st.dim.Render(" · AAS") // v0.1.0's (D20)
+	default:
+		title += m.st.dim.Render(" · by " + by) // the slice before the unit (D1)
 	}
 	line := m.vcpuLabel()
 	if v.only != "" {
@@ -524,9 +529,12 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		out = append(out, noLoadText) // F5: gaps, not a flat zero line (FB5)
 	case cursor >= 0:
 		when := g.read(cursor).at.In(m.location()).Format(g.readoutLayout(m.location()))
-		out = append(out, m.st.readout(when, labels, g.read(cursor), colours, w, v.only == ""))
+		out = append(out, m.st.readout(when, labels, g.read(cursor), colours, w, v.only == "", v.slice == aws.GroupWaits))
+	case len(p.data.BySlice) == 0 && v.slice != aws.GroupWaits:
+		// The slice names no series: only other, which is all of it (F1).
+		out = append(out, m.st.other.Render("■")+" no "+by+" data")
 	default:
-		out = append(out, m.st.legend(g.all, colours, w, v.only))
+		out = append(out, m.st.legend(g.all, colours, w, v.only, v.slice == aws.GroupWaits))
 	}
 	return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
 }
@@ -603,7 +611,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		about += fmt.Sprintf(" · top %d", maxRows)
 	}
 	if v.only != "" {
-		about += " · following wait " + v.only // B19's title, now here (D3)
+		about += " · following " + sliceInfos[v.slice].name + " " + v.only // B19's title, now here (D3)
 	}
 	what := "top SQL"
 	if !sqlTab {
@@ -617,9 +625,9 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		if v.only == "other" {
 			why = what + " doesn't split out " + m.unsplit() + ", so its other can't be told apart"
 		}
-		return box(append(out, why+m.st.dim.Render(" · w/W for all waits")))
+		return box(append(out, why+m.st.dim.Render(" · w/W for all "+sliceInfos[v.slice].all)))
 	case len(rows) == 0 && v.only != "" && len(m.loadRows()) == 0:
-		return box(append(out, "no "+info.noun+" has load in "+v.only+m.st.dim.Render(" · w/W for all waits")))
+		return box(append(out, "no "+info.noun+" has load in "+v.only+m.st.dim.Render(" · w/W for all "+sliceInfos[v.slice].all)))
 	case len(rows) == 0 && filtered && len(p.data.Rows) > 0:
 		return box(append(out, m.st.dim.Render(about), "no "+info.noun+" matches the filter"))
 	case len(rows) == 0 && sqlTab:
@@ -643,7 +651,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		name += arrow
 	}
 	support := !sqlTab && info.support && wide // the first column a narrow panel drops (F11)
-	head := fmt.Sprintf("  %6s %-*s ", h[sortLoad], barWidth, "WAITS")
+	head := fmt.Sprintf("  %6s %-*s ", h[sortLoad], barWidth, sliceInfos[v.slice].head)
 	switch {
 	case sqlTab && wide:
 		head += fmt.Sprintf("%8s %8s %8s ", h[sortCalls], h[sortRows], h[sortLatency])
@@ -676,7 +684,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		// Names come from AWS: sanitised, then cut to the column (F8).
 		rest += truncate(oneLine(sanitize.String(r.Text)), w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
-		row := lead + m.st.bar(r, p.data.Partitions, top, colours) + rest
+		row := lead + m.st.bar(r, m.partitions(), top, colours) + rest
 		if selected {
 			// The selection fills the row, behind the wait bar's colours.
 			row = m.st.on(m.st.sel, row, w)
@@ -815,7 +823,7 @@ func isKind(err error, k aws.Kind) bool {
 // loadSeries returns the chart's series, the top waits then "other", on
 // the total's time axis, and their labels. A point the total lacks a time
 // for can't be placed, so it's left out.
-func loadSeries(l aws.Load) ([]chart.Series, []string) {
+func loadSeries(l aws.Load, names []string) ([]chart.Series, []string) {
 	at := make(map[int64]int, len(l.Total))
 	for k, p := range l.Total {
 		at[p.Time.UnixNano()] = k
@@ -834,8 +842,8 @@ func loadSeries(l aws.Load) ([]chart.Series, []string) {
 	}
 	series := make([]chart.Series, 0, len(l.BySlice)+1)
 	labels := make([]string, 0, len(l.BySlice)+1)
-	for _, w := range l.BySlice {
-		name := sanitize.String(w.Name)
+	for k, w := range l.BySlice {
+		name := names[k]
 		series = append(series, chart.Series{Label: name, Values: values(w.Points)})
 		labels = append(labels, name)
 	}
@@ -857,27 +865,12 @@ func anyPoint(points []aws.Point) bool {
 // order, then any other wait top SQL names, so a wait has one colour in
 // both panels. Wait names are sanitised, as the labels are.
 func (s styles) waitColours(v *viewState) map[string]lipgloss.Style {
-	return s.coloursFor(waitOrder(v))
+	return s.coloursFor(labelsOf(v).order)
 }
 
-// waitOrder is the order waits take colours in: the chart's waits in
-// stack order, then any other wait top SQL names, sanitised, once each.
-func waitOrder(v *viewState) []string {
-	var order []string
-	seen := map[string]bool{"other": true}
-	add := func(name string) {
-		if name = sanitize.String(name); !seen[name] {
-			seen[name] = true
-			order = append(order, name)
-		}
-	}
-	for _, w := range v.load.data.BySlice {
-		add(w.Name)
-	}
-	for _, w := range v.top.data.Partitions {
-		add(w)
-	}
-	return order
+// seriesOf is v's chart series and their labels (labelsOf).
+func seriesOf(v *viewState) ([]chart.Series, []string) {
+	return loadSeries(v.load.data, labelsOf(v).series)
 }
 
 // coloursFor gives the waits in order the theme's wait colours in turn,
@@ -890,8 +883,8 @@ func (s styles) coloursFor(order []string) map[string]lipgloss.Style {
 	return c
 }
 
-func (s styles) styleFor(c map[string]lipgloss.Style, wait string) lipgloss.Style {
-	if s, ok := c[sanitize.String(wait)]; ok {
+func (s styles) styleFor(c map[string]lipgloss.Style, label string) lipgloss.Style {
+	if s, ok := c[label]; ok {
 		return s
 	}
 	return s.other
@@ -942,7 +935,7 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 // unless two would share one; when even those don't fit, the lightest
 // waits go, "other" stays, and +N counts what went. labels are the
 // waits, heaviest first, then "other"; colours are keyed by full name.
-func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string) string {
+func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string, events bool) string {
 	draw := func(names []string, keep []int, dropped int) string {
 		items := make([]string, 0, len(keep)+1)
 		for _, k := range keep {
@@ -962,7 +955,7 @@ func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width
 	for k := range all {
 		all[k] = k
 	}
-	return narrow(labels, all, only, draw, width)
+	return narrow(labels, all, only, draw, width, events)
 }
 
 // eventNames is each label's part after its last ":", the label itself

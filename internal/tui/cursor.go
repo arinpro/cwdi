@@ -43,7 +43,7 @@ type chartGeom struct {
 // ends, and the labels are those of the width drawn.
 func (m *Model) chartGeometry() chartGeom {
 	v := &m.view
-	series, labels := loadSeries(v.load.data)
+	series, labels := seriesOf(v)
 	// All-zero or tiny load keeps a readable scale: the vCPU count, else
 	// one session (FB8).
 	g := chartGeom{spec: chart.Spec{Series: series, Line: float64(v.vcpus), Min: 1}, labels: labels, all: labels, gutter: len("0.00")}
@@ -217,7 +217,7 @@ func (m *Model) chartClick(x, y int) bool {
 // Bands at zero are left out, so those with load fit. It narrows as the
 // legend does, to the event names and then by dropping waits from the
 // end for a "+n", keeping other and the total.
-func (s styles) readout(when string, labels []string, r reading, colours map[string]lipgloss.Style, width int, withTotal bool) string {
+func (s styles) readout(when string, labels []string, r reading, colours map[string]lipgloss.Style, width int, withTotal, events bool) string {
 	head := s.accent.Render(when)
 	if r.gap {
 		return head + "  " + s.dim.Render("no data")
@@ -244,7 +244,7 @@ func (s styles) readout(when string, labels []string, r reading, colours map[str
 		}
 		return strings.Join(items, "  ")
 	}
-	return narrow(labels, shown, "", draw, width)
+	return narrow(labels, shown, "", draw, width, events)
 }
 
 // stepWait shows the next wait alone, in the legend's order with other
@@ -254,7 +254,7 @@ func (m *Model) stepWait(by int) {
 	if !v.load.have || !anyPoint(v.load.data.Total) {
 		return
 	}
-	_, labels := loadSeries(v.load.data)
+	_, labels := seriesOf(v)
 	// All is one more step in the cycle, after the last and before the
 	// first: index len(labels).
 	k := slices.Index(labels, v.only)
@@ -273,12 +273,17 @@ func (m *Model) stepWait(by int) {
 // names, then dropping waits from the end for a "+n". A last "other"
 // and the label pin (the wait shown alone; "" for none) are never
 // dropped. shown indexes labels.
-func narrow(labels []string, shown []int, pin string, draw func(names []string, keep []int, dropped int) string, width int) string {
+func narrow(labels []string, shown []int, pin string, draw func(names []string, keep []int, dropped int) string, width int, events bool) string {
 	fits := func(l string) bool { return width <= 0 || lipgloss.Width(l) <= width }
 	if l := draw(labels, shown, 0); fits(l) {
 		return l
 	}
-	names := eventNames(labels)
+	// Only a wait's name has an event after its last ":"; a host's or a
+	// statement's would lose its start.
+	names := labels
+	if events {
+		names = eventNames(labels)
+	}
 	if l := draw(names, shown, 0); fits(l) {
 		return l
 	}

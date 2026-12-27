@@ -121,10 +121,12 @@ type Model struct {
 	view   viewState
 	// removed are the tabs AWS rejected, by instance resource ID, for the
 	// session (D17); saidByEngine says D16's line was shown.
-	removed      map[string][]aws.Group
-	saidByEngine bool
-	detail       detailState
-	roles        rolesState
+	removed map[string][]aws.Group
+	// removedSlices are the slices D17 removed, by the same key.
+	removedSlices map[string][]aws.Group
+	saidByEngine  bool
+	detail        detailState
+	roles         rolesState
 	// examples and texts keep what the SQL detail fetched, in memory only
 	// and for the session (AC12): a digest's heaviest statement in a
 	// window, and a statement's text once Performance Insights has it.
@@ -151,7 +153,7 @@ func New(c Config) *Model {
 		list:    listState{id: noListing},
 		rng:     c.Range,
 		utc:     c.UTC,
-		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, dimsID: noFetch, vcpuID: noFetch},
+		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch},
 		detail:  detailState{id: noFetch, copyID: noFetch},
 		roles:   rolesState{id: noFetch},
 
@@ -390,7 +392,8 @@ func (m *Model) syncKeys() {
 	}
 	// enter opens a statement's detail: only the SQL tab has one.
 	set(onList || (live && m.view.tab == aws.GroupSQL), &m.keys.Open)
-	set(live, &m.keys.Tab, &m.keys.TabBack, &m.keys.TabNum)
+	set(live, &m.keys.Tab, &m.keys.TabBack, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
+	m.keys.Wait.SetHelp("w/W", sliceInfos[m.view.slice].short) // w follows the slice's series (D3)
 	set(!onList, &m.keys.Return)
 	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
 	set(live && m.view.load.have && anyPoint(m.view.load.data.Total), &m.keys.Left, &m.keys.Right, &m.keys.Wait, &m.keys.WaitBack)

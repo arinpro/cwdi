@@ -31,36 +31,40 @@ type keyMap struct {
 	// one by its fixed number (spec D5); Tab's help names TabBack, and
 	// TabNum shows only in the ? help.
 	Tab, TabBack, TabNum key.Binding
+	// Slice and SliceBack step the chart's slice (spec D1).
+	Slice, SliceBack key.Binding
 }
 
 func newKeyMap() keyMap {
 	return keyMap{
-		Quit:     key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
-		Help:     key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
-		Back:     key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
-		Refresh:  key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
-		Auto:     key.NewBinding(key.WithKeys("a"), key.WithDisabled()),
-		Up:       key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑↓", "move")),
-		Down:     key.NewBinding(key.WithKeys("down", "j")),
-		Sort:     key.NewBinding(key.WithKeys("s"), key.WithHelp("s/S", "sort"), key.WithDisabled()),
-		SortBack: key.NewBinding(key.WithKeys("S"), key.WithDisabled()),
-		Top:      key.NewBinding(key.WithKeys("g", "home"), key.WithHelp("g/G", "first / last")),
-		Bottom:   key.NewBinding(key.WithKeys("G", "end")),
-		Filter:   key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
-		Open:     key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open")),
-		Return:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"), key.WithDisabled()),
-		Window:   key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "range"), key.WithDisabled()),
-		PageUp:   key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup/pgdn", "page"), key.WithDisabled()),
-		PageDown: key.NewBinding(key.WithKeys("pgdown"), key.WithDisabled()),
-		Copy:     key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy SQL"), key.WithDisabled()),
-		Zone:     key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "local/UTC")),
-		Left:     key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("←→", "cursor"), key.WithDisabled()),
-		Right:    key.NewBinding(key.WithKeys("right", "l"), key.WithDisabled()),
-		Wait:     key.NewBinding(key.WithKeys("w"), key.WithHelp("w/W", "wait"), key.WithDisabled()),
-		WaitBack: key.NewBinding(key.WithKeys("W"), key.WithDisabled()),
-		Tab:      key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "tabs"), key.WithDisabled()),
-		TabBack:  key.NewBinding(key.WithKeys("shift+tab"), key.WithDisabled()),
-		TabNum:   key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6", "7"), key.WithHelp("1–7", "a tab"), key.WithDisabled()),
+		Quit:      key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
+		Help:      key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
+		Back:      key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
+		Refresh:   key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "refresh")),
+		Auto:      key.NewBinding(key.WithKeys("a"), key.WithDisabled()),
+		Up:        key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑↓", "move")),
+		Down:      key.NewBinding(key.WithKeys("down", "j")),
+		Sort:      key.NewBinding(key.WithKeys("s"), key.WithHelp("s/S", "sort"), key.WithDisabled()),
+		SortBack:  key.NewBinding(key.WithKeys("S"), key.WithDisabled()),
+		Top:       key.NewBinding(key.WithKeys("g", "home"), key.WithHelp("g/G", "first / last")),
+		Bottom:    key.NewBinding(key.WithKeys("G", "end")),
+		Filter:    key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
+		Open:      key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open")),
+		Return:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"), key.WithDisabled()),
+		Window:    key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "range"), key.WithDisabled()),
+		PageUp:    key.NewBinding(key.WithKeys("pgup"), key.WithHelp("pgup/pgdn", "page"), key.WithDisabled()),
+		PageDown:  key.NewBinding(key.WithKeys("pgdown"), key.WithDisabled()),
+		Copy:      key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "copy SQL"), key.WithDisabled()),
+		Zone:      key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "local/UTC")),
+		Left:      key.NewBinding(key.WithKeys("left", "h"), key.WithHelp("←→", "cursor"), key.WithDisabled()),
+		Right:     key.NewBinding(key.WithKeys("right", "l"), key.WithDisabled()),
+		Wait:      key.NewBinding(key.WithKeys("w"), key.WithHelp("w/W", "wait"), key.WithDisabled()),
+		WaitBack:  key.NewBinding(key.WithKeys("W"), key.WithDisabled()),
+		Tab:       key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "tabs"), key.WithDisabled()),
+		TabBack:   key.NewBinding(key.WithKeys("shift+tab"), key.WithDisabled()),
+		TabNum:    key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6", "7"), key.WithHelp("1–7", "a tab"), key.WithDisabled()),
+		Slice:     key.NewBinding(key.WithKeys("b"), key.WithHelp("b/B", "slice"), key.WithDisabled()),
+		SliceBack: key.NewBinding(key.WithKeys("B"), key.WithDisabled()),
 	}
 }
 
@@ -70,7 +74,7 @@ func newKeyMap() keyMap {
 // the ? help.
 func (k keyMap) ShortHelp() []key.Binding {
 	return []key.Binding{
-		k.Up, k.Open, k.Left, k.Wait, k.Sort, k.Filter, k.Tab, k.Window, k.Zone, k.Copy,
+		k.Up, k.Open, k.Left, k.Wait, k.Sort, k.Filter, k.Tab, k.Slice, k.Window, k.Zone, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
@@ -80,5 +84,5 @@ func (k keyMap) ShortHelp() []key.Binding {
 // R2's tab goes first, so any terminal shows the v0.1.0 keys it showed
 // before (spec D20); the tab bar over the panel shows the tabs anyway.
 func (k keyMap) narrowDrops() []key.Binding {
-	return []key.Binding{k.Tab, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }

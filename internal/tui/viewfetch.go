@@ -53,6 +53,13 @@ type viewState struct {
 	// top is the open tab's rows, tab that tab (spec D5).
 	top panel[aws.Top]
 	tab aws.Group
+	// slice is what the chart and the rows are split by: zero is Waits,
+	// as LoadQuery's is (spec D1).
+	slice aws.Group
+	// sliceProbe is set while the chart's call in flight is a slice's
+	// first, over a range the chart last answered for without error: a
+	// refusal of it is the slice's (D17).
+	sliceProbe bool
 	// dims are the instance's dimensions once dimsID, their call, has
 	// answered: the tabs it offers (D16).
 	dims   aws.Dims
@@ -127,7 +134,7 @@ type refreshTickMsg struct{ gen int }
 func (m *Model) openView(i aws.Instance) tea.Cmd {
 	m.cancelView()
 	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
-		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1}
+		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1}
 	m.notice = ""
 	m.setScreen(screenInstance) // with PI off, it offers no fetch keys (AC21)
 	if !i.PIEnabled {
@@ -154,7 +161,7 @@ func (m *Model) fetchDims() tea.Cmd {
 func (m *Model) fetchTop(b timerange.Bounds) tea.Cmd {
 	v := &m.view
 	insights := m.cfg.Insights
-	q := aws.TopQuery{ResourceID: v.inst.ResourceID, Engine: v.inst.Engine, Tab: v.tab, Start: b.Start, End: b.End, Period: b.Period}
+	q := aws.TopQuery{ResourceID: v.inst.ResourceID, Engine: v.inst.Engine, Tab: v.tab, Slice: wire(v.slice), Start: b.Start, End: b.End, Period: b.Period}
 	var cmd tea.Cmd
 	v.top.id, cmd = m.fetch(func(ctx context.Context) tea.Msg {
 		t, err := insights.Top(ctx, q)
@@ -167,7 +174,7 @@ func (m *Model) fetchTop(b timerange.Bounds) tea.Cmd {
 // filtered Describe call, then the view's own calls (AC9).
 func (m *Model) openByID(id string) tea.Cmd {
 	m.view = viewState{inst: aws.Instance{ID: id}, load: panel[aws.Load]{id: noFetch},
-		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, dimsID: noFetch, vcpuID: noFetch}
+		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch}
 	m.setScreen(screenInstance)
 	instances := m.cfg.Instances
 	var cmd tea.Cmd
@@ -199,19 +206,26 @@ func (m *Model) refreshView() tea.Cmd {
 		v.vcpus = n
 	}
 	v.askedLoad = askLoad && v.vcpus == 0
-	insights := m.cfg.Insights
-	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, WithVCPUs: v.askedLoad}
-	var loadCmd tea.Cmd
-	v.load.id, loadCmd = m.fetch(func(ctx context.Context) tea.Msg {
-		l, err := insights.Load(ctx, lq)
-		return loadResult{load: l, bounds: b, err: err}
-	})
 	v.asked = b
-	cmds := []tea.Cmd{loadCmd, m.fetchTop(b)}
+	cmds := []tea.Cmd{m.fetchLoad(b), m.fetchTop(b)}
 	if v.vcpus == 0 && !v.askedLoad {
 		cmds = append(cmds, m.lookUpVCPUs())
 	}
 	return tea.Batch(cmds...)
+}
+
+// fetchLoad starts the chart's call over b, split by the open slice.
+func (m *Model) fetchLoad(b timerange.Bounds) tea.Cmd {
+	v := &m.view
+	v.sliceProbe = false
+	insights := m.cfg.Insights
+	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, WithVCPUs: v.askedLoad, Slice: wire(v.slice)}
+	var cmd tea.Cmd
+	v.load.id, cmd = m.fetch(func(ctx context.Context) tea.Msg {
+		l, err := insights.Load(ctx, lq)
+		return loadResult{load: l, bounds: b, err: err}
+	})
+	return cmd
 }
 
 // lookUpVCPUs asks EC2 for the class's count: the last source before
@@ -239,11 +253,17 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		if id != v.load.id {
 			return nil
 		}
+		probe := v.sliceProbe
+		v.sliceProbe = false
+		if probe && r.err != nil && aws.Rejected(r.err) && v.slice != aws.GroupWaits {
+			v.load.id = noFetch
+			return m.rejectSlice() // D17; any other refusal shows as a failure
+		}
 		v.load.settle(r.load, r.err, m.cfg.Now())
 		if r.err == nil {
 			v.loadBounds = r.bounds
 		}
-		if _, labels := loadSeries(v.load.data); v.only != "" && !slices.Contains(labels, v.only) {
+		if _, labels := seriesOf(v); v.only != "" && !slices.Contains(labels, v.only) {
 			// The refresh no longer names it: all again, the row cursor
 			// kept on its statement as w/W keep it.
 			id := m.cursorRow()
@@ -272,8 +292,9 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		// AWS refuses other arguments with the same code, such as a range
 		// past retention: only a tab's first answer, over a range the
 		// chart's call took, says the tab is what it refuses.
+		// Under another slice the refusal may be the slice's, or the pair's.
 		if id == v.top.id && r.err != nil && aws.Rejected(r.err) && v.tab != aws.GroupSQL && v.tab != aws.GroupWaits &&
-			!v.top.have && v.load.have && v.load.err == nil {
+			v.slice == aws.GroupWaits && !v.top.have && v.load.have && v.load.err == nil {
 			v.top.id = noFetch
 			return m.rejectTab() // D17; SQL's and waits' show as any failure
 		}

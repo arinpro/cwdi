@@ -32,6 +32,8 @@ cwdi --instance db-1 --window 30m
   per second and latency per call, sorted and filtered as you need.
 - **Tabs, as in the console:** load by wait, host, user, session type,
   application and database, each sorted and filtered on its own.
+- **Slices:** split the chart, and every tab's bars, by wait, SQL, user,
+  host, database, application or session type.
 - **SQL inspection:** the full statement with its values, highlighted,
   and copied to your clipboard with one key, over SSH too.
 - **Any time range:** the console's presets, a custom window, or a fixed
@@ -139,7 +141,8 @@ error.
 | Instance | `t` | Time range |
 | Instance | `a` | Auto refresh on or off |
 | Instance | `←→` or `hl` | Chart cursor |
-| Instance | `w`, `W` | One wait event on its own: next, previous |
+| Instance | `w`, `W` | One series of the slice on its own: next, previous |
+| Instance | `b`, `B` | Next slice, previous slice |
 | Instance | `tab`, `shift+tab`, `1`–`7` | Next tab, previous tab, a tab by number |
 | Instance | `s`, `S` | Sort the tab by the next column, reverse it |
 | Instance | `Esc` | Hide the cursor, clear the filter, or go back |

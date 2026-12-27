@@ -36,6 +36,12 @@ type Fake struct {
 	// TopErrs fails it, after the call is counted.
 	TopByTab map[aws.Group]aws.Top
 	TopErrs  map[aws.Group]error
+	// LoadBySlice and TopBySlice answer Load and Top for a slice they
+	// hold, in place of LoadResult and TopResult (TopByTab comes first),
+	// and LoadErrs fails Load for a slice, after the call is counted.
+	LoadBySlice map[aws.Group]aws.Load
+	TopBySlice  map[aws.Group]aws.Top
+	LoadErrs    map[aws.Group]error
 	// StatementsResult answers Statements, and DimsResult Dimensions.
 	StatementsResult aws.Top
 	DimsResult       aws.Dims
@@ -205,6 +211,12 @@ func (f *Fake) Load(ctx context.Context, q aws.LoadQuery) (aws.Load, error) {
 	if err := f.enter(ctx, "Load"); err != nil {
 		return aws.Load{}, err
 	}
+	if err := f.LoadErrs[q.Slice]; err != nil {
+		return aws.Load{}, err
+	}
+	if l, ok := f.LoadBySlice[q.Slice]; ok {
+		return l, nil
+	}
 	return f.LoadResult, nil
 }
 
@@ -220,6 +232,9 @@ func (f *Fake) Top(ctx context.Context, q aws.TopQuery) (aws.Top, error) {
 		return aws.Top{}, err
 	}
 	if t, ok := f.TopByTab[q.Tab]; ok {
+		return t, nil
+	}
+	if t, ok := f.TopBySlice[q.Slice]; ok {
 		return t, nil
 	}
 	return f.TopResult, nil

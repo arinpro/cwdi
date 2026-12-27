@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
 
 func TestDetailShowsLoadByWait(t *testing.T) {
@@ -135,7 +136,7 @@ func TestDetailColoursAWaitWithABackslash(t *testing.T) {
 	d := openDetail(t, f, func(*Config) {})
 	d.send(tea.WindowSizeMsg{Width: 120, Height: 40}) // full wait names
 	colours := d.m.st.waitColours(&d.m.view)
-	want := d.m.st.styleFor(colours, `Lock:a\b`).Render("■")
+	want := d.m.st.styleFor(colours, sanitize.String(`Lock:a\b`)).Render("■") // its label
 	if raw := rawLine(d.view(), `Lock:a\\b`); !strings.Contains(raw, want+` Lock:a\\b`) {
 		t.Errorf("wait line %q, want the wait's own colour, %q", raw, want)
 	}

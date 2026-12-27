@@ -105,22 +105,29 @@ func (m *Model) switchTab(g aws.Group) tea.Cmd {
 	v.tab = g
 	v.filter, v.filtering, v.cursor = "", false, 0
 	m.syncKeys()
-	if !v.inst.PIEnabled || v.describeID != noFetch {
+	b, ok := m.switchBounds()
+	if !ok {
 		return nil
 	}
-	// The range the last refresh asked for: the chart's own instants once
-	// it answers, so the rows add up to what it shows and w's wait is the
-	// same minutes. After a failed chart call they're still the range the
-	// user asked for, not the stale chart's. A fresh window only when no
-	// refresh has asked yet.
+	return m.fetchTop(b)
+}
+
+// switchBounds is the range a tab or slice change fetches over, and
+// false when it makes no call. It's the range the last refresh asked
+// for: the chart's own instants once it answers, so the rows add up to
+// what it shows and w's series is the same minutes. After a failed chart
+// call they're still the range the user asked for, not the stale
+// chart's. A fresh window only when no refresh has asked yet.
+func (m *Model) switchBounds() (timerange.Bounds, bool) {
+	v := &m.view
+	if !v.inst.PIEnabled || v.describeID != noFetch {
+		return timerange.Bounds{}, false
+	}
 	if v.asked != (timerange.Bounds{}) {
-		return m.fetchTop(v.asked)
+		return v.asked, true
 	}
 	b, err := timerange.Resolve(m.rng, m.cfg.Now(), m.retention())
-	if err != nil {
-		return nil // refreshView says why, as for any refresh
-	}
-	return m.fetchTop(b)
+	return b, err == nil // refreshView says why, as for any refresh
 }
 
 // rejectTab removes the open tab for this instance for the session, says
