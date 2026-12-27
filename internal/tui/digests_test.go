@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
 )
@@ -440,5 +442,139 @@ func TestCursorOnAGoneNoteMovesToItsDigest(t *testing.T) {
 	d.key("r")
 	if l, _ := d.m.lineAt(); l.row.ID != "s1" || l.child {
 		t.Errorf("after the note went the cursor is on %+v, want its digest s1", l)
+	}
+}
+
+func TestEnterOnANoteDoesNothing(t *testing.T) {
+	d, f := openDigests(t)
+	f.StatementsResult = aws.Top{}
+	d.key("+")
+	d.key("j") // the note
+	d.key("enter")
+	if d.m.screen != screenInstance || f.Calls("ExampleSQL") != 0 || f.Calls("SQLText") != 0 {
+		t.Errorf("enter on a note: screen %v, %d calls; want nothing", d.m.screen, f.Calls("ExampleSQL")+f.Calls("SQLText"))
+	}
+}
+
+func TestPlusIsOnlyOfferedOnASQLDigest(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("4") // users
+	d.key("+")
+	if d.m.keys.Expand.Enabled() || f.Calls("Statements") != 0 {
+		t.Errorf("+ on the users tab: offered %v, %d calls; want neither", d.m.keys.Expand.Enabled(), f.Calls("Statements"))
+	}
+	d.key("1")
+	d.key("+")
+	d.key("j") // q7
+	d.key("+")
+	if n := f.Calls("Statements"); n != 1 || d.m.view.open.digest.ID != "s1" {
+		t.Errorf("+ on a statement made %d calls in all, open %q; want 1 and s1", n, d.m.view.open.digest.ID)
+	}
+}
+
+func TestStatementDetailHasItsSplitAndCount(t *testing.T) {
+	d, f := openDigests(t)
+	st := stmts()
+	st.Rows = append(st.Rows, aws.Row{ID: "q3", Text: "SELECT * FROM orders WHERE id = 3", Total: 0.5, BySlice: []float64{0.5, 0}})
+	f.StatementsResult = st
+	f.SQLTexts = map[string]aws.SQLText{"q9": {Text: "SELECT * FROM orders WHERE id = 9", Status: "AVAILABLE"}}
+	d.key("+")
+	d.key("j")
+	d.key("j") // q9, second by load
+	d.key("enter")
+	d.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	v := d.view()
+	if !strings.Contains(plain(v), "2 of 3") {
+		t.Errorf("q9's detail doesn't read 2 of 3")
+	}
+	w := strings.Join(waitLines(t, v), "\n")
+	if !strings.Contains(w, "■ CPU") || strings.Contains(w, "IO:DataFileRead") {
+		t.Errorf("q9, all CPU, shows waits %q (D15)", w)
+	}
+}
+
+func TestBreadcrumbCountsDigests(t *testing.T) {
+	d, _ := openDigests(t)
+	crumb := func() string { return line(plain(d.view()), "instances / db-1") }
+	d.key("+")
+	d.key("j") // q7
+	if c := crumb(); !strings.Contains(c, "SQL 1 of 2") {
+		t.Errorf("on s1's statement the crumb reads %q, want SQL 1 of 2", c)
+	}
+	d.key("G") // s2
+	if c := crumb(); !strings.Contains(c, "SQL 2 of 2") {
+		t.Errorf("on s2 the crumb reads %q, want SQL 2 of 2", c)
+	}
+	d.key("enter")
+	if !strings.Contains(plain(d.view()), "2 of 2") || strings.Contains(plain(d.view()), "4 of") {
+		t.Errorf("s2's detail doesn't read 2 of 2")
+	}
+}
+
+func TestTopFailureKeepsTheDigestOpen(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	f.Errs = map[string]error{"Top": &aws.Error{Kind: aws.KindThrottled, Op: "pi:DescribeDimensionKeys"}}
+	d.key("r")
+	if d.m.view.open == nil || !strings.Contains(plain(d.view()), "↳") {
+		t.Errorf("a failed rows call collapsed the digest (D21)")
+	}
+}
+
+func TestRefreshCancelsTheStatementsCallInFlight(t *testing.T) {
+	d, f := openDigests(t)
+	f.Block = make(chan struct{})
+	d.send(press("+"))
+	waitFor(t, func() bool { return f.Calls("Statements") == 1 })
+	if !strings.Contains(plain(d.view()), "loading statements…") {
+		t.Errorf("no loading note while the statements are fetched")
+	}
+	d.send(press("r"))
+	waitFor(t, func() bool { return f.Cancelled() >= 1 })
+	close(f.Block)
+	d.settleAll()
+}
+
+func TestRefreshKeepsTheCursorOnItsStatement(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	d.key("j")
+	d.key("j")           // q9
+	st := stmts()        // a new answer: the view holds the old one's rows
+	st.Rows[1].Total = 5 // q9, now first
+	f.StatementsResult = st
+	d.key("r")
+	if l, _ := d.m.lineAt(); l.row.ID != "q9" {
+		t.Errorf("after a refresh the cursor is on %q, want q9 (D21)", l.row.ID)
+	}
+}
+
+func TestClickBelowANoteLandsOnItsRow(t *testing.T) {
+	d, f := openDigests(t)
+	f.StatementsResult = aws.Top{}
+	d.key("+")
+	d.send(click(lineOf(d.view(), "UPDATE stock")))
+	if l, _ := d.m.lineAt(); l.row.ID != "s2" {
+		t.Errorf("a click on s2, below the note, put the cursor on %+v", l)
+	}
+	d.send(click(lineOf(d.view(), noteEmpty)))
+	if l, _ := d.m.lineAt(); l.note == "" {
+		t.Errorf("a click on the note put the cursor on %+v", l)
+	}
+}
+
+func TestStatementsHaveNoStatistics(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("+")
+	v := plain(d.view())
+	if l := line(v, "id = 7"); strings.Contains(l, " - ") {
+		t.Errorf("q7's line has statistics cells: %q", l)
+	}
+	col := func(l, mark string) int {
+		before, _, _ := strings.Cut(l, mark)
+		return len([]rune(before))
+	}
+	if col(line(v, "id = 7"), "↳") != col(line(v, "▾ SELECT"), "▾") {
+		t.Errorf("q7's text doesn't line up with its digest's")
 	}
 }

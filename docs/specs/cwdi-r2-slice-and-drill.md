@@ -280,7 +280,7 @@ Against the same instance with the AWS CLI:
 While the `/` filter takes text or the range picker is open, every key
 goes to it, as in v0.1.0 (D21).
 
-The key bar adds `b slice`, `tab tabs`, `space scope` and `+ expand`,
+The key bar adds `b/B slice`, `tab tabs`, `space scope` and `+/- expand`,
 ahead of the time keys; `1`–`7` appear only in `?`. Narrowing drops
 `space` and `+` before `b`.
 

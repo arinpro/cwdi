@@ -50,7 +50,7 @@ func (m *Model) lines() []tabLine {
 	out := make([]tabLine, 0, len(rows))
 	for _, r := range rows[:min(len(rows), maxRows)] { // the call's limit
 		out = append(out, tabLine{row: r})
-		if v.tab != aws.GroupSQL || v.open == nil || r.ID != v.open.digest.ID {
+		if v.open == nil || r.ID != v.open.digest.ID { // only ever the SQL tab's
 			continue
 		}
 		p := &v.open.stmts
@@ -81,7 +81,6 @@ func (m *Model) expand() tea.Cmd {
 	}
 	m.collapse()
 	v.open = &expansion{digest: l.row, stmts: panel[aws.Top]{id: noFetch}}
-	m.keepCursorOn(rowKey(l.row))
 	b, ok := m.switchBounds()
 	if !ok {
 		return nil

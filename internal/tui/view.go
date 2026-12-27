@@ -388,9 +388,10 @@ func loadText(v float64) string {
 	return ">999k"
 }
 
-// statCells are r's three statistics as right-aligned cells.
 // blankStats is statCells' width in spaces, for a line with none.
 var blankStats = fmt.Sprintf("%8s %8s %8s ", "", "", "")
+
+// statCells are r's three statistics as right-aligned cells.
 
 func statCells(r aws.Row) string {
 	return fmt.Sprintf("%8s %8s %8s ", statText(r.Calls), statText(r.Rows), statText(r.LatencyMS))
@@ -699,7 +700,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		r := l.row
 		selected := start+k == v.cursor
 		marker := "  "
-		isScope := v.scope != nil && !l.child && l.note == "" && rowKey(v.scope.row) == rowKey(r)
+		isScope := v.scope != nil && rowKey(v.scope.row) == rowKey(r)
 		switch {
 		case selected && isScope:
 			marker = "›◆"
