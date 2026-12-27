@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # A stand-in for gh in scripts/publish_cask_test.sh: logs every call to
-# $FAKE_GH_LOG. A GET of the tap file prints "$FAKE_SHA<tab>$FAKE_VERSION"
-# (the file's sha and the version its cask names), with a warning on
-# stderr as gh sometimes prints; when FAKE_SHA is empty it fails with
-# $FAKE_GET_ERR (default: a 404, as for a missing file).
+# $FAKE_GH_LOG. A GET of the tap file prints "$FAKE_SHA<tab><content>", as
+# publish_cask.sh's --jq asks: the file's sha and its base64 content, a
+# cask naming $FAKE_VERSION. It also prints a warning on stderr, as gh
+# sometimes does. When FAKE_SHA is empty it fails with $FAKE_GET_ERR
+# (default: a 404, as for a missing file).
 set -euo pipefail
 printf '%s\n' "$*" >> "$FAKE_GH_LOG"
 case " $* " in
@@ -11,7 +12,8 @@ case " $* " in
 esac
 if [ -n "${FAKE_SHA:-}" ]; then
   echo "A new release of gh is available" >&2
-  printf '%s\t%s\n' "$FAKE_SHA" "${FAKE_VERSION:-}"
+  content=$(printf 'cask "cwdi" do\n  version "%s"\nend\n' "${FAKE_VERSION:-}" | base64 | tr -d '\n')
+  printf '%s\t%s\n' "$FAKE_SHA" "$content"
   exit 0
 fi
 echo "gh: ${FAKE_GET_ERR:-Not Found (HTTP 404)}" >&2

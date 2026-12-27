@@ -20,6 +20,12 @@ run() {
   rc=0
   FAKE_GH_LOG=$1 PATH="$work/bin:$PATH" scripts/publish_cask.sh v1.2.3 "${2:-$fixtures/cwdi.rb}" > "$work/out" 2>&1 || rc=$?
 }
+# run_tag <log> <tag>: run, with another tag.
+run_tag() {
+  : > "$1"
+  rc=0
+  FAKE_GH_LOG=$1 PATH="$work/bin:$PATH" scripts/publish_cask.sh "$2" "$fixtures/cwdi.rb" > "$work/out" 2>&1 || rc=$?
+}
 has() { grep -qF -- "$2" "$1"; }
 
 log=$work/new.log
@@ -50,6 +56,12 @@ FAKE_SHA=abc123 FAKE_VERSION=1.10.0 run "$log"
 if [ "$rc" -eq 0 ] && ! has "$log" "-X PUT" && has "$work/out" "1.10.0"; then
   pass "leaves a newer cask alone (an older line's patch)"
 else fail "older tag" "rc=$rc, out: $(cat "$work/out"), calls: $(cat "$log")"; fi
+
+log=$work/mismatch.log
+FAKE_SHA= run_tag "$log" v1.2.4
+if [ "$rc" -ne 0 ] && [ ! -s "$log" ] && has "$work/out" "1.2.3"; then
+  pass "refuses a cask whose version isn't the tag (a snapshot left in dist/)"
+else fail "mismatch" "rc=$rc, out: $(cat "$work/out"), calls: $(cat "$log")"; fi
 
 log=$work/denied.log
 FAKE_SHA= FAKE_GET_ERR="Bad credentials (HTTP 401)" run "$log"

@@ -81,16 +81,6 @@ jobs:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$TAG" --draft=false
-      # Kept for 90 days, so a failed cask push below can be redone from
-      # any machine: download it, then
-      # GH_TOKEN=<tap token> scripts/publish_cask.sh <tag> <path to cwdi.rb>
-      - name: Keep the rendered cask
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: homebrew-cask
-          path: dist/homebrew/Casks/cwdi.rb
-          retention-days: 90
-          if-no-files-found: error
       # After publishing, so the cask never points at a draft's downloads;
       # never for a pre-release, which `brew upgrade` would pick up (#36).
       # The token can write only the tap repository.
@@ -100,3 +90,14 @@ jobs:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: scripts/publish_cask.sh "$TAG"
+      # Kept for 90 days, even when the push above fails, so the push can
+      # be redone from any machine: download the artifact, then run
+      # GH_TOKEN=<tap token> scripts/publish_cask.sh <tag> <path to cwdi.rb>
+      - name: Keep the rendered cask
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: homebrew-cask
+          path: dist/homebrew/Casks/cwdi.rb
+          retention-days: 90
+          if-no-files-found: error

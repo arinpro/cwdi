@@ -44,7 +44,8 @@ rest. Before tagging, merge `docs/releases/vX.Y.Z.md`, starting
 `# cwdi vX.Y.Z`: its highlights become the release notes, in place of
 the generated changelog, and the steps to verify the release are added
 after them. `make release-check` checks every notes file's name and
-title. List any breaking change first, with a migration note
+title; it needs goreleaser, syft and Homebrew (to load the cask it
+renders). List any breaking change first, with a migration note
 ([COMPATIBILITY.md](COMPATIBILITY.md)). A stable tag without its
 notes file stops the release before anything is published; a
 pre-release tag (`vX.Y.Z-rc.1`) gets the changelog GoReleaser generates.

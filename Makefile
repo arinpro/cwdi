@@ -117,7 +117,7 @@ smoke: build ## Run the real binary: flags, exit codes, output
 	scripts/smoke.sh $(BIN)
 
 .PHONY: release-check
-release-check: ## Validate the release config and build a full snapshot release into dist/
+release-check: ## Validate the release config and build a full snapshot release into dist/ (needs goreleaser, syft and Homebrew)
 	goreleaser check
 	goreleaser release --snapshot --clean --skip=sign
 	scripts/release_contents.sh
