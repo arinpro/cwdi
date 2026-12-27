@@ -141,12 +141,16 @@ the fleet view; Windows.
   tokenized-SQL dimension for the engine, sorted by load. Each row has its
   share of load and a bar split by wait event; the split comes from the
   same call, so no extra call.
-- [ ] **AC11** Engine dimension names live in one per-engine table. Each
+- [x] **AC11** Engine dimension names live in one per-engine table. Each
   supported engine has a fixture test that maps its real
   `DescribeDimensionKeys` response to rows.
-  *Open:* the table and a test per engine exist, but every fixture is
-  hand-built from the API reference; this waits for responses captured
-  from a real account.
+  *Closed by #37:* the table matches the statistic and dimension names
+  seven real instances listed, one per engine (`names-*.json`); SQL
+  Server's fallback gained applications and databases. A real RDS for
+  MySQL response stands for the MySQL family's rows; the response layout
+  is one API for every engine, so the other engines keep hand-built rows
+  in their own names. Oracle SE2 and SQL Server Express stand for their
+  other editions.
 - [x] **AC12** `Enter` on a row opens a detail pane with the full text of
   the heaviest statement of that row's digest in the window. Performance
   Insights keeps full text only for `db.sql` statements, so cwdi makes 1
@@ -213,8 +217,9 @@ the fleet view; Windows.
 - [x] **AC21** Instances with Performance Insights off show `PI off` in the
   list. Opening one explains that Performance Insights is disabled, and
   cwdi offers no fix that changes anything.
-- [ ] **AC22** On a denial (RDS `AccessDenied` or
-  `AccessDeniedException`, Performance Insights `NotAuthorizedException`,
+- [x] **AC22** On a denial (RDS `AccessDenied` or
+  `AccessDeniedException`, Performance Insights `AccessDeniedException`
+  or `NotAuthorizedException`,
   EC2 `UnauthorizedOperation`), the view names the missing action when the
   error identifies it (`pi:GetResourceMetrics`, `pi:DescribeDimensionKeys`,
   `pi:GetDimensionKeyDetails`, `ec2:DescribeInstanceTypes` for the vCPU
@@ -222,11 +227,16 @@ the fleet view; Windows.
   `rds:DescribeDBClusters` for a cluster member's role).
   If the listing call itself is denied, cwdi shows
   `rds:DescribeDBInstances`. Otherwise it shows the raw error code.
+  *Amended by #37:* Performance Insights' `AccessDeniedException`
+  reaches cwdi without its message, so cwdi names the call's own
+  permission; and a customer-managed key without `kms:Decrypt` answers
+  top SQL and statement text with `InvalidArgumentException` asking for
+  it (load still works), which cwdi treats as that denial.
   Fixtures use each service's real denial shape, since the emulator never
   returns policy denials (ADR 0012).
-  *Open:* every denial is mapped and rendered under test, but the fixtures follow each
-  service's documented shape, and `kms:Decrypt` has no real sample; this
-  waits for denials captured from a real account.
+  *Closed by #37:* the RDS, EC2, Performance Insights and `kms:Decrypt`
+  fixtures are real denials, captured with a federation token missing
+  each permission.
 
 ### From the threat model
 - [x] **AC23** Every string from AWS passes through one sanitiser before
@@ -448,9 +458,8 @@ text for every supported engine, and can only make read calls.
   then the profile's `region` in shared config), with exit 2 and its
   message when none resolves.
 - [x] AC3, AC4, AC9 (the call counts), AC19.
-- [ ] AC11 and AC22: built and tested, but on fixtures from AWS's
-  documented shapes; open until real responses are captured (see their
-  notes).
+- [x] AC11 and AC22: closed by #37 with names, a response and denials
+  captured from a real account (see their notes).
 - [x] F1 and F2 (retries capped, per-call timeout) and F13 (injected
   clock) at the client level.
 - [x] Engine fixtures for Aurora PostgreSQL, Aurora MySQL, RDS PostgreSQL,
@@ -468,7 +477,7 @@ text for every supported engine, and can only make read calls.
   the TUI consumes (AC24's data; the header itself is M3).
 - [x] Per ADR 0012 (as amended): fakes and per-engine fixtures in `make
   check`, including AC22's denials in each service's documented error
-  shape (captures from a real account are still open; see AC22). A
+  shape (now real captures; see AC22). A
   spike first records what the pinned AWS Emulator (`--telemetry off`)
   serves; it then runs in `make test-integration` and Linux CI, covering
   AC19 against real signing and the endpoint override, plus whichever of

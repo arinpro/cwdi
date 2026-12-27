@@ -208,7 +208,8 @@ apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
 - `ec2:DescribeInstanceTypes` is the last place cwdi looks for an
   instance's vCPU count; without it the vCPU line may say `unknown`.
 - `kms:Decrypt` is needed only when a customer-managed KMS key encrypts
-  Performance Insights data; AWS checks it when cwdi reads that data.
+  Performance Insights data; AWS checks it for the top tables and
+  statement text (the load chart works without it).
   Replace `REGION`, `ACCOUNT` and `KEY-ID` with that key's ARN, or drop
   the statement if your data uses the AWS-managed key. Never widen it to
   `*`: that would let the role decrypt with every key in the account.
