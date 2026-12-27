@@ -53,7 +53,8 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Instance | `/` | Filter the tab by text in its rows' names; `Esc` clears it, `Enter` keeps it |
 | Instance | `Enter` | On the SQL tab, open the statement's full text |
 | Instance | `←`/`h`, `→`/`l` | Put a cursor on the load chart and move it a bar; a click on the chart puts it on the nearest bar (see below) |
-| Instance | `w`, `W` | Show the next or previous wait alone on the chart, and only the rows with load in it on the open tab; after the last, all again |
+| Instance | `w`, `W` | Show the next or previous series of the slice alone on the chart (a wait, a user, …), and only the rows with load in it on the open tab; after the last, all again |
+| Instance | `b`, `B` | Split the chart and the rows' bars by the next or previous slice |
 | Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; otherwise back to the list, cancelling the view's calls |
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll; the key bar offers `↑↓ scroll` when the statement doesn't fit, and `?` lists the rest |
 | SQL detail | `g`/`Home`, `G`/`End` | First or last line |
@@ -61,7 +62,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 | SQL detail | `r` | Fetch again what's missing, such as text still loading |
 | SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
 
-The key bar shows every key from 170 columns, a few more while auto
+The key bar shows every key from 180 columns, a few more while auto
 refresh counts down; a narrower terminal drops the least used keys
 first, `z` among them, shortening `r/a refresh/auto` to `r refresh`
 before dropping it, and `?` lists them all.
@@ -187,6 +188,29 @@ returned as many rows as it asks for, and which wait they follow while
 `w` shows one. When the terminal is narrow, the bar shortens the names
 (`SQL · wait · host · user · sess · app · db`), then shows only the open
 tab. The breadcrumb names the tab and the row the cursor is on.
+
+## Slices
+
+`b` and `B` step what the chart is split by, in the console's order:
+wait, SQL, user, host, database, application, session type, as the
+instance has them. The chart's title names the slice
+(`Database load · by user`), its legend shows the top 10 series and
+`other`, and the open tab's bars are split the same way, under a
+heading that names it (`USERS`). Under the SQL slice a series is named
+by its statement's first words; two that start alike are told apart by
+`(2)`. A slice with no series draws its load as `other`, labelled
+`no user data` or similar.
+
+Changing the slice makes two calls, one for the chart and one for the
+open tab, over the same minutes as before; it keeps the tab, the filter
+and the row cursor, and shows every series again. `w` and `W` then
+follow the slice's series: `following user report_ro`.
+
+If AWS refuses a slice the first time it's chosen, while the chart's
+last answer over the same range worked, cwdi says so in a line, leaves
+that slice out for the session and goes back to waits; any other
+refusal shows in the chart's panel, as a failed call does. Waits is
+never removed.
 
 ## Top SQL
 

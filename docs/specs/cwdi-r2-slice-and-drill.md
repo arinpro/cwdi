@@ -111,15 +111,15 @@ Against the same instance with the AWS CLI:
 ## 3. Behaviour and acceptance criteria
 
 ### Slicing
-- [ ] **D1** `b` cycles the chart's slice forward through the instance's
+- [x] **D1** `b` cycles the chart's slice forward through the instance's
   available slices in the console's order (Waits, SQL, User, Host,
   Database, Application, Session type); `B` cycles backward. The chart's
   title names it: `Database load · by user`.
-- [ ] **D2** A slice shows its top 10 series by load plus `other` (the
+- [x] **D2** A slice shows its top 10 series by load plus `other` (the
   total minus those series), labelled with the dimension's name (user,
   host, database, application, session type, wait). SQL series use the
   digest's first words, shortened as legend names are today.
-- [ ] **D3** `w`/`W` isolate one series of the current slice on its own
+- [x] **D3** `w`/`W` isolate one series of the current slice on its own
   scale, as B19 does for waits; the open tab follows it from rows already
   fetched, with no call. The panel's first line says what the rows
   follow (`following user report_ro`), where B19's panel title did.
@@ -204,17 +204,18 @@ Against the same instance with the AWS CLI:
 - [ ] **D17** If AWS rejects a slice or tab for an instance
   (`InvalidArgumentException`), it's removed for that instance for the
   session with a one-line message: a rejected chart call removes the
-  slice, a rejected top-table call removes the tab when it is that
-  tab's first answer since it opened and the chart's call over the
-  same range has answered without error. AWS refuses other arguments
-  with the same code, such as a range past retention: any other
-  rejection shows in the panel as a failed call does (F4). On the SQL
-  tab FB2's retry without statistics comes first; only a rejection of
-  that retry removes the tab. What follows is D21's: a removed slice
-  sends the chart back to Waits, a removed tab opens the
-  lowest-numbered remaining tab. Waits and SQL are never removed: a
-  rejection of them is shown in their panel as v0.1.0 shows any failed
-  call (F3, F4).
+  slice when it is that slice's first answer since it was chosen and
+  the chart's last answer, over the same range, had no error; a
+  rejected top-table call removes the tab when it is that tab's first
+  answer since it opened and the chart's call over the same range has
+  answered without error. AWS refuses other arguments with the same
+  code, such as a range past retention: any other rejection shows in
+  its panel as a failed call does (F4). On the SQL tab FB2's retry
+  without statistics comes first; only a rejection of that retry
+  removes the tab. What follows is D21's: a removed slice sends the
+  chart back to Waits, a removed tab opens the lowest-numbered
+  remaining tab. Waits and SQL are never removed: a rejection of them
+  is shown in their panel as v0.1.0 shows any failed call (F3, F4).
 
 ### Cost and compatibility
 - [ ] **D18** A refresh makes R1b B14's calls (one `GetResourceMetrics`
