@@ -108,6 +108,14 @@ on all of them):
    10-second auto-refresh for an hour about $0.06. Performance
    Insights' counters cost nothing extra. The help screen states how
    many CloudWatch metrics one fetch requests for the open instance.
+8. **Two new permissions, both optional.** `cloudwatch:GetMetricData`
+   and `rds:DescribeEvents` join the README's policy, but cwdi works
+   without them, as it does without `rds:DescribeDBClusters` today.
+   Without `cloudwatch:GetMetricData`, each CloudWatch widget says it
+   needs that permission, and the Performance Insights widgets still
+   draw. Without `rds:DescribeEvents`, the Events tab says so. Neither
+   is a breaking change (`COMPATIBILITY.md`: a new feature's optional
+   permission), so existing policies keep working.
 
 ### Non-goals
 
@@ -138,6 +146,8 @@ on all of them):
 - A widget with no data says so, as the console does.
 - Events cover the load chart's window; Enter on one moves the cursor to
   its minute.
+- Without `cloudwatch:GetMetricData`, the CloudWatch widgets name it and
+  the others draw; without `rds:DescribeEvents`, the Events tab names it.
 - Telemetry fetches nothing while hidden, auto-refresh included; it
   fetches on open, `r` and a range change.
 - Widget titles, series and sources match the engine table for the
@@ -159,12 +169,10 @@ Performance Insights, an engine or version not in the table.
 
 ## 7. Open questions
 
-1. **Permissions:** whether `cloudwatch:GetMetricData` (and
-   `rds:DescribeEvents`) are optional, and what shows without them.
-2. **ADR 0010:** the OS counters, `os.general.numVCPUs` included, came
+1. **ADR 0010:** the OS counters, `os.general.numVCPUs` included, came
    without Enhanced Monitoring on every engine observed. Whether cwdi
    stops calling EC2 for the vCPU count is an ADR decision.
-3. **Replica lag:** the roadmap lists it, but the console shows no
+2. **Replica lag:** the roadmap lists it, but the console shows no
    replica-lag widget by default on Aurora readers. An RDS read replica
    wasn't observed: RDS refuses to create one when RDS manages the
    source's master password.
