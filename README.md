@@ -32,6 +32,8 @@ cwdi --instance db-1 --window 30m
   per second and latency per call, sorted and filtered as you need.
 - **Tabs, as in the console:** load by wait, host, user, session type,
   application and database, each sorted and filtered on its own.
+- **Scope:** narrow the chart to one statement, user, host or other row,
+  as the console does.
 - **Slices:** split the chart, and every tab's bars, by wait, SQL, user,
   host, database, application or session type.
 - **SQL inspection:** the full statement with its values, highlighted,
@@ -143,9 +145,10 @@ error.
 | Instance | `←→` or `hl` | Chart cursor |
 | Instance | `w`, `W` | One series of the slice on its own: next, previous |
 | Instance | `b`, `B` | Next slice, previous slice |
+| Instance | `Space` | Scope the chart to the row, or clear it |
 | Instance | `tab`, `shift+tab`, `1`–`7` | Next tab, previous tab, a tab by number |
 | Instance | `s`, `S` | Sort the tab by the next column, reverse it |
-| Instance | `Esc` | Hide the cursor, clear the filter, or go back |
+| Instance | `Esc` | Hide the cursor, clear the filter, clear the scope, or go back |
 | SQL detail | `↑↓`, `PgUp` `PgDn`, `g` `G` | Scroll |
 | SQL detail | `y` | Copy the statement |
 | SQL detail | `r` | Fetch text still missing |

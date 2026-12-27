@@ -159,17 +159,17 @@ Against the same instance with the AWS CLI:
   refresh makes one, for the open tab only.
 
 ### Scope
-- [ ] **D9** `space` on a row scopes the chart to it: a line under the
+- [x] **D9** `space` on a row scopes the chart to it: a line under the
   chart's title reads `scope: user report_ro`, and the chart shows only
   that row's load, still sliced by the current slice. `space` on the
   scoped row, or `esc`, clears it; `space` on another row of the same tab
   moves it there.
-- [ ] **D10** The scope survives slice changes and refreshes. A tab
+- [x] **D10** The scope survives slice changes and refreshes. A tab
   change, a range change or opening another instance clears it.
-- [ ] **D11** While scoped, the chart's calls carry the scope as their
+- [x] **D11** While scoped, the chart's calls carry the scope as their
   filter. The open tab is not filtered: its rows stay the whole
   instance's, as in the console.
-- [ ] **D12** If a refresh no longer returns the scoped row, the chart
+- [x] **D12** If a refresh no longer returns the scoped row, the chart
   shows zero load for it and the scope line stays; it is never dropped
   silently. `space` does nothing on a digest's child statement: child
   rows can't be scoped, as in the console.
@@ -190,7 +190,7 @@ Against the same instance with the AWS CLI:
   view, for that statement rather than the digest's top example).
 
 ### Engines
-- [ ] **D16** The slices and tabs offered are those of the seven whose
+- [x] **D16** The slices and tabs offered are those of the seven whose
   dimension groups `pi:ListAvailableResourceDimensions` returns for the
   instance (other groups it returns, such as `db.sql`, are not tabs),
   asked once when its view first opens and cached for the session (ADR
@@ -201,7 +201,7 @@ Against the same instance with the AWS CLI:
   A dimension AWS doesn't list (or the table doesn't, on the fallback) is
   hidden; one that is listed but has no load in the range says so (F1).
   Waits and SQL, v0.1.0's chart and table, are always offered.
-- [ ] **D17** If AWS rejects a slice or tab for an instance
+- [x] **D17** If AWS rejects a slice or tab for an instance
   (`InvalidArgumentException`), it's removed for that instance for the
   session with a one-line message: a rejected chart call removes the
   slice when it is that slice's first answer since it was chosen and

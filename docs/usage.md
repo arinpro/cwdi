@@ -55,7 +55,8 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Instance | `←`/`h`, `→`/`l` | Put a cursor on the load chart and move it a bar; a click on the chart puts it on the nearest bar (see below) |
 | Instance | `w`, `W` | Show the next or previous series of the slice alone on the chart (a wait, a user, …), and only the rows with load in it on the open tab; after the last, all again |
 | Instance | `b`, `B` | Split the chart and the rows' bars by the next or previous slice |
-| Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; otherwise back to the list, cancelling the view's calls |
+| Instance | `Space` | Scope the chart to the highlighted row; on the scoped row, clear it (see below) |
+| Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; else clear the scope; otherwise back to the list, cancelling the view's calls |
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll; the key bar offers `↑↓ scroll` when the statement doesn't fit, and `?` lists the rest |
 | SQL detail | `g`/`Home`, `G`/`End` | First or last line |
 | SQL detail | `y` | Copy the full text (see below) |
@@ -211,6 +212,26 @@ last answer over the same range worked, cwdi says so in a line, leaves
 that slice out for the session and goes back to waits; any other
 refusal shows in the chart's panel, as a failed call does. Waits is
 never removed.
+
+## Scope
+
+`Space` on a row narrows the chart to that row's load, still split by
+the slice: the user `report_ro`'s waits, say, or one statement's users.
+A line under the chart's title names the row, with its Support ID for
+a host or user (two hosts can both be named `Unknown`), and the row is
+marked `◆`. The tab's rows stay the whole instance's, as in the console.
+`Space` on another row moves the scope; on the scoped row, or `Esc`
+once the cursor and filter are gone, clears it. Each makes one call,
+for the chart. A row with no name can't be scoped: AWS refuses an empty
+filter.
+
+The scope stays over slice changes and refreshes. If a refresh no
+longer lists the row, the line says it's not in the range's top 25 and
+the chart still shows its load. Changing tab or range clears it.
+
+Opening another instance keeps the tab and slice when that instance has
+them, and otherwise opens SQL by waits; the scope, `w`, the filter and
+the cursors start afresh.
 
 ## Top SQL
 
