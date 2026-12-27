@@ -339,7 +339,6 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			at := m.cursorRow()
 			v.top.settle(r.top, r.err, m.cfg.Now())
 			m.keepCursorOn(at)
-			m.openListed() // a failed call keeps the rows, and so the digest
 		}
 	case stmtsResult:
 		m.stmtsSettled(id, r)

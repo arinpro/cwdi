@@ -126,6 +126,14 @@ func (m *Model) newDetail(row aws.Row) {
 // Its bar is its own split; it counts among the digest's statements.
 func (m *Model) openStatement(row aws.Row) tea.Cmd {
 	v := &m.view
+	// Under w the line shows the followed series' part; the detail
+	// shows the whole statement, as a digest's does (m.whole).
+	for _, w := range v.open.stmts.data.Rows {
+		if w.ID == row.ID {
+			row = w
+			break
+		}
+	}
 	m.newDetail(row)
 	children := v.open.stmts.data.Rows
 	d := &m.detail

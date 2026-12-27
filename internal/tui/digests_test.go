@@ -578,3 +578,63 @@ func TestStatementsHaveNoStatistics(t *testing.T) {
 		t.Errorf("q7's text doesn't line up with its digest's")
 	}
 }
+
+func TestEnterOnAStatementUnderWShowsItsWholeLoad(t *testing.T) {
+	d, f := openDigests(t)
+	st := stmts()
+	st.Rows[1].Total, st.Rows[1].BySlice = 1.5, []float64{0.5, 1} // q9: IO 0.5, CPU 1
+	f.StatementsResult = st
+	f.SQLTexts = map[string]aws.SQLText{"q9": {Text: "SELECT * FROM orders WHERE id = 9", Status: "AVAILABLE"}}
+	d.key("+")
+	d.key("w") // CPU: q7 goes, q9 reads 1.00
+	d.key("j")
+	if l, _ := d.m.lineAt(); l.row.ID != "q9" {
+		t.Fatalf("cursor on %q, want q9", l.row.ID)
+	}
+	d.key("enter")
+	if v := plain(d.view()); !strings.Contains(v, "1.50 AAS") {
+		t.Errorf("q9's detail under w doesn't show its whole 1.50 AAS:\n%s", v)
+	}
+}
+
+func TestWaitHidingEveryStatementSaysSo(t *testing.T) {
+	d, f := openDigests(t)
+	f.StatementsResult = aws.Top{Partitions: []string{"IO:DataFileRead", "CPU"}, PartitionKeys: []string{"IO:DataFileRead", "CPU"},
+		Rows: []aws.Row{{ID: "q7", Text: "SELECT * FROM orders WHERE id = 7", Total: 2, BySlice: []float64{0, 2}}}}
+	d.key("+")
+	for d.m.view.only != "IO:DataFileRead" {
+		d.key("w")
+	}
+	if d.m.view.open == nil || !strings.Contains(plain(d.view()), "no statement has load in IO:DataFileRead") {
+		t.Errorf("following IO, with no statement in it, doesn't say so:\n%s", plain(d.view()))
+	}
+}
+
+func TestFilterHidingTheDigestCollapses(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	d.key("/")
+	d.typeText("UPDATE")
+	d.key("enter")
+	if d.m.view.open != nil {
+		t.Errorf("a filter hiding s1 left it expanded")
+	}
+	d.key("r")
+	if n := f.Calls("Statements"); n != 1 {
+		t.Errorf("a refresh with s1 hidden made %d Statements calls in all, want 1", n)
+	}
+}
+
+func TestNoteLinesUpWithTheStatements(t *testing.T) {
+	d, f := openDigests(t)
+	f.StatementsResult = aws.Top{}
+	d.key("+")
+	v := plain(d.view())
+	col := func(l, mark string) int {
+		before, _, _ := strings.Cut(l, mark)
+		return len([]rune(before))
+	}
+	if n, o := col(line(v, noteEmpty), noteEmpty), col(line(v, "▾ SELECT"), "▾"); n != o {
+		t.Errorf("the note starts at column %d, the digest's text at %d", n, o)
+	}
+}

@@ -392,7 +392,6 @@ func loadText(v float64) string {
 var blankStats = fmt.Sprintf("%8s %8s %8s ", "", "", "")
 
 // statCells are r's three statistics as right-aligned cells.
-
 func statCells(r aws.Row) string {
 	return fmt.Sprintf("%8s %8s %8s ", statText(r.Calls), statText(r.Rows), statText(r.LatencyMS))
 }

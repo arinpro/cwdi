@@ -31,6 +31,7 @@ const (
 	noteLoading = "loading statements…"
 	noteEmpty   = "no statements captured for this digest" // F10
 	noteFailed  = "can't list statements: "
+	noteNone    = "no statement has load in " // under w
 )
 
 // tabLine is one line of the open tab under the cursor: a row, or, under
@@ -55,10 +56,13 @@ func (m *Model) lines() []tabLine {
 		}
 		p := &v.open.stmts
 		// Under w they follow the series as the digest does (D3).
-		for _, c := range m.following(sortedRows(p.data), labelsOf(v).stmts) {
+		children := m.following(sortedRows(p.data), labelsOf(v).stmts)
+		for _, c := range children {
 			out = append(out, tabLine{row: c, child: true})
 		}
 		switch {
+		case len(children) == 0 && len(p.data.Rows) > 0 && p.err == nil:
+			out = append(out, tabLine{note: noteNone + v.only})
 		case p.err != nil:
 			out = append(out, tabLine{note: noteFailed + errorText(p.err)})
 		case !p.have:
@@ -79,12 +83,12 @@ func (m *Model) expand() tea.Cmd {
 	if !ok || !expandable(v, l) || v.open != nil && v.open.digest.ID == l.row.ID {
 		return nil
 	}
-	m.collapse()
-	v.open = &expansion{digest: l.row, stmts: panel[aws.Top]{id: noFetch}}
 	b, ok := m.switchBounds()
 	if !ok {
-		return nil
+		return nil // no call can start, so it isn't shown loading
 	}
+	m.collapse()
+	v.open = &expansion{digest: l.row, stmts: panel[aws.Top]{id: noFetch}}
 	return m.fetchStatements(b)
 }
 
@@ -144,11 +148,17 @@ func (m *Model) stmtsSettled(id int, r stmtsResult) {
 	m.keepCursorOn(at)
 }
 
-// openListed collapses the expanded digest once the rows no longer list
-// it: its statements have no row to sit under.
+// openListed collapses the expanded digest once the tab no longer draws
+// it, as when a refresh drops it or the filter or w hides it: its
+// statements have no row to sit under, and refetching them would cost a
+// call nobody sees.
 func (m *Model) openListed() {
 	v := &m.view
-	if v.open != nil && !slices.ContainsFunc(v.top.data.Rows, func(r aws.Row) bool { return r.ID == v.open.digest.ID }) {
+	if v.open == nil || !v.top.have {
+		return
+	}
+	rows := m.rows()
+	if !slices.ContainsFunc(rows[:min(len(rows), maxRows)], func(r aws.Row) bool { return r.ID == v.open.digest.ID }) {
 		m.collapse()
 	}
 }
