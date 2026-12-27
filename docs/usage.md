@@ -231,7 +231,9 @@ the chart still shows its load. Changing tab or range clears it.
 
 Opening another instance keeps the tab and slice when that instance has
 them, and otherwise opens SQL by waits; the scope, `w`, the filter and
-the cursors start afresh.
+the cursors start afresh. If the new instance refuses the kept slice,
+the chart shows the refusal until you change slice: the last instance's
+answers say nothing about this one's, so the slice isn't left out.
 
 ## Top SQL
 
