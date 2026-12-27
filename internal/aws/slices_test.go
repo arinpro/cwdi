@@ -113,6 +113,34 @@ func TestLoadScopedToADigestFiltersByItsID(t *testing.T) {
 	}
 }
 
+func TestLoadScopeFiltersBySupportIDWhenSet(t *testing.T) {
+	// Two hosts can share a name ("Unknown"); their ids tell them apart
+	// (spec F7).
+	rt := piFixture(t, "pi/load.json")
+	q := hour
+	q.Scope = Scope{Group: GroupHosts, Key: "Unknown", SupportID: "H-2"}
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	queries := piRequest(t, rt.reqs[0])["MetricQueries"].(cbor.List)
+	if f := filterOf(queries[0].(cbor.Map)); f["db.host.id"] != "H-2" || len(f) != 1 {
+		t.Errorf("filter = %v, want db.host.id=H-2 alone", f)
+	}
+}
+
+func TestLoadScopeIgnoresASupportIDTheGroupHasNot(t *testing.T) {
+	rt := piFixture(t, "pi/load.json")
+	q := hour
+	q.Scope = Scope{Group: GroupDatabases, Key: "orders", SupportID: "X"}
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	queries := piRequest(t, rt.reqs[0])["MetricQueries"].(cbor.List)
+	if f := filterOf(queries[0].(cbor.Map)); f["db.name"] != "orders" || len(f) != 1 {
+		t.Errorf("filter = %v, want db.name=orders: databases have no support id", f)
+	}
+}
+
 func TestLoadZeroSliceIsWaits(t *testing.T) {
 	rt := piFixture(t, "pi/load.json")
 	got, err := newTestSession(t, rt).Insights().Load(context.Background(), hour)
