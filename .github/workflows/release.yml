@@ -3,7 +3,9 @@ name: release
 # Push a semver tag (vX.Y.Z) to release. GoReleaser builds and
 # publishes binaries, source, SBOMs and a signed checksums file; this
 # workflow then attests build provenance so anyone can verify with
-# `gh attestation verify`. No container image (ADR 0007).
+# `gh attestation verify`, and attaches it to the release as
+# cwdi_<version>.intoto.jsonl, for checks without GitHub's store and for
+# tools that read release assets (#38). No container image (ADR 0007).
 on:
   push:
     tags: ["v*"]
@@ -57,6 +59,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Attest build provenance
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: dist/checksums.txt
+      # Named like the archives; the notes' footer verifies with this name.
+      - name: Attach the provenance to the release
+        env:
+          TAG: ${{ github.ref_name }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="dist/cwdi_${TAG#v}.intoto.jsonl"
+          cp "$BUNDLE" "$file"
+          gh release upload "$TAG" "$file"

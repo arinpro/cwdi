@@ -15,7 +15,8 @@ change**:
 - Release artifacts: the binary name (`cwdi`) and the archive layout:
   `cwdi_<version>_<os>_<arch>.tar.gz` holding `cwdi`, `LICENSE`,
   `README.md`, `docs/usage.md` and `THIRD_PARTY_NOTICES`
-  (`.goreleaser.yaml`).
+  (`.goreleaser.yaml`), and the build provenance attached beside them as
+  `cwdi_<version>.intoto.jsonl` (`.github/workflows/release.yml`).
 - The AWS permissions cwdi needs (the documented IAM policy). Needing a new
   permission for an existing feature is breaking; a new feature that needs
   one is not. A permission the README calls optional (such as

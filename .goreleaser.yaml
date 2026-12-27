@@ -98,4 +98,8 @@ release:
 
     # Build provenance of any downloaded archive
     gh attestation verify <archive>.tar.gz --repo arinpro/cwdi
+
+    # The same, against the provenance attached to this release
+    gh attestation verify <archive>.tar.gz --repo arinpro/cwdi \
+      --bundle {{ .ProjectName }}_{{ .Version }}.intoto.jsonl
     ```
