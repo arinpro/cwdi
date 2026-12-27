@@ -116,6 +116,9 @@ on all of them):
    draw. Without `rds:DescribeEvents`, the Events tab says so. Neither
    is a breaking change (`COMPATIBILITY.md`: a new feature's optional
    permission), so existing policies keep working.
+9. **Instances without Performance Insights.** Telemetry still opens:
+   the CloudWatch widgets and the events draw for the chosen window, and
+   each Performance Insights widget says Performance Insights is off.
 
 ### Non-goals
 
@@ -152,6 +155,8 @@ on all of them):
   its minute.
 - Without `cloudwatch:GetMetricData`, the CloudWatch widgets name it and
   the others draw; without `rds:DescribeEvents`, the Events tab names it.
+- With Performance Insights off, CloudWatch widgets and events still
+  draw, and each Performance Insights widget says it's off.
 - Telemetry fetches nothing while hidden, auto-refresh included; it
   fetches on open, `r` and a range change.
 - Widget titles, series and sources match the engine table for the
