@@ -15,6 +15,7 @@ import (
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/cloudwatch"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/pi"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
@@ -57,6 +58,7 @@ type Session struct {
 	rds     *rds.Client
 	pi      *pi.Client
 	ec2     *ec2.Client
+	cw      *cloudwatch.Client
 	vcpus   classCache
 	// noStats holds the instances, by resource id, whose statistics
 	// Performance Insights refused this session (R1b FB2).
@@ -143,6 +145,10 @@ func newSession(cfg awssdk.Config, profile string) *Session {
 			o.RetryMaxAttempts = maxAttempts
 			o.APIOptions = append(o.APIOptions, addAllowList)
 		}),
+		cw: cloudwatch.NewFromConfig(cfg, func(o *cloudwatch.Options) {
+			o.RetryMaxAttempts = maxAttempts
+			o.APIOptions = append(o.APIOptions, addAllowList)
+		}),
 		vcpus: classCache{counts: map[string]int{}, pending: map[string]chan struct{}{}},
 	}
 }
@@ -166,10 +172,11 @@ func (s *Session) do(ctx context.Context, op string, call func(context.Context) 
 // the override from AWS_ENDPOINT_URL, a service-specific variable or the
 // profile, so the UI can show it (spec AC24). It returns "" for AWS's own
 // endpoints, and lists each distinct override when RDS, Performance
-// Insights and EC2 differ: every client that signs a request is checked.
+// Insights, EC2 and CloudWatch differ: every client that signs a request
+// is checked.
 func (s *Session) Endpoint() string {
 	var out []string
-	for _, e := range []*string{s.rds.Options().BaseEndpoint, s.pi.Options().BaseEndpoint, s.ec2.Options().BaseEndpoint} {
+	for _, e := range []*string{s.rds.Options().BaseEndpoint, s.pi.Options().BaseEndpoint, s.ec2.Options().BaseEndpoint, s.cw.Options().BaseEndpoint} {
 		if v := awssdk.ToString(e); v != "" && !slices.Contains(out, v) {
 			out = append(out, v)
 		}

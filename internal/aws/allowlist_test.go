@@ -5,8 +5,11 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/cloudwatch"
+	cwtypes "github.com/aws/aws-sdk-go-v2/service/cloudwatch/types"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/aws/aws-sdk-go-v2/service/pi"
@@ -44,6 +47,16 @@ var refusedCalls = []refusedCall{
 	}},
 	{"unlisted EC2 read", "ec2:DescribeInstances", func(ctx context.Context, s *Session) error {
 		_, err := s.ec2.DescribeInstances(ctx, &ec2.DescribeInstancesInput{})
+		return err
+	}},
+	{"mutating CloudWatch operation", "cloudwatch:PutMetricData", func(ctx context.Context, s *Session) error {
+		_, err := s.cw.PutMetricData(ctx, &cloudwatch.PutMetricDataInput{
+			Namespace: awssdk.String("cwdi"), MetricData: []cwtypes.MetricDatum{{MetricName: awssdk.String("m"), Value: awssdk.Float64(1)}},
+		})
+		return err
+	}},
+	{"unlisted CloudWatch read", "cloudwatch:ListMetrics", func(ctx context.Context, s *Session) error {
+		_, err := s.cw.ListMetrics(ctx, &cloudwatch.ListMetricsInput{})
 		return err
 	}},
 	{"unlisted PI read", "pi:ListAvailableResourceMetrics", func(ctx context.Context, s *Session) error {
@@ -107,6 +120,17 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 			})
 			return err
 		},
+		"DescribeEvents": func(ctx context.Context, s *Session) error {
+			_, err := s.rds.DescribeEvents(ctx, &rds.DescribeEventsInput{})
+			return err
+		},
+		"GetMetricData": func(ctx context.Context, s *Session) error {
+			_, err := s.cw.GetMetricData(ctx, &cloudwatch.GetMetricDataInput{
+				StartTime: awssdk.Time(fixedNow.Add(-time.Hour)), EndTime: awssdk.Time(fixedNow),
+				MetricDataQueries: []cwtypes.MetricDataQuery{{Id: awssdk.String("m0"), Expression: awssdk.String("1")}},
+			})
+			return err
+		},
 		"DescribeInstanceTypes": func(ctx context.Context, s *Session) error {
 			_, err := s.ec2.DescribeInstanceTypes(ctx, &ec2.DescribeInstanceTypesInput{
 				InstanceTypes: []ec2types.InstanceType{"r6g.large"},
@@ -142,7 +166,7 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 }
 
 func TestAllowListCoversExactlyTheReadsCwdiMakes(t *testing.T) {
-	want := []string{"EC2 DescribeInstanceTypes", "PI DescribeDimensionKeys", "PI GetDimensionKeyDetails", "PI GetResourceMetrics", "PI ListAvailableResourceDimensions", "RDS DescribeDBClusters", "RDS DescribeDBInstances"}
+	want := []string{"CloudWatch GetMetricData", "EC2 DescribeInstanceTypes", "PI DescribeDimensionKeys", "PI GetDimensionKeyDetails", "PI GetResourceMetrics", "PI ListAvailableResourceDimensions", "RDS DescribeDBClusters", "RDS DescribeDBInstances", "RDS DescribeEvents"}
 	var got []string
 	for svc, ops := range allowed {
 		for op := range ops {
