@@ -69,6 +69,12 @@ type Session struct {
 	cwDenied, eventsDenied instanceSet
 	// dims caches each instance's groups from AWS (spec D16).
 	dims dimsCache
+	// counters caches each instance's counter list, by resource id, and
+	// counterListDenied holds those whose list AWS denied (R3 spec T9);
+	// rejectedBatches holds the requests, by counterJob.key, that AWS
+	// refused as naming an unknown counter (T21).
+	counters                           counterCache
+	counterListDenied, rejectedBatches instanceSet
 }
 
 // instanceSet is a set of keys, such as resource ids, safe for

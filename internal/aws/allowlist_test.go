@@ -59,9 +59,9 @@ var refusedCalls = []refusedCall{
 		_, err := s.cw.ListMetrics(ctx, &cloudwatch.ListMetricsInput{})
 		return err
 	}},
-	{"unlisted PI read", "pi:ListAvailableResourceMetrics", func(ctx context.Context, s *Session) error {
-		_, err := s.pi.ListAvailableResourceMetrics(ctx, &pi.ListAvailableResourceMetricsInput{
-			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String("db-X"), MetricTypes: []string{"os"},
+	{"unlisted PI read", "pi:GetResourceMetadata", func(ctx context.Context, s *Session) error {
+		_, err := s.pi.GetResourceMetadata(ctx, &pi.GetResourceMetadataInput{
+			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String("db-X"),
 		})
 		return err
 	}},
@@ -120,6 +120,12 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 			})
 			return err
 		},
+		"ListAvailableResourceMetrics": func(ctx context.Context, s *Session) error {
+			_, err := s.pi.ListAvailableResourceMetrics(ctx, &pi.ListAvailableResourceMetricsInput{
+				ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String("db-X"), MetricTypes: []string{"os"},
+			})
+			return err
+		},
 		"DescribeEvents": func(ctx context.Context, s *Session) error {
 			_, err := s.rds.DescribeEvents(ctx, &rds.DescribeEventsInput{})
 			return err
@@ -166,7 +172,7 @@ func TestAllowListPermitsEachListedOperation(t *testing.T) {
 }
 
 func TestAllowListCoversExactlyTheReadsCwdiMakes(t *testing.T) {
-	want := []string{"CloudWatch GetMetricData", "EC2 DescribeInstanceTypes", "PI DescribeDimensionKeys", "PI GetDimensionKeyDetails", "PI GetResourceMetrics", "PI ListAvailableResourceDimensions", "RDS DescribeDBClusters", "RDS DescribeDBInstances", "RDS DescribeEvents"}
+	want := []string{"CloudWatch GetMetricData", "EC2 DescribeInstanceTypes", "PI DescribeDimensionKeys", "PI GetDimensionKeyDetails", "PI GetResourceMetrics", "PI ListAvailableResourceDimensions", "PI ListAvailableResourceMetrics", "RDS DescribeDBClusters", "RDS DescribeDBInstances", "RDS DescribeEvents"}
 	var got []string
 	for svc, ops := range allowed {
 		for op := range ops {

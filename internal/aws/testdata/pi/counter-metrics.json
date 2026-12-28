@@ -1,0 +1,61 @@
+{
+  "_comment": "Captured from RDS postgres 18.3 (us-east-1) on 2026-12-28 for #59: GetResourceMetrics for os.network.tx.avg and os.network.rx.avg at a 60 s period, start-aligned, through the SDK's CBOR protocol. Times are moved to end at the tests' clock, the identifier is a placeholder, and tx's middle point has its value removed, as Performance Insights sends a gap.",
+  "AlignedEndTime": {
+    "$time": "2026-12-18T12:00:00Z"
+  },
+  "AlignedStartTime": {
+    "$time": "2026-12-18T11:57:00Z"
+  },
+  "Identifier": "db-X",
+  "MetricList": [
+    {
+      "DataPoints": [
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:57:00Z"
+          },
+          "Value": 22312.58
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:58:00Z"
+          }
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:59:00Z"
+          },
+          "Value": 11249.45
+        }
+      ],
+      "Key": {
+        "Metric": "os.network.tx.avg"
+      }
+    },
+    {
+      "DataPoints": [
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:57:00Z"
+          },
+          "Value": 107337.57
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:58:00Z"
+          },
+          "Value": 1329.3
+        },
+        {
+          "Timestamp": {
+            "$time": "2026-12-18T11:59:00Z"
+          },
+          "Value": 1479.95
+        }
+      ],
+      "Key": {
+        "Metric": "os.network.rx.avg"
+      }
+    }
+  ]
+}

@@ -182,3 +182,38 @@ func ExampleEventsReader() {
 		}
 	}
 }
+
+func ExampleWidgetsFor() {
+	ws := aws.WidgetsFor("oracle-ee") // an Oracle edition: Oracle's widgets
+	fmt.Println(len(ws), ws[0].Title, ws[0].Unit)
+	for _, s := range ws[3].Series {
+		fmt.Println(ws[3].Title+":", s.Name, s.Stat)
+	}
+	fmt.Println(aws.WidgetsFor("db2-se") == nil)
+	// Output:
+	// 14 CPU Utilization Percent
+	// EBS I/O operations: os.diskIO.readIOsPS avg
+	// EBS I/O operations: os.diskIO.writeIOsPS avg
+	// true
+}
+
+func ExampleExpand() {
+	ws := aws.WidgetsFor("postgres")[4:6] // the two per-volume widgets
+	list := aws.CounterList{Names: map[string]bool{
+		"os.diskIO.nvme1n1.readIOsPS": true, "os.diskIO.nvme2n1.readIOsPS": true,
+		"os.diskIO.rdsdev.readIOsPS":   true, // an aggregate, not a device: left out
+		"os.diskIO.nvme1n1.writeIOsPS": true,
+	}}
+	for _, w := range aws.Expand(ws, list) {
+		for _, s := range w.Series {
+			fmt.Println(w.Title+":", s.Volume)
+		}
+	}
+	denied := aws.Expand(ws, aws.CounterList{ByTable: true, Denied: true})
+	fmt.Println(len(denied), len(denied[0].Series))
+	// Output:
+	// EBS IO read operations by volume: nvme1n1
+	// EBS IO read operations by volume: nvme2n1
+	// EBS IO write operations by volume: nvme1n1
+	// 2 0
+}

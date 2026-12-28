@@ -237,6 +237,17 @@ type Insights interface {
 	// SQLText makes one GetDimensionKeyDetails call for a db.sql id: the
 	// id of one concrete statement, as ExampleSQL returns.
 	SQLText(ctx context.Context, q SQLTextQuery) (SQLText, error)
+	// CounterList lists an instance's os and db counters, every page,
+	// asking AWS at most once per instance per session, for Expand's
+	// per-volume series. It never fails: a denial or any other failure
+	// goes by the engine table (ByTable), and only a denial (Denied) isn't
+	// asked again for the instance (R3 spec T9).
+	CounterList(ctx context.Context, q CounterListQuery) CounterList
+	// Counters reads the widgets' Performance Insights series in as few
+	// GetResourceMetrics calls as AWS's per-request limit allows. A
+	// request refused as naming an unknown counter isn't sent again for
+	// the instance; its widgets are Counters.Rejected (R3 spec T13, T21).
+	Counters(ctx context.Context, q CountersQuery) (Counters, error)
 }
 
 // Insights returns the session's Performance Insights reader.

@@ -161,3 +161,8 @@ rejected because self-assuming a role fails for most SSO users, and
   are reads, made only while that panel is on screen; a denial affects
   only what each feeds, so both permissions are optional. The CloudWatch
   client carries the same allow-list as every other client.
+- R3 (T19, T9) also adds `pi:ListAvailableResourceMetrics`: which
+  counters an instance has, read once per instance per session before
+  Telemetry's first fetch, for the volumes its two per-volume widgets
+  draw. Without it only those two widgets say so, so it is optional
+  too.
