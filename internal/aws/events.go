@@ -60,8 +60,8 @@ type Events struct {
 	// TooOld is true when the whole range is older than 14 days; List is
 	// then empty and no call was made.
 	TooOld bool
-	// ClusterErr is why the cluster's events are missing, such as a
-	// denial IAM scopes to the cluster; List then holds the instance's.
+	// ClusterErr is the cluster's denial, when IAM allows the instance's
+	// events but not its cluster's; List then holds the instance's.
 	ClusterErr error
 }
 
@@ -70,8 +70,8 @@ type EventsReader interface {
 	// Events pages DescribeEvents for the instance, and for its cluster
 	// when it has one, each until it passes 1,000 events, and keeps the
 	// oldest 1,000 of both (R3 spec T13, T24). A denial is remembered per
-	// source for the session and not asked again. The instance's failure
-	// is the error; the cluster's is Events.ClusterErr.
+	// source for the session and not asked again. Any failure is the
+	// error, except a denial of the cluster alone: Events.ClusterErr.
 	Events(ctx context.Context, q EventsQuery) (Events, error)
 }
 
@@ -106,6 +106,12 @@ func (ev events) Events(ctx context.Context, q EventsQuery) (Events, error) {
 	out.List, out.More = list, more
 	if q.Cluster != "" {
 		list, more, err := ev.source(ctx, q, eventSource{rdstypes.SourceTypeDbCluster, q.Cluster})
+		// Only a denial is soft: IAM can scope the cluster out and leave
+		// the instance readable. Anything else fails the read, so a list
+		// missing the cluster's events never passes for the whole.
+		if e, ok := errors.AsType[*Error](err); err != nil && (!ok || e.Kind != KindDenied) {
+			return Events{}, err
+		}
 		out.List, out.More, out.ClusterErr = append(out.List, list...), out.More || more, err
 	}
 	// Each source's list is its oldest events, so the merge's oldest 1,000

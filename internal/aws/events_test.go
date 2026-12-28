@@ -289,3 +289,19 @@ func TestEventsClusterDeniedSameNameKeepsTheInstance(t *testing.T) {
 		}
 	}
 }
+
+// Only a denial of the cluster is soft: any other failure, throttling
+// here, fails the read, so a short list never passes for the whole.
+func TestEventsClusterThrottledFailsTheRead(t *testing.T) {
+	instance, throttled := readFixture(t, "rds/describe-events-instance.xml"), readFixture(t, "rds/error-throttling.xml")
+	rt := &fixtureTransport{respond: func(_ string, req *http.Request) *http.Response {
+		if eventsForm(t, req).Get("SourceType") == "db-cluster" {
+			return rdsReply(http.StatusBadRequest, throttled)
+		}
+		return rdsReply(http.StatusOK, instance)
+	}}
+	got, err := newTestSession(t, rt).Events().Events(context.Background(), threeHours)
+	if e, ok := errors.AsType[*Error](err); !ok || e.Kind != KindThrottled {
+		t.Fatalf("Events() = %+v, %v; want the cluster's throttling as the error", got, err)
+	}
+}

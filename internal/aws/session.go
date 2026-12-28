@@ -63,14 +63,16 @@ type Session struct {
 	// noStats holds the instances, by resource id, whose statistics
 	// Performance Insights refused this session (R1b FB2).
 	noStats instanceSet
-	// cwDenied and eventsDenied hold the instances, by identifier, whose
-	// CloudWatch metrics or events AWS denied this session (R3 spec T13).
+	// cwDenied holds the instances, by identifier, whose CloudWatch
+	// metrics AWS denied this session; eventsDenied holds the event
+	// sources, by eventSource.key, whose events it denied (R3 spec T13).
 	cwDenied, eventsDenied instanceSet
 	// dims caches each instance's groups from AWS (spec D16).
 	dims dimsCache
 }
 
-// instanceSet is a set of resource ids, safe for concurrent use.
+// instanceSet is a set of keys, such as resource ids, safe for
+// concurrent use.
 type instanceSet struct {
 	mu  sync.Mutex
 	ids map[string]bool
