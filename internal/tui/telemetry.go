@@ -70,6 +70,9 @@ func (m *Model) switchPanel(on bool) tea.Cmd {
 	}
 	v.telemetry = on
 	m.syncKeys()
+	if !v.inst.PIEnabled {
+		return m.switchPIOff(on)
+	}
 	if v.rangeErr != nil {
 		return nil // the range can't be fetched (R1b B6)
 	}
@@ -84,6 +87,24 @@ func (m *Model) switchPanel(on bool) tea.Cmd {
 	}
 	v.topStale = false
 	return tea.Batch(m.fetchTop(v.asked), m.statementsFor(v.asked))
+}
+
+// switchPIOff shows or hides Telemetry on a view with Performance
+// Insights off, where it is all there is to fetch (T17): shown, it
+// fetches as switchPanel does and starts its own auto-refresh, as the
+// view didn't; a newer chain voids an older one. Hidden, its ticks go on
+// marking it out of date, as they do with the chart's view.
+func (m *Model) switchPIOff(on bool) tea.Cmd {
+	v := &m.view
+	if !on {
+		return nil
+	}
+	var fetch tea.Cmd
+	if !v.metricsAsked || v.metricsStale {
+		fetch = m.refreshView()
+	}
+	v.gen++
+	return tea.Batch(fetch, m.tick())
 }
 
 // fetchMetrics starts Telemetry's Metrics fetches over b (T13): one

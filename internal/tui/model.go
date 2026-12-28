@@ -368,6 +368,10 @@ func (m *Model) syncKeys() {
 	// Until the dimensions say which tab and slice a view keeps, its keys
 	// wait: a choice made sooner would be overwritten (D21).
 	live := onView && m.view.inst.PIEnabled && m.view.keep == nil
+	// With Performance Insights off there's no chart or table, but
+	// Telemetry still opens for its CloudWatch series (R3 spec T17).
+	piOff := onView && !m.view.inst.PIEnabled && m.view.describeID == noFetch
+	piOffTel := piOff && m.view.telemetry
 	set := func(on bool, bs ...*key.Binding) {
 		for _, b := range bs {
 			b.SetEnabled(on)
@@ -400,6 +404,9 @@ func (m *Model) syncKeys() {
 		m.keys.Return.SetHelp("esc", "unscope")
 	}
 	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
+	if piOffTel {
+		set(true, &m.keys.Up, &m.keys.Down) // between widgets
+	}
 	// In the SQL detail the arrows scroll the statement, offered only
 	// when it's taller than the pane; elsewhere they move a cursor.
 	m.keys.Up.SetHelp("↑↓", "move")
@@ -417,27 +424,31 @@ func (m *Model) syncKeys() {
 	set(live && ok && (expandable(&m.view, l) || collapsible(&m.view, l)), &m.keys.Expand)
 	m.keys.Wait.SetHelp("w/W", sliceInfos[m.view.slice].short) // w follows the slice's series (D3)
 	set(!onList, &m.keys.Return)
-	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
+	set(live || piOffTel, &m.keys.Window)
+	set(live, &m.keys.Sort, &m.keys.SortBack)
 	set(live && m.view.load.have && anyPoint(m.view.load.data.Total), &m.keys.Left, &m.keys.Right, &m.keys.Wait, &m.keys.WaitBack)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	// Telemetry keeps the chart's keys and the tab numbers, which go back
 	// to Load analysis; the table's keys reach nothing there, so they
 	// aren't offered (R3 spec T1, ADR 0020). Its only tab until Events
 	// (M5) leaves tab nothing to cycle.
-	set(live, &m.keys.Telemetry, &m.keys.PanelTab)
+	set(live || piOff, &m.keys.Telemetry, &m.keys.PanelTab)
 	m.keys.Telemetry.SetHelp("m", "telemetry")
+	if piOffTel {
+		m.keys.Telemetry.SetHelp("m", "hide telemetry") // back to the note alone
+	}
 	if tel := live && m.view.telemetry; tel {
 		m.keys.Telemetry.SetHelp("m", "load analysis")
 		set(false, &m.keys.Top, &m.keys.Bottom, &m.keys.Open, &m.keys.Filter, &m.keys.Sort, &m.keys.SortBack,
 			&m.keys.Scope, &m.keys.Expand, &m.keys.Tab, &m.keys.TabBack)
 	}
-	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
+	set(onList || live || piOffTel || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
 	// a rides on r's item, as S does on s's: one refresh item, so a reads
 	// as the refresh it is (B20).
-	set(live, &m.keys.Auto)
+	set(live || piOffTel, &m.keys.Auto)
 	m.keys.Refresh.SetHelp("r", "refresh")
-	if live {
+	if live || piOffTel {
 		m.keys.Refresh.SetHelp("r/a", "refresh/auto")
 	}
 }
@@ -683,7 +694,7 @@ func (m *Model) clockTick() tea.Cmd {
 // short, just the age. ago says the durations.
 func (m *Model) freshness(short bool, ago func(time.Duration) string) string {
 	v := &m.view
-	if m.screen != screenInstance || !v.inst.PIEnabled {
+	if m.screen != screenInstance || !v.inst.PIEnabled && !v.telemetry {
 		return ""
 	}
 	type shown struct {
@@ -694,6 +705,7 @@ func (m *Model) freshness(short bool, ago func(time.Duration) string) string {
 	// The panels on screen: the chart, and the table or Telemetry's two
 	// sources, whichever is under it (R3 spec T1).
 	panels := []shown{{v.load.have, v.load.fetched, v.load.err}, {v.top.have, v.top.fetched, v.top.err}}
+	// With Performance Insights off, only CloudWatch has data (T17).
 	if v.telemetry {
 		panels = []shown{{v.load.have, v.load.fetched, v.load.err}, {v.cw.have, v.cw.fetched, v.cw.err}, {v.pi.have, v.pi.fetched, v.pi.err}}
 	}

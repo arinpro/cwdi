@@ -4,9 +4,11 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
+	"github.com/arinpro/cwdi/internal/timerange"
 )
 
 // specFor is the drawn spec of the instance's widget titled title.
@@ -161,5 +163,120 @@ func TestNoNoteWhileFetching(t *testing.T) {
 	d.m.view.pi.id = 7 // a fetch in flight: its data may yet come
 	if got := specFor(t, d, "Deadlocks").Note; got != "" {
 		t.Errorf("Deadlocks says %q while Performance Insights is fetching, want no note yet", got)
+	}
+}
+
+// piOffFake is telemetryFake's instance with Performance Insights off.
+func piOffFake() *awstest.Fake {
+	f := telemetryFake()
+	i := viewInst()
+	i.PIEnabled = false
+	f.Pages = [][]aws.Instance{{i}}
+	return f
+}
+
+// openPIOff opens the PI-off instance at 120×40, Telemetry not yet open.
+func openPIOff(t *testing.T, change func(*Config)) (*driver, *awstest.Fake) {
+	t.Helper()
+	f := piOffFake()
+	d := openConfig(t, f, change)
+	d.resize(120, 40)
+	return d, f
+}
+
+func TestPIOffOffersTelemetry(t *testing.T) {
+	d, _ := openPIOff(t, func(*Config) {})
+	if v := plain(d.view()); !strings.Contains(v, "m telemetry") || telemetryOn(d) {
+		t.Fatalf("PI-off view, want m offered and Telemetry not yet open (T17):\n%s", v)
+	}
+	d.key("m")
+	if v := d.view(); !telemetryOn(d) || !strings.Contains(v, piOffText) {
+		t.Errorf("after m, want Telemetry under the PI-off note:\n%s", v)
+	}
+	for _, offer := range []string{"r/a refresh/auto", "t range", "0s ago"} {
+		if v := plain(d.view()); !strings.Contains(v, offer) {
+			t.Errorf("PI-off Telemetry's key bar lacks %q:\n%s", offer, v)
+		}
+	}
+	d.key("down")
+	if d.m.view.widget != 1 {
+		t.Errorf("↓ selected widget %d, want 1: Telemetry's arrows move between widgets", d.m.view.widget)
+	}
+	d.key("a")
+	if v := plain(d.view()); !strings.Contains(v, "auto refresh every") {
+		t.Errorf("a on PI-off Telemetry didn't turn auto refresh on:\n%s", v)
+	}
+	d.key("m")
+	d.key("8")
+	if !telemetryOn(d) {
+		t.Error("8 didn't open Telemetry on a PI-off view")
+	}
+}
+
+func TestPIOffTelemetryFetchesCloudWatchOnly(t *testing.T) {
+	d, f := openPIOff(t, func(c *Config) { c.Refresh = time.Minute })
+	before := calls(f)
+	d.key("m")
+	wantCalls(t, "m on a PI-off view", made(f, before), map[string]int{"Metrics": 1})
+	if d.m.view.nextAt.IsZero() {
+		t.Error("no auto-refresh scheduled with --refresh, want Telemetry's ticks (T14)")
+	}
+	for _, tc := range []struct {
+		event string
+		do    func()
+	}{
+		{"r", func() { d.key("r") }},
+		{"a range change", func() { d.run(d.m.applyRange(timerange.Relative(15 * time.Minute))); d.settleAll() }},
+		{"a relative tick", func() { tickDue(d); d.settleAll() }},
+	} {
+		before := calls(f)
+		tc.do()
+		wantCalls(t, tc.event+" on PI-off Telemetry", made(f, before), map[string]int{"Metrics": 1})
+	}
+	before = calls(f)
+	d.key("m")
+	tickDue(d)
+	d.settleAll()
+	d.key("r")
+	wantCalls(t, "a tick and r with Telemetry hidden", made(f, before), map[string]int{})
+}
+
+func TestPIOffSeriesSayPIOff(t *testing.T) {
+	d, _ := openPIOff(t, func(*Config) {})
+	d.key("m")
+	for _, title := range []string{"CPU Utilization", "EBS IO read operations by volume"} {
+		if got := specFor(t, d, title).Note; got != piOffNote {
+			t.Errorf("%s says %q, want %q (T17)", title, got, piOffNote)
+		}
+	}
+	if s := specFor(t, d, "Free Memory"); s.Note != "" || !hasPoint(s) {
+		t.Errorf("Free Memory = note %q; want CloudWatch drawn with PI off", s.Note)
+	}
+}
+
+func TestPIOffTelemetryKeysOff(t *testing.T) {
+	d, f := openPIOff(t, func(*Config) {})
+	d.key("m")
+	before, view := calls(f), d.view()
+	for _, k := range []string{"left", "right", "w", "W", "1", "2", "space", "s", "/", "+", "y", "g", "G", "tab"} {
+		d.key(k)
+		if v := d.view(); v != view {
+			t.Errorf("%s changed the PI-off Telemetry view, want it to do nothing:\n%s", k, v)
+			view = v
+		}
+	}
+	wantCalls(t, "chart and table keys on PI-off Telemetry", made(f, before), map[string]int{})
+}
+
+func TestPIOffBackToNote(t *testing.T) {
+	d, _ := openPIOff(t, func(*Config) {})
+	d.key("m")
+	d.key("esc")
+	if v := d.view(); telemetryOn(d) || !strings.Contains(v, piOffText) {
+		t.Fatalf("esc from PI-off Telemetry, want the note alone:\n%s", v)
+	}
+	d.key("esc")
+	if d.m.screen != screenList {
+		t.Errorf("second esc left screen %v, want the list", d.m.screen)
 	}
 }
