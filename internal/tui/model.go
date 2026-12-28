@@ -453,7 +453,9 @@ func (m *Model) syncKeys() {
 		set(!m.view.full, &m.keys.Open)
 		if v := &m.view; v.full {
 			// Offered while some series' stats don't fit (T6). Some always
-			// show: at 80×24, cwdi's smallest, the view has 5 lines free.
+			// show: at 80×24, cwdi's smallest, the head is the title (the
+			// engine table's fit one line) and at most the period note,
+			// which leaves 4 lines, and drawFullLines keeps a stat from 2.
 			ws := m.widgets()
 			set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
 			m.keys.Up.SetHelp("↑↓", "scroll")
