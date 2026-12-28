@@ -199,10 +199,14 @@ on all of them):
   `s`/`S`, `y`, `g`/`G`) do nothing while Telemetry is on screen;
   `w`/`W` still act on the load chart, which stays on screen. `esc` leaves a full-size widget, then hides the cursor, then
   goes back to Load analysis, never clearing its filter or scope.
-- [ ] **T29** Focus (ADR 0021). It starts on the panel's rows: a
-  table's rows, the widget grid or the event list. `↑`/`k` on the first
-  row (or with none) moves it to the sub-tab row, and again to the top
-  row; `↓`/`j` moves it back down a level at a time. The focused tab
+- [ ] **T29** Focus (ADR 0021), on the instance screen's panel only; on
+  the instance list and the SQL detail `↑`/`k` keep their meaning. Focus
+  starts on the panel's rows: a table's rows, the widget grid or the
+  event list. `↑`/`k` on the first row, the first widget (in reading
+  order) or the first event, or with none, moves it to the sub-tab row,
+  and again to the top row; `↓`/`j` moves it back down a level at a
+  time. Where the panel has no sub-tab row (Load analysis with
+  Performance Insights off), focus skips it both ways. The focused tab
   row's open tab is drawn bright and underlined with a `›` before it; the
   other row's open tab is grey, and the table's `›` dims. In a full-size
   widget `↑↓` scroll its series, as now; focus can't leave it until `esc`
@@ -226,8 +230,10 @@ on all of them):
   the selected widget opens it full size, as `enter` does; a click on an
   event selects it, and a click on the selected event moves the cursor
   to it. Any click on a widget, an event or a row also puts focus on the
-  rows. The wheel moves through widgets or events as `↑↓` do, but never
-  moves focus to a tab row. A click in Telemetry never acts on Load
+  rows. The wheel moves through rows, widgets or events as `↑↓` do, but
+  never moves focus to or between tab rows: while a tab row has focus,
+  it first returns focus to the rows. A click on the load chart moves
+  its cursor and leaves focus where it is. A click in Telemetry never acts on Load
   analysis's hidden table. While the help, the range picker or a filter
   being typed is open, the mouse does nothing, as now.
 - [x] **T2** Until Telemetry first opens on an instance, cwdi makes no
@@ -344,19 +350,21 @@ on all of them):
   the counter in the load call.
 
 ### Calls per event
-- [x] **T27** R2's D21 table gains these rows; every other event makes
+- [ ] **T27** *(Amended by ADR 0021: the `tab`-row, click and focus
+  rows are new.)* R2's D21 table gains these rows; every other event makes
   D21's calls, and while Telemetry is on screen the hidden top table
   makes none (no `DescribeDimensionKeys`). Tests count them. "T13's" is
   T13's calls, each paged as AWS returns it, less any denied or
   rejected for the instance (T13, T21) and, with Performance Insights
   off, less the Performance Insights ones; the counter list only on an
-  instance's first fetch. "Back to Load analysis" is `tab` on the top
-  row (ADR 0021), `esc`'s last step, or the number of its open tab.
+  instance's first fetch. "Back to Load analysis" is `tab`/`shift+tab`
+  on the top row or a click on its tab (ADR 0021, T30), `esc`'s last
+  step, or the number of its open tab.
 
   | Event | Calls |
   |---|---|
-  | `tab` on the top row, `8` or `9` to Telemetry, first time or out of date | T13's |
-  | `tab` on the top row, `8` or `9` to Telemetry, up to date; `8`/`9`/`tab` within it | none |
+  | `tab`/`shift+tab` on the top row, a click on its Telemetry tab (T30), `8` or `9` to Telemetry, first time or out of date | T13's |
+  | The same, up to date; `8`/`9`/`tab` or a tab click within it | none |
   | Back to Load analysis, up to date; filter and scope kept | none |
   | Back to Load analysis, out of date; filter and scope kept | 1 DDK, plus 1 DDK if a digest is expanded (D21's Refresh, without its GRM) |
   | `1`–`7` from Telemetry to a different tab | D21's tab change (its DDK covers the current range) |
@@ -375,8 +383,8 @@ on all of them):
 | `tab` / `shift+tab` | cycle the focused row's tabs: the open panel's tabs, or, on the top row, the panels |
 | `8` / `9` | open Metrics / Events, from either panel |
 | `1`–`7` | R2's tabs; from Telemetry, back to Load analysis at that tab |
-| `↑↓` / `j k` | move between rows, widgets (reading order) or events; `↑`/`k` on the first row moves focus to the sub-tab row, then the top row, and `↓`/`j` back down (T29) |
-| `enter` | open a widget full size; on an event, move the cursor to its bar |
+| `↑↓` / `j k` | move between rows, widgets (reading order) or events; `↑`/`k` on the first row moves focus to the sub-tab row, then the top row, and `↓`/`j` back down a level at a time (T29) |
+| `enter` | open a widget full size; on an event, move the cursor to its bar; on a tab row, back to the rows |
 | `esc` | on a tab row: back to the rows; in Telemetry: leave a full-size widget, then hide the cursor, then go back to Load analysis; there, as ADR 0018 says |
 
 The key bar follows the focus (T29); `8` and `9` appear only in `?`. Load
@@ -385,7 +393,7 @@ Telemetry is on screen. Every
 key that shipped keeps its meaning on the rows, so R3 is non-breaking:
 `↑`/`k` on the first row did nothing before, so giving it a meaning is
 additive, and a row key that does nothing on a tab row works again once
-`↓`, `enter` or `esc` returns focus (ADR 0021 watches for overshooting).
+`enter`, `esc` or enough `↓` presses return focus (ADR 0021 watches for overshooting).
 `m`, `8` and `9` came after v0.1.3, so removing `m` breaks no release.
 
 ### Flag

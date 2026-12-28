@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-29
 - Deciders: @arinpro
-- Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), T1, T27
+- Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), T1, T27, T29, T30
 - Amends: [ADR 0020](0020-telemetry-keys.md) (how the panels are switched and shown)
 
 ## Context
@@ -35,8 +35,8 @@ focus between the rows of the panel, its sub-tab row and the top row.
 moves up a level. `tab`/`shift+tab` cycle the tabs of the focused row;
 with focus on the rows they cycle the sub-tabs, as today. The focused
 row's open tab is drawn brighter, with a `›` before it. While a tab row
-has focus, `↓`, `enter` and `esc` return to the rows, and keys that act
-on rows do nothing. `m` is removed; `1`–`9` stay as direct jumps.
+has focus, `↓` moves down a level, `enter` and `esc` return to the rows,
+and keys that act on rows do nothing. `m` is removed; `1`–`9` stay as direct jumps.
 **Pros:** both levels are visible, as in the console; nothing new to
 learn, since `tab` and `↑↓` keep their meanings and the only new step is
 `↑` on the first row, which did nothing before; it extends to a third
