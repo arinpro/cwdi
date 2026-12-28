@@ -36,7 +36,7 @@ var (
 
 func TestExpandPatternPerVolume(t *testing.T) {
 	l := listOf("os.diskIO.nvme2n1.readIOsPS", "os.diskIO.nvme1n1.readIOsPS", "os.diskIO.readIOsPS",
-		"os.diskIO.rdstemp.writeIOsPS", "os.diskIO.a.b.readIOsPS")
+		"os.diskIO.rdstemp.writeIOsPS", "os.diskIO.a.b.readIOsPS", "os.diskIO.nvme1n1.p1.readIOsPS")
 	shown := Expand([]Widget{testByVolume}, l)
 	if len(shown) != 1 {
 		t.Fatalf("Expand() = %d widgets, want 1", len(shown))
@@ -111,5 +111,13 @@ func TestExpandDrawsDevicesNotAggregates(t *testing.T) {
 	}
 	if got := Expand([]Widget{testByVolume}, listOf("os.diskIO.xvdf.readIOsPS"))[0].Series; len(got) != 1 {
 		t.Errorf("Xen device: %v, want it drawn", got)
+	}
+}
+
+func TestExpandKeepsThePatternsFields(t *testing.T) {
+	w := Widget{Title: "KB by volume", Unit: UnitBytes, Series: kilobytes("os.diskIO.<volume>.readKb")}
+	got := Expand([]Widget{w}, listOf("os.diskIO.nvme1n1.readKb"))[0].Series
+	if len(got) != 1 || got[0].Scale != 1024 || got[0].Stat != "avg" {
+		t.Errorf("series = %+v, want the pattern's statistic and Scale on each volume", got)
 	}
 }

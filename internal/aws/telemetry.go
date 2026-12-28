@@ -104,7 +104,9 @@ func (l CounterList) volumes(s SeriesSpec) []SeriesSpec {
 		if !ok || !blockDevice(v) {
 			continue
 		}
-		out = append(out, SeriesSpec{Source: s.Source, Name: name, Stat: s.Stat, Volume: v})
+		e := s // every field of the pattern, Scale included
+		e.Name, e.Volume = name, v
+		out = append(out, e)
 	}
 	slices.SortFunc(out, func(a, b SeriesSpec) int { return strings.Compare(a.Name, b.Name) })
 	return out
