@@ -225,9 +225,9 @@ func TestEscClearsCursorThenFilterThenScopeThenLeaves(t *testing.T) {
 	}
 }
 
-func TestKeyBarAt210FitsEveryKeyWhileScoped(t *testing.T) {
+func TestKeyBarAt224FitsEveryKeyWhileScoped(t *testing.T) {
 	d, _ := openSlices(t, aws.GroupUsers)
-	d.resize(210, 40)
+	d.resize(224, 40)
 	d.key("space")
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc unscope") || !strings.Contains(bar, "space scope") || !strings.Contains(bar, "+/- expand") || !strings.Contains(bar, "tab tabs") || !strings.Contains(bar, "? help") {
 		t.Errorf("scoped key bar %q, want every key", bar)

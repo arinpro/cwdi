@@ -107,6 +107,21 @@ type viewState struct {
 	// only is the wait the chart shows alone, by its label, or "" for
 	// all of them (B19): a name, so a refresh keeps it.
 	only string
+	// telemetry says Telemetry is the panel under the chart, not Load
+	// analysis (R3 spec T1).
+	telemetry bool
+	// cw and pi are Metrics' CloudWatch and Performance Insights data,
+	// fetched independently (T20) over metrics.bounds. metricsAsked says
+	// they've been fetched at all (T2), and metricsStale that a refresh
+	// ran while Telemetry was hidden; topStale says the same of Load
+	// analysis's rows while Telemetry was on screen (T27).
+	cw                         panel[aws.Metrics]
+	pi                         panel[piResult]
+	metrics                    metricsData
+	metricsAsked, metricsStale bool
+	topStale                   bool
+	// widget is the selected Metrics widget, in reading order.
+	widget int
 }
 
 // Results of the view's calls, delivered inside fetchDoneMsg.
@@ -149,7 +164,8 @@ func (m *Model) openView(i aws.Instance) tea.Cmd {
 		tab, slice = k.tab, k.slice // the last view never got to choose
 	}
 	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
-		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1}
+		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1,
+		cw: panel[aws.Metrics]{id: noFetch}, pi: panel[piResult]{id: noFetch}}
 	m.notice = ""
 	m.setScreen(screenInstance) // with PI off, it offers no fetch keys (AC21)
 	v := &m.view
@@ -208,7 +224,8 @@ func (m *Model) fetchTop(b timerange.Bounds) tea.Cmd {
 // filtered Describe call, then the view's own calls (AC9).
 func (m *Model) openByID(id string) tea.Cmd {
 	m.view = viewState{inst: aws.Instance{ID: id}, load: panel[aws.Load]{id: noFetch},
-		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch}
+		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch,
+		cw: panel[aws.Metrics]{id: noFetch}, pi: panel[piResult]{id: noFetch}}
 	m.setScreen(screenInstance)
 	instances := m.cfg.Instances
 	var cmd tea.Cmd
@@ -241,8 +258,16 @@ func (m *Model) refreshView() tea.Cmd {
 	}
 	v.askedLoad = askLoad && v.vcpus == 0
 	v.asked = b
-	cmds := []tea.Cmd{m.fetchLoad(b), m.fetchTop(b)}
-	cmds = append(cmds, m.statementsFor(b)) // D14, D18
+	cmds := []tea.Cmd{m.fetchLoad(b)}
+	if v.telemetry {
+		// Telemetry on screen: its calls in place of the hidden table's,
+		// which fetches when shown again (T27).
+		v.topStale = true
+		cmds = append(cmds, m.fetchMetrics(b))
+	} else {
+		v.metricsStale = v.metricsAsked
+		cmds = append(cmds, m.fetchTop(b), m.statementsFor(b)) // D14, D18
+	}
 	if v.vcpus == 0 && !v.askedLoad {
 		cmds = append(cmds, m.lookUpVCPUs())
 	}
@@ -284,6 +309,14 @@ func (m *Model) lookUpVCPUs() tea.Cmd {
 func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 	v := &m.view
 	switch r := result.(type) {
+	case cwResult:
+		if id == v.cw.id { // an older fetch's answer is dropped
+			v.cw.settle(r.metrics, r.err, m.cfg.Now())
+		}
+	case piResult:
+		if id == v.pi.id {
+			v.pi.settle(r, r.err, m.cfg.Now())
+		}
 	case loadResult:
 		if id != v.load.id {
 			return nil
@@ -473,13 +506,14 @@ func (m *Model) autoRefresh(t refreshTickMsg) tea.Cmd {
 func (m *Model) panelsInFlight() bool {
 	v := m.view
 	return v.load.id != noFetch || v.top.id != noFetch || v.vcpuID != noFetch ||
+		v.cw.id != noFetch || v.pi.id != noFetch ||
 		v.open != nil && v.open.stmts.id != noFetch
 }
 
 // cancelPanels cancels the view's calls in flight.
 func (m *Model) cancelPanels() {
 	v := &m.view
-	for _, id := range []*int{&v.load.id, &v.top.id, &v.vcpuID} {
+	for _, id := range []*int{&v.load.id, &v.top.id, &v.vcpuID, &v.cw.id, &v.pi.id} {
 		m.finish(*id) // cancels it, if it is in flight
 		*id = noFetch
 	}
@@ -518,6 +552,8 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
 	m.view.top = panel[aws.Top]{id: noFetch}
 	m.view.open = nil // its statements are the old range's (F12)
+	m.view.cw = panel[aws.Metrics]{id: noFetch}
+	m.view.pi = panel[piResult]{id: noFetch}
 	m.view.cursor = 0
 	// A new range starts on the whole chart: its waits, and so what
 	// other means, are the new range's.

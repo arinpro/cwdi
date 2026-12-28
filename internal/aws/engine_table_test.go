@@ -179,3 +179,23 @@ func TestEngineTableScalesKilobytes(t *testing.T) {
 		}
 	}
 }
+
+// Telemetry asks CloudWatch for each table series as it stands, so a
+// series named twice would be billed twice (R3 spec T13).
+func TestEngineTableNamesEachCloudWatchSeriesOnce(t *testing.T) {
+	for family, engine := range familyEngines {
+		seen := map[CWMetric]bool{}
+		for _, w := range WidgetsFor(engine) {
+			for _, s := range w.Series {
+				if s.Source != SourceCloudWatch {
+					continue
+				}
+				m := CWMetric{Name: s.Name, Stat: s.Stat}
+				if seen[m] {
+					t.Errorf("%s names CloudWatch's %v twice", family, m)
+				}
+				seen[m] = true
+			}
+		}
+	}
+}

@@ -48,6 +48,8 @@ type widgetSpec struct {
 	Points int
 	// Cursor is the point the load chart's cursor is on, or -1 (T5).
 	Cursor int
+	// Selected draws the title in the accent: the grid's selection (T4).
+	Selected bool
 }
 
 // widgetChrome is a widget's lines besides its plot: the title, the
@@ -223,14 +225,15 @@ func (s styles) plotRows(series []widgetSeries, first int, w widgetSpec, n, widt
 // widgetTitle is w's title cut to width, with its cw mark kept.
 func (s styles) widgetTitle(w widgetSpec, width int) string {
 	title := sanitize.String(w.Title)
-	if !w.CloudWatch {
-		return truncate(title, width)
+	style := lipgloss.NewStyle()
+	if w.Selected {
+		style = s.accent
 	}
 	const mark = " cw"
-	if width <= len(mark) {
-		return truncate(title, width)
+	if !w.CloudWatch || width <= len(mark) {
+		return style.Render(truncate(title, width))
 	}
-	return truncate(title, width-len(mark)) + s.dim.Render(mark)
+	return style.Render(truncate(title, width-len(mark))) + s.dim.Render(mark)
 }
 
 // widgetAxis is the time axis under a plot of n points whose gutter is

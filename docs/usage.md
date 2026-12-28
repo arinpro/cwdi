@@ -47,7 +47,9 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Instance | `t` | Pick the time range (see below) |
 | Instance | `a` | Turn auto refresh on, every minute or at `--refresh`'s interval, or off; it lasts for the session, and the first refresh comes an interval later. The key bar pairs it with `r` (`r/a refresh/auto`) |
 | Instance | `tab`, `shift+tab` | Open the next or previous tab (see below) |
-| Instance | `1`–`7` | Open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing |
+| Instance | `1`–`7` | Open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing. From Telemetry, back to the tabs at that one |
+| Instance | `m` | Switch the panel under the chart between the tabs and Telemetry (see below) |
+| Instance | `8` | Open Telemetry's Metrics |
 | Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows |
 | Instance | `s`, `S` | Sort the tab by the next column, or reverse the sort: on SQL load, calls/s, rows/s and ms/call, on the others load and name |
 | Instance | `/` | Filter the tab by text in its rows' names; `Esc` clears it, `Enter` keeps it |
@@ -64,7 +66,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 | SQL detail | `r` | Fetch again what's missing, such as text still loading |
 | SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
 
-The key bar shows every key from 210 columns, a few more while auto
+The key bar shows every key from 224 columns, a few more while auto
 refresh counts down; a narrower terminal drops the least used keys
 first, `z` among them, shortening `r/a refresh/auto` to `r refresh`
 before dropping it, and `?` lists them all.
@@ -190,6 +192,26 @@ returned as many rows as it asks for, and which wait they follow while
 `w` shows one. When the terminal is narrow, the bar shortens the names
 (`SQL · wait · host · user · sess · app · db`), then shows only the open
 tab. The breadcrumb names the tab and the row the cursor is on.
+
+## Telemetry
+
+`m` puts Telemetry under the chart in place of the tabs, and `m` again
+brings the tabs back, with their filter and scope as they were; `8`
+opens it too. Its Metrics tab draws the console's default metric charts
+for the instance's engine, in the console's order, as many across as fit
+at 36 columns each: Performance Insights counters, and CloudWatch
+metrics, whose titles end in `cw`. Every chart covers the load chart's
+range, so the chart's cursor stands at the same time in each. `↑↓`
+select a chart and scroll to it; `←→` and `w` `W` still act on the load
+chart, and the tabs' keys do nothing until you go back. `Esc` hides the
+cursor, then goes back to the tabs; `1`–`7` go back at that tab.
+
+Telemetry makes no call until you first open it on an instance. It then
+asks CloudWatch for its metrics in one call (CloudWatch bills each
+metric) and Performance Insights for its counters, and asks again on
+`r`, a range change or an auto refresh only while it is on screen. While
+it is, the tabs aren't fetched; going back fetches the open one if a
+refresh ran meanwhile.
 
 ## Slices
 

@@ -184,8 +184,13 @@ func (m *Model) switchSlice(s aws.Group) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	cmd := tea.Batch(m.fetchLoad(b), m.fetchTop(b))
-	cmd = tea.Batch(cmd, m.statementsFor(b))
+	cmd := m.fetchLoad(b)
+	if v.telemetry {
+		// The rows are hidden: they're split again when shown (T27).
+		v.topStale = true
+	} else {
+		cmd = tea.Batch(cmd, m.fetchTop(b), m.statementsFor(b))
+	}
 	v.sliceProbe = probe
 	return cmd
 }

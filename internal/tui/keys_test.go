@@ -82,10 +82,10 @@ func TestKeyBarListsEveryOfferedKey(t *testing.T) {
 	d.settleAll()
 	screens := map[string]*driver{"list": d, "instance": open(t, fakeDetail()), "detail": openDetail(t, fakeDetail(), func(*Config) {})}
 	for name, d := range screens {
-		// Every key fits from 210 columns; the instance screen's chart
-		// keys take it past 120 (B18), r/a past 150 (B20) and tab past
-		// 160 (R2 D20).
-		d.resize(210, 40)
+		// Every key fits from 224 columns; the instance screen's chart
+		// keys take it past 120 (B18), r/a past 150 (B20), tab past
+		// 160 (R2 D20) and m past 210 (R3 T1).
+		d.resize(224, 40)
 		bar := plain(lastLine(d.view()))
 		items := strings.Split(strings.TrimSpace(bar), "   ")
 		for field, b := range barKeys(&d.m.keys) {
@@ -113,9 +113,9 @@ func TestKeyBarFallsBackToMore(t *testing.T) {
 	if strings.Contains(bar, "? help") || strings.Contains(bar, "…") {
 		t.Errorf("80-column key bar %q, want ? more and no cut", bar)
 	}
-	d.resize(210, 40)
+	d.resize(224, 40)
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "? help") || strings.Contains(bar, "more") {
-		t.Errorf("210-column key bar %q, want every key and ? help", bar)
+		t.Errorf("224-column key bar %q, want every key and ? help", bar)
 	}
 }
 

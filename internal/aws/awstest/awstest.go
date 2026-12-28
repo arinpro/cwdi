@@ -11,7 +11,7 @@ import (
 	"github.com/arinpro/cwdi/internal/aws"
 )
 
-// Fake implements aws.Instances, aws.Insights and aws.VCPUs. Set its fields before
+// Fake implements aws.Instances, aws.Insights, aws.CloudWatch and aws.VCPUs. Set its fields before
 // use; its methods are safe for concurrent use.
 type Fake struct {
 	// Pages are the instance pages List delivers, in order. A page's
@@ -46,6 +46,8 @@ type Fake struct {
 	// ByTable. CountersResult answers Counters.
 	CounterLists   map[string]aws.CounterList
 	CountersResult aws.Counters
+	// MetricsResult answers CloudWatch's Metrics.
+	MetricsResult aws.Metrics
 	// StatementsResult answers Statements, and DimsResult Dimensions.
 	StatementsResult aws.Top
 	DimsResult       aws.Dims
@@ -65,6 +67,8 @@ type Fake struct {
 	// Block, when not nil, holds every call until it is closed or the
 	// call's context is done.
 	Block chan struct{}
+	// BlockOnly, when not nil, limits Block to the methods it holds.
+	BlockOnly map[string]bool
 
 	mu           sync.Mutex
 	calls        map[string]int
@@ -76,6 +80,8 @@ type Fake struct {
 	lastDims     aws.DimensionsQuery
 	lastText     aws.SQLTextQuery
 	lastEx       aws.ExampleQuery
+	lastMetrics  aws.MetricsQuery
+	lastCounters aws.CountersQuery
 }
 
 // LastExampleQuery returns the query of the latest ExampleSQL call.
@@ -143,7 +149,7 @@ func (f *Fake) enter(ctx context.Context, method string) error {
 	}
 	f.calls[method]++
 	f.mu.Unlock()
-	if f.Block != nil {
+	if f.Block != nil && (f.BlockOnly == nil || f.BlockOnly[method]) {
 		select {
 		case <-f.Block:
 		case <-ctx.Done():
@@ -304,11 +310,39 @@ func (f *Fake) CounterList(ctx context.Context, q aws.CounterListQuery) aws.Coun
 }
 
 // Counters implements aws.Insights.
-func (f *Fake) Counters(ctx context.Context, _ aws.CountersQuery) (aws.Counters, error) {
+func (f *Fake) Counters(ctx context.Context, q aws.CountersQuery) (aws.Counters, error) {
+	f.mu.Lock()
+	f.lastCounters = q
+	f.mu.Unlock()
 	if err := f.enter(ctx, "Counters"); err != nil {
 		return aws.Counters{}, err
 	}
 	return f.CountersResult, nil
+}
+
+// LastCountersQuery returns the query of the latest Counters call.
+func (f *Fake) LastCountersQuery() aws.CountersQuery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastCounters
+}
+
+// Metrics implements aws.CloudWatch.
+func (f *Fake) Metrics(ctx context.Context, q aws.MetricsQuery) (aws.Metrics, error) {
+	f.mu.Lock()
+	f.lastMetrics = q
+	f.mu.Unlock()
+	if err := f.enter(ctx, "Metrics"); err != nil {
+		return aws.Metrics{}, err
+	}
+	return f.MetricsResult, nil
+}
+
+// LastMetricsQuery returns the query of the latest Metrics call.
+func (f *Fake) LastMetricsQuery() aws.MetricsQuery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastMetrics
 }
 
 // ForClass implements aws.VCPUs.
