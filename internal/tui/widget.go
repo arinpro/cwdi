@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,7 +32,8 @@ type widgetSeries struct {
 	Label  string
 	Values []float64
 	// Note says why the series has no values, such as a missing
-	// permission (R3 spec T16); the legend gives it after the label.
+	// permission (R3 spec T16): a line under the widget's title says it,
+	// and the legend marks the series hollow.
 	Note string
 }
 
@@ -55,8 +57,8 @@ type widgetSpec struct {
 	Selected bool
 	// Note, when set, is drawn centred in the plot in place of the
 	// series, which have nothing to draw: why the widget is empty (T8,
-	// T9, T17, T20, T21). The series' own notes then stay out of the
-	// legend, which would repeat it.
+	// T9, T17, T20, T21), with no line for the series' own notes, which
+	// would repeat it.
 	Note string
 }
 
@@ -83,14 +85,21 @@ func (s styles) drawWidget(w widgetSpec, width, height int, mode chartMode, loc 
 	}
 	n := w.axis()
 	h := max(1, height-widgetChrome)
+	out := []string{s.widgetTitle(w, width)}
 	var rows []string
 	gutter := 0
 	if w.Note != "" {
 		rows = s.noteRows(w.Note, width, h)
 	} else {
+		// Series that can't draw say why on a line of their own, so the
+		// legend keeps the names of those that do (T16, T17).
+		if notes := w.seriesNotes(); notes != "" && h > 1 {
+			out = append(out, s.dim.Render(truncate(notes, width)))
+			h--
+		}
 		rows, gutter = s.plotRows(series, 0, w, n, width, h, mode, 0)
 	}
-	out := append([]string{s.widgetTitle(w, width)}, rows...)
+	out = append(out, rows...)
 	out = append(out, s.widgetAxis(w, width, gutter, n, mode, loc)...)
 	out = append(out, s.widgetLegend(w, width, mode))
 	return widgetBox(out, width, height)
@@ -147,6 +156,18 @@ func (s styles) drawFull(w widgetSpec, width, height int, loc *time.Location) []
 	}
 	out = append(out, s.widgetAxis(w, width, gutter, n, modeBlocks, loc)...)
 	return widgetBox(out, width, height)
+}
+
+// seriesNotes are w's series' notes, each once, in series order and
+// sanitised: what the line under the title says.
+func (w widgetSpec) seriesNotes() string {
+	var notes []string
+	for _, se := range w.Series {
+		if n := sanitize.String(se.Note); n != "" && !slices.Contains(notes, n) {
+			notes = append(notes, n)
+		}
+	}
+	return strings.Join(notes, " · ")
 }
 
 // noteRows are h blank plot rows with note, sanitised, dimmed and cut to
@@ -303,9 +324,6 @@ func (s styles) widgetLegend(w widgetSpec, width int, mode chartMode) string {
 	labels := make([]string, len(w.Series))
 	for k, se := range w.Series {
 		labels[k] = sanitize.String(se.Label)
-		if se.Note != "" && w.Note == "" {
-			labels[k] += " " + s.dim.Render(sanitize.String(se.Note))
-		}
 	}
 	if mode == modeBlocks && len(labels) > 0 {
 		l := s.waits[0].Render("■") + " " + labels[0]
@@ -317,7 +335,11 @@ func (s styles) widgetLegend(w widgetSpec, width int, mode chartMode) string {
 	draw := func(names []string, keep []int, dropped int) string {
 		items := make([]string, 0, len(keep)+1)
 		for _, k := range keep {
-			items = append(items, s.waits[k%len(s.waits)].Render("■")+" "+names[k])
+			mark := s.waits[k%len(s.waits)].Render("■")
+			if w.Series[k].Note != "" {
+				mark = s.dim.Render("□") // drawn nowhere: its note says why
+			}
+			items = append(items, mark+" "+names[k])
 		}
 		if dropped > 0 {
 			items = append(items, s.dim.Render(fmt.Sprintf("+%d", dropped)))
