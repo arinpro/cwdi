@@ -168,8 +168,8 @@ func cloudWatchMetrics(ws []aws.Widget) []aws.CWMetric {
 func (m *Model) telemetryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	v := &m.view
 	if v.full {
-		if cmd, ok := m.fullKey(msg); ok {
-			return cmd, true
+		if m.fullKey(msg) {
+			return nil, true
 		}
 	}
 	switch {
@@ -199,14 +199,14 @@ func (m *Model) telemetryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 // back to the grid first, before the cursor (T1); in blocks, ↑↓ scroll
 // its series, stopping with the last at the bottom (syncKeys turns them
 // off in Braille, which draws them all). The rest go on to the view's
-// keys. None makes a call.
-func (m *Model) fullKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+// keys; it reports whether it took msg. None makes a call.
+func (m *Model) fullKey(msg tea.KeyPressMsg) bool {
 	v := &m.view
 	switch {
 	case key.Matches(msg, m.keys.Return):
 		v.full = false
 		m.syncKeys()
-		return nil, true
+		return true
 	case key.Matches(msg, m.keys.Up), key.Matches(msg, m.keys.Down):
 		if ws := m.widgets(); v.widget < len(ws) {
 			by := 1
@@ -216,9 +216,9 @@ func (m *Model) fullKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 			last := len(ws[v.widget].Series) - max(1, v.fullRoom)
 			v.fullTop = max(0, min(v.fullTop+by, last))
 		}
-		return nil, true
+		return true
 	}
-	return nil, false
+	return false
 }
 
 // chartMode is how Telemetry's widgets are drawn: --charts (T7).
