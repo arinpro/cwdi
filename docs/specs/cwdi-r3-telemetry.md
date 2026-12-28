@@ -228,7 +228,8 @@ on all of them):
   listed disk device (`nvme*`, `xvd*`; RDS also lists `filesystem`,
   `rdsdev` and, on Oracle, `rdsdbdata`, the same disks again, which the
   console doesn't draw). Every other series is sent as the table has it,
-  listed or not, and no widget is hidden. Denied, the per-volume
+  listed or not, and no widget is hidden. A list with no `os` counters
+  yet (a new instance) isn't kept, so the next fetch asks again. Denied, the per-volume
   widgets say `needs pi:ListAvailableResourceMetrics` and the list
   isn't asked for again for the session (as R2's D16, per instance as
   T13 says); throttled or timed out, they draw no series for this fetch

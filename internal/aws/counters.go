@@ -122,7 +122,16 @@ func (in insights) CounterList(ctx context.Context, q CounterListQuery) CounterL
 			break
 		}
 	}
-	in.s.counters.put(q.ResourceID, names)
+	// A new instance may list no OS counters yet: such a list isn't kept,
+	// so the next fetch asks again rather than leave the per-volume
+	// widgets empty for the session. Every engine lists some once they
+	// arrive, so this doesn't repeat for long.
+	for n := range names {
+		if strings.HasPrefix(n, "os.") {
+			in.s.counters.put(q.ResourceID, names)
+			break
+		}
+	}
 	return CounterList{Names: maps.Clone(names)}
 }
 

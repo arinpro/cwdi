@@ -346,3 +346,18 @@ func TestCountersPacksEachTableInFewestCalls(t *testing.T) {
 		})
 	}
 }
+
+func TestCounterListWithoutOSCountersAskedAgain(t *testing.T) {
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piReply(t, http.StatusOK, []byte(`{"Metrics": [{"Metric": "db.SQL.Queries", "Unit": "Queries per second"}]}`))
+	}}
+	in := newTestSession(t, rt).Insights()
+	for range 2 {
+		if got := in.CounterList(context.Background(), CounterListQuery{ResourceID: "db-X"}); got.ByTable || !got.Names["db.SQL.Queries"] {
+			t.Fatalf("CounterList() = %+v, want the list as AWS gave it", got)
+		}
+	}
+	if n := rt.count(opListCounters); n != 2 {
+		t.Errorf("%d calls, want 2: a list with no OS counters yet isn't kept", n)
+	}
+}
