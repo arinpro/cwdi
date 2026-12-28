@@ -108,7 +108,7 @@ on all of them):
 7. **Fetched only while visible.** Telemetry's metrics and events are
    fetched when Telemetry opens, and on `r` and a range change while it
    is on screen. A panel is *out of date* when the range it last fetched
-   differs from the chart's, or `r` or a tick ran while it was hidden; it
+   differs from the chart's, or `r` or a tick on a relative range ran while it was hidden; it
    fetches when shown. They cover the load chart's window and period
    (never finer than 1 minute for CloudWatch's RDS metrics, which have no
    finer data). Auto-refresh (`--refresh` or `a`) fetches them again only
@@ -185,8 +185,8 @@ on all of them):
   does nothing, as in ADR 0018. `↑↓`/`j k` move
   between widgets in reading order or between events; `←→` stay the
   chart cursor. Load analysis's table keys (`space`, `+`/`-`, `/`,
-  `s`/`S`, `y`, `w`/`W`, `g`/`G`) do nothing while Telemetry is on
-  screen. `esc` leaves a full-size widget, then hides the cursor, then
+  `s`/`S`, `y`, `g`/`G`) do nothing while Telemetry is on screen;
+  `w`/`W` still act on the load chart, which stays on screen. `esc` leaves a full-size widget, then hides the cursor, then
   goes back to Load analysis, never clearing its filter or scope.
 - [ ] **T2** Until Telemetry first opens on an instance, cwdi makes no
   CloudWatch, `DescribeEvents` or Telemetry Performance Insights call for
@@ -223,8 +223,8 @@ on all of them):
   widget left with none is hidden, and the widget count says so
   (`Metrics (18 of 19)`). Denied, cwdi goes by the table alone, hides
   the pattern widgets, and doesn't ask again for the session (as R2's
-  D16); throttled or timed out, it does the same for this fetch and
-  asks again on the next.
+  D16, per instance as T13 says); throttled or timed out, it does the
+  same for this fetch and asks again on the next.
 
 ### Events
 - [ ] **T10** Events lists the RDS events for the instance in the load
@@ -246,8 +246,9 @@ on all of them):
   and one for its cluster, each paged as AWS returns it; and as few
   `GetResourceMetrics` calls as the API's per-request limit allows for
   its counters. With Performance Insights off, no Performance Insights
-  call is made. A call denied once is not made again for that instance
-  in the session (as R2's D16). A newer fetch cancels an
+  call is made. Each of the three new reads, denied once on an
+  instance, is not made again for that instance in the session (as
+  R2's D16, scoped to the instance because IAM policies can be). A newer fetch cancels an
   older one and drops its results.
 - [ ] **T14** Auto-refresh (`--refresh` or `a`) fetches Telemetry again only
   while it is the panel on screen and the range is relative; hidden, or
@@ -289,22 +290,24 @@ on all of them):
 - [ ] **T27** R2's D21 table gains these rows; every other event makes
   D21's calls, and while Telemetry is on screen the hidden top table
   makes none (no `DescribeDimensionKeys`). Tests count them. "T13's" is
-  T13's calls, each paged as AWS returns it, less any denied for the
-  session and, with Performance Insights off, less the Performance
-  Insights ones; the counter list only on an instance's first fetch.
+  T13's calls, each paged as AWS returns it, less any denied or
+  rejected for the instance (T13, T21) and, with Performance Insights
+  off, less the Performance Insights ones; the counter list only on an
+  instance's first fetch. "Back to Load analysis" is `m`, `esc`'s last
+  step, or the number of its open tab.
 
   | Event | Calls |
   |---|---|
   | `m`, `8` or `9` to Telemetry, first time or out of date | T13's |
   | `m`, `8` or `9` to Telemetry, up to date; `8`/`9`/`tab` within it | none |
-  | `m` back to Load analysis, up to date | none |
-  | `m` back to Load analysis, out of date | 1 DDK, plus 1 DDK if a digest is expanded (D21's Refresh, without its GRM) |
-  | `1`–`7` from Telemetry | D21's tab change, plus D21's Refresh DDKs if out of date |
-  | `r`, a range change, or an auto-refresh tick on a relative range, Telemetry on screen | 1 GRM for the chart (with T26's vCPU counter), plus T13's |
+  | Back to Load analysis, up to date; filter and scope kept | none |
+  | Back to Load analysis, out of date; filter and scope kept | 1 DDK, plus 1 DDK if a digest is expanded (D21's Refresh, without its GRM) |
+  | `1`–`7` from Telemetry to a different tab | D21's tab change (its DDK covers the current range) |
+  | `r`, a range change, or an auto-refresh tick on a relative range, Telemetry on screen | D18's refresh calls without its DDKs (the chart's GRM with T26's counter, its vCPU and cluster lookups, T26's retry), plus T13's; with Performance Insights off, none of the GRM |
   | Auto-refresh tick on an absolute range | none (R1b B14) |
   | Another instance opened | D21's row; the panel resets to Load analysis, so no Telemetry call |
-  | Cursor move, Enter on an event, `esc` | none |
-  | Load analysis's table keys while Telemetry is on screen | none (they do nothing) |
+  | Cursor move, Enter on an event, `esc` before its last step | none |
+  | Load analysis's table keys while Telemetry is on screen | none (they do nothing); `w`/`W` as D21 |
 
 
 ## 4. Interfaces
@@ -321,7 +324,8 @@ on all of them):
 | `esc` | in Telemetry: leave a full-size widget, then hide the cursor, then go back to Load analysis; there, as ADR 0018 says |
 
 The key bar adds `m telemetry`; `8` and `9` appear only in `?`. Load
-analysis's table keys do nothing while Telemetry is on screen. Every
+analysis's table keys, except `w`/`W` on the chart, do nothing while
+Telemetry is on screen. Every
 existing key keeps its meaning in Load analysis, so R3 is non-breaking.
 
 ### Flag
@@ -363,17 +367,20 @@ line saying what works without it.
 - [ ] **T21** **A rejected counter.** If `GetResourceMetrics` still
   rejects a name as unknown (the counter list was denied, or AWS
   changed), the widgets in that batch say `not available on this
-  instance` and the other batches draw.
+  instance` and the other batches draw; that batch is not sent again
+  for the instance in the session.
 - [ ] **T22** **Old windows.** CloudWatch keeps 1-minute data for 15
   days, 5-minute data for 63 days and hourly data for 455 days; for a
   window reaching past one of these, the CloudWatch period is the next
   coarser one, and the full-size widget says which. RDS keeps events for
-  14 days: a window older than that says `RDS keeps events for 14 days`
-  instead of an empty list.
+  14 days: a window wholly older than that makes no `DescribeEvents`
+  call and says `RDS keeps events for 14 days` instead of an empty
+  list; a window partly older lists what AWS returns, with that note.
 - [ ] **T23** **Narrow terminals.** A title too long for its widget is
   shortened with `…`; the full-size view shows it whole.
 - [ ] **T24** **Many events.** The list holds every event in the window,
-  paging `DescribeEvents` as AWS returns it, up to 1,000; past that it
+  paging `DescribeEvents` as AWS returns it, up to 1,000 in the merged
+  list, then stops paging; past that it
   says `more than 1,000 events in this range` and asks for a shorter
   one.
 - Calls use R1's timeouts and cancellation; none of them retries on its
@@ -428,13 +435,18 @@ call-count tests passing (R2's D18 and D21, T27).
 |---|---|---|---|
 | M1 | **The vCPU line.** `os.general.numVCPUs` without the Enhanced Monitoring gate, the one retry, EC2 as fallback | T26; ADR 0019 | none |
 | M2 | **The AWS layer.** The CloudWatch client and the three new reads under ADR 0009's allow-list (an entry in its Amendments; the README policy); the engine table from Appendix A with its per-volume patterns (the CPU list and `GetResourceMetrics`' per-request limit checked against AWS); the counter list's pages and pattern expansion; batching; paging; fixtures from real responses | AWS layer of: T3 (table), T9 (list, expansion), T13 (calls, paging), T21 (batch rejection), T22 (CloudWatch periods), T24 (event paging); T19 | none |
-| M3 | **The chart renderer.** Braille lines, shared cells, y labels and axis, the cursor column, block-character mode, the fuzz test | T4, T5 (drawing), T7, T25 | none |
-| M4 | **Telemetry and Metrics.** `m`, `8`/`9`, `tab`, the grid, the full-size view, `esc`'s order, table keys off, no data, missing permissions, PI off, narrow terminals, fetching only while visible, the help screen's count, the calls per event | T1, T2, T3 (grid), T5 (window and cursor), T6, T8, T9 (hidden widgets, count), T13 and T14 (metrics), T15, T16 (CloudWatch), T17 (metrics), T18 (metric names), T20 (metrics), T21 (message), T22 (the full-size note), T23, T27 (all rows but Enter), T28 (metrics); ADR 0020 | M2, M3 |
+| M3 | **The chart renderer.** Braille lines, shared cells, y labels and axis, the cursor column, block-character mode, the fuzz test | T4 (the widget), T5 (drawing), T7, T25 | none |
+| M4 | **Telemetry and Metrics.** `m`, `8`/`9`, `tab`, the grid, the full-size view, `esc`'s order, table keys off, no data, missing permissions, PI off, narrow terminals, fetching only while visible, the help screen's count, the calls per event | T1, T2, T3 (grid), T4 (widgets per row), T5 (window and cursor), T6, T8, T9 (hidden widgets, count), T13 and T14 (metrics), T15, T16 (CloudWatch), T17 (metrics), T18 (metric names), T20 (metrics), T21 (message), T22 (the full-size note), T23, T27 (all rows but Enter), T28 (metrics); ADR 0020 | M2, M3 |
 | M5 | **Events.** The list with cluster events, Enter to move the cursor, no events, past 14 days, more than 1,000 | T10–T12, T13 and T14 (events), T16 (events), T17 (events), T18 (event notes), T20 (events), T22 (14 days), T24, T27 (Enter), T28 (events) | M2, M4 |
 
 M1, M2 and M3 can run in parallel; M4 needs M2 and M3, and M5 needs M4.
 
 ## Appendix A: the console's default widgets, as observed
+
+Names are as the console's legends showed them; some (Aurora
+PostgreSQL's I/O latency, Oracle's EBS operations) may lack a volume
+part, so M2 checks every name against the instance's counter list
+before the engine table is built.
 
 Database Insights › Database Telemetry › Metrics, standard mode,
 us-east-1, 2026-12-28, Enhanced Monitoring off. Statistics are `.avg`

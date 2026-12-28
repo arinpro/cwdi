@@ -86,7 +86,8 @@ a permission and tests.
 Option A. ADR 0010's order stays, without its Enhanced Monitoring gate:
 
 1. `ProcessorFeatures` from the listing, when both values are set.
-2. `os.general.numVCPUs` in the load call, on every instance. If AWS
+2. `os.general.numVCPUs` in the load call, on every instance but
+   `db.serverless` (spec T26 gives the retry's conditions). If AWS
    rejects the request for that name, cwdi repeats it once without the
    counter and doesn't ask again for that instance in the session. A
    value of 0 counts as absent.

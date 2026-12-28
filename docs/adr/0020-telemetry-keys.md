@@ -71,8 +71,9 @@ Option A.
   a full-size widget, then hides the chart cursor, then goes back to
   Load analysis, where it unwinds as ADR 0018 says; it never clears the
   hidden panel's filter or scope. Load analysis's table keys (`space`,
-  `+ -`, `/`, `s S`, `y`, `w W`, `g G`) do nothing while Telemetry is on
-  screen, since they would change a table that can't be seen.
+  `+ -`, `/`, `s S`, `y`, `g G`) do nothing while Telemetry is on
+  screen, since they would change a table that can't be seen; `w W`
+  still isolate a series of the load chart, which stays on screen.
 
 Every existing key keeps its meaning, so R3 stays non-breaking. B was
 rejected because a flat bar of nine tabs is unlike the console's two
