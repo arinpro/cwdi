@@ -271,8 +271,31 @@ line saying what works without it.
 
 ## 5. Failure modes and edge cases
 
-*Pending:* missing `cloudwatch:GetMetricData`, instances without
-Performance Insights, an engine or version not in the table.
+- [ ] **T20** **One source fails, the others draw.** Performance
+  Insights, CloudWatch and events are fetched independently; a failure
+  in one (denied, throttled, timed out) shows in the widgets or tab it
+  feeds, naming the cause, and the rest draw. A throttled or timed-out
+  source keeps its last data, marked stale, until the next fetch.
+- [ ] **T21** **A rejected counter.** If `GetResourceMetrics` still
+  rejects a name as unknown (the counter list was denied, or AWS
+  changed), the widgets in that batch say `not available on this
+  instance` and the other batches draw.
+- [ ] **T22** **Old windows.** CloudWatch keeps 1-minute data for 15
+  days, 5-minute data for 63 days and hourly data for 455 days; for a
+  window reaching past one of these, the CloudWatch period is the next
+  coarser one, and the full-size widget says which. RDS keeps events for
+  14 days: a window older than that says `RDS keeps events for 14 days`
+  instead of an empty list.
+- [ ] **T23** **Narrow terminals.** Below two widgets' width the grid is
+  one widget across; a title too long for the widget is shortened with
+  `…`, the full one shown in the full-size view.
+- [ ] **T24** **Many events.** The list holds every event in the window,
+  paging `DescribeEvents` as AWS returns it, up to 1,000; past that it
+  says how many more there are and asks for a shorter range.
+- Calls use R1's timeouts and cancellation; none of them retries on its
+  own beyond the SDK's standard retry.
+- An instance deleted mid-session: its calls fail as R1's do, and
+  Telemetry says so.
 
 ## 6. Threat model
 
