@@ -1,7 +1,7 @@
 # 0021. Tab rows and focus
 
-- Status: Proposed
-- Date: 2026-12-28
+- Status: Accepted
+- Date: 2026-12-29
 - Deciders: @arinpro
 - Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), T1, T27
 - Amends: [ADR 0020](0020-telemetry-keys.md) (how the panels are switched and shown)
@@ -70,5 +70,39 @@ migration note); `[`/`]` are two more keys to learn. **Cost to change
 later:** medium, since it would be breaking again to undo.
 
 ## Decision
+<!-- Drafted with Claude; chosen by the author from presented options. -->
+Option A.
+
+- A row above the panel shows the top level: Load analysis and
+  Telemetry, the open one as a pill.
+- `↑`/`↓` move focus between the panel's rows, its sub-tab row and the
+  top row. `↑` on the first row of a table, the widget grid or the event
+  list moves up a level.
+- `tab`/`shift+tab` cycle the tabs of the focused row. With focus on the
+  rows, they cycle the sub-tabs, as before.
+- The focused row's open tab is drawn bright and underlined, with a `›`
+  before it. The other row's open tab is grey, and the table's `›` dims.
+- While a tab row has focus, `↓` moves focus down one level, `enter`
+  and `esc` return it to the rows, and keys that act on rows (sort,
+  filter, copy, scope) do nothing. With focus on the rows, `esc` unwinds
+  as ADR 0020 and ADR 0018 say.
+- The key bar follows the focus and names where `tab` goes
+  (`tab Telemetry`).
+- `m` is removed. It never shipped, so removing it isn't breaking.
+  `1`–`9` stay as direct jumps, and pressing one moves the focus to the
+  rows.
+- The cursor, scope, filter and slice keys don't change.
+
+B was rejected because it only shows a mnemonic. C was rejected because
+SQL to Metrics takes seven presses. D was rejected because it breaks
+`tab`, which has cycled the sub-tabs since R2.
 
 ## Consequences
+- **Easier:** both levels are visible, as in the console. Telemetry can
+  be found without knowing a key, and a third top-level tab (R5) fits
+  the same model.
+- **Harder:** focus is new state that every panel draws and tests, at
+  80×24 too. The table loses a line.
+- **Watch:** users switching the top level by surprise after pressing
+  `↑` too far, which would mean the focus mark isn't clear enough. Also
+  watch the key bar's width at 80 columns.
