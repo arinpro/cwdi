@@ -2,6 +2,7 @@ package tui
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -278,5 +279,46 @@ func TestPIOffBackToNote(t *testing.T) {
 	d.key("esc")
 	if d.m.screen != screenList {
 		t.Errorf("second esc left screen %v, want the list", d.m.screen)
+	}
+}
+
+// TestMetricValuesNeverInErrorsOrNotices is T28's unit half for metrics,
+// as AC20's is for SQL: cwdi has no logger and writes no file, so the
+// text it makes besides the plot (notes, status lines, the notice and
+// the key bar's failure) must never hold a metric's value, whichever
+// source fails.
+func TestMetricValuesNeverInErrorsOrNotices(t *testing.T) {
+	const value = 7713.5 // in the widgets' data, drawn on their axes; nowhere else
+	for _, method := range []string{"Metrics", "Counters"} {
+		t.Run(method, func(t *testing.T) {
+			d, f := openTelemetryWith(t, func(f *awstest.Fake) {
+				f.CountersResult.Series["os.cpuUtilization.user.avg"] = pts(value, value)
+				f.MetricsResult.Series[0].Points[0].Value = value
+			})
+			if !slices.Contains(specFor(t, d, "CPU Utilization").Series[4].Values, value) ||
+				!slices.Contains(specFor(t, d, "Free Memory").Series[0].Values, value) {
+				t.Fatal("the sentinel isn't in the widgets' data, so the test can't see it leak")
+			}
+			f.Errs = map[string]error{method: throttledPI}
+			d.key("r")
+			v := &d.m.view
+			texts := []string{d.m.flash.text, errorText(v.cw.err), errorText(v.pi.err), d.m.freshness(false, ago)}
+			for _, s := range d.m.widgetSpecs(d.m.widgets()) {
+				texts = append(texts, s.Note)
+				for _, se := range s.Series {
+					texts = append(texts, se.Note)
+				}
+			}
+			for _, l := range strings.Split(plain(d.view()), "\n") {
+				if strings.Contains(l, "stale") {
+					texts = append(texts, l)
+				}
+			}
+			for _, s := range texts {
+				if strings.Contains(s, "7713") || strings.Contains(s, "7.71k") || strings.Contains(s, "7.53KB") {
+					t.Errorf("%q holds a metric value (T28)", s)
+				}
+			}
+		})
 	}
 }
