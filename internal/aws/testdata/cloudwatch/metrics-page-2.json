@@ -1,0 +1,75 @@
+{
+  "_comment": "Captured from a real account (us-east-1, 2026-12-28, #59) through the SDK's CBOR protocol: GetMetricData for cwdi-test, an RDS PostgreSQL db.t4g.micro, at a 60 s period, ascending; every time is moved by the same amount to the half hour before the tests' clock. The second page, after the first's NextToken.",
+  "Messages": [],
+  "MetricDataResults": [
+    {
+      "Id": "m0",
+      "Label": "FreeableMemory",
+      "StatusCode": "Complete",
+      "Timestamps": [
+        {
+          "$time": "2026-12-18T11:45:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:46:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:47:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:48:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:49:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:50:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:51:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:52:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:53:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:54:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:55:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:56:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:57:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:58:00Z"
+        },
+        {
+          "$time": "2026-12-18T11:59:00Z"
+        }
+      ],
+      "Values": [
+        221859840,
+        219107328,
+        220635136,
+        219881472,
+        221310976,
+        218783744,
+        217411584,
+        217001984,
+        216641536,
+        220225536,
+        250691584,
+        229441536,
+        230260736,
+        228454400,
+        231555072
+      ]
+    }
+  ]
+}

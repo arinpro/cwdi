@@ -11,7 +11,15 @@ import (
 // operation name. All are reads. It is the single source of truth for
 // ADR 0009: adding to it needs a reason in the PR.
 var allowed = map[string]map[string]bool{
-	"RDS": {"DescribeDBInstances": true, "DescribeDBClusters": true},
+	"RDS": {
+		"DescribeDBInstances": true, "DescribeDBClusters": true,
+		// Telemetry's Events tab (R3 spec T10); optional in the IAM
+		// policy, as a denial says so in that tab alone.
+		"DescribeEvents": true,
+	},
+	// Telemetry's CloudWatch series (R3 spec T13); optional in the IAM
+	// policy, as a denial says so in those series alone.
+	"CloudWatch": {"GetMetricData": true},
 	"PI": {
 		"GetResourceMetrics":     true,
 		"DescribeDimensionKeys":  true,

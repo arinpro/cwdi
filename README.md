@@ -180,11 +180,13 @@ apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
       "Action": [
         "rds:DescribeDBInstances",
         "rds:DescribeDBClusters",
+        "rds:DescribeEvents",
         "pi:GetResourceMetrics",
         "pi:DescribeDimensionKeys",
         "pi:GetDimensionKeyDetails",
         "pi:ListAvailableResourceDimensions",
-        "ec2:DescribeInstanceTypes"
+        "ec2:DescribeInstanceTypes",
+        "cloudwatch:GetMetricData"
       ],
       "Resource": "*"
     },
@@ -205,6 +207,13 @@ apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
 - `pi:ListAvailableResourceDimensions` tells cwdi which ways to split
   load an instance has, once per instance per session. Without it, cwdi
   goes by the instance's engine and says so; everything else works.
+- `cloudwatch:GetMetricData` (from R3) reads the CloudWatch metrics on
+  the Telemetry panel (memory, storage, IOPS, IO latency and throughput),
+  only while that panel is on screen; CloudWatch bills it per metric.
+  Without it, those series say so; the rest of Telemetry works.
+- `rds:DescribeEvents` (from R3) lists the instance's RDS events, and an Aurora
+  member's cluster events, on Telemetry's Events tab. Without it, that
+  tab says so; everything else works.
 - `ec2:DescribeInstanceTypes` is the last place cwdi looks for an
   instance's vCPU count; without it the vCPU line may say `unknown`.
 - `kms:Decrypt` is needed only when a customer-managed KMS key encrypts

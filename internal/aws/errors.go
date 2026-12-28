@@ -154,12 +154,16 @@ const kmsDecrypt = "kms:Decrypt"
 // refusing the call itself, and its message never reaches cwdi: AWS names
 // it Message, and the SDK reads only message for an error its model lacks
 // (captured in #37). A key's denial comes as InvalidArgumentException.
+// CloudWatch's comes the same way, its code set to AccessDenied by the
+// query-compatible header AWS adds (captured in #59).
 func ownPermission(op, code string) bool {
 	switch op {
-	case opListInstances, opClusters, opInstanceTypes:
+	case opListInstances, opClusters, opInstanceTypes, opEvents:
 		return true
 	case opLoad, opTopSQL, opSQLText, opDimensions:
 		return code == "AccessDeniedException"
+	case opMetrics:
+		return code == "AccessDenied"
 	}
 	return false
 }

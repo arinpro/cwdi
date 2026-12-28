@@ -126,3 +126,59 @@ func ExampleInsights_Statements() {
 		fmt.Println("no statements captured for this digest")
 	}
 }
+
+func ExampleCloudWatchPeriod() {
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	// A 15-minute window of the load chart's 1-second points: CloudWatch's
+	// RDS metrics have nothing finer than a minute.
+	fmt.Println(aws.CloudWatchPeriod(now.Add(-15*time.Minute), now, time.Second))
+	// Twenty days back, CloudWatch keeps only 5-minute data.
+	fmt.Println(aws.CloudWatchPeriod(now.Add(-20*24*time.Hour), now, time.Minute))
+	// Output:
+	// 1m0s
+	// 5m0s
+}
+
+// Metrics needs AWS credentials, so this example is compiled but not run.
+func ExampleCloudWatch() {
+	s, err := aws.Open(context.Background(), aws.Settings{Region: "eu-west-1"})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	now := time.Now()
+	m, err := s.CloudWatch().Metrics(context.Background(), aws.MetricsQuery{
+		InstanceID: "orders-db", Start: now.Add(-time.Hour), End: now, Period: time.Minute, Now: now,
+		Metrics: []aws.CWMetric{{Name: "FreeableMemory", Stat: "Average"}, {Name: "FreeStorageSpace", Stat: "Minimum"}},
+	})
+	if e, ok := errors.AsType[*aws.Error](err); ok && e.Kind == aws.KindDenied {
+		fmt.Println("needs", e.Action)
+		return
+	}
+	for _, series := range m.Series {
+		fmt.Println(series.Metric.Name, len(series.Points), "points at", m.Period)
+	}
+}
+
+// Events needs AWS credentials, so this example is compiled but not run.
+func ExampleEventsReader() {
+	s, err := aws.Open(context.Background(), aws.Settings{Region: "eu-west-1"})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	now := time.Now()
+	ev, err := s.Events().Events(context.Background(), aws.EventsQuery{
+		InstanceID: "orders-db-1", Cluster: "orders-db", Start: now.Add(-24 * time.Hour), End: now, Now: now,
+	})
+	switch {
+	case err != nil:
+		fmt.Println(err)
+	case ev.TooOld:
+		fmt.Println("RDS keeps events for 14 days")
+	default:
+		for _, e := range ev.List {
+			fmt.Println(e.Time.Format(time.RFC3339), e.Categories, e.FromCluster)
+		}
+	}
+}

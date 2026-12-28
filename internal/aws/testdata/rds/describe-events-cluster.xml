@@ -1,0 +1,20 @@
+<!-- Captured from a real account (us-east-1, 2026-12-28, #59): DescribeEvents for the cluster, an Aurora PostgreSQL Serverless v2 member and its cluster; the account and identifiers are placeholders, and every time is moved by the same amount to the three hours before the tests' clock. -->
+<DescribeEventsResponse xmlns="http://rds.amazonaws.com/doc/2014-10-31/">
+  <DescribeEventsResult>
+    <Events>
+      <Event>
+        <Date>2026-12-18T11:23:43.463Z</Date>
+        <SourceArn>arn:aws:rds:us-east-1:123456789012:cluster:cwdi-test-cluster</SourceArn>
+        <SourceIdentifier>cwdi-test-cluster</SourceIdentifier>
+        <SourceType>db-cluster</SourceType>
+        <EventCategories>
+          <EventCategory>creation</EventCategory>
+        </EventCategories>
+        <Message>DB cluster created as a new cluster</Message>
+      </Event>
+    </Events>
+  </DescribeEventsResult>
+  <ResponseMetadata>
+    <RequestId>00000000-0000-0000-0000-000000000000</RequestId>
+  </ResponseMetadata>
+</DescribeEventsResponse>
