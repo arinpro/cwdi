@@ -186,6 +186,28 @@ func TestParseRejectsMalformedRefresh(t *testing.T) {
 	}
 }
 
+func TestParseChartsFlag(t *testing.T) {
+	for _, tc := range []struct {
+		args   []string
+		blocks bool
+	}{{nil, false}, {[]string{"--charts", "braille"}, false}, {[]string{"--charts", "blocks"}, true}} {
+		got, err := parse(t, tc.args...)
+		if err != nil {
+			t.Fatalf("Parse(%q) error = %v", tc.args, err)
+		}
+		if got.BlockCharts != tc.blocks {
+			t.Errorf("Parse(%q).BlockCharts = %v, want %v (R3 spec T7)", tc.args, got.BlockCharts, tc.blocks)
+		}
+	}
+	for _, v := range []string{"", "Blocks", "lines"} {
+		_, err := parse(t, "--charts", v)
+		var ue *UsageError
+		if !errors.As(err, &ue) || !strings.Contains(ue.Msg, "braille or blocks") {
+			t.Errorf("Parse(--charts %q) error = %v, want a *UsageError naming braille or blocks", v, err)
+		}
+	}
+}
+
 func TestParseKeepsProfileRegionAndInstance(t *testing.T) {
 	got, err := parse(t, "--profile", "prod", "--region", "eu-west-1", "--instance", "db-1")
 	if err != nil {
@@ -232,7 +254,7 @@ func TestParseReturnsUsageErrorForInvalidInput(t *testing.T) {
 func TestUsageNamesEveryFlag(t *testing.T) {
 	var b strings.Builder
 	Usage(&b)
-	for _, f := range []string{"--profile", "--region", "--instance", "--window", "--from", "--to", "--utc", "--refresh", "--version", "--help"} {
+	for _, f := range []string{"--profile", "--region", "--instance", "--window", "--from", "--to", "--utc", "--refresh", "--charts", "--version", "--help"} {
 		if !strings.Contains(b.String(), f) {
 			t.Errorf("Usage() doesn't mention %s:\n%s", f, b.String())
 		}

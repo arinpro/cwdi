@@ -89,6 +89,9 @@ type Config struct {
 	Instance string
 	// Refresh is the auto-refresh interval (--refresh); 0 is off.
 	Refresh time.Duration
+	// BlockCharts draws Telemetry's charts in block characters instead
+	// of Braille (--charts blocks, R3 spec T7).
+	BlockCharts bool
 	// Copier copies a statement's text for y (ADR 0011); main passes
 	// clipboard.New(os.Getenv).
 	Copier clipboard.Copier
