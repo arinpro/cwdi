@@ -337,7 +337,7 @@ func (m *Model) fullWidget(s widgetSpec, height int) []string {
 	}
 	lines, shown := draw(s, v.fullTop, note, m.inner(), height, m.location())
 	// Kept as drawn, so after a resize the next ↑ moves at once.
-	v.fullRoom, v.fullTop = shown, max(0, min(v.fullTop, len(s.Series)-shown))
+	v.fullRoom, v.fullTop = shown, max(0, min(v.fullTop, len(s.Series)-max(1, shown))) // as fullKey's
 	return lines
 }
 

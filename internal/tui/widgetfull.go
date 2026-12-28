@@ -96,8 +96,9 @@ func (w widgetSpec) pointTime(p int, loc *time.Location) string {
 // rows, only those from top that fit are shown, with top clamped so the
 // last fits, and a line says how many more ↑↓ reach. Down to one free
 // line a stat stays, with the count after it; with one line or none,
-// the plot alone is drawn. shown is how many stat lines were drawn,
-// which the model scrolls by, as in blocks.
+// the plot alone is drawn. shown is how many stat lines were drawn, or
+// every series when a widget note stands in for them, which the model
+// scrolls by, as in blocks.
 func (s styles) drawFullLines(w widgetSpec, top int, note string, width, height int, loc *time.Location) (lines []string, shown int) {
 	if width <= 0 || height <= 0 {
 		return nil, 0
@@ -139,7 +140,8 @@ func (s styles) drawFullLines(w widgetSpec, top int, note string, width, height 
 // and a row of bars; when that's not all of them, a line above the axis
 // says how many more ↑↓ reach, so none is left out unseen. top is
 // clamped so the last band is the last series; shown is how many were
-// drawn, which the model scrolls by, as the SQL detail keeps its room.
+// drawn, or every series when a widget note stands in for them, which
+// the model scrolls by, as the SQL detail keeps its room.
 func (s styles) drawFull(w widgetSpec, top int, note string, width, height int, loc *time.Location) (lines []string, shown int) {
 	if width <= 0 || height <= 0 {
 		return nil, 0

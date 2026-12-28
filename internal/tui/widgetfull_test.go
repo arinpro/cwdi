@@ -192,3 +192,14 @@ func TestFullLinesTinyRoomStillNamesSeries(t *testing.T) {
 		t.Errorf("line 4 %q, want the axis kept", plain(lines[4]))
 	}
 }
+
+func TestFullNoteHidesNoSeries(t *testing.T) {
+	w := testWidget()
+	w.Note = piOffNote
+	if _, shown := ts.drawFull(w, 0, "", 60, 20, time.UTC); shown != 2 {
+		t.Errorf("blocks: shown %d for a widget its note stands in for, want 2: none hidden, nothing to scroll", shown)
+	}
+	if _, shown := ts.drawFullLines(w, 0, "", 60, 20, time.UTC); shown != 2 {
+		t.Errorf("Braille: shown %d for a widget its note stands in for, want 2", shown)
+	}
+}
