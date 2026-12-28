@@ -56,10 +56,11 @@ var dotBits = [2][4]rune{{0x01, 0x02, 0x04, 0x40}, {0x08, 0x10, 0x20, 0x80}}
 // is continuous; a missing point (NaN or an infinity) breaks it, and a
 // point with no neighbour is one dot. The scale runs from the lower of 0
 // and the lowest value to the highest value; a range of nothing, such as
-// a flat zero line or no data, becomes 1 above its bottom (or twice the
-// bottom's size, when 1 is too small to add). A cell's owner is the last
-// series with a dot in it (T4). Blank cells are spaces. Time and memory grow with the area and
-// the points, whatever the values (T25).
+// a flat zero line or no data, becomes 1 above its bottom (or reaches up
+// to 0, when the bottom is too far below 0 for 1 to add anything). A
+// cell's owner is the last series with a dot in it (T4). Blank cells
+// are spaces. Time and memory grow with the area and the points,
+// whatever the values (T25).
 func Lines(s LineSpec) (lines []string, owners [][]int, lo, hi float64) {
 	if s.Width <= 0 || s.Height <= 0 {
 		return nil, nil, 0, 0

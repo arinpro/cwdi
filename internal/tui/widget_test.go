@@ -252,11 +252,12 @@ func TestFormatUnit(t *testing.T) {
 // either mode, and the cursor anywhere, without panicking and inside its
 // box.
 func FuzzWidget(f *testing.F) {
-	f.Add([]byte{1, 2, 250, 3, 251, 252, 253}, uint8(36), uint8(10), int8(2), false)
-	f.Add([]byte{}, uint8(0), uint8(0), int8(-1), true)
-	f.Fuzz(func(t *testing.T, raw []byte, w, h uint8, cursor int8, blocks bool) {
+	f.Add([]byte{1, 2, 250, 3, 251, 252, 253}, uint8(36), uint8(10), int8(2), false, uint8(12))
+	f.Add([]byte{}, uint8(0), uint8(0), int8(-1), true, uint8(0))
+	f.Fuzz(func(t *testing.T, raw []byte, w, h uint8, cursor int8, blocks bool, points uint8) {
 		spec := testWidget()
 		spec.Cursor = int(cursor)
+		spec.Points = int(points)
 		spec.Series = []widgetSeries{{Label: "a"}, {Label: "b"}}
 		for i, b := range raw {
 			v := float64(int8(b))
@@ -500,5 +501,22 @@ func TestFullShortSeriesOnTheSharedAxis(t *testing.T) {
 	}
 	if len(rights) != 2 || rights[1] > rights[0]/2 {
 		t.Errorf("bands end at columns %v, want the 3-point series to end in the first quarter", rights)
+	}
+}
+
+func TestFullBandsInTheirHeadingsColours(t *testing.T) {
+	lines := ts.drawFull(testWidget(), 40, 14, time.UTC)
+	k := -1
+	for _, l := range lines[1 : len(lines)-2] {
+		if strings.HasPrefix(plain(l), "■") {
+			k++
+			continue
+		}
+		if k >= 0 && strings.ContainsAny(plain(l), "▁▂▃▄▅▆▇█") && !strings.Contains(l, opening(ts.waits[k])) {
+			t.Errorf("band %d's bars %q, want them in its heading's colour", k, plain(l))
+		}
+	}
+	if k != 1 {
+		t.Fatalf("%d bands, want 2", k+1)
 	}
 }

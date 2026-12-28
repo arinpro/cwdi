@@ -72,7 +72,7 @@ func (s styles) drawWidget(w widgetSpec, width, height int, mode chartMode, loc 
 		series = series[:1]
 	}
 	n := w.axis()
-	rows, gutter := s.plotRows(series, w, n, width, max(1, height-widgetChrome), mode, 0)
+	rows, gutter := s.plotRows(series, 0, w, n, width, max(1, height-widgetChrome), mode, 0)
 	out := append([]string{s.widgetTitle(w, width)}, rows...)
 	out = append(out, s.widgetAxis(w, width, gutter, n, mode, loc)...)
 	out = append(out, s.widgetLegend(w, width, mode))
@@ -99,15 +99,15 @@ func (s styles) drawFull(w widgetSpec, width, height int, loc *time.Location) []
 		// repeats until no band widens it; it only grows, so it ends.
 		for grew := true; grew; {
 			grew = false
-			for _, se := range shown {
-				if _, g := s.plotRows([]widgetSeries{se}, w, n, width, band-1, modeBlocks, gutter); g > gutter {
+			for k, se := range shown {
+				if _, g := s.plotRows([]widgetSeries{se}, k, w, n, width, band-1, modeBlocks, gutter); g > gutter {
 					gutter, grew = g, true
 				}
 			}
 		}
 		for k, se := range shown {
 			out = append(out, s.waits[k%len(s.waits)].Render("■")+" "+sanitize.String(se.Label))
-			rows, _ := s.plotRows([]widgetSeries{se}, w, n, width, band-1, modeBlocks, gutter)
+			rows, _ := s.plotRows([]widgetSeries{se}, k, w, n, width, band-1, modeBlocks, gutter)
 			out = append(out, rows...)
 		}
 	}
@@ -129,13 +129,13 @@ func (w widgetSpec) axis() int {
 }
 
 // plotRows draws series on a time axis of n points as h rows in width,
-// each led by its y label (or
-// blanks) in a gutter of the returned width, at least least, and a
-// space. The labels' width depends on the scale, which in blocks depends
+// each led by its y label (or blanks) in a gutter of the returned width,
+// at least least, and a space. Series k takes the palette's colour
+// first+k, so a band of the full view keeps its heading's. The labels' width depends on the scale, which in blocks depends
 // on the plot's width, so the plot is drawn again with a wider gutter
 // until its labels fit. The gutter only grows, so this ends, and the
 // labels are at most a few characters wide (formatUnit).
-func (s styles) plotRows(series []widgetSeries, w widgetSpec, n, width, h int, mode chartMode, least int) (rows []string, gutter int) {
+func (s styles) plotRows(series []widgetSeries, first int, w widgetSpec, n, width, h int, mode chartMode, least int) (rows []string, gutter int) {
 	cs := make([]chart.Series, len(series))
 	for k, se := range series {
 		// Padded with missing points to the axis, so a short series ends
@@ -188,7 +188,7 @@ func (s styles) plotRows(series []widgetSeries, w widgetSpec, n, width, h int, m
 	}
 	styles := make([]lipgloss.Style, len(series))
 	for k := range styles {
-		styles[k] = s.waits[k%len(s.waits)]
+		styles[k] = s.waits[(first+k)%len(s.waits)]
 	}
 	rows = make([]string, len(lines))
 	for r, l := range lines {
