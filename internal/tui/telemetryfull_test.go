@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -169,7 +170,7 @@ func TestBrailleFullViewScrollsStats(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.resize(80, 24) // the smallest cwdi draws
 	d.key("enter")   // CPU Utilization, 7 series
-	if v := plain(d.view()); !strings.Contains(v, "↑↓ ") || !strings.Contains(v, "↑↓ scroll") {
+	if v := plain(d.view()); !regexp.MustCompile(`↑↓ \d+ more`).MatchString(v) || !strings.Contains(v, "↑↓ scroll") {
 		t.Fatalf("80×24 full view, want some stat lines, ↑↓ N more, and ↑↓ scroll offered:\n%s", v)
 	}
 	for range 10 {
@@ -177,6 +178,25 @@ func TestBrailleFullViewScrollsStats(t *testing.T) {
 	}
 	if v := plain(d.view()); !strings.Contains(v, "■ os.cpuUtilization.nice  ") && !strings.Contains(v, "□ os.cpuUtilization.nice  ") {
 		t.Errorf("scrolled down, want the last series' stats (R3 spec T6):\n%s", v)
+	}
+}
+
+func TestFullViewScrollKeptInRangeOnResize(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.resize(80, 24)
+	d.key("enter") // CPU Utilization, 7 series
+	d.view()
+	for range 10 {
+		d.key("down")
+	}
+	d.resize(80, 30) // more stats fit, not all
+	d.view()
+	if top, want := d.m.view.fullTop, 7-d.m.view.fullRoom; d.m.view.fullRoom >= 7 || top != want {
+		t.Fatalf("after growing, top %d (room %d), want %d: the last series at the bottom", top, d.m.view.fullRoom, want)
+	}
+	d.key("up")
+	if top, want := d.m.view.fullTop, 6-d.m.view.fullRoom; top != want {
+		t.Errorf("then up, top %d, want %d: the first press moves", top, want)
 	}
 }
 
@@ -251,5 +271,10 @@ func TestPIOffFullSize(t *testing.T) {
 	d.key("esc")
 	if d.m.view.full || !d.m.view.telemetry {
 		t.Error("esc, want the grid")
+	}
+	d.key("up") // CPU Utilization: Performance Insights is off, a note alone
+	d.key("enter")
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑↓") {
+		t.Errorf("key bar %q offers ↑↓ on a widget that shows only its note: nothing scrolls", bar)
 	}
 }

@@ -91,12 +91,13 @@ func (w widgetSpec) pointTime(p int, loc *time.Location) string {
 }
 
 // drawFullLines draws w full size in Braille (T6): fullHead, a stat line
-// per series, which is its legend, then the plot of every series and
-// the time axis. When the stat lines would leave the plot under
-// minFullPlot rows (down to one, so a stat line still shows), those from
-// top that fit are shown, top clamped so
-// the last is the last series, and a line says how many more ↑↓ reach;
-// shown is how many were, which the model scrolls by, as in blocks.
+// per series, which is its legend, then the plot of every series and the
+// time axis. When the stat lines would leave the plot under minFullPlot
+// rows, only those from top that fit are shown, with top clamped so the
+// last fits, and a line says how many more ↑↓ reach. Down to one free
+// line a stat stays, with the count after it; with one line or none,
+// the plot alone is drawn. shown is how many stat lines were drawn,
+// which the model scrolls by, as in blocks.
 func (s styles) drawFullLines(w widgetSpec, top int, note string, width, height int, loc *time.Location) (lines []string, shown int) {
 	if width <= 0 || height <= 0 {
 		return nil, 0
@@ -104,7 +105,8 @@ func (s styles) drawFullLines(w widgetSpec, top int, note string, width, height 
 	out := s.fullHead(w, note, width)
 	room := height - len(out) - 2 // the axis's two lines
 	if w.Note != "" {
-		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), 0
+		// Every series is the note's: none is hidden to scroll to.
+		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), len(w.Series)
 	}
 	// The lines for stats: what minFullPlot leaves, but at least 2 (a
 	// stat and how many more) while the plot keeps a row, so no series
@@ -145,7 +147,8 @@ func (s styles) drawFull(w widgetSpec, top int, note string, width, height int, 
 	out := s.fullHead(w, note, width)
 	room := height - len(out) - 2 // the axis's two lines
 	if w.Note != "" {
-		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), 0
+		// Every series is the note's: none is hidden to scroll to.
+		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), len(w.Series)
 	}
 	fit := min(len(w.Series), max(0, room/2))
 	if fit < len(w.Series) {

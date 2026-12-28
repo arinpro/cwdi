@@ -452,7 +452,8 @@ func (m *Model) syncKeys() {
 	if tel := (live || piOffTel) && m.view.telemetry; tel {
 		set(!m.view.full, &m.keys.Open)
 		if v := &m.view; v.full {
-			// Offered while some series' stats don't fit (T6).
+			// Offered while some series' stats don't fit (T6). Some always
+			// show: at 80×24, cwdi's smallest, the view has 5 lines free.
 			ws := m.widgets()
 			set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
 			m.keys.Up.SetHelp("↑↓", "scroll")
