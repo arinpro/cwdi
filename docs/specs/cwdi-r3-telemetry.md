@@ -2,8 +2,9 @@
 
 - Status: Agreed
 - Roadmap: `docs/roadmaps/cwdi.md`, release R3
-- Amends: R1's AC9 (T26's one retry) and ADR 0010's second step
-  (ADR 0019)
+- Amends: R1's AC8 (the Enhanced Monitoring clause, T26), R2's D18 and
+  D21 (Telemetry's calls and events, T27; T26's retry) and ADR 0010's
+  second step (ADR 0019)
 - Builds on: `docs/specs/cwdi-load-and-top-sql.md` (R1),
   `docs/specs/cwdi-r1b-console-parity.md` (R1b) and
   `docs/specs/cwdi-r2-slice-and-drill.md` (R2)
@@ -45,7 +46,7 @@ on all of them):
 
 | Engine (as observed) | Widgets | CloudWatch metrics among them |
 |---|---|---|
-| RDS PostgreSQL 18.3 | 19 | 7 |
+| RDS PostgreSQL 18.3 | 19 | 8 |
 | RDS MySQL 8.4 and MariaDB | 23 | 11 |
 | Aurora MySQL 3.10 (reader) | 21 | about 16 |
 | Aurora PostgreSQL 17.9 (reader) | 18 | 3 |
@@ -82,39 +83,48 @@ on all of them):
    and bottom of its range, the time axis, and a coloured legend, one
    colour per series. Lines are drawn with Braille characters: each
    character cell holds a 2×4 grid of dots, so a chart 27 columns by
-   5 rows has 54×20 points, and several series can overlay. The load
-   chart's cursor shows as a column in every chart.
+   5 rows has 54×20 points, and several series can overlay. A cell has
+   one colour, so where series share a cell, the one later in the
+   legend colours it; exact values come from the full-size view (goal
+   5). The load chart's cursor shows as a column in every chart.
 4. **A fallback for fonts without Braille.** A setting draws each chart
-   with block characters instead: single-series widgets as filled bars,
-   multi-series ones one series at a time.
+   with block characters instead: a single-series widget as filled bars;
+   a multi-series one as its first series' bars, the legend saying
+   `1 of N`, with every series in its own row in the full-size view.
 5. **One chart in full.** Enter on a chart opens it full size, in the
    load chart's columns, with each series' value at the cursor, its
    minimum and its maximum.
 6. **Events, as the console lists them.** The Events tab lists the RDS
-   events in the load chart's window: time, severity, category and the
-   event's note, as the console's Events tab does. Nothing is marked on
+   events in the load chart's window: time, category and the event's
+   note. The console's Events tab also shows a severity, but
+   `DescribeEvents` returns none and the console's mapping from category
+   isn't documented, so cwdi leaves it out. Nothing is marked on
    the charts, as in the console. Enter on an event moves the load
    chart's cursor to its minute, so the load, top SQL and metrics show
    that moment; this one key goes beyond the console.
 7. **Fetched only while visible.** Telemetry's metrics and events are
-   fetched when Telemetry opens, on `r`, and when the range changes,
-   for the load chart's window and period (never finer than 1 minute
+   fetched when Telemetry opens, and on `r` and a range change while it
+   is on screen; a hidden panel whose data is out of date fetches again
+   when shown. They cover the load chart's window and period (never finer than 1 minute
    for CloudWatch's RDS metrics, which have no finer data). With
-   `--refresh`, auto-refresh fetches them again only while Telemetry is
-   the panel on screen; while it's hidden, nothing of it is fetched.
+   auto-refresh (`--refresh` or `a`), they are fetched again only while
+   Telemetry is the panel on screen; while it's hidden, nothing of it is
+   fetched.
    CloudWatch's `GetMetricData` is billed per metric requested (about
    $0.01 per 1,000 in us-east-1, 2026-12): one fetch of Aurora MySQL's
-   defaults, about 16 CloudWatch metrics, costs about $0.00016, and a
-   10-second auto-refresh for an hour about $0.06. Performance
+   defaults, about 16 CloudWatch metrics, costs about $0.00016, and the
+   fastest auto-refresh, every 30 seconds, about $0.02 an hour. Performance
    Insights' counters cost nothing extra. The help screen states how
    many CloudWatch metrics one fetch requests for the open instance.
-8. **Two new permissions, both optional.** `cloudwatch:GetMetricData`
-   and `rds:DescribeEvents` join the README's policy, but cwdi works
-   without them, as it does without `rds:DescribeDBClusters` today.
+8. **Three new permissions, all optional.** `cloudwatch:GetMetricData`,
+   `rds:DescribeEvents` and `pi:ListAvailableResourceMetrics` join the
+   README's policy, but cwdi works without them, as it does without
+   `rds:DescribeDBClusters` today.
    Without `cloudwatch:GetMetricData`, each CloudWatch widget says it
    needs that permission, and the Performance Insights widgets still
-   draw. Without `rds:DescribeEvents`, the Events tab says so. Neither
-   is a breaking change (`COMPATIBILITY.md`: a new feature's optional
+   draw. Without `rds:DescribeEvents`, the Events tab says so. Without
+   `pi:ListAvailableResourceMetrics`, cwdi goes by the engine table
+   (goal 10). None is a breaking change (`COMPATIBILITY.md`: a new feature's optional
    permission), so existing policies keep working.
 9. **Instances without Performance Insights.** Telemetry still opens:
    the CloudWatch widgets and the events draw for the chosen window, and
@@ -126,8 +136,14 @@ on all of them):
     counters the instance has (`pi:ListAvailableResourceMetrics`, once
     per instance per session; free and optional) and leaves out any
     widget series the instance lacks. Without that permission it goes by
-    the engine table alone. An engine or version not in the table uses
-    its family's widgets (a new MySQL version uses MySQL's).
+    the engine table alone, which names concrete series only; widgets
+    whose series depend on the instance (one per disk volume) are then
+    hidden. An engine or version not in the table uses its family's
+    widgets (a new MySQL version uses MySQL's).
+11. **The vCPU line without Enhanced Monitoring.** Performance Insights'
+    `os.general.numVCPUs` came without Enhanced Monitoring on every
+    engine observed, so the load chart asks for it on those instances
+    too, with EC2 kept as the fallback (ADR 0019).
 
 ### Non-goals
 
@@ -144,8 +160,8 @@ on all of them):
 - **Customising the dashboard** (Create widget, Reset dashboard): cwdi
   shows the defaults.
 - **Box-drawing lines** (`─╭╯`): solid, but 5 heights per chart against
-  Braille's 20, and overlapping series hide each other (compared on the
-  design canvas, 2026-12-28).
+  Braille's 20, and overlapping series hide each other (compared side by
+  side, 2026-12-28).
 - **Event marks on the time axis.** The list already gives each event's
   time, and the console marks nothing; marks would also crowd a long
   window (daily backups over 7 days). On the roadmap's "Decided later"
@@ -160,12 +176,14 @@ on all of them):
   Telemetry has two tabs, Metrics (with its widget count) and Events
   (with its event count): `tab`/`shift+tab` cycle the open panel's tabs,
   `8` opens Metrics and `9` Events from either panel, and `1`–`7`
-  return to Load analysis at that tab (ADR 0020). `↑↓`/`j k` move
+  return to Load analysis at that tab (ADR 0020); a hidden tab's number
+  does nothing, as in ADR 0018. `↑↓`/`j k` move
   between widgets in reading order or between events; `←→` stay the
   chart cursor.
 - [ ] **T2** Until Telemetry first opens on an instance, cwdi makes no
   CloudWatch, `DescribeEvents` or Telemetry Performance Insights call for
-  it. Switching back to Load analysis makes no call.
+  it. `m` back to Load analysis makes no call; `1`–`7` to another tab
+  makes D21's tab-change calls (T27).
 
 ### Metrics
 - [ ] **T3** Metrics shows the engine table's widgets for the instance's
@@ -175,7 +193,8 @@ on all of them):
 - [ ] **T4** Each widget is a Braille line chart: its title (a `cw` mark
   when any series comes from CloudWatch), y labels at the top, middle
   and bottom of its range in the widget's unit, the time axis, and a
-  legend with one colour per series. Widgets sit as many across as fit
+  legend with one colour per series; where series share a cell, the one
+  later in the legend colours it. Widgets sit as many across as fit
   at 36 columns each, at least one; the rest scroll.
 - [ ] **T5** Every widget covers the load chart's window at its period,
   and CloudWatch's at no finer than 60 s. The load chart's cursor shows
@@ -183,35 +202,38 @@ on all of them):
 - [ ] **T6** Enter on a widget opens it full size in the load chart's
   columns, with each series' value at the cursor, its minimum and its
   maximum for the window; Esc goes back to the grid.
-- [ ] **T7** With the block-character setting, each widget draws without
-  Braille: a single-series widget as filled bars, a multi-series one one
-  series at a time, the legend naming which.
+- [ ] **T7** With `--charts blocks`, each widget draws without Braille: a
+  single-series widget as filled bars, a multi-series one as its first
+  series' bars with `1 of N` in the legend; its full-size view shows
+  every series, one row of bars each.
 - [ ] **T8** A widget with no data in the window says `No data in this
   range`, as the console's does.
 - [ ] **T9** Before its first metrics fetch for an instance, cwdi calls
   `pi:ListAvailableResourceMetrics` once per session and leaves out any
   series the instance doesn't list; a widget left with none is hidden,
   and the widget count says so (`Metrics (18 of 19)`). Denied, cwdi goes
-  by the table alone.
+  by the table alone, hides the per-volume widgets, and doesn't ask
+  again for the session (as R2's D16); throttled or timed out, it uses
+  the table for this fetch and asks again on the next.
 
 ### Events
 - [ ] **T10** Events lists the RDS events for the instance in the load
   chart's window, oldest first: time (in the chart's time zone),
-  severity, category and the event's note, as the console's do.
-  Severity follows the console's mapping from category.
-- [ ] **T11** Enter on an event moves the load chart's cursor to its
-  minute; the top tables and the metrics follow the cursor as they do
+  category and the event's note.
+- [ ] **T11** Enter on an event moves the load chart's cursor to the bar
+  that contains its time; the top tables and the metrics follow the cursor as they do
   today.
 - [ ] **T12** No events in the window: `No events in this range`.
 
 ### Fetching and cost
-- [ ] **T13** Opening Telemetry, `r` and a range change fetch its
-  metrics and events: one `GetMetricData` call for all the open
+- [ ] **T13** Opening Telemetry, and `r` or a range change while it is on
+  screen, fetch its metrics and events (a hidden panel whose data is out
+  of date fetches when shown again): one `GetMetricData` call for all the open
   instance's CloudWatch series, one `DescribeEvents` call (more only if
   AWS pages them), and as few `GetResourceMetrics` calls as the API's
   per-request limit allows for its counters. A newer fetch cancels an
   older one and drops its results.
-- [ ] **T14** With `--refresh`, auto-refresh fetches Telemetry again only
+- [ ] **T14** Auto-refresh (`--refresh` or `a`) fetches Telemetry again only
   while it is the panel on screen; hidden, it makes none of T13's calls.
 - [ ] **T15** The help screen states how many CloudWatch metrics one
   fetch requests for the open instance, and that CloudWatch bills each.
@@ -232,12 +254,29 @@ on all of them):
   policy lists them, and the policy test checks it.
 
 ### The vCPU line
-- [ ] **T26** The load call asks Performance Insights for the vCPU count
-  on every instance, Enhanced Monitoring or not (ADR 0019). If AWS
-  rejects that name, cwdi repeats the call once without it, doesn't ask
-  again for that instance in the session, and falls back to EC2 as
-  ADR 0010 does; that one retry is the only time a view exceeds R1's
-  AC9.
+- [ ] **T26** The load call asks for `os.general.numVCPUs` whenever
+  `ProcessorFeatures` don't give the count, Enhanced Monitoring or not,
+  except on `db.serverless` (ADR 0019). If AWS rejects that name, cwdi
+  repeats the call once without it, doesn't ask again for that instance
+  in the session, and falls back to EC2 as ADR 0010 does. This retry,
+  at most once per instance per session, joins R1b's FB2 retry as an
+  exception to R2's D18.
+
+### Calls per event
+- [ ] **T27** R2's D21 table gains these rows; every other event makes
+  D21's calls, and while Telemetry is on screen the hidden top table
+  makes none of its own. Tests count them.
+
+  | Event | Calls |
+  |---|---|
+  | `m` or `8`/`9` to Telemetry, first time or out of date | T13's: counter list (first time per instance), `GetResourceMetrics` batches, one `GetMetricData`, `DescribeEvents` |
+  | `m` or `8`/`9` to Telemetry, up to date | none |
+  | `tab` between Metrics and Events | none |
+  | `m` back to Load analysis | none, or B14's top-table call if its data is out of date |
+  | `1`–`7` from Telemetry | D21's tab change |
+  | `r` or a range change, Telemetry on screen | the load call (B14) plus T13's |
+  | Cursor move or Enter on an event | none |
+
 
 ## 4. Interfaces
 
@@ -250,7 +289,7 @@ on all of them):
 | `1`–`7` | R2's tabs; from Telemetry, back to Load analysis at that tab |
 | `↑↓` / `j k` | move between widgets (reading order) or events |
 | `enter` | open a widget full size; on an event, move the cursor to its minute |
-| `esc` | leave a full-size widget, then unwind as ADR 0018 says |
+| `esc` | in Telemetry: leave a full-size widget, then hide the cursor, then go back to Load analysis; there, as ADR 0018 says |
 
 The key bar adds `m telemetry`; `8` and `9` appear only in `?`. Every
 existing key keeps its meaning, so R3 is non-breaking.
@@ -300,12 +339,12 @@ line saying what works without it.
   coarser one, and the full-size widget says which. RDS keeps events for
   14 days: a window older than that says `RDS keeps events for 14 days`
   instead of an empty list.
-- [ ] **T23** **Narrow terminals.** Below two widgets' width the grid is
-  one widget across; a title too long for the widget is shortened with
-  `…`, the full one shown in the full-size view.
+- [ ] **T23** **Narrow terminals.** A title too long for its widget is
+  shortened with `…`; the full-size view shows it whole.
 - [ ] **T24** **Many events.** The list holds every event in the window,
   paging `DescribeEvents` as AWS returns it, up to 1,000; past that it
-  says how many more there are and asks for a shorter range.
+  says `more than 1,000 events in this range` and asks for a shorter
+  one.
 - Calls use R1's timeouts and cancellation; none of them retries on its
   own beyond the SDK's standard retry.
 - An instance deleted mid-session: its calls fail as R1's do, and
@@ -325,12 +364,15 @@ credentials stay with the SDK, as in R1.
 
 | Threat (STRIDE) | Mitigation |
 |---|---|
-| **Elevation of privilege / tampering:** the new CloudWatch client, or a new RDS call, mutates the account | ADR 0009's allow-list refuses anything but the three new reads before signing (T19) |
+| **Elevation of privilege / tampering:** the new CloudWatch client, or a new RDS call, mutates the account | ADR 0009's allow-list refuses any call not on it before signing; R3 adds only three reads (T19) |
 | **Denial of service / cost:** fetching loops run up the bill or exhaust the account's `GetMetricData` quota, slowing other tools | No fetch until Telemetry opens, none while hidden, one CloudWatch call per fetch, a newer fetch cancels an older one (T2, T13, T14); the cost is stated (T15) |
 | **Tampering with the terminal:** an event note or metric label carries escape sequences | Sanitised as AC23 requires (T18) |
-| **Information disclosure:** event notes or metric values written to disk or logs | None written: Telemetry data stays in memory, as R1's production-readiness item 3 requires for SQL text |
+| **Information disclosure:** event notes or metric values written to disk or logs | None written: Telemetry data stays in memory (T28) |
 | **Denial of service:** values that break the renderer (NaN, infinities, negatives, a flat or empty series) crash or hang the view | **T25** below, with a fuzz test of the chart renderer (production-readiness item 9) |
 
+- [ ] **T28** Event notes and metric values never reach the logger,
+  error messages or disk, as R1's AC20 requires for SQL text; a test
+  with a hostile event fixture checks the log output.
 - [ ] **T25** The chart renderer draws any series, including NaN,
   infinities, negatives, one point, a flat line and none, without
   panicking, in bounded time, and within its box; a fuzz test covers it.
@@ -341,8 +383,25 @@ every call, and cwdi records nothing.
 ## 7. Open questions
 
 1. **`GetResourceMetrics`' per-request limit** on metric queries sets
-   how many calls one fetch makes (T13); the first milestone checks it
-   against AWS's documentation and a real call.
+   how many calls one fetch makes (T13); M2 checks it against AWS's
+   documentation and a real call, with the CPU widget's full series
+   list.
+
+## Milestones
+
+Each is one PR that says "Part of #51". Each updates the README, the
+user guide and the `?` box for its keys and flags, and keeps the
+call-count tests passing (R2's D18 and D21, T27).
+
+| | Milestone | Criteria | Depends on |
+|---|---|---|---|
+| M1 | **The vCPU line.** `os.general.numVCPUs` without the Enhanced Monitoring gate, the one retry, EC2 as fallback | T26; ADR 0019 | none |
+| M2 | **The AWS layer.** The CloudWatch client and the three new reads under ADR 0009's allow-list (an entry in its Amendments; the README policy); the engine table from Appendix A, with concrete series (the CPU list and `GetResourceMetrics`' per-request limit checked against AWS); batching; fixtures from real responses | T3, T9, T13, T19, T21, T22 and T24 at the AWS layer | none |
+| M3 | **The chart renderer.** Braille lines, shared cells, y labels and axis, the cursor column, block-character mode, the fuzz test | T4, T5 (drawing), T7, T25 | none |
+| M4 | **Telemetry and Metrics.** `m`, `8`/`9`, `tab`, the grid, the full-size view, `esc`'s order, no data, missing permissions, PI off, narrow terminals, fetching only while visible, the help screen's count, the calls per event | T1, T2, T5, T6, T8, T9, T13–T18, T20, T23, T27, T28 (metrics); ADR 0020 | M2, M3 |
+| M5 | **Events.** The list, Enter to move the cursor, no events, past 14 days, more than 1,000 | T10–T12, T16 (events), T22 and T24 (events), T27 (Enter), T28 (events) | M2, M4 |
+
+M1, M2 and M3 can run in parallel; M4 needs M2 and M3, and M5 needs M4.
 
 ## Appendix A: the console's default widgets, as observed
 
@@ -447,5 +506,5 @@ more [cw; the legend scrolled, to recount]; then MySQL's 15 and 17–21.
 Not observed: MariaDB beyond its first and last rows (the same as
 MySQL's), Aurora writers (the readers were opened), and a CPU legend
 in full (it scrolls; the first milestone reads the full series list from
-`ListAvailableResourceMetrics`).
+`ListAvailableResourceMetrics`, in M2).
 

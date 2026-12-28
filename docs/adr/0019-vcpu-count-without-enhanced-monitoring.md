@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-28
 - Deciders: @arinpro
-- Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), open question 1
+- Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), goal 11 and T26
 - Revisits: [ADR 0010](0010-vcpu-count-source.md)
 
 ## Context
@@ -101,7 +101,7 @@ every instance's first open, which takes one call more than D18 allows
 and breaks R3's T2. C was rejected because it keeps users without the
 EC2 permission on `unknown` when Performance Insights could answer. D
 was rejected because it drops a working fallback on evidence from seven
-instances.
+engines.
 
 ## Consequences
 - **Easier:** the vCPU line appears on nearly every provisioned instance

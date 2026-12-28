@@ -67,8 +67,10 @@ Option A.
 - The key bar adds `m telemetry`; `8` and `9` appear only in `?`.
 - As in every option: `↑↓`/`j k` move between widgets in reading order
   or between events, `←→` stay the chart cursor, `enter` opens a widget
-  full size or moves the cursor to an event, and `esc` first leaves a
-  full-size widget, then unwinds as ADR 0018 says.
+  full size or moves the cursor to an event. In Telemetry, `esc` leaves
+  a full-size widget, then hides the chart cursor, then goes back to
+  Load analysis, where it unwinds as ADR 0018 says; it never clears the
+  hidden panel's filter or scope.
 
 Every existing key keeps its meaning, so R3 stays non-breaking. B was
 rejected because a flat bar of nine tabs is unlike the console's two
