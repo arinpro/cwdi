@@ -246,7 +246,7 @@ func TestKnownVCPUs(t *testing.T) {
 	}{
 		{"customised Oracle class", Instance{Class: "db.r5.4xlarge.tpc2.mem4x", ProcessorVCPUs: 4}, 4, false},
 		{"Enhanced Monitoring on", Instance{Class: "db.r6g.large", MonitoringInterval: 60}, 0, true},
-		{"Enhanced Monitoring off", Instance{Class: "db.r6g.large"}, 0, false},
+		{"Enhanced Monitoring off asks the load too (ADR 0019)", Instance{Class: "db.r6g.large"}, 0, true},
 		{"ProcessorFeatures win over the load metric", Instance{ProcessorVCPUs: 8, MonitoringInterval: 60}, 8, false},
 		{"serverless is never known", Instance{Class: "db.serverless", MonitoringInterval: 60, ProcessorVCPUs: 4}, 0, false},
 	} {

@@ -139,10 +139,12 @@ func (v vcpus) lookUp(ctx context.Context, name string) (int, error) {
 	return n, nil
 }
 
-// KnownVCPUs returns ADR 0010's first two sources for i: the count its
-// ProcessorFeatures give (0 if none), and, when they give none, whether the
-// load call should ask for os.general.numVCPUs, which needs Enhanced
-// Monitoring on. A serverless instance has neither (spec AC8).
+// KnownVCPUs returns ADR 0010's first two sources for i, as ADR 0019
+// amends them: the count its ProcessorFeatures give (0 if none), and,
+// when they give none, whether the load call should ask Performance
+// Insights for os.general.numVCPUs, which it answers without Enhanced
+// Monitoring. A serverless instance has neither (spec AC8): its capacity
+// scales.
 func (i Instance) KnownVCPUs() (n int, askLoad bool) {
 	switch {
 	case i.Serverless():
@@ -150,7 +152,7 @@ func (i Instance) KnownVCPUs() (n int, askLoad bool) {
 	case i.ProcessorVCPUs > 0:
 		return i.ProcessorVCPUs, false
 	}
-	return 0, i.MonitoringInterval > 0
+	return 0, true
 }
 
 // Serverless reports whether i is Aurora Serverless v2, whose vCPU count

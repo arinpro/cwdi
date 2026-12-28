@@ -52,9 +52,14 @@ type LoadQuery struct {
 	// (spec F13).
 	Start, End time.Time
 	Period     time.Duration
-	// WithVCPUs adds os.general.numVCPUs to the same call (ADR 0010); use it
-	// only when Enhanced Monitoring is on.
+	// WithVCPUs adds os.general.numVCPUs to the same call (ADR 0010,
+	// ADR 0019), unless AWS rejected it for the instance this session.
 	WithVCPUs bool
+	// RetainedFrom is the oldest instant Performance Insights keeps for
+	// the instance, or zero: a rejection of a range starting before it may
+	// be the range's, so it doesn't retry without the counter (R3 spec
+	// T26).
+	RetainedFrom time.Time
 	// Slice is what the load is split by; zero is Waits (spec D1).
 	Slice Group
 	// Scope narrows the load to one row of a tab (spec D9, D11); the
@@ -216,7 +221,8 @@ type StatementsQuery struct {
 // Insights reads Performance Insights. Every method is at most one read
 // call, apart from FB2's retry in Top.
 type Insights interface {
-	// Load makes one GetResourceMetrics call (AC9).
+	// Load makes one GetResourceMetrics call (AC9), apart from R3 spec
+	// T26's retry without a rejected vCPU counter.
 	Load(ctx context.Context, q LoadQuery) (Load, error)
 	// Top makes one DescribeDimensionKeys call (AC9, AC10). On the SQL tab
 	// a refused statistic retries once without them (R1b FB2).
@@ -262,32 +268,49 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 		return Load{}, err
 	}
 	slice := q.Slice.slice()
-	queries := []pitypes.MetricQuery{
-		{Metric: awssdk.String(metricLoad), Filter: filter},
-		{Metric: awssdk.String(metricLoad), Filter: filter, GroupBy: &pitypes.DimensionGroup{Group: awssdk.String(slice.pi), Limit: awssdk.Int32(topWaits)}},
-	}
-	if q.WithVCPUs {
-		queries = append(queries, pitypes.MetricQuery{Metric: awssdk.String(metricVCPUs)})
-	}
-	var out *pi.GetResourceMetricsOutput
-	err = in.s.do(ctx, opLoad, func(ctx context.Context) error {
-		var err error
-		out, err = in.s.pi.GetResourceMetrics(ctx, &pi.GetResourceMetricsInput{
-			ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
-			StartTime: awssdk.Time(start), EndTime: awssdk.Time(end),
-			PeriodInSeconds: awssdk.Int32(periodSeconds(q.Period)),
-			// Point.Time is a period's start; the API defaults to its end.
-			PeriodAlignment: pitypes.PeriodAlignmentStartTime,
-			// No MaxResults: Performance Insights applies it to the points
-			// of each series, not to the series, and cuts them without a
-			// NextToken, so any cap would truncate windows past it.
-			MetricQueries: queries,
+	call := func(withVCPUs bool) (*pi.GetResourceMetricsOutput, error) {
+		queries := []pitypes.MetricQuery{
+			{Metric: awssdk.String(metricLoad), Filter: filter},
+			{Metric: awssdk.String(metricLoad), Filter: filter, GroupBy: &pitypes.DimensionGroup{Group: awssdk.String(slice.pi), Limit: awssdk.Int32(topWaits)}},
+		}
+		if withVCPUs {
+			queries = append(queries, pitypes.MetricQuery{Metric: awssdk.String(metricVCPUs)})
+		}
+		var out *pi.GetResourceMetricsOutput
+		err := in.s.do(ctx, opLoad, func(ctx context.Context) error {
+			var err error
+			out, err = in.s.pi.GetResourceMetrics(ctx, &pi.GetResourceMetricsInput{
+				ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
+				StartTime: awssdk.Time(start), EndTime: awssdk.Time(end),
+				PeriodInSeconds: awssdk.Int32(periodSeconds(q.Period)),
+				// Point.Time is a period's start; the API defaults to its end.
+				PeriodAlignment: pitypes.PeriodAlignmentStartTime,
+				// No MaxResults: Performance Insights applies it to the points
+				// of each series, not to the series, and cuts them without a
+				// NextToken, so any cap would truncate windows past it.
+				MetricQueries: queries,
+			})
+			return err
 		})
-		return err
-	})
+		return out, err
+	}
+	withVCPUs := q.WithVCPUs && !in.s.noVCPUCounter.has(q.ResourceID)
+	answered := q.ResourceID + "/" + slice.pi
+	out, err := call(withVCPUs)
+	if withVCPUs && invalidArgument(err) && in.vcpuRetry(q, answered) {
+		// T26: AWS's rejection doesn't name what it refused, so the counter
+		// is suspected only when nothing else in the call can be: its
+		// slice is Waits or answered here before, and its range is within
+		// retention. The instance isn't asked for it again this session,
+		// whatever the retry says, and the retry's answer is the one D17
+		// judges. EC2 gives the count instead (ADR 0019).
+		in.s.noVCPUCounter.add(q.ResourceID)
+		out, err = call(false)
+	}
 	if err != nil {
 		return Load{}, err
 	}
+	in.s.answeredSlices.add(answered)
 	if out.NextToken != nil {
 		// A chart missing some series or points would look right and be wrong.
 		return Load{}, &Error{Kind: KindOther, Op: opLoad, Code: "IncompleteResponse",
@@ -542,6 +565,15 @@ func Rejected(err error) bool {
 		return true
 	}
 	return invalidArgument(err)
+}
+
+// vcpuRetry reports whether a load call rejected while it asked for the
+// vCPU counter may be repeated without it (R3 spec T26): its slice is
+// Waits or has answered for the instance this session, by answered's key,
+// and its range starts within Performance Insights' retention.
+func (in insights) vcpuRetry(q LoadQuery, answered string) bool {
+	known := q.Slice.sliceGroup() == GroupWaits || in.s.answeredSlices.has(answered)
+	return known && !q.Start.Before(q.RetainedFrom)
 }
 
 // avg is a statistic's AdditionalMetrics name: ".avg" is the only

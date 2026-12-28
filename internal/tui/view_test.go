@@ -238,12 +238,15 @@ func TestVCPULineFromEachSource(t *testing.T) {
 		{name: "metric of 0 falls back to the class", change: func(i *aws.Instance) {
 			i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
 		}, loadVCPUs: pts(0), byClass: map[string]int{"db.r6g.large": 2}, want: "vCPU: 2", askLoad: true, classLookup: 1},
-		{name: "enhanced monitoring off asks the class", change: func(i *aws.Instance) {
+		{name: "enhanced monitoring off asks the load too (ADR 0019)", change: func(i *aws.Instance) {
 			i.ProcessorVCPUs = 0
-		}, byClass: map[string]int{"db.r6g.large": 2}, want: "vCPU: 2", classLookup: 1},
+		}, loadVCPUs: pts(nan, 8), want: "vCPU: 8", askLoad: true},
+		{name: "no counter in the load falls back to the class", change: func(i *aws.Instance) {
+			i.ProcessorVCPUs = 0
+		}, byClass: map[string]int{"db.r6g.large": 2}, want: "vCPU: 2", askLoad: true, classLookup: 1},
 		{name: "a class EC2 doesn't know", change: func(i *aws.Instance) {
 			i.ProcessorVCPUs = 0
-		}, want: "vCPU: unknown", classLookup: 1},
+		}, want: "vCPU: unknown", askLoad: true, classLookup: 1},
 		{name: "serverless is always unknown", change: func(i *aws.Instance) {
 			i.ProcessorVCPUs, i.Class, i.MonitoringInterval = 0, "db.serverless", 60
 		}, want: "vCPU: unknown"},
@@ -266,6 +269,16 @@ func TestVCPULineFromEachSource(t *testing.T) {
 				t.Errorf("Calls(ForClass) = %d, want %d", n, tc.classLookup)
 			}
 		})
+	}
+}
+
+func TestLoadQueryCarriesRetention(t *testing.T) {
+	i := viewInst()
+	i.Retention = 7 * 24 * time.Hour
+	f := fakeWith(i)
+	open(t, f)
+	if got, want := f.LastLoadQuery().RetainedFrom, testNow.Add(-7*24*time.Hour); !got.Equal(want) {
+		t.Errorf("load query RetainedFrom = %v, want %v: now less the instance's retention (R3 spec T26)", got, want)
 	}
 }
 

@@ -309,7 +309,8 @@ func (m *Model) fetchLoad(b timerange.Bounds) tea.Cmd {
 	v := &m.view
 	v.sliceProbe = false
 	insights := m.cfg.Insights
-	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, WithVCPUs: v.askedLoad, Slice: wire(v.slice), Scope: v.scope.query()}
+	lq := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, WithVCPUs: v.askedLoad, Slice: wire(v.slice), Scope: v.scope.query(),
+		RetainedFrom: m.cfg.Now().Add(-m.retention())} // T26 retries only within it
 	var cmd tea.Cmd
 	v.load.id, cmd = m.fetch(func(ctx context.Context) tea.Msg {
 		l, err := insights.Load(ctx, lq)
@@ -383,7 +384,7 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			v.vcpus, v.vcpuErr = n, nil
 			return nil
 		}
-		// No count from Enhanced Monitoring, 0 being absent, or no answer
+		// No count from Performance Insights, 0 being absent, or no answer
 		// at all: the class is the next source (ADR 0010).
 		return m.lookUpVCPUs()
 	case topResult:
