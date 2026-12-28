@@ -40,6 +40,10 @@ type CounterList struct {
 	// Denied is true when AWS denied the list, now or earlier in the
 	// session: the per-volume widgets say the permission is missing.
 	Denied bool
+	// Err is why the list couldn't be read when it wasn't denied, such as
+	// throttling, so the per-volume widgets can name it (R3 spec T20);
+	// nil otherwise. The list is asked for again on the next call.
+	Err error
 }
 
 // CountersQuery asks for the Performance Insights series of widgets, as
@@ -113,7 +117,7 @@ func (in insights) CounterList(ctx context.Context, q CounterListQuery) CounterL
 				in.s.counterListDenied.add(q.ResourceID)
 				return CounterList{ByTable: true, Denied: true}
 			}
-			return CounterList{ByTable: true}
+			return CounterList{ByTable: true, Err: err}
 		}
 		for _, m := range out.Metrics {
 			names[awssdk.ToString(m.Metric)] = true
