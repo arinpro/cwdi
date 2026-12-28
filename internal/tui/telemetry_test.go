@@ -650,3 +650,19 @@ func TestShortTerminalKeepsWidgetAxisAndLegend(t *testing.T) {
 		t.Errorf("80×24 Telemetry, want each widget's axis and legend in the box:\n%s", v)
 	}
 }
+
+func TestFreshnessDatesWhatTelemetryShows(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.clockAt(20 * time.Second)
+	d.key("r") // the chart and Telemetry now; the hidden table stays 20s old
+	d.send(clockMsg{})
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "● 0s ago") {
+		t.Errorf("key bar %q after r on Telemetry, want ● 0s ago: the hidden table's age isn't on screen", bar)
+	}
+	d.clockAt(50 * time.Second)
+	d.key("m") // back: the table catches up, so the oldest is the chart's
+	d.send(clockMsg{})
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "● 30s ago") {
+		t.Errorf("key bar %q back on Load analysis, want ● 30s ago", bar)
+	}
+}

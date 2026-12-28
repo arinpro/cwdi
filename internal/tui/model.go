@@ -686,13 +686,20 @@ func (m *Model) freshness(short bool, ago func(time.Duration) string) string {
 	if m.screen != screenInstance || !v.inst.PIEnabled {
 		return ""
 	}
-	var oldest time.Time
-	var failed error
-	for _, p := range []struct {
+	type shown struct {
 		have bool
 		at   time.Time
 		err  error
-	}{{v.load.have, v.load.fetched, v.load.err}, {v.top.have, v.top.fetched, v.top.err}} {
+	}
+	// The panels on screen: the chart, and the table or Telemetry's two
+	// sources, whichever is under it (R3 spec T1).
+	panels := []shown{{v.load.have, v.load.fetched, v.load.err}, {v.top.have, v.top.fetched, v.top.err}}
+	if v.telemetry {
+		panels = []shown{{v.load.have, v.load.fetched, v.load.err}, {v.cw.have, v.cw.fetched, v.cw.err}, {v.pi.have, v.pi.fetched, v.pi.err}}
+	}
+	var oldest time.Time
+	var failed error
+	for _, p := range panels {
 		if !p.have {
 			continue
 		}
