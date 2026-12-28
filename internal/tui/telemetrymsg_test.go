@@ -87,6 +87,9 @@ func TestListThrottledNamesCause(t *testing.T) {
 	if got := specFor(t, d, "EBS IO read operations by volume").Note; got != throttled {
 		t.Errorf("a per-volume widget says %q after a throttled list, want %q (T9, T20)", got, throttled)
 	}
+	if n := len(specFor(t, d, "EBS IO read operations by volume").Series); n != 0 {
+		t.Errorf("a per-volume widget has %d series after a throttled list, want none this fetch (T9)", n)
+	}
 }
 
 func TestCloudWatchDeniedReplacesItsSeriesOnly(t *testing.T) {
@@ -125,14 +128,25 @@ func TestRejectedBatchSaysNotAvailable(t *testing.T) {
 }
 
 func TestOneSourceFailsOtherDraws(t *testing.T) {
-	d, _ := openTelemetryWith(t, func(f *awstest.Fake) {
-		f.Errs = map[string]error{"Counters": throttledPI}
-	})
-	if got := specFor(t, d, "CPU Utilization").Note; got != throttled {
-		t.Errorf("CPU Utilization says %q with Performance Insights throttled, want %q (T20)", got, throttled)
-	}
-	if s := specFor(t, d, "Free Memory"); s.Note != "" || !hasPoint(s) {
-		t.Errorf("Free Memory = note %q; want CloudWatch drawn while Performance Insights fails", s.Note)
+	for _, tc := range []struct {
+		method          string
+		err             error
+		failed, drawing string
+	}{
+		{"Counters", throttledPI, "CPU Utilization", "Free Memory"},
+		{"Metrics", throttledCW, "Free Memory", "CPU Utilization"},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			d, _ := openTelemetryWith(t, func(f *awstest.Fake) {
+				f.Errs = map[string]error{tc.method: tc.err}
+			})
+			if got := specFor(t, d, tc.failed).Note; got != throttled {
+				t.Errorf("%s says %q with its source throttled on the first fetch, want %q (T20)", tc.failed, got, throttled)
+			}
+			if s := specFor(t, d, tc.drawing); s.Note != "" || !hasPoint(s) {
+				t.Errorf("%s = note %q; want the other source drawn", tc.drawing, s.Note)
+			}
+		})
 	}
 }
 
@@ -161,9 +175,20 @@ func TestThrottledSourceKeepsDataMarkedStale(t *testing.T) {
 
 func TestNoNoteWhileFetching(t *testing.T) {
 	d, _ := openTelemetry(t)
-	d.m.view.pi.id = 7 // a fetch in flight: its data may yet come
-	if got := specFor(t, d, "Deadlocks").Note; got != "" {
-		t.Errorf("Deadlocks says %q while Performance Insights is fetching, want no note yet", got)
+	v := &d.m.view
+	for _, tc := range []struct {
+		state string
+		set   func()
+	}{
+		{"Performance Insights fetching", func() { v.pi.id = 7 }},
+		{"CloudWatch fetching", func() { v.cw.id = 7 }},
+		{"no fetch asked yet", func() { v.metricsAsked = false }},
+	} {
+		v.pi.id, v.cw.id, v.metricsAsked = noFetch, noFetch, true
+		tc.set()
+		if got := specFor(t, d, "Deadlocks").Note; got != "" {
+			t.Errorf("Deadlocks says %q with %s, want no note yet: its data may yet come", got, tc.state)
+		}
 	}
 }
 
@@ -194,7 +219,7 @@ func TestPIOffOffersTelemetry(t *testing.T) {
 	if v := d.view(); !telemetryOn(d) || !strings.Contains(v, piOffText) {
 		t.Errorf("after m, want Telemetry under the PI-off note:\n%s", v)
 	}
-	for _, offer := range []string{"r/a refresh/auto", "t range", "0s ago"} {
+	for _, offer := range []string{"m hide telemetry", "r/a refresh/auto", "t range", "0s ago"} {
 		if v := plain(d.view()); !strings.Contains(v, offer) {
 			t.Errorf("PI-off Telemetry's key bar lacks %q:\n%s", offer, v)
 		}
@@ -236,10 +261,44 @@ func TestPIOffTelemetryFetchesCloudWatchOnly(t *testing.T) {
 	}
 	before = calls(f)
 	d.key("m")
+	d.key("m")
+	wantCalls(t, "hiding and reopening up to date", made(f, before), map[string]int{})
+	before = calls(f)
+	d.key("m")
 	tickDue(d)
 	d.settleAll()
 	d.key("r")
 	wantCalls(t, "a tick and r with Telemetry hidden", made(f, before), map[string]int{})
+	before = calls(f)
+	d.key("m")
+	wantCalls(t, "reopening after a hidden tick", made(f, before), map[string]int{"Metrics": 1})
+	// Each reopening starts a chain of ticks and voids the last: a tick
+	// of an older chain makes no call.
+	old := d.m.view.gen
+	d.key("m")
+	d.key("m")
+	before = calls(f)
+	d.send(refreshTickMsg{gen: old})
+	d.settleAll()
+	wantCalls(t, "a tick of a chain since replaced", made(f, before), map[string]int{})
+}
+
+func TestPIOffTelemetryRangePickerAndRefusal(t *testing.T) {
+	d, f := openPIOff(t, func(*Config) {})
+	d.key("m")
+	d.key("t")
+	if d.m.view.picker == nil || !strings.Contains(plain(d.view()), "Relative") {
+		t.Fatalf("t on PI-off Telemetry, want the range picker drawn:\n%s", plain(d.view()))
+	}
+	d.key("esc")
+	before := calls(f)
+	// Wholly before the 7 days kept: refused before any call (B6).
+	d.run(d.m.applyRange(timerange.Fixed(testNow.Add(-9*day), testNow.Add(-8*day))))
+	d.settleAll()
+	if v := d.view(); !strings.Contains(v, retentionMsg) {
+		t.Errorf("view lacks the refused range's message:\n%s", v)
+	}
+	wantCalls(t, "a range past retention on PI-off Telemetry", made(f, before), map[string]int{})
 }
 
 func TestPIOffSeriesSayPIOff(t *testing.T) {
@@ -300,6 +359,9 @@ func TestMetricValuesNeverInErrorsOrNotices(t *testing.T) {
 				t.Fatal("the sentinel isn't in the widgets' data, so the test can't see it leak")
 			}
 			f.Errs = map[string]error{method: throttledPI}
+			if method == "Metrics" {
+				f.Errs[method] = throttledCW
+			}
 			d.key("r")
 			v := &d.m.view
 			texts := []string{d.m.flash.text, errorText(v.cw.err), errorText(v.pi.err), d.m.freshness(false, ago)}
@@ -320,5 +382,38 @@ func TestMetricValuesNeverInErrorsOrNotices(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRejectedBatchKeepsSeriesThatAnswered(t *testing.T) {
+	// A widget split over two batches, only one refused: the series the
+	// other batch answered still draw (T21 names the refused batch's).
+	d, _ := openTelemetryWith(t, func(f *awstest.Fake) {
+		f.CountersResult.Rejected = []int{0} // CPU Utilization
+	})
+	s := specFor(t, d, "CPU Utilization")
+	for _, se := range s.Series {
+		answered := se.Label == "os.cpuUtilization.user"
+		switch {
+		case answered && (se.Note != "" || !slices.ContainsFunc(se.Values, func(v float64) bool { return !math.IsNaN(v) })):
+			t.Errorf("%s = note %q; want the series AWS answered drawn", se.Label, se.Note)
+		case !answered && se.Note != rejectedNote:
+			t.Errorf("%s says %q, want %q", se.Label, se.Note, rejectedNote)
+		}
+	}
+	if s.Note != "" {
+		t.Errorf("widget note %q, want none: one series draws", s.Note)
+	}
+}
+
+func TestCloudWatchDeniedOnRefreshClaimsNoStaleData(t *testing.T) {
+	d, f := openTelemetry(t)
+	f.Errs = map[string]error{"Metrics": deniedCW}
+	d.key("r")
+	if got := specFor(t, d, "Free Memory").Note; got != cwDeniedNote {
+		t.Errorf("Free Memory says %q after a denied refresh, want %q (T16)", got, cwDeniedNote)
+	}
+	if v := plain(d.view()); strings.Contains(v, "CloudWatch: ") {
+		t.Errorf("view says CloudWatch's data is kept while its widgets show the denial:\n%s", v)
 	}
 }

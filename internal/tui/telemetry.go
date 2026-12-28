@@ -239,11 +239,14 @@ func (m *Model) telemetryPanel(n int) []string {
 		err  error
 		have bool
 		at   time.Time
+		// dropped: the failure replaces the data, as CloudWatch's denial
+		// does in its widgets (T16), so nothing stale is drawn to mark.
+		dropped bool
 	}{
-		{"CloudWatch", v.cw.err, v.cw.have, v.cw.fetched},
-		{"Performance Insights", v.pi.err, v.pi.have, v.pi.fetched},
+		{"CloudWatch", v.cw.err, v.cw.have, v.cw.fetched, isKind(v.cw.err, aws.KindDenied)},
+		{"Performance Insights", v.pi.err, v.pi.have, v.pi.fetched, false},
 	} {
-		if src.err != nil && src.have {
+		if src.err != nil && src.have && !src.dropped {
 			out = append(out, m.st.panelStatus(src.err, true, src.at.Format("15:04:05"), src.name+": "+errorText(src.err)))
 		}
 	}
@@ -286,6 +289,8 @@ func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 	for _, s := range v.cw.data.Series {
 		cw[s.Metric] = s.Points
 	}
+	// The table, to tell a per-volume widget the list left empty: Expand
+	// keeps each of the table's widgets at its index, so ws[i] is table[i].
 	table := aws.WidgetsFor(v.inst.Engine)
 	rejected := map[int]bool{}
 	for _, i := range v.pi.data.counters.Rejected {
@@ -326,7 +331,7 @@ func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 
 // seriesNote says why series s draws nothing, or "" when it has data to
 // draw or is still to come: in the spec's order, its batch rejected
-// (T21), Performance Insights off (T17), CloudWatch denied (T16), or its
+// with no points of its own (T21), Performance Insights off (T17), CloudWatch denied (T16), or its
 // source's failure with no earlier data to keep (T20).
 func (m *Model) seriesNote(s aws.SeriesSpec, rejected bool) string {
 	v := &m.view
@@ -340,7 +345,9 @@ func (m *Model) seriesNote(s aws.SeriesSpec, rejected bool) string {
 		return ""
 	}
 	switch {
-	case rejected:
+	case rejected && !anyPoint(v.pi.data.counters.Series[s.Name+"."+s.Stat]):
+		// Only the refused batch's series: a widget split over batches
+		// keeps those another answered.
 		return rejectedNote
 	case !v.inst.PIEnabled:
 		return piOffNote
