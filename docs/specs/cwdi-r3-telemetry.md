@@ -9,9 +9,6 @@
 - ADRs: ADR 0019 (vCPU count source, revisiting ADR 0010), ADR 0020
   (Telemetry keys); amends ADR 0009's allow-list (T19)
 
-This draft records the decisions made so far. Sections marked
-*Pending* are still being discussed, one question at a time.
-
 ## 1. Problem and users
 
 The users are R1's: engineers and DBAs who already have AWS credentials
@@ -326,6 +323,12 @@ every call, and cwdi records nothing.
 
 ## 7. Open questions
 
-1. **ADR 0010:** the OS counters, `os.general.numVCPUs` included, came
-   without Enhanced Monitoring on every engine observed. Whether cwdi
-   stops calling EC2 for the vCPU count is an ADR decision.
+1. **The vCPU count (ADR 0019).** `os.general.numVCPUs` came without
+   Enhanced Monitoring on every engine observed, against ADR 0010's
+   premise. Whether cwdi asks Performance Insights for it on every
+   instance, and keeps EC2's `DescribeInstanceTypes` as the fallback or
+   drops it, is ADR 0019's decision.
+2. **The switch key (ADR 0020).**
+3. **`GetResourceMetrics`' per-request limit** on metric queries sets
+   how many calls one fetch makes (T13); the first milestone checks it
+   against AWS's documentation and a real call.
