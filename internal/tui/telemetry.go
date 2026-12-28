@@ -331,8 +331,9 @@ func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 
 // seriesNote says why series s draws nothing, or "" when it has data to
 // draw or is still to come: in the spec's order, its batch rejected
-// with no points of its own (T21), Performance Insights off (T17), CloudWatch denied (T16), or its
-// source's failure with no earlier data to keep (T20).
+// with no points of its own (T21), Performance Insights off (T17),
+// CloudWatch denied (T16), or its source's failure with no earlier data
+// to keep (T20).
 func (m *Model) seriesNote(s aws.SeriesSpec, rejected bool) string {
 	v := &m.view
 	if s.Source == aws.SourceCloudWatch {
@@ -345,9 +346,9 @@ func (m *Model) seriesNote(s aws.SeriesSpec, rejected bool) string {
 		return ""
 	}
 	switch {
-	case rejected && !anyPoint(v.pi.data.counters.Series[s.Name+"."+s.Stat]):
+	case rejected && !answered(v.pi.data.counters, s):
 		// Only the refused batch's series: a widget split over batches
-		// keeps those another answered.
+		// keeps those another answered, idle ones included.
 		return rejectedNote
 	case !v.inst.PIEnabled:
 		return piOffNote
@@ -355,6 +356,13 @@ func (m *Model) seriesNote(s aws.SeriesSpec, rejected bool) string {
 		return errorText(v.pi.err)
 	}
 	return ""
+}
+
+// answered reports whether c holds s, points or not: AWS returns every
+// series of a batch it answered, an idle one with only missing points.
+func answered(c aws.Counters, s aws.SeriesSpec) bool {
+	_, ok := c.Series[s.Name+"."+s.Stat]
+	return ok
 }
 
 // widgetNote says why a widget whose series are series draws nothing:

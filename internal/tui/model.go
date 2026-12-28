@@ -707,7 +707,10 @@ func (m *Model) freshness(short bool, ago func(time.Duration) string) string {
 	panels := []shown{{v.load.have, v.load.fetched, v.load.err}, {v.top.have, v.top.fetched, v.top.err}}
 	// With Performance Insights off, only CloudWatch has data (T17).
 	if v.telemetry {
-		panels = []shown{{v.load.have, v.load.fetched, v.load.err}, {v.cw.have, v.cw.fetched, v.cw.err}, {v.pi.have, v.pi.fetched, v.pi.err}}
+		// A CloudWatch denial drops its data from the widgets (T16), so
+		// none of it is on screen to be old.
+		cwKept := v.cw.have && !isKind(v.cw.err, aws.KindDenied)
+		panels = []shown{{v.load.have, v.load.fetched, v.load.err}, {cwKept, v.cw.fetched, v.cw.err}, {v.pi.have, v.pi.fetched, v.pi.err}}
 	}
 	var oldest time.Time
 	var failed error

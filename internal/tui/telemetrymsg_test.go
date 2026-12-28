@@ -417,3 +417,27 @@ func TestCloudWatchDeniedOnRefreshClaimsNoStaleData(t *testing.T) {
 		t.Errorf("view says CloudWatch's data is kept while its widgets show the denial:\n%s", v)
 	}
 }
+
+func TestRejectedBatchKeepsIdleAnsweredSeries(t *testing.T) {
+	// A series the answered batch returned with no points (idle all
+	// window) is answered, not rejected: it draws nothing, unnamed.
+	d, _ := openTelemetryWith(t, func(f *awstest.Fake) {
+		f.CountersResult.Rejected = []int{0} // CPU Utilization
+		f.CountersResult.Series["os.cpuUtilization.nice.avg"] = []aws.Point{{Time: testNow.Add(-time.Minute), Missing: true}}
+	})
+	for _, se := range specFor(t, d, "CPU Utilization").Series {
+		if se.Label == "os.cpuUtilization.nice" && se.Note != "" {
+			t.Errorf("an idle series AWS answered says %q, want no note (T21 names only the refused batch's)", se.Note)
+		}
+	}
+}
+
+func TestCloudWatchDeniedKeyBarClaimsNoKeptData(t *testing.T) {
+	d, f := openPIOff(t, func(*Config) {})
+	d.key("m")
+	f.Errs = map[string]error{"Metrics": deniedCW}
+	d.key("r")
+	if bar := line(d.view(), "quit"); strings.Contains(plain(bar), "old") {
+		t.Errorf("key bar %q claims CloudWatch's data is kept, but its widgets show the denial (T16)", plain(bar))
+	}
+}
