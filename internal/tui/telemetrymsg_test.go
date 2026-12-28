@@ -182,9 +182,9 @@ func TestNoNoteWhileFetching(t *testing.T) {
 	}{
 		{"Performance Insights fetching", func() { v.pi.id = 7 }},
 		{"CloudWatch fetching", func() { v.cw.id = 7 }},
-		{"no fetch asked yet", func() { v.metricsAsked = false }},
+		{"no fetch asked yet", func() { v.telAsked = false }},
 	} {
-		v.pi.id, v.cw.id, v.metricsAsked = noFetch, noFetch, true
+		v.pi.id, v.cw.id, v.telAsked = noFetch, noFetch, true
 		tc.set()
 		if got := specFor(t, d, "Deadlocks").Note; got != "" {
 			t.Errorf("Deadlocks says %q with %s, want no note yet: its data may yet come", got, tc.state)
@@ -239,11 +239,11 @@ func TestPIOffOffersTelemetry(t *testing.T) {
 	}
 }
 
-func TestPIOffTelemetryFetchesCloudWatchOnly(t *testing.T) {
+func TestPIOffTelemetryFetchesCloudWatchAndEvents(t *testing.T) {
 	d, f := openPIOff(t, func(c *Config) { c.Refresh = time.Minute })
 	before := calls(f)
 	d.key("m")
-	wantCalls(t, "m on a PI-off view", made(f, before), map[string]int{"Metrics": 1})
+	wantCalls(t, "m on a PI-off view", made(f, before), map[string]int{"Metrics": 1, "Events": 1})
 	if d.m.view.nextAt.IsZero() {
 		t.Error("no auto-refresh scheduled with --refresh, want Telemetry's ticks (T14)")
 	}
@@ -257,7 +257,7 @@ func TestPIOffTelemetryFetchesCloudWatchOnly(t *testing.T) {
 	} {
 		before := calls(f)
 		tc.do()
-		wantCalls(t, tc.event+" on PI-off Telemetry", made(f, before), map[string]int{"Metrics": 1})
+		wantCalls(t, tc.event+" on PI-off Telemetry", made(f, before), map[string]int{"Metrics": 1, "Events": 1})
 	}
 	before = calls(f)
 	d.key("m")
@@ -271,7 +271,7 @@ func TestPIOffTelemetryFetchesCloudWatchOnly(t *testing.T) {
 	wantCalls(t, "a tick and r with Telemetry hidden", made(f, before), map[string]int{})
 	before = calls(f)
 	d.key("m")
-	wantCalls(t, "reopening after a hidden tick", made(f, before), map[string]int{"Metrics": 1})
+	wantCalls(t, "reopening after a hidden tick", made(f, before), map[string]int{"Metrics": 1, "Events": 1})
 	// Each reopening starts a chain of ticks and voids the last: a tick
 	// of an older chain makes no call.
 	old := d.m.view.gen
@@ -318,7 +318,7 @@ func TestPIOffTelemetryKeysOff(t *testing.T) {
 	d, f := openPIOff(t, func(*Config) {})
 	d.key("m")
 	before, view := calls(f), d.view()
-	for _, k := range []string{"left", "right", "w", "W", "1", "2", "space", "s", "/", "+", "y", "g", "G", "tab"} {
+	for _, k := range []string{"left", "right", "w", "W", "1", "2", "space", "s", "/", "+", "y", "g", "G"} {
 		d.key(k)
 		if v := d.view(); v != view {
 			t.Errorf("%s changed the PI-off Telemetry view, want it to do nothing:\n%s", k, v)
@@ -326,6 +326,11 @@ func TestPIOffTelemetryKeysOff(t *testing.T) {
 		}
 	}
 	wantCalls(t, "chart and table keys on PI-off Telemetry", made(f, before), map[string]int{})
+	d.key("tab")
+	if !d.m.view.onEvents {
+		t.Errorf("tab on PI-off Telemetry, want its Events tab (T1, T17)")
+	}
+	wantCalls(t, "tab on PI-off Telemetry", made(f, before), map[string]int{})
 }
 
 func TestPIOffBackToNote(t *testing.T) {

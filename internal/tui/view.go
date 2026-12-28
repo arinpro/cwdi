@@ -51,10 +51,7 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 	case key.Matches(msg, m.keys.Telemetry):
 		return m.switchPanel(!m.view.telemetry)
 	case key.Matches(msg, m.keys.PanelTab):
-		if msg.Code == '8' {
-			return m.switchPanel(true)
-		}
-		return nil // 9 is Events, from M5 (#62)
+		return m.openTelemetryTab(msg.Code == '9') // 8 Metrics, 9 Events
 	case key.Matches(msg, m.keys.Return) && m.view.cursorOn:
 		// The chart's cursor goes first, then a kept filter (B18).
 		m.view.cursorOn = false
