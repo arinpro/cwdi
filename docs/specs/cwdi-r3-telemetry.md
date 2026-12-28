@@ -199,17 +199,17 @@ on all of them):
   it. Leaving Telemetry makes the calls T27 gives.
 
 ### Metrics
-- [ ] **T3** Metrics shows the engine table's widgets for the instance's
+- [x] **T3** Metrics shows the engine table's widgets for the instance's
   engine (§4), in its order, each with the table's title, series and
   sources. An engine or version not in the table uses its family's
   widgets.
-- [ ] **T4** Each widget is a Braille line chart: its title (a `cw` mark
+- [x] **T4** Each widget is a Braille line chart: its title (a `cw` mark
   when any series comes from CloudWatch), y labels at the top, middle
   and bottom of its range in the widget's unit, the time axis, and a
   legend with one colour per series; where series share a cell, the one
   later in the legend colours it. Widgets sit as many across as fit
   at 36 columns each, at least one; the rest scroll.
-- [ ] **T5** Every widget covers the load chart's window at its period,
+- [x] **T5** Every widget covers the load chart's window at its period,
   and CloudWatch's at no finer than 60 s. The load chart's cursor shows
   as one highlighted column in every widget, at the same time.
 - [ ] **T6** Enter on a widget opens it full size in the load chart's
