@@ -299,7 +299,30 @@ line saying what works without it.
 
 ## 6. Threat model
 
-*Pending.*
+**Assets.** The AWS account's resources, which cwdi must never change;
+the account's bill (CloudWatch charges per metric requested) and its
+shared API quotas; what the user's terminal shows; and the data on these
+screens (event notes can name hosts, users and parameter groups).
+
+**Entry points and trust boundaries.** Responses from Performance
+Insights, CloudWatch and RDS events are untrusted text and numbers. The
+`--charts` flag and keys come from the user, who is trusted. AWS
+credentials stay with the SDK, as in R1.
+
+| Threat (STRIDE) | Mitigation |
+|---|---|
+| **Elevation of privilege / tampering:** the new CloudWatch client, or a new RDS call, mutates the account | ADR 0009's allow-list refuses anything but the three new reads before signing (T19) |
+| **Denial of service / cost:** fetching loops run up the bill or exhaust the account's `GetMetricData` quota, slowing other tools | No fetch until Telemetry opens, none while hidden, one CloudWatch call per fetch, a newer fetch cancels an older one (T2, T13, T14); the cost is stated (T15) |
+| **Tampering with the terminal:** an event note or metric label carries escape sequences | Sanitised as AC23 requires (T18) |
+| **Information disclosure:** event notes or metric values written to disk or logs | None written: Telemetry data stays in memory, as R1's production-readiness item 3 requires for SQL text |
+| **Denial of service:** values that break the renderer (NaN, infinities, negatives, a flat or empty series) crash or hang the view | **T25** below, with a fuzz test of the chart renderer (production-readiness item 9) |
+
+- [ ] **T25** The chart renderer draws any series, including NaN,
+  infinities, negatives, one point, a flat line and none, without
+  panicking, in bounded time, and within its box; a fuzz test covers it.
+
+Spoofing and repudiation add nothing beyond R1: the SDK authenticates
+every call, and cwdi records nothing.
 
 ## 7. Open questions
 
