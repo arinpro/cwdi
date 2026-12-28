@@ -1,12 +1,15 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/arinpro/cwdi/internal/aws"
 )
 
 // helpGroup is one heading of the ? help and its keys.
@@ -71,9 +74,30 @@ func (m *Model) helpBox() []string {
 		}
 		body = append(body, l+strings.Repeat(" ", max(0, col-lipgloss.Width(l)))+r)
 	}
+	if m.screen == screenInstance {
+		// What Telemetry costs, on the open instance (R3 spec T15).
+		n := len(cloudWatchMetrics(aws.WidgetsFor(m.view.inst.Engine)))
+		if text := cloudWatchCountText(n); text != "" {
+			for _, l := range strings.Split(ansi.Wrap(text, width-4, ""), "\n") {
+				body = append(body, m.st.dim.Render(l))
+			}
+		}
+	}
 	body = append(body, m.st.dim.Render("esc or ? closes"))
 	title := lipgloss.NewStyle().Bold(true).Render("Keys")
 	return m.st.box(width, min(len(body)+2, m.height), title, m.st.dim.Render(m.screenName()), body, true)
+}
+
+// cloudWatchCountText says how many metrics one Telemetry fetch asks
+// CloudWatch for, which bills each (T15); "" for none.
+func cloudWatchCountText(n int) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "Telemetry asks CloudWatch for 1 metric a fetch; CloudWatch bills each."
+	}
+	return fmt.Sprintf("Telemetry asks CloudWatch for %d metrics a fetch; CloudWatch bills each.", n)
 }
 
 // helpColumn lays out groups one under another, each key in the accent

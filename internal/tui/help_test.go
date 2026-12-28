@@ -134,3 +134,33 @@ func TestOverlayClosesTheLeftSidesStyle(t *testing.T) {
 		t.Errorf("overlay text = %q", plain(got))
 	}
 }
+
+func TestHelpStatesCloudWatchCount(t *testing.T) {
+	const line = "Telemetry asks CloudWatch for 8 metrics a fetch; CloudWatch bills each."
+	d := open(t, telemetryFake()) // PostgreSQL: 8 CloudWatch metrics
+	d.key("?")
+	if v := strings.Join(strings.Fields(strings.ReplaceAll(plain(d.view()), "│", " ")), " "); !strings.Contains(v, line) {
+		t.Errorf("? on an instance, want %q (R3 spec T15):\n%s", line, plain(d.view()))
+	}
+	d.key("?")
+	d.key("esc") // back to the list, the instance seen before
+	if d.m.screen != screenList {
+		t.Fatalf("esc from the instance, screen %v, want the list", d.m.screen)
+	}
+	d.key("?")
+	if v := plain(d.view()); strings.Contains(v, "CloudWatch") {
+		t.Errorf("? on the list names a CloudWatch count, want none: no instance is open:\n%s", v)
+	}
+}
+
+func TestCloudWatchCountText(t *testing.T) {
+	for n, want := range map[int]string{
+		0: "",
+		1: "Telemetry asks CloudWatch for 1 metric a fetch; CloudWatch bills each.",
+		3: "Telemetry asks CloudWatch for 3 metrics a fetch; CloudWatch bills each.",
+	} {
+		if got := cloudWatchCountText(n); got != want {
+			t.Errorf("cloudWatchCountText(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
