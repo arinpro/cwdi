@@ -122,6 +122,12 @@ type viewState struct {
 	topStale                   bool
 	// widget is the selected Metrics widget, in reading order.
 	widget int
+	// full says the selected widget is open full size (R3 spec T6). In
+	// blocks, fullTop is its first series drawn, and fullRoom how many
+	// the last frame had room for, which ↑↓ scroll by, as the SQL
+	// detail's room.
+	full              bool
+	fullTop, fullRoom int
 }
 
 // Results of the view's calls, delivered inside fetchDoneMsg.

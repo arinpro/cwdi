@@ -397,6 +397,8 @@ func (m *Model) syncKeys() {
 	// before it leaves the view.
 	m.keys.Return.SetHelp("esc", "back")
 	switch {
+	case onView && m.view.full:
+		m.keys.Return.SetHelp("esc", "grid")
 	case onView && m.view.cursorOn:
 		m.keys.Return.SetHelp("esc", "hide cursor")
 	case onView && m.view.telemetry:
@@ -444,6 +446,16 @@ func (m *Model) syncKeys() {
 		m.keys.Telemetry.SetHelp("m", "load analysis")
 		set(false, &m.keys.Top, &m.keys.Bottom, &m.keys.Open, &m.keys.Filter, &m.keys.Sort, &m.keys.SortBack,
 			&m.keys.Scope, &m.keys.Expand, &m.keys.Tab, &m.keys.TabBack)
+	}
+	// enter opens the selected widget full size; there, ↑↓ scroll its
+	// series in blocks and in Braille, which draws them all, do nothing
+	// (R3 spec T6, T7).
+	if tel := (live || piOffTel) && m.view.telemetry; tel {
+		set(!m.view.full, &m.keys.Open)
+		if m.view.full {
+			set(m.chartMode() == modeBlocks, &m.keys.Up, &m.keys.Down)
+			m.keys.Up.SetHelp("↑↓", "scroll")
+		}
 	}
 	set(onList || live || piOffTel || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
@@ -800,7 +812,7 @@ func (m *Model) shortKeys(room int) string {
 		}
 	}
 	line := m.keyItems(on, false)
-	for _, drop := range m.keys.narrowDrops() {
+	for _, drop := range m.keys.narrowDrops(m.screen == screenInstance && m.view.telemetry) {
 		if lipgloss.Width(line) <= room {
 			break
 		}

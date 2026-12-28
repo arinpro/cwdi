@@ -68,7 +68,7 @@ func (m *Model) switchPanel(on bool) tea.Cmd {
 	if v.telemetry == on {
 		return nil
 	}
-	v.telemetry = on
+	v.telemetry, v.full = on, false
 	m.syncKeys()
 	if !v.inst.PIEnabled {
 		return m.switchPIOff(on)
@@ -167,7 +167,18 @@ func cloudWatchMetrics(ws []aws.Widget) []aws.CWMetric {
 // there by syncKeys, so they reach nothing.
 func (m *Model) telemetryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	v := &m.view
+	if v.full {
+		if cmd, ok := m.fullKey(msg); ok {
+			return cmd, true
+		}
+	}
 	switch {
+	case key.Matches(msg, m.keys.Open):
+		if len(m.widgets()) > 0 {
+			v.full, v.fullTop = true, 0
+			m.syncKeys()
+		}
+		return nil, true
 	case key.Matches(msg, m.keys.Return) && !v.cursorOn:
 		// The cursor goes first (the view's Esc); then back to Load
 		// analysis, its filter and scope kept.
@@ -184,6 +195,40 @@ func (m *Model) telemetryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	return nil, false
 }
 
+// fullKey handles a key while a widget is open full size (T6): esc goes
+// back to the grid first, before the cursor (T1); in blocks, ↑↓ scroll
+// its series, stopping with the last at the bottom (syncKeys turns them
+// off in Braille, which draws them all). The rest go on to the view's
+// keys. None makes a call.
+func (m *Model) fullKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	v := &m.view
+	switch {
+	case key.Matches(msg, m.keys.Return):
+		v.full = false
+		m.syncKeys()
+		return nil, true
+	case key.Matches(msg, m.keys.Up), key.Matches(msg, m.keys.Down):
+		if ws := m.widgets(); v.widget < len(ws) {
+			by := 1
+			if key.Matches(msg, m.keys.Up) {
+				by = -1
+			}
+			last := len(ws[v.widget].Series) - max(1, v.fullRoom)
+			v.fullTop = max(0, min(v.fullTop+by, last))
+		}
+		return nil, true
+	}
+	return nil, false
+}
+
+// chartMode is how Telemetry's widgets are drawn: --charts (T7).
+func (m *Model) chartMode() chartMode {
+	if m.cfg.BlockCharts {
+		return modeBlocks
+	}
+	return modeBraille
+}
+
 // backAtTab goes back to Load analysis at tab g (T1): D21's tab change
 // when g isn't the open tab, else as m does. A hidden tab's number does
 // nothing (D5).
@@ -197,7 +242,7 @@ func (m *Model) backAtTab(g aws.Group) tea.Cmd {
 	}
 	// The tab's own call covers the range, so the rows left behind
 	// aren't fetched as well.
-	v.telemetry, v.topStale = false, false
+	v.telemetry, v.topStale, v.full = false, false, false
 	return m.switchTab(g)
 }
 
@@ -250,8 +295,12 @@ func (m *Model) telemetryPanel(n int) []string {
 			out = append(out, m.st.panelStatus(src.err, true, src.at.Format("15:04:05"), src.name+": "+errorText(src.err)))
 		}
 	}
-	cols, rows, width, height := m.gridShape(n - len(out))
 	specs := m.widgetSpecs(ws)
+	if v.full && v.widget < len(specs) {
+		out = append(out, m.fullWidget(specs[v.widget], n-2-len(out))...)
+		return m.st.box(m.width, n, title, "", out, true)
+	}
+	cols, rows, width, height := m.gridShape(n - len(out))
 	// The selected widget's row shows, at the bottom once past the
 	// first rows, as the tables keep their cursor's row.
 	top := max(0, v.widget/cols-rows+1)
@@ -260,7 +309,7 @@ func (m *Model) telemetryPanel(n int) []string {
 		for k := r * cols; k < min(len(specs), (r+1)*cols); k++ {
 			s := specs[k]
 			s.Selected = k == v.widget
-			drawn = append(drawn, m.st.drawWidget(s, width, height, modeBraille, m.location()))
+			drawn = append(drawn, m.st.drawWidget(s, width, height, m.chartMode(), m.location()))
 		}
 		for line := range height {
 			parts := make([]string, len(drawn))
@@ -271,6 +320,56 @@ func (m *Model) telemetryPanel(n int) []string {
 		}
 	}
 	return m.st.box(m.width, n, title, "", out, true) // the view's keys act here
+}
+
+// fullWidget draws s full size in the box's width and height lines (T6),
+// with CloudWatch's period note when s has a CloudWatch series (T22). In
+// blocks it keeps how many series had room, which ↑↓ scroll by.
+func (m *Model) fullWidget(s widgetSpec, height int) []string {
+	v := &m.view
+	note := ""
+	if s.CloudWatch && v.cw.have {
+		note = cwPeriodNote(v.metrics.bounds.Period, v.cw.data.Period)
+	}
+	if m.chartMode() == modeBraille {
+		return m.st.drawFullLines(s, note, m.inner(), height, m.location())
+	}
+	lines, shown := m.st.drawFull(s, v.fullTop, note, m.inner(), height, m.location())
+	v.fullRoom = shown
+	v.fullTop = max(0, min(v.fullTop, len(s.Series)-shown))
+	return lines
+}
+
+// cwPeriodNote says CloudWatch answered at cw, coarser than the load
+// chart's period chart at the finest CloudWatch keeps for recent data
+// (a minute), because the window reaches past its 15 or 63 days of
+// finer data (T22); "" when it isn't coarser.
+func cwPeriodNote(chart, cw time.Duration) string {
+	if cw <= roundUp(chart, time.Minute) {
+		return ""
+	}
+	kept := "it keeps 1-minute data for 15 days"
+	if cw > roundUp(chart, 5*time.Minute) {
+		kept = "it keeps 5-minute data for 63 days"
+	}
+	return fmt.Sprintf("CloudWatch: %s points; %s", periodName(cw), kept)
+}
+
+// roundUp is d rounded up to a whole number of steps, at least one.
+func roundUp(d, step time.Duration) time.Duration {
+	return max(1, (d+step-1)/step) * step
+}
+
+// periodName names a period of whole minutes or hours: 5-minute,
+// hourly, 2-hour.
+func periodName(d time.Duration) string {
+	switch {
+	case d == time.Hour:
+		return "hourly"
+	case d%time.Hour == 0:
+		return fmt.Sprintf("%d-hour", d/time.Hour)
+	}
+	return fmt.Sprintf("%d-minute", d/time.Minute)
 }
 
 // widgetSpecs are ws drawn over the load chart's window: every series on
