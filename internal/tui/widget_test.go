@@ -543,8 +543,8 @@ func TestFullBandsInTheirHeadingsColours(t *testing.T) {
 
 func TestWidgetNoteCentredWhenNoPoints(t *testing.T) {
 	w := testWidget()
-	w.Series = []widgetSeries{{Label: "read", Values: []float64{math.NaN(), math.NaN()}}}
 	w.Note = "No data in this range"
+	w.Series = []widgetSeries{{Label: "read", Values: []float64{math.NaN(), math.NaN()}, Note: w.Note}}
 	lines := draw(w, 36, 10, modeBraille)
 	mid := plain(lines[3]) // the plot's middle row of 6 (lines 1–6)
 	if got := strings.TrimSpace(mid); got != w.Note {
@@ -561,8 +561,8 @@ func TestWidgetNoteCentredWhenNoPoints(t *testing.T) {
 	if !strings.Contains(plain(lines[7]), "─") {
 		t.Errorf("axis %q, want it kept under a note", plain(lines[7]))
 	}
-	if !strings.Contains(plain(lines[9]), "■ read") {
-		t.Errorf("legend %q, want it kept under a note", plain(lines[9]))
+	if legend := strings.TrimSpace(plain(lines[9])); legend != "■ read" {
+		t.Errorf("legend %q, want it kept under a note, without the note again", legend)
 	}
 }
 
