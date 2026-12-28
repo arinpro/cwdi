@@ -105,59 +105,6 @@ func (s styles) drawWidget(w widgetSpec, width, height int, mode chartMode, loc 
 	return widgetBox(out, width, height)
 }
 
-// drawFull draws w full size in blocks (T7): the title, then each series
-// under its own heading, in equal bands of bars, and the time axis. The
-// bands share one gutter, so every band's bars sit over the same times.
-// As many series are drawn as have room for a heading and a row of bars;
-// when that's not all of them, a line above the axis says how many more
-// there are, so none is left out unseen (scrolling to them is M4's).
-func (s styles) drawFull(w widgetSpec, width, height int, loc *time.Location) []string {
-	if width <= 0 || height <= 0 {
-		return nil
-	}
-	out := []string{s.widgetTitle(w, width)}
-	room := height - 1 - 2 // the title and the axis's two lines
-	shown := w.Series[:min(len(w.Series), max(0, room/2))]
-	if len(shown) < len(w.Series) {
-		room-- // the line saying how many more
-		shown = w.Series[:max(0, room/2)]
-	}
-	more := len(w.Series) - len(shown)
-	n := w.axis()
-	gutter := 0
-	if len(shown) > 0 {
-		band := room / len(shown)
-		// The widest gutter any band needs. A wider gutter narrows every
-		// plot, which can change a band's scale and so its labels, so this
-		// repeats until no band widens it; it only grows, so it ends.
-		for grew := true; grew; {
-			grew = false
-			for k, se := range shown {
-				if _, g := s.plotRows([]widgetSeries{se}, k, w, n, width, band-1, modeBlocks, gutter); g > gutter {
-					gutter, grew = g, true
-				}
-			}
-		}
-		for k, se := range shown {
-			out = append(out, s.waits[k%len(s.waits)].Render("■")+" "+sanitize.String(se.Label))
-			rows, _ := s.plotRows([]widgetSeries{se}, k, w, n, width, band-1, modeBlocks, gutter)
-			out = append(out, rows...)
-		}
-	}
-	axisAt := height - 2
-	if more > 0 {
-		axisAt--
-	}
-	for len(out) < axisAt {
-		out = append(out, "")
-	}
-	if more > 0 {
-		out = append(out, s.dim.Render(fmt.Sprintf("+%d more", more)))
-	}
-	out = append(out, s.widgetAxis(w, width, gutter, n, modeBlocks, loc)...)
-	return widgetBox(out, width, height)
-}
-
 // seriesNotes are w's series' notes, each once, in series order and
 // sanitised: what the line under the title says.
 func (w widgetSpec) seriesNotes() string {

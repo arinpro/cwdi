@@ -116,6 +116,7 @@ Instances without Performance Insights are listed, marked `PI off`.
 ```
 cwdi [--profile NAME] [--region REGION] [--instance ID]
      [--window DURATION | --from TIME --to TIME] [--utc] [--refresh DURATION]
+     [--charts braille|blocks]
 cwdi --version
 cwdi --help
 ```
@@ -129,6 +130,7 @@ cwdi --help
 | `--from`, `--to` | A fixed range: `YYYY/MM/DD hh:mm:ss` or RFC 3339; local time unless it has an offset or `--utc` is set |
 | `--utc` | Read and show times in UTC |
 | `--refresh` | Start with auto refresh on, at this interval (at least `30s`) |
+| `--charts` | Draw Telemetry's charts in `braille` (default) or `blocks`, for fonts without Braille |
 
 Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage
 error.
@@ -154,6 +156,8 @@ error.
 | Instance | `m`, `8` | Telemetry's metrics under the chart, or back to the tabs |
 | Instance | `s`, `S` | Sort the tab by the next column, reverse it |
 | Instance | `Esc` | Hide the cursor, clear the filter, clear the scope, or go back |
+| Telemetry | `Enter`, `Esc` | Open a chart full size, with its values at the cursor; back to the charts |
+| Telemetry | `↑↓` | Full size, scroll the series when they don't all fit |
 | SQL detail | `↑↓`, `PgUp` `PgDn`, `g` `G` | Scroll |
 | SQL detail | `y` | Copy the statement |
 | SQL detail | `r` | Fetch text still missing |

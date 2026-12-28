@@ -178,7 +178,7 @@ func TestWidgetBlocksOneOfN(t *testing.T) {
 func TestFullBlocksRowPerSeries(t *testing.T) {
 	w := testWidget()
 	w.Series = append(w.Series, widgetSeries{Label: "other", Values: []float64{3, 3, 3}})
-	lines := ts.drawFull(w, 60, 20, time.UTC)
+	lines, _ := ts.drawFull(w, 0, "", 60, 20, time.UTC)
 	if len(lines) != 20 {
 		t.Fatalf("%d lines, want 20", len(lines))
 	}
@@ -278,7 +278,9 @@ func FuzzWidget(f *testing.F) {
 			mode = modeBlocks
 		}
 		width, height := int(w%160), int(h%40)
-		for _, lines := range [][]string{draw(spec, width, height, mode), ts.drawFull(spec, width, height, time.UTC)} {
+		full, _ := ts.drawFull(spec, int(h), "a note", width, height, time.UTC)
+		fullLines, _ := ts.drawFullLines(spec, int(w), "a note", width, height, time.UTC)
+		for _, lines := range [][]string{draw(spec, width, height, mode), full, fullLines} {
 			if width == 0 || height == 0 {
 				if len(lines) != 0 {
 					t.Fatalf("%d lines with no area, want none", len(lines))
@@ -350,7 +352,7 @@ func TestFullDrawsTheSeriesThatFit(t *testing.T) {
 	}
 	// 10 lines: the title, the axis's 2, a line saying how many more,
 	// and 6 for bands of at least 2.
-	lines := ts.drawFull(w, 40, 10, time.UTC)
+	lines, _ := ts.drawFull(w, 0, "", 40, 10, time.UTC)
 	n := 0
 	for _, l := range lines {
 		if strings.HasPrefix(plain(l), "■ ") {
@@ -360,20 +362,21 @@ func TestFullDrawsTheSeriesThatFit(t *testing.T) {
 	if n != 3 {
 		t.Errorf("%d series drawn, want the 3 that fit", n)
 	}
-	if got := plain(lines[7]); got != "+2 more" {
-		t.Errorf("line above the axis %q, want +2 more for the series left out", got)
+	if got := plain(lines[7]); got != "↑↓ 2 more" {
+		t.Errorf("line above the axis %q, want ↑↓ 2 more for the series left out", got)
 	}
 	if !strings.Contains(plain(lines[8]), "┬") {
 		t.Errorf("line 8 %q, want the axis under the note", plain(lines[8]))
 	}
 	// At 11 lines four bands would fill the room, leaving the note no line:
 	// it takes one, so three are drawn and the axis stays at the bottom.
-	lines = ts.drawFull(w, 40, 11, time.UTC)
-	if got, ticks := plain(lines[8]), plain(lines[9]); got != "+2 more" || !strings.Contains(ticks, "┬") {
-		t.Errorf("lines 8 and 9 = %q and %q, want +2 more over the axis", got, ticks)
+	lines, _ = ts.drawFull(w, 0, "", 40, 11, time.UTC)
+	if got, ticks := plain(lines[8]), plain(lines[9]); got != "↑↓ 2 more" || !strings.Contains(ticks, "┬") {
+		t.Errorf("lines 8 and 9 = %q and %q, want ↑↓ 2 more over the axis", got, ticks)
 	}
 	// When every series fits, there's no note.
-	for _, l := range ts.drawFull(testWidget(), 40, 10, time.UTC) {
+	all, _ := ts.drawFull(testWidget(), 0, "", 40, 10, time.UTC)
+	for _, l := range all {
 		if strings.Contains(plain(l), "more") {
 			t.Errorf("line %q, want no note when every series is drawn", plain(l))
 		}
@@ -384,7 +387,7 @@ func TestFullBandsShareTheAxis(t *testing.T) {
 	w := testWidget()
 	w.Series[0].Values = []float64{1500, 1200, 900} // labelled 1.5k: 4 wide
 	w.Series[1].Values = []float64{12, 6, 3}        // labelled 12: 2 wide
-	lines := ts.drawFull(w, 40, 12, time.UTC)
+	lines, _ := ts.drawFull(w, 0, "", 40, 12, time.UTC)
 	tick := strings.IndexRune(plain(lines[10]), '┬')
 	for i, l := range lines[1:10] {
 		p := plain(l)
@@ -499,7 +502,7 @@ func TestFullBandsSettleOneGutter(t *testing.T) {
 		{Label: "b", Values: []float64{10.7, 9.6, 10.3}},
 	}
 	for width := 8; width <= 40; width++ {
-		lines := ts.drawFull(w, width, 14, time.UTC)
+		lines, _ := ts.drawFull(w, 0, "", width, 14, time.UTC)
 		ends := labelEnds(lines[1 : len(lines)-2])
 		for _, e := range ends {
 			if e != ends[0] {
@@ -512,7 +515,7 @@ func TestFullBandsSettleOneGutter(t *testing.T) {
 func TestFullShortSeriesOnTheSharedAxis(t *testing.T) {
 	w := testWidget()
 	w.Series[1].Values = w.Series[1].Values[:3] // the rest is missing
-	lines := ts.drawFull(w, 40, 14, time.UTC)
+	lines, _ := ts.drawFull(w, 0, "", 40, 14, time.UTC)
 	var rights []int
 	for i, l := range lines {
 		if strings.HasPrefix(plain(l), "■") {
@@ -525,7 +528,7 @@ func TestFullShortSeriesOnTheSharedAxis(t *testing.T) {
 }
 
 func TestFullBandsInTheirHeadingsColours(t *testing.T) {
-	lines := ts.drawFull(testWidget(), 40, 14, time.UTC)
+	lines, _ := ts.drawFull(testWidget(), 0, "", 40, 14, time.UTC)
 	k := -1
 	for _, l := range lines[1 : len(lines)-2] {
 		if strings.HasPrefix(plain(l), "■") {

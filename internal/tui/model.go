@@ -89,6 +89,9 @@ type Config struct {
 	Instance string
 	// Refresh is the auto-refresh interval (--refresh); 0 is off.
 	Refresh time.Duration
+	// BlockCharts draws Telemetry's charts in block characters instead
+	// of Braille (--charts blocks, R3 spec T7).
+	BlockCharts bool
 	// Copier copies a statement's text for y (ADR 0011); main passes
 	// clipboard.New(os.Getenv).
 	Copier clipboard.Copier
@@ -394,6 +397,8 @@ func (m *Model) syncKeys() {
 	// before it leaves the view.
 	m.keys.Return.SetHelp("esc", "back")
 	switch {
+	case onView && m.view.full:
+		m.keys.Return.SetHelp("esc", "grid")
 	case onView && m.view.cursorOn:
 		m.keys.Return.SetHelp("esc", "hide cursor")
 	case onView && m.view.telemetry:
@@ -441,6 +446,20 @@ func (m *Model) syncKeys() {
 		m.keys.Telemetry.SetHelp("m", "load analysis")
 		set(false, &m.keys.Top, &m.keys.Bottom, &m.keys.Open, &m.keys.Filter, &m.keys.Sort, &m.keys.SortBack,
 			&m.keys.Scope, &m.keys.Expand, &m.keys.Tab, &m.keys.TabBack)
+	}
+	// enter opens the selected widget full size; there, ↑↓ scroll its
+	// series (R3 spec T6, T7).
+	if tel := (live || piOffTel) && m.view.telemetry; tel {
+		set(!m.view.full, &m.keys.Open)
+		if v := &m.view; v.full {
+			// Offered while some series' stats don't fit (T6). Some always
+			// show: at 80×24, cwdi's smallest, the head is the title (the
+			// engine table's fit one line) and at most the period note,
+			// which leaves 4 lines, and drawFullLines keeps a stat from 2.
+			ws := m.widgets()
+			set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
+			m.keys.Up.SetHelp("↑↓", "scroll")
+		}
 	}
 	set(onList || live || piOffTel || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
@@ -506,6 +525,12 @@ func (m *Model) render() string {
 		}
 	case screenInstance:
 		body = m.renderInstance(lines)
+		if m.view.full {
+			// As the detail's below: drawing a widget full size says how
+			// many series' stats fit, so whether ↑↓ scroll (R3 spec T6).
+			m.syncKeys()
+			foot = m.keyBar()
+		}
 	case screenSQL:
 		body = m.renderDetail(lines)
 		// Drawing the detail fits its text to the pane, which says
@@ -797,7 +822,7 @@ func (m *Model) shortKeys(room int) string {
 		}
 	}
 	line := m.keyItems(on, false)
-	for _, drop := range m.keys.narrowDrops() {
+	for _, drop := range m.keys.narrowDrops(m.screen == screenInstance && m.view.telemetry) {
 		if lipgloss.Width(line) <= room {
 			break
 		}

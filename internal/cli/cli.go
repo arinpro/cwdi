@@ -34,6 +34,9 @@ type Options struct {
 	UTC bool
 	// Refresh is the auto-refresh interval; zero means off.
 	Refresh time.Duration
+	// BlockCharts draws Telemetry's charts in block characters instead of
+	// Braille (--charts blocks), for fonts without Braille (R3 spec T7).
+	BlockCharts bool
 	// Version asks for build information instead of the UI.
 	Version bool
 	// Help asks for usage instead of the UI.
@@ -67,6 +70,7 @@ func Parse(args []string, env Env) (Options, error) {
 		window         string
 		from, to       string
 		refresh        string
+		charts         = "braille"
 		help, helpLong bool
 	)
 	fs := flag.NewFlagSet("cwdi", flag.ContinueOnError)
@@ -80,6 +84,7 @@ func Parse(args []string, env Env) (Options, error) {
 	fs.BoolVar(&o.UTC, "utc", false, "")
 	// A string, not fs.Duration, so the error can name the rule.
 	fs.StringVar(&refresh, "refresh", "", "")
+	fs.StringVar(&charts, "charts", charts, "")
 	fs.BoolVar(&o.Version, "version", false, "")
 	fs.BoolVar(&helpLong, "help", false, "")
 	fs.BoolVar(&help, "h", false, "")
@@ -101,6 +106,14 @@ func Parse(args []string, env Env) (Options, error) {
 		return Options{}, err
 	}
 	o.Range = r
+
+	switch charts {
+	case "braille":
+	case "blocks":
+		o.BlockCharts = true
+	default:
+		return Options{}, &UsageError{Msg: fmt.Sprintf("--charts %q: must be braille or blocks", charts)}
+	}
 
 	if refresh != "" {
 		d, err := time.ParseDuration(refresh)
@@ -171,6 +184,7 @@ func Usage(w io.Writer) {
 Usage:
   cwdi [--profile NAME] [--region REGION] [--instance ID]
        [--window DURATION | --from TIME --to TIME] [--utc] [--refresh DURATION]
+       [--charts braille|blocks]
   cwdi --version
   cwdi --help
 
@@ -186,6 +200,8 @@ Flags:
   --utc               read and show times in UTC instead of local time
   --refresh DURATION  auto-refresh interval, at least %s (default: off;
                       press a to turn it on, r to refresh)
+  --charts MODE       how Telemetry draws its charts: braille (default) or
+                      blocks, for fonts without Braille
   --version           print version information and exit
   --help, -h          print this help and exit
 

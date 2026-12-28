@@ -252,12 +252,12 @@ func TestKeyBarOffersTelemetryKeys(t *testing.T) {
 	if !strings.Contains(bar, "m load analysis") {
 		t.Errorf("Telemetry key bar %q, want m load analysis", bar)
 	}
-	for _, gone := range []string{"/ filter", "s/S sort", "tab tabs", "enter open", "space scope"} {
+	for _, gone := range []string{"/ filter", "s/S sort", "tab tabs", "space scope"} {
 		if strings.Contains(bar, gone) {
 			t.Errorf("Telemetry key bar %q offers %q, which does nothing there", bar, gone)
 		}
 	}
-	for _, kept := range []string{"↑↓ move", "←→ cursor", "w/W wait"} {
+	for _, kept := range []string{"↑↓ move", "←→ cursor", "w/W wait", "enter open"} { // a widget full size (T6)
 		if !strings.Contains(bar, kept) {
 			t.Errorf("Telemetry key bar %q lacks %q", bar, kept)
 		}

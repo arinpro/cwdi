@@ -97,6 +97,11 @@ func (k keyMap) ShortHelp() []key.Binding {
 // them, until the rest fits beside "? more": each stays in the ? help.
 // R2's tab goes first, so any terminal shows the v0.1.0 keys it showed
 // before (spec D20); the tab bar over the panel shows the tabs anyway.
-func (k keyMap) narrowDrops() []key.Binding {
+// In Telemetry, enter (a widget full size) goes before m, the way back
+// (R3 spec T6).
+func (k keyMap) narrowDrops(telemetry bool) []key.Binding {
+	if telemetry {
+		return []key.Binding{k.Expand, k.Scope, k.Open, k.Telemetry, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Up}
+	}
 	return []key.Binding{k.Expand, k.Scope, k.Telemetry, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }

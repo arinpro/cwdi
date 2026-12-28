@@ -10,6 +10,7 @@ Everything cwdi shows and every key and flag, in more detail than the
 ```
 cwdi [--profile NAME] [--region REGION] [--instance ID]
      [--window DURATION | --from TIME --to TIME] [--utc] [--refresh DURATION]
+     [--charts braille|blocks]
 cwdi --version
 cwdi --help
 ```
@@ -23,6 +24,7 @@ cwdi --help
 | `--from`, `--to` | A fixed range instead of a window, both required: `YYYY/MM/DD hh:mm:ss` or RFC 3339 (`2026-12-18T14:00:00Z`); without an offset, read in local time (or UTC with `--utc`). The end can't be in the future |
 | `--utc` | Read and show times in UTC instead of local time; `z` switches back |
 | `--refresh` | Auto-refresh interval, at least `30s`, and starts with it on; off by default (`a` turns it on, `r` refreshes once), and paused while a fixed range is shown |
+| `--charts` | How Telemetry draws its charts: `braille` (default), as lines of Braille dots, or `blocks`, as bars of block characters, for fonts without Braille. The load chart is bars either way |
 
 Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 
@@ -50,6 +52,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Instance | `1`–`7` | Open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing. From Telemetry, back to the tabs at that one |
 | Instance | `m` | Switch the panel under the chart between the tabs and Telemetry (see below) |
 | Instance | `8` | Open Telemetry's Metrics |
+| Telemetry | `Enter` | Open the selected chart full size (see below); `Esc` goes back to the charts |
 | Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows |
 | Instance | `s`, `S` | Sort the tab by the next column, or reverse the sort: on SQL load, calls/s, rows/s and ms/call, on the others load and name |
 | Instance | `/` | Filter the tab by text in its rows' names; `Esc` clears it, `Enter` keeps it |
@@ -206,9 +209,30 @@ select a chart and scroll to it; `←→` and `w` `W` still act on the load
 chart, and the tabs' keys do nothing until you go back. `Esc` hides the
 cursor, then goes back to the tabs; `1`–`7` go back at that tab.
 
+`Enter` opens the selected chart full size, across the panel. Under
+its title each series has a line with its value at the cursor and the
+cursor's time (with the cursor hidden, its latest value), and its
+minimum and maximum over the range; `←→` move the cursor as before,
+and `↑↓` scroll the lines when they don't all fit.
+A title too long for a chart in the grid is cut with `…`; full size, it
+is shown whole. `Esc` goes back to the charts before it hides the
+cursor; `m` and `1`–`7` leave Telemetry, which opens on the charts
+next time.
+
+With `--charts blocks`, a chart with more than one series draws its
+first as bars and says `1 of N` in its legend; full size, every series
+gets its own row of bars, which `↑↓` scroll.
+
+CloudWatch keeps 1-minute data for 15 days, 5-minute data for 63 days
+and hourly data after that. For a range reaching further back, cwdi asks
+for the next coarser period, and a full-size chart with CloudWatch
+metrics says which, such as `CloudWatch: 5-minute points; it keeps
+1-minute data for 15 days`.
+
 Telemetry makes no call until you first open it on an instance. It then
 asks CloudWatch for its metrics in one call (CloudWatch bills each
-metric) and Performance Insights for its counters, and asks again on
+metric; `?` says how many it asks for on the open instance) and
+Performance Insights for its counters, and asks again on
 `r`, a range change or an auto refresh only while it is on screen. While
 it is, the tabs aren't fetched; going back fetches the open one if a
 refresh ran meanwhile.
