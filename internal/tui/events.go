@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -54,6 +55,25 @@ func (m *Model) shownEvents() []aws.Event {
 		return nil
 	}
 	return v.ev.data.List
+}
+
+// selectedEvent is the event selected on the tab, if any.
+func (m *Model) selectedEvent() (aws.Event, bool) {
+	list := m.shownEvents()
+	if m.view.event >= len(list) {
+		return aws.Event{}, false
+	}
+	return list[m.view.event], true
+}
+
+// reselect is prev's index in list, which a refresh fetched: the same
+// event, though a relative window's older events have dropped off its
+// front and moved every index, so enter still goes to the moment the
+// selection showed. An event no longer listed leaves the first selected.
+func reselect(list []aws.Event, prev aws.Event) int {
+	return max(0, slices.IndexFunc(list, func(e aws.Event) bool {
+		return e.Time.Equal(prev.Time) && e.FromCluster == prev.FromCluster && e.Message == prev.Message
+	}))
 }
 
 // eventsKey handles ↑↓ and enter on the Events tab, reporting whether it

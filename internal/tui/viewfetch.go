@@ -356,8 +356,12 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		}
 	case evResult:
 		if id == v.ev.id {
+			prev, had := m.selectedEvent()
 			v.ev.settle(r.events, r.err, m.cfg.Now())
-			v.event = min(v.event, max(0, len(v.ev.data.List)-1))
+			v.event = 0
+			if had {
+				v.event = reselect(m.shownEvents(), prev)
+			}
 		}
 	case loadResult:
 		if id != v.load.id {

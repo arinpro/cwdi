@@ -121,8 +121,16 @@ func TestEventsDeniedOnRefreshDropsTheList(t *testing.T) {
 	if !strings.Contains(box, eventsDeniedNote) || strings.Contains(box, "Backing up") || strings.Contains(box, "stale") {
 		t.Errorf("a denied refresh, want %q in place of the last list, not it marked stale (T16):\n%s", eventsDeniedNote, box)
 	}
-	if bar := plain(lastLine(d.view())); strings.Contains(bar, "▲") {
+	if strings.HasPrefix(box, " (") {
+		t.Errorf("the Events tab still counts the dropped list: %q", strings.SplitN(box, "\n", 2)[0])
+	}
+	d.resize(224, 40) // room for every key, enter included
+	bar := plain(lastLine(d.view()))
+	if strings.Contains(bar, "▲") {
 		t.Errorf("key bar %q marks the denied list as failed data kept on screen", bar)
+	}
+	if strings.Contains(bar, "go to event") {
+		t.Errorf("key bar %q offers enter on a dropped list", bar)
 	}
 }
 
@@ -194,6 +202,9 @@ func TestEventNotesSanitised(t *testing.T) {
 			}}
 		})
 		v := d.view()
+		if p := plain(v); !strings.Contains(p, "Reboot") || !strings.Contains(p, "fication") {
+			t.Fatalf("%dx%d: the hostile event isn't drawn, so the test can't see it sanitised:\n%s", size[0], size[1], p)
+		}
 		for _, bad := range []string{"\x1b]52", "\u202e", "\x1b[31m", "\r"} {
 			if strings.Contains(v, bad) {
 				t.Errorf("%dx%d: the view carries %q from an event (T18)", size[0], size[1], bad)
@@ -257,6 +268,11 @@ func TestEnterOnEventMovesTheCursorToItsBar(t *testing.T) {
 		t.Errorf("enter on an event left the Events tab")
 	}
 	wantCalls(t, "enter on an event", made(f, before), map[string]int{})
+	// Every metric chart shows the same bar (T11, T5).
+	axis := pointAxis(d.m.view.metrics.bounds)
+	if s := specFor(t, d, "CPU Utilization"); s.Cursor != int(v.cursorAt.Sub(axis.Start)/axis.Period) {
+		t.Errorf("CPU Utilization's cursor at point %d, want the event's bar at %v", s.Cursor, v.cursorAt)
+	}
 	// The chart's readout, above Telemetry's box: the list itself also
 	// holds the event's time.
 	if chart, _, _ := strings.Cut(plain(d.view()), "Metrics (19)"); !strings.Contains(chart, "11:58") {
@@ -376,5 +392,66 @@ func TestEventNotesNeverInErrorsOrNotices(t *testing.T) {
 				t.Errorf("%q holds an event's note (T28)", s)
 			}
 		}
+	}
+}
+
+func TestMReopensTheTabLeft(t *testing.T) {
+	d, _ := openEvents(t, 120, 40, func(*awstest.Fake) {})
+	d.key("m")
+	d.key("m")
+	if !telemetryOn(d) || !d.m.view.onEvents {
+		t.Errorf("m back to Telemetry, want the Events tab it was left on")
+	}
+}
+
+func TestNarrowEventsBarKeepsMOverTab(t *testing.T) {
+	d, _ := openEvents(t, 224, 40, func(*awstest.Fake) {})
+	for w := 224; w >= 80; w-- {
+		d.resize(w, 40)
+		bar := plain(lastLine(d.view()))
+		if !strings.Contains(bar, "m load analysis") && strings.Contains(bar, "tab tabs") {
+			t.Fatalf("at %d columns the Events bar %q dropped m, the way back, before tab", w, bar)
+		}
+	}
+}
+
+func TestRefreshKeepsTheSelectedEvent(t *testing.T) {
+	d, f := openEvents(t, 120, 40, func(f *awstest.Fake) {
+		f.EventsResult = aws.Events{List: append(someEvents().List, aws.Event{Time: testNow.Add(-30 * time.Second), Message: "third"})}
+	})
+	d.key("down") // the failover
+	// The window moved on: the backup fell off its front.
+	f.EventsResult = aws.Events{List: f.EventsResult.List[1:]}
+	d.key("r")
+	if got := d.m.shownEvents()[d.m.view.event].Message; got != someEvents().List[1].Message {
+		t.Errorf("after a refresh the selection moved to %q, want the failover it was on", got)
+	}
+	// An event that fell off leaves the first selected.
+	f.EventsResult = aws.Events{List: f.EventsResult.List[1:]}
+	d.key("r")
+	if got := d.m.shownEvents()[d.m.view.event].Message; got != "third" {
+		t.Errorf("the selected event fell off, selection on %q, want the first, third", got)
+	}
+}
+
+func TestRangeChangeSelectsTheFirstEvent(t *testing.T) {
+	d, _ := openEvents(t, 120, 40, func(*awstest.Fake) {})
+	d.key("down")
+	d.run(d.m.applyRange(d.m.rng))
+	d.settleAll()
+	if d.m.view.event != 0 {
+		t.Errorf("after a range change, event %d selected, want the first of the new range's", d.m.view.event)
+	}
+}
+
+func TestRefreshKeepsTheSelectedEventAmongEqualTimes(t *testing.T) {
+	at := testNow.Add(-time.Minute)
+	d, _ := openEvents(t, 120, 40, func(f *awstest.Fake) {
+		f.EventsResult = aws.Events{List: []aws.Event{{Time: at, Message: "Monitoring Interval changed"}, {Time: at, Message: "Performance Insights has been enabled"}}}
+	})
+	d.key("down")
+	d.key("r")
+	if d.m.view.event != 1 {
+		t.Errorf("after a refresh, event %d selected, want 1: the same event, not the first at its time", d.m.view.event)
 	}
 }
