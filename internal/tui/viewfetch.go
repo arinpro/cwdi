@@ -243,7 +243,13 @@ func (m *Model) refreshView() tea.Cmd {
 	v := &m.view
 	// A view waiting for --instance's Describe has a placeholder instance,
 	// PI off, so the first check covers it too; the second says so.
-	if !v.inst.PIEnabled || v.describeID != noFetch || v.keep != nil {
+	if v.describeID != noFetch {
+		return nil
+	}
+	if !v.inst.PIEnabled {
+		return m.refreshPIOff()
+	}
+	if v.keep != nil {
 		return nil
 	}
 	m.cancelPanels()
@@ -272,6 +278,25 @@ func (m *Model) refreshView() tea.Cmd {
 		cmds = append(cmds, m.lookUpVCPUs())
 	}
 	return tea.Batch(cmds...)
+}
+
+// refreshPIOff is refreshView with Performance Insights off: Telemetry's
+// CloudWatch series are all there is (R3 spec T17), fetched only while
+// it's on screen; hidden, it is marked out of date, as T27 has it.
+func (m *Model) refreshPIOff() tea.Cmd {
+	v := &m.view
+	if !v.telemetry {
+		v.metricsStale = v.metricsAsked
+		return nil
+	}
+	m.cancelPanels()
+	b, err := timerange.Resolve(m.rng, m.cfg.Now(), m.retention())
+	v.rangeErr = err
+	if err != nil {
+		return nil // refused before any call (B6, B7)
+	}
+	v.asked = b
+	return m.fetchMetrics(b)
 }
 
 // fetchLoad starts the chart's call over b, split by the open slice.

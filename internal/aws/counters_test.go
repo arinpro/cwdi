@@ -62,8 +62,8 @@ func TestCounterListDeniedOnceByTable(t *testing.T) {
 	}}
 	in := newTestSession(t, rt).Insights()
 	for range 2 {
-		if got := in.CounterList(context.Background(), CounterListQuery{ResourceID: "db-X"}); !got.ByTable || !got.Denied || got.Names != nil {
-			t.Fatalf("CounterList() = %+v, want ByTable and Denied, each time", got)
+		if got := in.CounterList(context.Background(), CounterListQuery{ResourceID: "db-X"}); !got.ByTable || !got.Denied || got.Names != nil || got.Err != nil {
+			t.Fatalf("CounterList() = %+v, want ByTable and Denied without Err, each time", got)
 		}
 	}
 	if n := rt.count(opListCounters); n != 1 {
@@ -82,6 +82,8 @@ func TestCounterListThrottledAskedAgain(t *testing.T) {
 	in := newTestSession(t, rt).Insights()
 	if got := in.CounterList(context.Background(), CounterListQuery{ResourceID: "db-X"}); !got.ByTable || got.Denied {
 		t.Fatalf("CounterList() = %+v, want ByTable for this call, not Denied", got)
+	} else if e, ok := errors.AsType[*Error](got.Err); !ok || e.Kind != KindThrottled {
+		t.Errorf("CounterList().Err = %v, want the throttling, so the widgets can name it (T20)", got.Err)
 	}
 	before := rt.count(opListCounters)
 	in.CounterList(context.Background(), CounterListQuery{ResourceID: "db-X"})

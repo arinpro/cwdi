@@ -540,3 +540,75 @@ func TestFullBandsInTheirHeadingsColours(t *testing.T) {
 		t.Fatalf("%d bands, want 2", k+1)
 	}
 }
+
+func TestWidgetNoteCentredWhenNoPoints(t *testing.T) {
+	w := testWidget()
+	w.Note = "No data in this range"
+	w.Series = []widgetSeries{{Label: "read", Values: []float64{math.NaN(), math.NaN()}, Note: w.Note}}
+	lines := draw(w, 36, 10, modeBraille)
+	mid := plain(lines[3]) // the plot's middle row of 6 (lines 1–6)
+	if got := strings.TrimSpace(mid); got != w.Note {
+		t.Fatalf("plot's middle row = %q, want the note alone (T8)", mid)
+	}
+	if lead := len(mid) - len(strings.TrimLeft(mid, " ")); lead != (36-len(w.Note))/2 {
+		t.Errorf("note starts at %d, want %d: centred", lead, (36-len(w.Note))/2)
+	}
+	for _, l := range lines[1:7] {
+		if strings.ContainsAny(plain(l), "%0123456789") && !strings.Contains(plain(l), w.Note) {
+			t.Errorf("plot row %q, want no y labels without points", plain(l))
+		}
+	}
+	if !strings.Contains(plain(lines[7]), "─") {
+		t.Errorf("axis %q, want it kept under a note", plain(lines[7]))
+	}
+	if legend := strings.TrimSpace(plain(lines[9])); legend != "□ read" {
+		t.Errorf("legend %q, want it kept under a note, hollow and without the note again", legend)
+	}
+}
+
+func TestSeriesNoteOnItsOwnLine(t *testing.T) {
+	// The reviewer's case: a mixed widget at its narrowest, one series
+	// denied. The note gets its own line, and the legend keeps the names
+	// of the series that draw rather than giving way to the note.
+	w := testWidget()
+	w.Series = append(w.Series, widgetSeries{Label: "CommitLatency", Note: "needs cloudwatch:GetMetricData"})
+	lines := draw(w, 36, 10, modeBraille)
+	if got := strings.TrimSpace(plain(lines[1])); got != "needs cloudwatch:GetMetricData" {
+		t.Errorf("line under the title = %q, want the series' note (T16)", got)
+	}
+	legend := plain(lines[9])
+	for _, want := range []string{"■ read", "■ write", "□ CommitLatency"} {
+		if !strings.Contains(legend, want) {
+			t.Errorf("legend %q lacks %q: drawn series keep their names, a noted one is hollow", legend, want)
+		}
+	}
+	if strings.Contains(legend, "needs") {
+		t.Errorf("legend %q repeats the note, which has its own line", legend)
+	}
+	if !strings.ContainsAny(plain(strings.Join(lines[2:7], "")), "⠁⠂⠄⡀⠈⠐⠠⢀⠉⠒⠤⣀") {
+		t.Error("plot has no lines, want the series without a note still drawn")
+	}
+	for i, l := range lines {
+		if n := lipgloss.Width(l); n > 36 {
+			t.Errorf("line %d is %d wide, want at most 36", i, n)
+		}
+	}
+}
+
+func TestNoteSanitisedAndCut(t *testing.T) {
+	const hostile = "throttled\x1b]0;owned\x07 by AWS, a note far wider than its widget"
+	whole := testWidget()
+	whole.Series, whole.Note = nil, hostile
+	series := testWidget()
+	series.Series[1] = widgetSeries{Label: "write", Note: hostile}
+	for name, w := range map[string]widgetSpec{"widget note": whole, "series note": series} {
+		for i, l := range draw(w, 20, 10, modeBraille) {
+			if strings.ContainsAny(plain(l), "\x07\x1b") {
+				t.Errorf("%s: line %d %q, want no control characters", name, i, l)
+			}
+			if n := lipgloss.Width(l); n > 20 {
+				t.Errorf("%s: line %d is %d wide, want at most 20", name, i, n)
+			}
+		}
+	}
+}

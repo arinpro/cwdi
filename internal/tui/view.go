@@ -452,6 +452,18 @@ func (m *Model) renderInstance(lines int) string {
 	case !i.PIEnabled:
 		// It explains, and offers no fix: cwdi changes nothing (AC21).
 		out = append(out, piOffText)
+		if !v.telemetry {
+			break
+		}
+		// Telemetry's CloudWatch series still draw (R3 spec T17).
+		switch avail := lines - len(out); {
+		case v.picker != nil:
+			out = append(out, m.renderPicker(avail)...)
+		case v.rangeErr != nil:
+			out = append(out, m.st.err.Render(truncate(v.rangeErr.Error(), m.width)))
+		default:
+			out = append(out, m.telemetryPanel(avail)...)
+		}
 	case v.rangeErr != nil:
 		out = append(out, m.st.err.Render(truncate(v.rangeErr.Error(), m.width)))
 		if v.picker != nil { // the way out of a refused range (B4)

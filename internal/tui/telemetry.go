@@ -27,8 +27,21 @@ type (
 		// expanded by the instance's counter list (T9).
 		widgets  []aws.Widget
 		counters aws.Counters
-		err      error
+		// list is the counter list the widgets were expanded by, which
+		// says when it was denied or failed (T9).
+		list aws.CounterList
+		err  error
 	}
+)
+
+// A widget's or series' notes, saying why it has nothing to draw (R3
+// spec T8, T9, T16, T17, T21).
+const (
+	noDataNote     = "No data in this range"
+	listDeniedNote = "needs pi:ListAvailableResourceMetrics"
+	cwDeniedNote   = "needs cloudwatch:GetMetricData"
+	piOffNote      = "Performance Insights is off"
+	rejectedNote   = "not available on this instance"
 )
 
 // metricsData is what Telemetry's Metrics draw from: the bounds both
@@ -57,6 +70,9 @@ func (m *Model) switchPanel(on bool) tea.Cmd {
 	}
 	v.telemetry = on
 	m.syncKeys()
+	if !v.inst.PIEnabled {
+		return m.switchPIOff(on)
+	}
 	if v.rangeErr != nil {
 		return nil // the range can't be fetched (R1b B6)
 	}
@@ -71,6 +87,24 @@ func (m *Model) switchPanel(on bool) tea.Cmd {
 	}
 	v.topStale = false
 	return tea.Batch(m.fetchTop(v.asked), m.statementsFor(v.asked))
+}
+
+// switchPIOff shows or hides Telemetry on a view with Performance
+// Insights off, where it is all there is to fetch (T17): shown, it
+// fetches as switchPanel does and starts its own auto-refresh, as the
+// view didn't; a newer chain voids an older one. Hidden, its ticks go on
+// marking it out of date, as they do with the chart's view.
+func (m *Model) switchPIOff(on bool) tea.Cmd {
+	v := &m.view
+	if !on {
+		return nil
+	}
+	var fetch tea.Cmd
+	if !v.metricsAsked || v.metricsStale {
+		fetch = m.refreshView()
+	}
+	v.gen++
+	return tea.Batch(fetch, m.tick())
 }
 
 // fetchMetrics starts Telemetry's Metrics fetches over b (T13): one
@@ -105,7 +139,7 @@ func (m *Model) fetchMetrics(b timerange.Bounds) tea.Cmd {
 			list := insights.CounterList(ctx, aws.CounterListQuery{ResourceID: id})
 			expanded := aws.Expand(widgets, list)
 			c, err := insights.Counters(ctx, aws.CountersQuery{ResourceID: id, Start: b.Start, End: b.End, Period: b.Period, Widgets: expanded})
-			return piResult{widgets: expanded, counters: c, err: err}
+			return piResult{widgets: expanded, counters: c, list: list, err: err}
 		})
 		cmds = append(cmds, cmd)
 	}
@@ -197,12 +231,30 @@ func (m *Model) telemetryPanel(n int) []string {
 	v := &m.view
 	ws := m.widgets()
 	title := m.st.pill.Render(fmt.Sprintf(" Metrics (%d) ", len(ws)))
-	cols, rows, width, height := m.gridShape(n)
+	// A source whose refresh failed over data it keeps says so, as the
+	// tables do (T20); with nothing kept, its widgets' notes say it.
+	var out []string
+	for _, src := range []struct {
+		name string
+		err  error
+		have bool
+		at   time.Time
+		// dropped: the failure replaces the data, as CloudWatch's denial
+		// does in its widgets (T16), so nothing stale is drawn to mark.
+		dropped bool
+	}{
+		{"CloudWatch", v.cw.err, v.cw.have, v.cw.fetched, isKind(v.cw.err, aws.KindDenied)},
+		{"Performance Insights", v.pi.err, v.pi.have, v.pi.fetched, false},
+	} {
+		if src.err != nil && src.have && !src.dropped {
+			out = append(out, m.st.panelStatus(src.err, true, src.at.Format("15:04:05"), src.name+": "+errorText(src.err)))
+		}
+	}
+	cols, rows, width, height := m.gridShape(n - len(out))
 	specs := m.widgetSpecs(ws)
 	// The selected widget's row shows, at the bottom once past the
 	// first rows, as the tables keep their cursor's row.
 	top := max(0, v.widget/cols-rows+1)
-	var out []string
 	for r := top; r < top+rows && r*cols < len(specs); r++ {
 		drawn := make([][]string, 0, cols)
 		for k := r * cols; k < min(len(specs), (r+1)*cols); k++ {
@@ -237,29 +289,116 @@ func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 	for _, s := range v.cw.data.Series {
 		cw[s.Metric] = s.Points
 	}
+	// The table, to tell a per-volume widget the list left empty: Expand
+	// keeps each of the table's widgets at its index, so ws[i] is table[i].
+	table := aws.WidgetsFor(v.inst.Engine)
+	rejected := map[int]bool{}
+	for _, i := range v.pi.data.counters.Rejected {
+		rejected[i] = true
+	}
 	specs := make([]widgetSpec, len(ws))
 	for i, w := range ws {
 		spec := widgetSpec{Title: w.Title, Unit: w.Unit, Start: b.Start, End: b.End, Points: n, Cursor: cursor}
+		drawn := false
 		for _, s := range w.Series {
 			if strings.Contains(s.Name, "<") {
 				continue // a per-volume pattern before the list expands it
 			}
-			var values []float64
+			se := widgetSeries{Label: s.Name}
+			if s.Volume != "" {
+				se.Label = s.Volume // an expanded pattern's legend names its volume
+			}
 			if s.Source == aws.SourceCloudWatch {
 				spec.CloudWatch = true
-				values = onAxis(cw[aws.CWMetric{Name: s.Name, Stat: s.Stat}], b, v.cw.data.Period)
-			} else {
-				values = onAxis(v.pi.data.counters.Series[s.Name+"."+s.Stat], b, b.Period)
 			}
-			label := s.Name
-			if s.Volume != "" {
-				label = s.Volume // an expanded pattern's legend names its volume
+			if se.Note = m.seriesNote(s, rejected[i]); se.Note == "" {
+				if s.Source == aws.SourceCloudWatch {
+					se.Values = onAxis(cw[aws.CWMetric{Name: s.Name, Stat: s.Stat}], b, v.cw.data.Period)
+				} else {
+					se.Values = onAxis(v.pi.data.counters.Series[s.Name+"."+s.Stat], b, b.Period)
+				}
+				drawn = drawn || slices.ContainsFunc(se.Values, func(x float64) bool { return !math.IsNaN(x) })
 			}
-			spec.Series = append(spec.Series, widgetSeries{Label: label, Values: values})
+			spec.Series = append(spec.Series, se)
+		}
+		if !drawn {
+			spec.Note = m.widgetNote(spec.Series, i < len(table) && hasPattern(table[i]))
 		}
 		specs[i] = spec
 	}
 	return specs
+}
+
+// seriesNote says why series s draws nothing, or "" when it has data to
+// draw or is still to come: in the spec's order, its batch rejected
+// with no points of its own (T21), Performance Insights off (T17),
+// CloudWatch denied (T16), or its source's failure with no earlier data
+// to keep (T20).
+func (m *Model) seriesNote(s aws.SeriesSpec, rejected bool) string {
+	v := &m.view
+	if s.Source == aws.SourceCloudWatch {
+		switch {
+		case isKind(v.cw.err, aws.KindDenied):
+			return cwDeniedNote
+		case v.cw.err != nil && !v.cw.have:
+			return errorText(v.cw.err)
+		}
+		return ""
+	}
+	switch {
+	case rejected && !answered(v.pi.data.counters, s):
+		// Only the refused batch's series: a widget split over batches
+		// keeps those another answered, idle ones included.
+		return rejectedNote
+	case !v.inst.PIEnabled:
+		return piOffNote
+	case v.pi.err != nil && !v.pi.have:
+		return errorText(v.pi.err)
+	}
+	return ""
+}
+
+// answered reports whether c holds s, points or not: AWS returns every
+// series of a batch it answered, an idle one with only missing points.
+func answered(c aws.Counters, s aws.SeriesSpec) bool {
+	_, ok := c.Series[s.Name+"."+s.Stat]
+	return ok
+}
+
+// widgetNote says why a widget whose series are series draws nothing:
+// its first series' note; for a per-volume widget the list left without
+// series, the list's denial or failure (T9); else, once no fetch is in
+// flight, that the window has no data (T8). While one is, it's "": the
+// data may yet come.
+func (m *Model) widgetNote(series []widgetSeries, perVolume bool) string {
+	v := &m.view
+	for _, se := range series {
+		if se.Note != "" {
+			return se.Note
+		}
+	}
+	if perVolume && len(series) == 0 {
+		l := v.pi.data.list
+		switch {
+		case !v.inst.PIEnabled:
+			return piOffNote
+		case v.pi.err != nil && !v.pi.have:
+			return errorText(v.pi.err)
+		case l.Denied:
+			return listDeniedNote
+		case l.Err != nil:
+			return errorText(l.Err)
+		}
+	}
+	if v.cw.id != noFetch || v.pi.id != noFetch || !v.metricsAsked {
+		return ""
+	}
+	return noDataNote
+}
+
+// hasPattern reports whether w has a per-volume pattern (T9).
+func hasPattern(w aws.Widget) bool {
+	return slices.ContainsFunc(w.Series, func(s aws.SeriesSpec) bool { return strings.Contains(s.Name, "<") })
 }
 
 // pointAxis is the axis AWS's points of b's period fall on: from the

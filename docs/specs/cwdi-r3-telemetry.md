@@ -219,9 +219,9 @@ on all of them):
   single-series widget as filled bars, a multi-series one as its first
   series' bars with `1 of N` in the legend; its full-size view shows
   every series, one row of bars each.
-- [ ] **T8** A widget with no data in the window says `No data in this
+- [x] **T8** A widget with no data in the window says `No data in this
   range`, as the console's does.
-- [ ] **T9** Before its first metrics fetch for an instance, cwdi lists
+- [x] **T9** Before its first metrics fetch for an instance, cwdi lists
   the instance's counters with `pi:ListAvailableResourceMetrics` (`os`
   and `db` types, every page AWS returns, once per instance per
   session) and expands each per-volume pattern into one series per
@@ -377,7 +377,7 @@ line saying what works without it.
   in one (denied, throttled, timed out) shows in the widgets or tab it
   feeds, naming the cause, and the rest draw. A throttled or timed-out
   source keeps its last data, marked stale, until the next fetch.
-- [ ] **T21** **A rejected counter.** If `GetResourceMetrics` still
+- [x] **T21** **A rejected counter.** If `GetResourceMetrics` still
   rejects a name as unknown (AWS changed its names since the table was
   checked), the widgets in that batch say `not available on this
   instance` and the other batches draw; that batch is not sent again
