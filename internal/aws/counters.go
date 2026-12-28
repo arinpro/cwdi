@@ -138,19 +138,19 @@ func (j counterJob) key(resourceID string) string {
 	return resourceID + "\x00" + strings.Join(j.names, "\x00")
 }
 
-// counterJobs packs the widgets' Performance Insights series into
-// requests of at most counterBatch queries, whole widgets each, in table
-// order, so a rejection maps to widgets. A widget with more series than
-// that takes requests of its own.
+// counterJobs packs the widgets' Performance Insights series into as few
+// requests of at most counterBatch queries as it can (T13), whole widgets
+// each, so a rejection maps to widgets. A widget with more series than
+// that is split into full requests and a remainder. The pieces go
+// largest first into the first request with room (first-fit
+// decreasing): table order alone would leave room unused, as 3 calls
+// for PostgreSQL's 30 series where 2 hold them.
 func counterJobs(ws []Widget) []counterJob {
-	var jobs []counterJob
-	var cur counterJob
-	flush := func() {
-		if len(cur.names) > 0 {
-			jobs = append(jobs, cur)
-		}
-		cur = counterJob{}
+	type piece struct {
+		names  []string
+		widget int
 	}
+	var pieces []piece
 	for i, w := range ws {
 		var names []string
 		for _, s := range w.Series {
@@ -158,22 +158,24 @@ func counterJobs(ws []Widget) []counterJob {
 				names = append(names, s.Name+"."+s.Stat)
 			}
 		}
-		switch {
-		case len(names) == 0:
-			continue
-		case len(names) > counterBatch:
-			flush()
-			for chunk := range slices.Chunk(names, counterBatch) {
-				jobs = append(jobs, counterJob{names: chunk, widgets: []int{i}})
-			}
-			continue
-		case len(cur.names)+len(names) > counterBatch:
-			flush()
+		for chunk := range slices.Chunk(names, counterBatch) {
+			pieces = append(pieces, piece{chunk, i})
 		}
-		cur.names = append(cur.names, names...)
-		cur.widgets = append(cur.widgets, i)
 	}
-	flush()
+	// Stable, so equal pieces keep table order and the requests are the
+	// same on every fetch: the rejected-batch memory is keyed by them.
+	slices.SortStableFunc(pieces, func(a, b piece) int { return len(b.names) - len(a.names) })
+	var jobs []counterJob
+	for _, p := range pieces {
+		i := slices.IndexFunc(jobs, func(j counterJob) bool { return len(j.names)+len(p.names) <= counterBatch })
+		if i < 0 {
+			jobs = append(jobs, counterJob{})
+			i = len(jobs) - 1
+		}
+		// A widget's pieces never share a request: all but one are full.
+		jobs[i].names = append(jobs[i].names, p.names...)
+		jobs[i].widgets = append(jobs[i].widgets, p.widget)
+	}
 	return jobs
 }
 

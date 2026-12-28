@@ -126,8 +126,9 @@ func emptyMetrics(t *testing.T) *fixtureTransport {
 func TestCountersBatchesToTheLimit(t *testing.T) {
 	rt := emptyMetrics(t)
 	q := counterWindow
-	// 6 + 6 fit one batch of 15 with room; the 4 after don't, so they
-	// open the second; 20 is over the limit on its own and is split.
+	// 20 is over the limit on its own: a full 15 and a 5. Largest first,
+	// each into the first request with room: 15; 6 + 6; 5 + 4. Table
+	// order alone would take 4 requests (12, 4, 15, 5).
 	q.Widgets = []Widget{piWidget("a", 6), piWidget("b", 6), piWidget("c", 4), freeMemory, piWidget("d", 20)}
 	if _, err := newTestSession(t, rt).Insights().Counters(context.Background(), q); err != nil {
 		t.Fatalf("Counters() error = %v", err)
@@ -137,11 +138,11 @@ func TestCountersBatchesToTheLimit(t *testing.T) {
 	for i, b := range got {
 		sizes[i] = len(b)
 	}
-	if want := []int{12, 4, 15, 5}; !slices.Equal(sizes, want) {
-		t.Errorf("batch sizes = %v, want %v: whole widgets packed to %d, the one over it split", sizes, want, counterBatch)
+	if want := []int{15, 12, 9}; !slices.Equal(sizes, want) {
+		t.Errorf("batch sizes = %v, want %v: whole widgets packed first-fit, largest first, to %d", sizes, want, counterBatch)
 	}
-	if got[0][0] != "db.a.c0.avg" || got[1][0] != "db.c.c0.avg" {
-		t.Errorf("first names = %q, %q; want each counter with its statistic, in table order", got[0][0], got[1][0])
+	if got[0][0] != "db.d.c0.avg" || got[1][0] != "db.a.c0.avg" || got[2][5] != "db.c.c0.avg" {
+		t.Errorf("names = %q; want each counter with its statistic, largest pieces first", got)
 	}
 	for _, b := range got {
 		for _, n := range b {
@@ -317,5 +318,31 @@ func TestCountersScalesKilobytes(t *testing.T) {
 	}
 	if rx := got.Series["os.network.rx.avg"]; len(rx) != 1 || rx[0].Value != 2 {
 		t.Errorf("rx = %v, want an unscaled counter as AWS gave it", rx)
+	}
+}
+
+// Each family's real table, expanded by its real list, takes the fewest
+// calls 15 queries a request allow (T13).
+func TestCountersPacksEachTableInFewestCalls(t *testing.T) {
+	for _, family := range telemetryFamilies {
+		t.Run(family, func(t *testing.T) {
+			rt := emptyMetrics(t)
+			q := counterWindow
+			q.Widgets = Expand(WidgetsFor(familyEngines[family]), realCounters(t, family))
+			n := 0
+			for _, w := range q.Widgets {
+				for _, s := range w.Series {
+					if s.Source == SourcePI {
+						n++
+					}
+				}
+			}
+			if _, err := newTestSession(t, rt).Insights().Counters(context.Background(), q); err != nil {
+				t.Fatalf("Counters() error = %v", err)
+			}
+			if got, want := rt.count("GetResourceMetrics"), (n+counterBatch-1)/counterBatch; got != want {
+				t.Errorf("%d calls for %d series, want %d", got, n, want)
+			}
+		})
 	}
 }
