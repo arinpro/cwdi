@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/tui/chart"
 )
 
 var (
@@ -138,8 +139,10 @@ func TestWidgetCursorColumnTinted(t *testing.T) {
 	// Mid-plot, Braille's cursor is still a single column.
 	w := testWidget()
 	w.Cursor = 5
-	if got := tinted(draw(w, 36, 10, modeBraille)[3]); len(got) != 1 {
-		t.Errorf("tinted at %v mid-plot, want one column", got)
+	// The labels are 12, 6 and 0: a gutter of 2 and a space, then 33
+	// plot columns.
+	if got, want := tinted(draw(w, 36, 10, modeBraille)[3]), 3+chart.LayLine(12, 33).Col(5); !slices.Equal(got, []int{want}) {
+		t.Errorf("tinted at %v mid-plot, want column %d alone", got, want)
 	}
 }
 
@@ -195,7 +198,7 @@ func TestFullBlocksRowPerSeries(t *testing.T) {
 			t.Errorf("series %d's first row %q, want its bars", k, bars)
 		}
 	}
-	if ticks, times := plain(lines[18]), plain(lines[19]); !strings.Contains(ticks, "┬") || !strings.HasSuffix(times, "11:00") {
+	if ticks, times := plain(lines[18]), plain(lines[19]); !strings.Contains(ticks, "┬") || !strings.HasSuffix(strings.TrimRight(times, " "), "10:55") {
 		t.Errorf("last lines %q and %q, want the time axis", ticks, times)
 	}
 }
@@ -291,4 +294,101 @@ func FuzzWidget(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestWidgetPlotColoursCellsByOwner(t *testing.T) {
+	// The same values twice: every cell is shared, so all of them take
+	// the later series' colour (T4).
+	w := testWidget()
+	w.Series[1].Values = w.Series[0].Values
+	plot := strings.Join(draw(w, 36, 10, modeBraille)[1:7], "")
+	if !strings.Contains(plot, opening(ts.waits[1])) || strings.Contains(plot, opening(ts.waits[0])) {
+		t.Errorf("plot colours, want every shared cell in the second series' colour")
+	}
+	// Crossing lines: each keeps its own colour where it's alone.
+	plot = strings.Join(draw(testWidget(), 36, 10, modeBraille)[1:7], "")
+	if !strings.Contains(plot, opening(ts.waits[0])) || !strings.Contains(plot, opening(ts.waits[1])) {
+		t.Errorf("plot colours, want both series' colours")
+	}
+}
+
+func TestWidgetAxisSpansThePoints(t *testing.T) {
+	// 12 points, one each 5 minutes from 10:00: the last is 10:55's.
+	for _, tc := range []struct {
+		mode chartMode
+		end  int // the column the last time label ends at
+	}{
+		{modeBraille, 35},
+		{modeBlocks, -1}, // under the last bar: worked out below
+	} {
+		lines := draw(testWidget(), 36, 10, tc.mode)
+		ticks, times := plain(lines[7]), plain(lines[8])
+		if first := strings.IndexRune(ticks, '┬'); first != 3 {
+			t.Errorf("mode %d: first tick at %d, want the plot's first column, 3", tc.mode, first)
+		}
+		if !strings.HasSuffix(strings.TrimRight(times, " "), "10:55") {
+			t.Errorf("mode %d: times %q, want them to end at the last point, 10:55", tc.mode, times)
+		}
+		if tc.mode == modeBraille && !strings.HasSuffix(times, "10:55") {
+			t.Errorf("times %q, want 10:55 at the right edge, where Braille draws the last point", times)
+		}
+		if tc.mode == modeBlocks {
+			// The last tick sits under the last bar.
+			bar := len([]rune(strings.TrimRight(plain(lines[6]), " "))) - 1
+			if last := len([]rune(ticks[:strings.LastIndex(ticks, "┬")])); last != bar {
+				t.Errorf("last tick at %d, want it under the last bar, %d", last, bar)
+			}
+		}
+	}
+}
+
+func TestFullDrawsTheSeriesThatFit(t *testing.T) {
+	w := testWidget()
+	for _, l := range []string{"c", "d", "e"} {
+		w.Series = append(w.Series, widgetSeries{Label: l, Values: []float64{1, 2}})
+	}
+	// 10 lines: the title, the axis's 2, and 7 for bands of at least 2.
+	n := 0
+	for _, l := range ts.drawFull(w, 40, 10, time.UTC) {
+		if strings.HasPrefix(plain(l), "■ ") {
+			n++
+		}
+	}
+	if n != 3 {
+		t.Errorf("%d series drawn, want the 3 that fit", n)
+	}
+}
+
+func TestFullBandsShareTheAxis(t *testing.T) {
+	w := testWidget()
+	w.Series[0].Values = []float64{1500, 1200, 900} // labelled 1.5k: 4 wide
+	w.Series[1].Values = []float64{12, 6, 3}        // labelled 12: 2 wide
+	lines := ts.drawFull(w, 40, 12, time.UTC)
+	tick := strings.IndexRune(plain(lines[10]), '┬')
+	for i, l := range lines[1:10] {
+		p := plain(l)
+		if strings.HasPrefix(p, "■") || p == "" {
+			continue
+		}
+		if start := strings.Index(p, "0 ") + 2; strings.HasSuffix(strings.TrimRight(p[:start], " "), "0") && start != tick {
+			t.Errorf("line %d's plot starts at %d, want %d, under the axis's first tick", i+1, start, tick)
+		}
+	}
+}
+
+// A blocks plot's scale changes with its width, so its labels' width
+// does too; the gutter must end up holding them, at every width.
+func TestWidgetGutterHoldsItsLabels(t *testing.T) {
+	w := testWidget()
+	w.Unit = aws.UnitCount
+	// At 8 columns these swing between labels 3 and 5 wide as the gutter
+	// changes the plot's width (found by search).
+	w.Series = []widgetSeries{{Label: "q", Values: []float64{979.02, 999, 1018.98}}}
+	for width := 8; width <= 60; width++ {
+		for _, l := range draw(w, width, 9, modeBlocks)[1:6] {
+			if p := plain(l); strings.Contains(p, "…") {
+				t.Fatalf("width %d: row %q cut short, want its label inside the gutter", width, p)
+			}
+		}
+	}
 }

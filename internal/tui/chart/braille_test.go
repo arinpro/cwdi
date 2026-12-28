@@ -86,7 +86,6 @@ func TestLinesScale(t *testing.T) {
 		{"zero to the highest", LineSpec{Width: 4, Height: 1, Series: one(1, 3, 2)}, 0, 3},
 		{"down to a negative", LineSpec{Width: 4, Height: 1, Series: one(-2, 3)}, -2, 3},
 		{"missing points ignored", LineSpec{Width: 4, Height: 1, Series: one(nan, 5, math.Inf(-1))}, 0, 5},
-		{"Min raises the top", LineSpec{Width: 4, Height: 1, Series: one(1, 2), Min: 10}, 0, 10},
 		{"flat zero gets a range", LineSpec{Width: 4, Height: 1, Series: one(0, 0)}, 0, 1},
 		{"no series", LineSpec{Width: 4, Height: 1}, 0, 1},
 	} {

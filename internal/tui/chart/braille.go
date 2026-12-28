@@ -9,9 +9,6 @@ type LineSpec struct {
 	Width, Height int
 	// Series are drawn in order, so a later one owns a cell they share.
 	Series []Series
-	// Min is the lowest the top of the scale goes; one that isn't finite
-	// or positive is none.
-	Min float64
 }
 
 // LineLayout is how Lines places n points across a chart's dot columns:
@@ -58,8 +55,7 @@ var dotBits = [2][4]rune{{0x01, 0x02, 0x04, 0x40}, {0x08, 0x10, 0x20, 0x80}}
 // Each series' consecutive points are joined dot by dot, so its line
 // is continuous; a missing point (NaN or an infinity) breaks it, and a
 // point with no neighbour is one dot. The scale runs from the lower of 0
-// and the lowest value to the highest value, or Min if that's higher; a
-// range of nothing, such as a flat zero line or no data, becomes 0 to 1
+// and the lowest value to the highest value; a range of nothing, such as a flat zero line or no data, becomes 0 to 1
 // above its bottom. A cell's owner is the last series with a dot in it
 // (T4). Blank cells are spaces. Time and memory grow with the area and
 // the points, whatever the values (T25).
@@ -135,9 +131,6 @@ func lineScale(s LineSpec) (lo, hi float64) {
 				lo, hi = min(lo, v), max(hi, v)
 			}
 		}
-	}
-	if present(s.Min) && s.Min > 0 {
-		hi = max(hi, s.Min)
 	}
 	if !(hi > lo) {
 		hi = lo + 1
