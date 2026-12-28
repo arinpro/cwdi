@@ -1,6 +1,6 @@
 # Spec: cwdi R3, telemetry
 
-- Status: Draft
+- Status: Agreed
 - Roadmap: `docs/roadmaps/cwdi.md`, release R3
 - Amends: R1's AC9 (T26's one retry) and ADR 0010's second step
   (ADR 0019)
@@ -154,14 +154,15 @@ on all of them):
 
 ## 3. Behaviour and acceptance criteria
 
-Keys are named as ADR 0020 will choose them; `<telemetry>` stands for
-the key that switches panels.
-
 ### The panel
-- [ ] **T1** `<telemetry>` switches the panel under the load chart between
-  Load analysis and Telemetry; the panel's tab bar shows which is open.
+- [ ] **T1** `m` switches the panel under the load chart between Load
+  analysis and Telemetry; the panel's tab bar shows which is open.
   Telemetry has two tabs, Metrics (with its widget count) and Events
-  (with its event count), switched as R2's tabs are.
+  (with its event count): `tab`/`shift+tab` cycle the open panel's tabs,
+  `8` opens Metrics and `9` Events from either panel, and `1`–`7`
+  return to Load analysis at that tab (ADR 0020). `↑↓`/`j k` move
+  between widgets in reading order or between events; `←→` stay the
+  chart cursor.
 - [ ] **T2** Until Telemetry first opens on an instance, cwdi makes no
   CloudWatch, `DescribeEvents` or Telemetry Performance Insights call for
   it. Switching back to Load analysis makes no call.
@@ -241,12 +242,18 @@ the key that switches panels.
 ## 4. Interfaces
 
 ### Keys (ADR 0020)
-- `<telemetry>`: switch the panel between Load analysis and Telemetry.
-- Within Telemetry: the tab keys R2 uses switch Metrics and Events;
-  arrows move between widgets or events; Enter opens a widget full size
-  or moves the cursor to an event; Esc leaves the full-size widget.
-- ADR 0020 picks the switch key and checks every new key against
-  ADR 0018's map. Keys are public surface (`COMPATIBILITY.md`).
+| Key | Does |
+|---|---|
+| `m` | switch the panel between Load analysis and Telemetry |
+| `tab` / `shift+tab` | cycle the open panel's tabs |
+| `8` / `9` | open Metrics / Events, from either panel |
+| `1`–`7` | R2's tabs; from Telemetry, back to Load analysis at that tab |
+| `↑↓` / `j k` | move between widgets (reading order) or events |
+| `enter` | open a widget full size; on an event, move the cursor to its minute |
+| `esc` | leave a full-size widget, then unwind as ADR 0018 says |
+
+The key bar adds `m telemetry`; `8` and `9` appear only in `?`. Every
+existing key keeps its meaning, so R3 is non-breaking.
 
 ### Flag
 - `--charts braille|blocks` (default `braille`): how Telemetry's
@@ -333,7 +340,6 @@ every call, and cwdi records nothing.
 
 ## 7. Open questions
 
-1. **The switch key (ADR 0020).**
-2. **`GetResourceMetrics`' per-request limit** on metric queries sets
+1. **`GetResourceMetrics`' per-request limit** on metric queries sets
    how many calls one fetch makes (T13); the first milestone checks it
    against AWS's documentation and a real call.

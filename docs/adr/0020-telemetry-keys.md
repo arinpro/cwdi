@@ -1,6 +1,6 @@
 # 0020. Telemetry keys
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @arinpro
 - Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), T1, T6, T11
@@ -54,5 +54,33 @@ case (`S`, `G`, `W`, `B`), which `T` wouldn't. **Cost to change later:**
 low.
 
 ## Decision
+<!-- Drafted with Claude; chosen by the author from presented options. -->
+Option A.
+
+- `m` switches the panel under the load chart between Load analysis and
+  Telemetry.
+- `tab`/`shift+tab` cycle the open panel's tabs: Load analysis's seven,
+  or Telemetry's Metrics and Events.
+- `1`–`7` keep their fixed tabs; pressed in Telemetry, they switch back
+  to Load analysis at that tab.
+- `8` opens Metrics and `9` opens Events, from either panel.
+- The key bar adds `m telemetry`; `8` and `9` appear only in `?`.
+- As in every option: `↑↓`/`j k` move between widgets in reading order
+  or between events, `←→` stay the chart cursor, `enter` opens a widget
+  full size or moves the cursor to an event, and `esc` first leaves a
+  full-size widget, then unwinds as ADR 0018 says.
+
+Every existing key keeps its meaning, so R3 stays non-breaking. B was
+rejected because a flat bar of nine tabs is unlike the console's two
+levels, takes seven `tab` presses from SQL to Metrics, and may not fit
+at 80 columns. C was rejected because `T` sits beside `t` (range), is
+slower to press, and breaks cwdi's pattern where a capital letter
+reverses its lower case (`S`, `G`, `W`, `B`).
 
 ## Consequences
+- **Easier:** one key flips between the panels during an incident, and
+  the structure matches the console.
+- **Harder:** `m` is one more mnemonic, and the key bar gains an item at
+  80 columns.
+- **Watch:** the key bar's width. It narrows as ADR 0018 says, dropping
+  `m` after `space` and `+`.
