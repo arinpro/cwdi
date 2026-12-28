@@ -66,7 +66,7 @@ on all of them):
 
 ## 2. Goals and non-goals
 
-### Goals (agreed so far)
+### Goals
 
 1. **Where it lives.** A key switches the panel under the load chart
    between **Load analysis** (R2's top tables) and **Telemetry**, which
@@ -119,6 +119,15 @@ on all of them):
 9. **Instances without Performance Insights.** Telemetry still opens:
    the CloudWatch widgets and the events draw for the chosen window, and
    each Performance Insights widget says Performance Insights is off.
+10. **Checked against the instance.** One unknown counter name fails the
+    whole `GetResourceMetrics` request ("The specified metric is not a
+    known metric", SQL Server, `os.cpuUtilization.total`, 2026-12-28).
+    So before its first fetch, cwdi asks Performance Insights which
+    counters the instance has (`pi:ListAvailableResourceMetrics`, once
+    per instance per session; free and optional) and leaves out any
+    widget series the instance lacks. Without that permission it goes by
+    the engine table alone. An engine or version not in the table uses
+    its family's widgets (a new MySQL version uses MySQL's).
 
 ### Non-goals
 
