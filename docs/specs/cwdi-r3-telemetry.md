@@ -222,12 +222,19 @@ on all of them):
   engine (§4), in its order, each with the table's title, series and
   sources. An engine or version not in the table uses its family's
   widgets.
-- [x] **T4** Each widget is a Braille line chart: its title (a `cw` mark
+- [ ] **T4** *(Amended 2026-12-29: the grid fills the panel's
+  height and shows a scrollbar; one row with empty lines under it read as
+  paging sideways.)* Each widget is a Braille line chart: its title (a `cw` mark
   when any series comes from CloudWatch), y labels at the top, middle
   and bottom of its range in the widget's unit, the time axis, and a
   legend with one colour per series; where series share a cell, the one
   later in the legend colours it. Widgets sit as many across as fit
-  at 36 columns each, at least one; the rest scroll.
+  at 36 columns each, at least one, in rows that fill the panel's
+  height: a row that doesn't fit shows its top lines, cut off at the
+  panel's border, and the selected widget's row is always shown whole.
+  When not every row fits, the panel's right border shows a scrollbar,
+  as the Events list's does; `↑↓` scroll the grid as they move the
+  selection in reading order. The load chart keeps its size.
 - [x] **T5** Every widget covers the load chart's window at its period,
   and CloudWatch's at no finer than 60 s. The load chart's cursor shows
   as one highlighted column in every widget, at the same time.
@@ -475,8 +482,10 @@ call-count tests passing (R2's D18 and D21, T27).
 | M4 | **Telemetry and Metrics.** `m`, `8`/`9`, `tab`, the grid, the full-size view, `esc`'s order, table keys off, no data, missing permissions, PI off, narrow terminals, fetching only while visible, the help screen's count, the calls per event | T1, T2, T3 (grid), T4 (widgets per row), T5 (window and cursor), T6, T8, T9 (the per-volume widgets' messages), T13 and T14 (metrics), T15, T16 (CloudWatch), T17 (metrics), T18 (metric names), T20 (metrics), T21 (message), T22 (the full-size note), T23, T27 (all rows but Enter), T28 (metrics); ADR 0020 | M2, M3 |
 | M5 | **Events.** The list with cluster events, Enter to move the cursor, no events, past 14 days, more than 1,000 | T10–T12, T13 and T14 (events), T16 (events), T17 (events), T18 (event notes), T20 (events), T22 (14 days), T24, T27 (Enter), T28 (events) | M2, M4 |
 | M6 | **Tab rows and focus.** The top row, focus between the rows, `tab` on the focused row, `m` removed, the key bar at 80 columns | T1 (amended), T29, T27 (the `tab` rows and focus moves); ADR 0021 | M5 |
+| M7 | **The grid scrolls down.** Rows fill the panel, the last cut off; the selected row whole; the scrollbar; 80×24 and wide terminals | T4 (amended) | M4 |
 
-M1, M2 and M3 can run in parallel; M4 needs M2 and M3, M5 needs M4, and M6 needs M5.
+M1, M2 and M3 can run in parallel; M4 needs M2 and M3, M5 needs M4, M6 needs M5, and M7 needs M4; M6
+and M7 can run in parallel.
 
 ## Appendix A: the console's default widgets, as observed
 
