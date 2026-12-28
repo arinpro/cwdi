@@ -15,8 +15,8 @@ import (
 	"github.com/arinpro/cwdi/internal/timerange"
 )
 
-// Results of Telemetry's two fetches, delivered inside fetchDoneMsg. They
-// are independent, so one failing leaves the other's series drawn (T20).
+// Results of Telemetry's three fetches, delivered inside fetchDoneMsg.
+// They are independent, so one failing leaves the others drawn (T20).
 type (
 	cwResult struct {
 		metrics aws.Metrics
@@ -31,6 +31,10 @@ type (
 		// says when it was denied or failed (T9).
 		list aws.CounterList
 		err  error
+	}
+	evResult struct {
+		events aws.Events
+		err    error
 	}
 )
 
@@ -77,10 +81,10 @@ func (m *Model) switchPanel(on bool) tea.Cmd {
 		return nil // the range can't be fetched (R1b B6)
 	}
 	if on {
-		if v.metricsAsked && !v.metricsStale {
+		if v.telAsked && !v.telStale {
 			return nil
 		}
-		return m.fetchMetrics(v.asked)
+		return m.fetchTelemetry(v.asked)
 	}
 	if !v.topStale {
 		return nil
@@ -100,24 +104,26 @@ func (m *Model) switchPIOff(on bool) tea.Cmd {
 		return nil
 	}
 	var fetch tea.Cmd
-	if !v.metricsAsked || v.metricsStale {
+	if !v.telAsked || v.telStale {
 		fetch = m.refreshView()
 	}
 	v.gen++
 	return tea.Batch(fetch, m.tick())
 }
 
-// fetchMetrics starts Telemetry's Metrics fetches over b (T13): one
-// CloudWatch call for every CloudWatch series of the instance's widgets,
-// and, with Performance Insights on, the counter list (cached for the
-// session by the AWS layer) and the counters it expands to. A fetch in
-// flight is cancelled first.
-func (m *Model) fetchMetrics(b timerange.Bounds) tea.Cmd {
+// fetchTelemetry starts Telemetry's fetches over b (T13): one CloudWatch
+// call for every CloudWatch series of the instance's widgets; with
+// Performance Insights on, the counter list (cached for the session by
+// the AWS layer) and the counters it expands to; and the events of the
+// instance and its cluster, PI or not (T17). Fetches in flight are
+// cancelled first.
+func (m *Model) fetchTelemetry(b timerange.Bounds) tea.Cmd {
 	v := &m.view
 	m.finish(v.cw.id)
 	m.finish(v.pi.id)
-	v.cw.id, v.pi.id = noFetch, noFetch
-	v.metricsAsked, v.metricsStale = true, false
+	m.finish(v.ev.id)
+	v.cw.id, v.pi.id, v.ev.id = noFetch, noFetch, noFetch
+	v.telAsked, v.telStale = true, false
 	v.metrics = metricsData{bounds: b}
 	widgets := aws.WidgetsFor(v.inst.Engine)
 	var cmds []tea.Cmd
@@ -143,7 +149,23 @@ func (m *Model) fetchMetrics(b timerange.Bounds) tea.Cmd {
 		})
 		cmds = append(cmds, cmd)
 	}
-	return tea.Batch(cmds...)
+	return tea.Batch(append(cmds, m.fetchEvents(b))...)
+}
+
+// fetchEvents starts the Events tab's fetch over b: the AWS layer pages
+// DescribeEvents for the instance and its cluster, and makes no call for
+// a range RDS no longer keeps or a source denied before (T13, T22).
+func (m *Model) fetchEvents(b timerange.Bounds) tea.Cmd {
+	v := &m.view
+	events, q := m.cfg.Events, aws.EventsQuery{
+		InstanceID: v.inst.ID, Cluster: v.inst.Cluster, Start: b.Start, End: b.End, Now: m.cfg.Now(),
+	}
+	var cmd tea.Cmd
+	v.ev.id, cmd = m.fetch(func(ctx context.Context) tea.Msg {
+		e, err := events.Events(ctx, q)
+		return evResult{events: e, err: err}
+	})
+	return cmd
 }
 
 // cloudWatchMetrics are the CloudWatch series of ws, in table order. No
@@ -172,7 +194,13 @@ func (m *Model) telemetryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 			return nil, true
 		}
 	}
+	if v.onEvents && m.eventsKey(msg) {
+		return nil, true
+	}
 	switch {
+	case key.Matches(msg, m.keys.Tab), key.Matches(msg, m.keys.TabBack):
+		// Two tabs: either way is the other one (T1).
+		return m.openTelemetryTab(!v.onEvents), true
 	case key.Matches(msg, m.keys.Open):
 		if len(m.widgets()) > 0 {
 			v.full, v.fullTop = true, 0
@@ -275,7 +303,10 @@ func (m *Model) gridShape(n int) (cols, rows, width, height int) {
 func (m *Model) telemetryPanel(n int) []string {
 	v := &m.view
 	ws := m.widgets()
-	title := m.st.pill.Render(fmt.Sprintf(" Metrics (%d) ", len(ws)))
+	title := m.telemetryTabs(len(ws))
+	if v.onEvents {
+		return m.eventsPanel(n, title)
+	}
 	// A source whose refresh failed over data it keeps says so, as the
 	// tables do (T20); with nothing kept, its widgets' notes say it.
 	var out []string
@@ -490,7 +521,7 @@ func (m *Model) widgetNote(series []widgetSeries, perVolume bool) string {
 			return errorText(l.Err)
 		}
 	}
-	if v.cw.id != noFetch || v.pi.id != noFetch || !v.metricsAsked {
+	if v.cw.id != noFetch || v.pi.id != noFetch || !v.telAsked {
 		return ""
 	}
 	return noDataNote

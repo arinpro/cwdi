@@ -2,6 +2,7 @@ package tui
 
 import (
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -43,7 +44,7 @@ func openTelemetry(t *testing.T) (*driver, *awstest.Fake) {
 // calls are the fake's counts of the methods T27 counts.
 func calls(f *awstest.Fake) map[string]int {
 	out := map[string]int{}
-	for _, m := range []string{"Load", "Top", "Statements", "Dimensions", "Metrics", "CounterList", "Counters"} {
+	for _, m := range []string{"Load", "Top", "Statements", "Dimensions", "Metrics", "CounterList", "Counters", "Events"} {
 		out[m] = f.Calls(m)
 	}
 	return out
@@ -108,15 +109,31 @@ func Test8OpensMetricsFromLoadAnalysis(t *testing.T) {
 	wantCalls(t, "8 and 9 within Telemetry", made(f, before), map[string]int{})
 }
 
-func Test9DoesNothingUntilEvents(t *testing.T) {
+func Test9OpensEventsFromLoadAnalysis(t *testing.T) {
 	f := telemetryFake()
 	d := open(t, f)
+	d.resize(120, 40)
 	before := calls(f)
 	d.key("9")
-	if telemetryOn(d) {
-		t.Errorf("9 opened Telemetry; Events comes in M5, so it does nothing yet")
+	if !telemetryOn(d) || !d.m.view.onEvents {
+		t.Fatalf("9 from Load analysis didn't open Events (T1):\n%s", plain(d.view()))
 	}
-	wantCalls(t, "9", made(f, before), map[string]int{})
+	wantCalls(t, "9, the first time", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
+}
+
+func TestTabCyclesTelemetrysTabsWithoutCalls(t *testing.T) {
+	d, f := openTelemetry(t)
+	before := calls(f)
+	for _, step := range []struct {
+		key    string
+		events bool
+	}{{"tab", true}, {"tab", false}, {"shift+tab", true}, {"8", false}, {"9", true}} {
+		d.key(step.key)
+		if !telemetryOn(d) || d.m.view.onEvents != step.events {
+			t.Fatalf("after %s, Events open = %v, want %v (T1)", step.key, d.m.view.onEvents, step.events)
+		}
+	}
+	wantCalls(t, "tab, shift+tab, 8 and 9 within Telemetry", made(f, before), map[string]int{})
 }
 
 func TestNumberFromTelemetryReturnsToThatTab(t *testing.T) {
@@ -252,12 +269,13 @@ func TestKeyBarOffersTelemetryKeys(t *testing.T) {
 	if !strings.Contains(bar, "m load analysis") {
 		t.Errorf("Telemetry key bar %q, want m load analysis", bar)
 	}
-	for _, gone := range []string{"/ filter", "s/S sort", "tab tabs", "space scope"} {
+	for _, gone := range []string{"/ filter", "s/S sort", "space scope"} {
 		if strings.Contains(bar, gone) {
 			t.Errorf("Telemetry key bar %q offers %q, which does nothing there", bar, gone)
 		}
 	}
-	for _, kept := range []string{"↑↓ move", "←→ cursor", "w/W wait", "enter open"} { // a widget full size (T6)
+	// enter opens a widget full size (T6); tab cycles Metrics and Events (T1).
+	for _, kept := range []string{"↑↓ move", "←→ cursor", "w/W wait", "enter open", "tab tabs"} {
 		if !strings.Contains(bar, kept) {
 			t.Errorf("Telemetry key bar %q lacks %q", bar, kept)
 		}
@@ -283,8 +301,8 @@ func TestNarrowKeyBarDropsMAfterScope(t *testing.T) {
 func TestHelpNamesTelemetryKeys(t *testing.T) {
 	d := open(t, telemetryFake())
 	d.key("?")
-	if v := plain(d.view()); !strings.Contains(v, "telemetry") || !strings.Contains(v, "metrics") {
-		t.Errorf("? help, want m and 8:\n%s", v)
+	if v := plain(d.view()); !regexp.MustCompile(`m +telemetry`).MatchString(v) || !regexp.MustCompile(`8/9 +metrics/events`).MatchString(v) {
+		t.Errorf("? help, want m, and 8 and 9 (ADR 0020):\n%s", v)
 	}
 }
 
@@ -294,7 +312,7 @@ func TestNoTelemetryCallUntilOpened(t *testing.T) {
 	d.key("r")
 	d.key("left")
 	d.key("2")
-	for _, m := range []string{"Metrics", "CounterList", "Counters"} {
+	for _, m := range []string{"Metrics", "CounterList", "Counters", "Events"} {
 		if n := f.Calls(m); n != 0 {
 			t.Errorf("%d %s calls before Telemetry opened, want none (T2)", n, m)
 		}
@@ -306,7 +324,7 @@ func TestFirstOpenOfTelemetryCalls(t *testing.T) {
 	d := open(t, f)
 	before := calls(f)
 	d.key("m")
-	wantCalls(t, "the first m", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1})
+	wantCalls(t, "the first m", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 	q := f.LastMetricsQuery()
 	if q.InstanceID != "db-1" || !q.Start.Equal(d.m.view.asked.Start) || !q.End.Equal(d.m.view.asked.End) {
 		t.Errorf("Metrics query %+v, want db-1 over the chart's range %+v", q, d.m.view.asked)
@@ -337,7 +355,7 @@ func TestRefreshOnTelemetryLeavesTopForLater(t *testing.T) {
 	d, f := openTelemetry(t)
 	before := calls(f)
 	d.key("r")
-	wantCalls(t, "r on Telemetry", made(f, before), map[string]int{"Load": 1, "Metrics": 1, "CounterList": 1, "Counters": 1})
+	wantCalls(t, "r on Telemetry", made(f, before), map[string]int{"Load": 1, "Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 	before = calls(f)
 	d.key("m")
 	wantCalls(t, "back, out of date", made(f, before), map[string]int{"Top": 1})
@@ -354,7 +372,7 @@ func TestRefreshHiddenMarksTelemetryOutOfDate(t *testing.T) {
 	wantCalls(t, "r on Load analysis", made(f, before), map[string]int{"Load": 1, "Top": 1})
 	before = calls(f)
 	d.key("m")
-	wantCalls(t, "m, out of date", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1})
+	wantCalls(t, "m, out of date", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 }
 
 func TestBackOutOfDateRefetchesAnExpandedDigest(t *testing.T) {
@@ -388,7 +406,7 @@ func TestRangeChangeOnTelemetry(t *testing.T) {
 	before := calls(f)
 	d.run(d.m.applyRange(timerange.Relative(15 * time.Minute)))
 	d.settleAll()
-	wantCalls(t, "a range change on Telemetry", made(f, before), map[string]int{"Load": 1, "Metrics": 1, "CounterList": 1, "Counters": 1})
+	wantCalls(t, "a range change on Telemetry", made(f, before), map[string]int{"Load": 1, "Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 	if q := f.LastMetricsQuery(); q.End.Sub(q.Start) != 15*time.Minute {
 		t.Errorf("Metrics over %v, want the new range", q.End.Sub(q.Start))
 	}
@@ -401,7 +419,7 @@ func TestAutoTickOnTelemetry(t *testing.T) {
 	before := calls(f)
 	tickDue(d)
 	d.settleAll()
-	wantCalls(t, "a tick on Telemetry", made(f, before), map[string]int{"Load": 1, "Metrics": 1, "CounterList": 1, "Counters": 1})
+	wantCalls(t, "a tick on Telemetry", made(f, before), map[string]int{"Load": 1, "Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 }
 
 func TestAutoTickOnAbsoluteRangeMakesNoTelemetryCall(t *testing.T) {

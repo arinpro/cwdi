@@ -13,9 +13,11 @@ import (
 
 // The fake must satisfy the interfaces the TUI consumes.
 var (
-	_ aws.Instances = (*awstest.Fake)(nil)
-	_ aws.Insights  = (*awstest.Fake)(nil)
-	_ aws.VCPUs     = (*awstest.Fake)(nil)
+	_ aws.Instances    = (*awstest.Fake)(nil)
+	_ aws.Insights     = (*awstest.Fake)(nil)
+	_ aws.VCPUs        = (*awstest.Fake)(nil)
+	_ aws.CloudWatch   = (*awstest.Fake)(nil)
+	_ aws.EventsReader = (*awstest.Fake)(nil)
 )
 
 func TestFakeAnswersForClassAndCountsIt(t *testing.T) {

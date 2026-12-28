@@ -78,7 +78,7 @@ func newKeyMap() keyMap {
 		Scope:     key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "scope"), key.WithDisabled()),
 		Expand:    key.NewBinding(key.WithKeys("+", "-"), key.WithHelp("+/-", "expand"), key.WithDisabled()),
 		Telemetry: key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "telemetry"), key.WithDisabled()),
-		PanelTab:  key.NewBinding(key.WithKeys("8", "9"), key.WithHelp("8", "metrics"), key.WithDisabled()),
+		PanelTab:  key.NewBinding(key.WithKeys("8", "9"), key.WithHelp("8/9", "metrics/events"), key.WithDisabled()),
 	}
 }
 
@@ -97,11 +97,11 @@ func (k keyMap) ShortHelp() []key.Binding {
 // them, until the rest fits beside "? more": each stays in the ? help.
 // R2's tab goes first, so any terminal shows the v0.1.0 keys it showed
 // before (spec D20); the tab bar over the panel shows the tabs anyway.
-// In Telemetry, enter (a widget full size) goes before m, the way back
-// (R3 spec T6).
+// In Telemetry, enter (a widget full size, or to an event) and tab go
+// before m, the way back (R3 spec T1, T6): the tab bar shows its tabs.
 func (k keyMap) narrowDrops(telemetry bool) []key.Binding {
 	if telemetry {
-		return []key.Binding{k.Expand, k.Scope, k.Open, k.Telemetry, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Up}
+		return []key.Binding{k.Expand, k.Scope, k.Open, k.Tab, k.Telemetry, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Up}
 	}
 	return []key.Binding{k.Expand, k.Scope, k.Telemetry, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }

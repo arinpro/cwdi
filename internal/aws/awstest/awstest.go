@@ -11,7 +11,8 @@ import (
 	"github.com/arinpro/cwdi/internal/aws"
 )
 
-// Fake implements aws.Instances, aws.Insights, aws.CloudWatch and aws.VCPUs. Set its fields before
+// Fake implements aws.Instances, aws.Insights, aws.CloudWatch,
+// aws.EventsReader and aws.VCPUs. Set its fields before
 // use; its methods are safe for concurrent use.
 type Fake struct {
 	// Pages are the instance pages List delivers, in order. A page's
@@ -48,6 +49,8 @@ type Fake struct {
 	CountersResult aws.Counters
 	// MetricsResult answers CloudWatch's Metrics.
 	MetricsResult aws.Metrics
+	// EventsResult answers Events.
+	EventsResult aws.Events
 	// StatementsResult answers Statements, and DimsResult Dimensions.
 	StatementsResult aws.Top
 	DimsResult       aws.Dims
@@ -82,6 +85,7 @@ type Fake struct {
 	lastEx       aws.ExampleQuery
 	lastMetrics  aws.MetricsQuery
 	lastCounters aws.CountersQuery
+	lastEvents   aws.EventsQuery
 }
 
 // LastExampleQuery returns the query of the latest ExampleSQL call.
@@ -343,6 +347,24 @@ func (f *Fake) LastMetricsQuery() aws.MetricsQuery {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.lastMetrics
+}
+
+// Events implements aws.EventsReader.
+func (f *Fake) Events(ctx context.Context, q aws.EventsQuery) (aws.Events, error) {
+	f.mu.Lock()
+	f.lastEvents = q
+	f.mu.Unlock()
+	if err := f.enter(ctx, "Events"); err != nil {
+		return aws.Events{}, err
+	}
+	return f.EventsResult, nil
+}
+
+// LastEventsQuery returns the query of the latest Events call.
+func (f *Fake) LastEventsQuery() aws.EventsQuery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastEvents
 }
 
 // ForClass implements aws.VCPUs.

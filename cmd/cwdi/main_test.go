@@ -171,7 +171,7 @@ func TestRunPassesInstanceWindowRefreshToUI(t *testing.T) {
 	if !c.BlockCharts {
 		t.Error("UI config: BlockCharts false, want --charts blocks passed on (R3 spec T7)")
 	}
-	if c.Insights == nil || c.VCPUs == nil || c.Now == nil {
+	if c.Insights == nil || c.VCPUs == nil || c.CloudWatch == nil || c.Events == nil || c.Now == nil {
 		t.Errorf("UI config lacks the view's readers or clock: %+v", c)
 	}
 	if cp := c.Copier; cp.Env == nil || cp.LookPath == nil || cp.Run == nil {

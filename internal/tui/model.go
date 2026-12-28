@@ -54,6 +54,11 @@ type CloudWatch interface {
 	Metrics(ctx context.Context, q aws.MetricsQuery) (aws.Metrics, error)
 }
 
+// Events is what Telemetry's Events tab reads (R3 spec T10, T13).
+type Events interface {
+	Events(ctx context.Context, q aws.EventsQuery) (aws.Events, error)
+}
+
 // VCPUs looks up an instance class's vCPU count (ADR 0010).
 type VCPUs interface {
 	ForClass(ctx context.Context, class string) (int, error)
@@ -68,6 +73,8 @@ type Config struct {
 	VCPUs    VCPUs
 	// CloudWatch feeds Telemetry's CloudWatch series.
 	CloudWatch CloudWatch
+	// Events feeds Telemetry's Events tab.
+	Events Events
 	// Now is the clock that stamps fetched data (spec F1, F2).
 	Now func() time.Time
 	// Version is cwdi's version, which the header's badge shows.
@@ -168,7 +175,7 @@ func New(c Config) *Model {
 		rng:     c.Range,
 		utc:     c.UTC,
 		view: viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch,
-			cw: panel[aws.Metrics]{id: noFetch}, pi: panel[piResult]{id: noFetch}},
+			cw: panel[aws.Metrics]{id: noFetch}, pi: panel[piResult]{id: noFetch}, ev: panel[aws.Events]{id: noFetch}},
 		detail: detailState{id: noFetch, copyID: noFetch},
 		roles:  rolesState{id: noFetch},
 
@@ -435,8 +442,7 @@ func (m *Model) syncKeys() {
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	// Telemetry keeps the chart's keys and the tab numbers, which go back
 	// to Load analysis; the table's keys reach nothing there, so they
-	// aren't offered (R3 spec T1, ADR 0020). Its only tab until Events
-	// (M5) leaves tab nothing to cycle.
+	// aren't offered (R3 spec T1, ADR 0020); tab cycles its own two.
 	set(live || piOff, &m.keys.Telemetry, &m.keys.PanelTab)
 	m.keys.Telemetry.SetHelp("m", "telemetry")
 	if piOffTel {
@@ -445,12 +451,20 @@ func (m *Model) syncKeys() {
 	if tel := live && m.view.telemetry; tel {
 		m.keys.Telemetry.SetHelp("m", "load analysis")
 		set(false, &m.keys.Top, &m.keys.Bottom, &m.keys.Open, &m.keys.Filter, &m.keys.Sort, &m.keys.SortBack,
-			&m.keys.Scope, &m.keys.Expand, &m.keys.Tab, &m.keys.TabBack)
+			&m.keys.Scope, &m.keys.Expand)
 	}
 	// enter opens the selected widget full size; there, ↑↓ scroll its
 	// series (R3 spec T6, T7).
+	// On Events, ↑↓ move between events and enter moves the chart's
+	// cursor to one, while there's a chart (T11).
+	m.keys.Open.SetHelp("enter", "open")
 	if tel := (live || piOffTel) && m.view.telemetry; tel {
+		set(true, &m.keys.Tab, &m.keys.TabBack)
 		set(!m.view.full, &m.keys.Open)
+		if m.view.onEvents {
+			set(m.canGoToEvent(), &m.keys.Open)
+			m.keys.Open.SetHelp("enter", "go to event")
+		}
 		if v := &m.view; v.full {
 			// Offered while some series' stats don't fit (T6). Some always
 			// show: at 80×24, cwdi's smallest, the head is the title (the
@@ -732,10 +746,12 @@ func (m *Model) freshness(short bool, ago func(time.Duration) string) string {
 	panels := []shown{{v.load.have, v.load.fetched, v.load.err}, {v.top.have, v.top.fetched, v.top.err}}
 	// With Performance Insights off, only CloudWatch has data (T17).
 	if v.telemetry {
-		// A CloudWatch denial drops its data from the widgets (T16), so
-		// none of it is on screen to be old.
+		// A CloudWatch or events denial drops its data from the screen
+		// (T16), so none of it is there to be old.
 		cwKept := v.cw.have && !isKind(v.cw.err, aws.KindDenied)
-		panels = []shown{{v.load.have, v.load.fetched, v.load.err}, {cwKept, v.cw.fetched, v.cw.err}, {v.pi.have, v.pi.fetched, v.pi.err}}
+		evKept := v.ev.have && !isKind(v.ev.err, aws.KindDenied)
+		panels = []shown{{v.load.have, v.load.fetched, v.load.err}, {cwKept, v.cw.fetched, v.cw.err}, {v.pi.have, v.pi.fetched, v.pi.err},
+			{evKept, v.ev.fetched, v.ev.err}}
 	}
 	var oldest time.Time
 	var failed error
