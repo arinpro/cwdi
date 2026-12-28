@@ -88,6 +88,7 @@ func TestLinesScale(t *testing.T) {
 		{"missing points ignored", LineSpec{Width: 4, Height: 1, Series: one(nan, 5, math.Inf(-1))}, 0, 5},
 		{"flat zero gets a range", LineSpec{Width: 4, Height: 1, Series: one(0, 0)}, 0, 1},
 		{"no series", LineSpec{Width: 4, Height: 1}, 0, 1},
+		{"flat far below zero", LineSpec{Width: 4, Height: 1, Series: one(-1e17, -1e17)}, -1e17, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, lo, hi := Lines(tc.s)

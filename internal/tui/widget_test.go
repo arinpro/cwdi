@@ -392,3 +392,113 @@ func TestWidgetGutterHoldsItsLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestWidgetAxisLongWindow(t *testing.T) {
+	// 600 days a day a point: the window times an index overflows.
+	w := testWidget()
+	w.End = w.Start.Add(600 * 24 * time.Hour)
+	w.Series = []widgetSeries{{Label: "a", Values: make([]float64, 600)}}
+	times := strings.TrimRight(plain(draw(w, 60, 10, modeBraille)[8]), " ")
+	if want := w.Start.Add(599 * 24 * time.Hour).Format("2006/01/02"); !strings.HasSuffix(times, want) {
+		t.Errorf("times %q, want them to end at the last point, %s", times, want)
+	}
+}
+
+func TestWidgetShortSeriesEndsWhereItsDataDoes(t *testing.T) {
+	// A 12-point window whose series has only its first 6 points.
+	w := testWidget()
+	w.Points = 12
+	w.Series = []widgetSeries{{Label: "a", Values: []float64{1, 2, 3, 4, 5, 6}}}
+	for _, mode := range []chartMode{modeBraille, modeBlocks} {
+		lines := draw(w, 36, 10, mode)
+		right := 0
+		for _, l := range lines[1:7] {
+			// Blocks marks a missing bar · (F5): marks aren't data.
+			right = max(right, len([]rune(strings.TrimRight(plain(l), " ·"))))
+		}
+		// The plot is columns 2 to 35; its data ends half way.
+		if right > 2+34/2+2 {
+			t.Errorf("mode %d: data drawn to column %d, want it to end half way across", mode, right)
+		}
+		if times := strings.TrimRight(plain(lines[8]), " "); !strings.HasSuffix(times, "10:55") {
+			t.Errorf("mode %d: times %q, want the window's axis, to 10:55", mode, times)
+		}
+	}
+}
+
+func TestWidgetBlocksAllZeroHasAScale(t *testing.T) {
+	w := testWidget()
+	w.Series = []widgetSeries{{Label: "a", Values: []float64{0, 0, 0, 0}}}
+	lines := draw(w, 36, 9, modeBlocks)
+	if top, bot := strings.TrimLeft(plain(lines[1]), " "), strings.TrimLeft(plain(lines[5]), " "); !strings.HasPrefix(top, "1 ") || !strings.HasPrefix(bot, "0 ") {
+		t.Errorf("labels %q and %q, want a scale of 0 to 1", top, bot)
+	}
+}
+
+func TestWidgetAxisWithNoneOrOnePoint(t *testing.T) {
+	w := testWidget()
+	w.Series = []widgetSeries{{Label: "a"}}
+	if times := strings.TrimSpace(plain(draw(w, 36, 10, modeBraille)[8])); !strings.HasPrefix(times, "10:00") || !strings.HasSuffix(times, "11:00") {
+		t.Errorf("times %q with no points, want the window, 10:00 to 11:00", times)
+	}
+	w.Series[0].Values = []float64{3}
+	if times := strings.TrimSpace(plain(draw(w, 36, 10, modeBraille)[8])); times != "10:00" {
+		t.Errorf("times %q with one point, want its time alone", times)
+	}
+}
+
+// labelEnds is where each labelled plot row's label ends, in plain lines.
+func labelEnds(lines []string) []int {
+	var ends []int
+	for _, l := range lines {
+		p := []rune(plain(l))
+		if len(p) == 0 || p[0] == '■' {
+			continue
+		}
+		for i := 0; i+1 < len(p); i++ {
+			if p[i] != ' ' && p[i+1] == ' ' && strings.ContainsRune("0123456789%BsKMGTk", p[i]) {
+				ends = append(ends, i)
+				break
+			}
+			if p[i] != ' ' && !strings.ContainsRune("0123456789.%BsKMGTk/-e+", p[i]) {
+				break // a plot cell first: no label on this row
+			}
+		}
+	}
+	return ends
+}
+
+func TestFullBandsSettleOneGutter(t *testing.T) {
+	// At 8 columns, drawing the first band with the second's wider
+	// gutter narrows its plot, which changes its scale and widens its
+	// labels again (found by search): one pass isn't enough.
+	w := testWidget()
+	w.Series = []widgetSeries{
+		{Label: "a", Values: []float64{9500, 9900, 10500, 9500}},
+		{Label: "b", Values: []float64{10.7, 9.6, 10.3}},
+	}
+	for width := 8; width <= 40; width++ {
+		lines := ts.drawFull(w, width, 14, time.UTC)
+		ends := labelEnds(lines[1 : len(lines)-2])
+		for _, e := range ends {
+			if e != ends[0] {
+				t.Fatalf("width %d: labels end at %v, want one gutter for every band", width, ends)
+			}
+		}
+	}
+}
+
+func TestFullShortSeriesOnTheSharedAxis(t *testing.T) {
+	w := testWidget()
+	w.Series[1].Values = w.Series[1].Values[:3] // the rest is missing
+	lines := ts.drawFull(w, 40, 14, time.UTC)
+	var rights []int
+	for i, l := range lines {
+		if strings.HasPrefix(plain(l), "■") {
+			rights = append(rights, len([]rune(strings.TrimRight(plain(lines[i+2]), " "))))
+		}
+	}
+	if len(rights) != 2 || rights[1] > rights[0]/2 {
+		t.Errorf("bands end at columns %v, want the 3-point series to end in the first quarter", rights)
+	}
+}

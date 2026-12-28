@@ -42,6 +42,10 @@ type widgetSpec struct {
 	Unit       aws.Unit
 	Series     []widgetSeries
 	Start, End time.Time
+	// Points is the window's number of periods, from Start: a series
+	// with fewer values is missing its last points, as CloudWatch's often
+	// are. 0 means the longest series' length.
+	Points int
 	// Cursor is the point the load chart's cursor is on, or -1 (T5).
 	Cursor int
 }
@@ -67,9 +71,10 @@ func (s styles) drawWidget(w widgetSpec, width, height int, mode chartMode, loc 
 	if mode == modeBlocks && len(series) > 1 {
 		series = series[:1]
 	}
-	rows, gutter := s.plotRows(series, w, width, max(1, height-widgetChrome), mode, 0)
+	n := w.axis()
+	rows, gutter := s.plotRows(series, w, n, width, max(1, height-widgetChrome), mode, 0)
 	out := append([]string{s.widgetTitle(w, width)}, rows...)
-	out = append(out, s.widgetAxis(w, width, gutter, points(series), mode, loc)...)
+	out = append(out, s.widgetAxis(w, width, gutter, n, mode, loc)...)
 	out = append(out, s.widgetLegend(w, width, mode))
 	return widgetBox(out, width, height)
 }
@@ -85,48 +90,62 @@ func (s styles) drawFull(w widgetSpec, width, height int, loc *time.Location) []
 	out := []string{s.widgetTitle(w, width)}
 	room := height - 1 - 2 // the title and the axis's two lines
 	shown := w.Series[:min(len(w.Series), max(0, room/2))]
+	n := w.axis()
 	gutter := 0
 	if len(shown) > 0 {
 		band := room / len(shown)
-		// The widest gutter any band needs, then every band drawn with it.
-		for _, se := range shown {
-			_, g := s.plotRows([]widgetSeries{se}, w, width, band-1, modeBlocks, gutter)
-			gutter = max(gutter, g)
+		// The widest gutter any band needs. A wider gutter narrows every
+		// plot, which can change a band's scale and so its labels, so this
+		// repeats until no band widens it; it only grows, so it ends.
+		for grew := true; grew; {
+			grew = false
+			for _, se := range shown {
+				if _, g := s.plotRows([]widgetSeries{se}, w, n, width, band-1, modeBlocks, gutter); g > gutter {
+					gutter, grew = g, true
+				}
+			}
 		}
 		for k, se := range shown {
 			out = append(out, s.waits[k%len(s.waits)].Render("■")+" "+sanitize.String(se.Label))
-			rows, _ := s.plotRows([]widgetSeries{se}, w, width, band-1, modeBlocks, gutter)
+			rows, _ := s.plotRows([]widgetSeries{se}, w, n, width, band-1, modeBlocks, gutter)
 			out = append(out, rows...)
 		}
 	}
 	for len(out) < height-2 {
 		out = append(out, "")
 	}
-	out = append(out, s.widgetAxis(w, width, gutter, points(shown), modeBlocks, loc)...)
+	out = append(out, s.widgetAxis(w, width, gutter, n, modeBlocks, loc)...)
 	return widgetBox(out, width, height)
 }
 
-// points is the length of the time axis series share: the longest.
-func points(series []widgetSeries) int {
-	n := 0
-	for _, se := range series {
+// axis is the number of points on w's time axis: its window's, or its
+// longest series' when that's longer or the window's isn't known.
+func (w widgetSpec) axis() int {
+	n := w.Points
+	for _, se := range w.Series {
 		n = max(n, len(se.Values))
 	}
 	return n
 }
 
-// plotRows draws series as h rows in width, each led by its y label (or
+// plotRows draws series on a time axis of n points as h rows in width,
+// each led by its y label (or
 // blanks) in a gutter of the returned width, at least least, and a
 // space. The labels' width depends on the scale, which in blocks depends
 // on the plot's width, so the plot is drawn again with a wider gutter
 // until its labels fit. The gutter only grows, so this ends, and the
 // labels are at most a few characters wide (formatUnit).
-func (s styles) plotRows(series []widgetSeries, w widgetSpec, width, h int, mode chartMode, least int) (rows []string, gutter int) {
+func (s styles) plotRows(series []widgetSeries, w widgetSpec, n, width, h int, mode chartMode, least int) (rows []string, gutter int) {
 	cs := make([]chart.Series, len(series))
 	for k, se := range series {
-		cs[k] = chart.Series{Label: se.Label, Values: se.Values}
+		// Padded with missing points to the axis, so a short series ends
+		// where its data does rather than being stretched across.
+		values := append(make([]float64, 0, n), se.Values...)
+		for len(values) < n {
+			values = append(values, math.NaN())
+		}
+		cs[k] = chart.Series{Label: se.Label, Values: values}
 	}
-	n := points(series)
 	var (
 		lines         []string
 		owners        [][]int
@@ -147,6 +166,11 @@ func (s styles) plotRows(series []widgetSeries, w widgetSpec, width, h int, mode
 			}
 		} else {
 			spec := chart.Spec{Width: pw, Height: h, Series: cs}
+			if chart.Scale(spec) == 0 {
+				// All zero: a scale of 0 to 1, as Braille's, so the labels
+				// say zero rather than nothing.
+				spec.Min = 1
+			}
 			lines, owners = chart.Plot(spec)
 			hi = chart.Scale(spec)
 			midRow = chart.Row(hi/2, hi, h)
@@ -204,14 +228,16 @@ func (s styles) widgetTitle(w widgetSpec, width int) string {
 func (s styles) widgetAxis(w widgetSpec, width, gutter, n int, mode chartMode, loc *time.Location) []string {
 	pw := max(1, width-gutter-1)
 	layout := timeLayout(w.Start, w.End, loc)
-	at := func(p int) time.Time {
-		return w.Start.Add(w.End.Sub(w.Start) * time.Duration(p) / time.Duration(max(n, 1)))
-	}
+	// The period first: the window times a point's index would overflow
+	// past about 178 days.
+	period := w.End.Sub(w.Start) / time.Duration(max(n, 1))
+	at := func(p int) time.Time { return w.Start.Add(period * time.Duration(p)) }
 	var ticks, times string
 	switch {
 	case n == 0:
 		ticks, times = xAxis(w.Start, w.End, pw, loc, layout)
 	case n == 1:
+		// One point: its time alone, or it would read as the window's.
 		lw := min(pw, len(layout))
 		ticks, times = xAxis(at(0), at(0), lw, loc, layout)
 		ticks, times = ticks+strings.Repeat("─", pw-lw), times+strings.Repeat(" ", pw-lw)
