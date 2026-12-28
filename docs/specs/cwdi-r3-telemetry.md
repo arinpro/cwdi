@@ -225,7 +225,9 @@ on all of them):
   the instance's counters with `pi:ListAvailableResourceMetrics` (`os`
   and `db` types, every page AWS returns, once per instance per
   session) and expands each per-volume pattern into one series per
-  listed volume. Every other series is sent as the table has it,
+  listed disk device (`nvme*`, `xvd*`; RDS also lists `filesystem`,
+  `rdsdev` and, on Oracle, `rdsdbdata`, the same disks again, which the
+  console doesn't draw). Every other series is sent as the table has it,
   listed or not, and no widget is hidden. Denied, the per-volume
   widgets say `needs pi:ListAvailableResourceMetrics` and the list
   isn't asked for again for the session (as R2's D16, per instance as
@@ -350,7 +352,9 @@ existing key keeps its meaning in Load analysis, so R3 is non-breaking.
   names as its "View in metrics" query shows them. A test checks each
   Performance Insights name against the names a real instance of its
   family answered, and each per-volume pattern against that instance's
-  counter list.
+  counter list. A counter AWS gives in KB (`os.swap.*`,
+  `os.memory.physAvailKb`, `os.diskIO.rdstemp.*KbPS`) is scaled to the
+  bytes its widget's title names.
 
 ### AWS calls (all reads)
 | Call | When | Permission |
