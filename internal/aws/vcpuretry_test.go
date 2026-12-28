@@ -68,39 +68,48 @@ func TestLoadRetriesWithoutARejectedVCPUCounter(t *testing.T) {
 	}
 }
 
-func TestLoadVCPURetryOnlyUnderT26sConditions(t *testing.T) {
-	throttle := []byte(`{"__type":"ThrottlingException","Message":"Rate exceeded"}`)
+// A call T26 couldn't retry doesn't ask for the counter at all, so its
+// rejection is never the counter's (R3 spec T26, as amended): the TUI
+// asks EC2 instead, or the next refresh asks again.
+func TestLoadAsksForVCPUsOnlyWhereT26CouldRetry(t *testing.T) {
+	scoped := Scope{Group: GroupUsers, Key: "app", SupportID: "16397"}
 	for _, tc := range []struct {
 		name   string
 		change func(*LoadQuery)
-		reply  []byte
+		asks   bool
 	}{
-		{"throttled", func(*LoadQuery) {}, throttle},
-		{"no counter asked", func(q *LoadQuery) { q.WithVCPUs = false }, nil},
-		{"a slice new to the instance", func(q *LoadQuery) { q.Slice = GroupUsers }, nil},
-		{"a range past retention", func(q *LoadQuery) { q.RetainedFrom = q.Start.Add(time.Minute) }, nil},
+		{"waits, unscoped, within retention", func(*LoadQuery) {}, true},
+		{"no counter wanted", func(q *LoadQuery) { q.WithVCPUs = false }, false},
+		{"a slice new to the instance", func(q *LoadQuery) { q.Slice = GroupUsers }, false},
+		{"a scope, whose filter AWS may refuse", func(q *LoadQuery) { q.Scope = scoped }, false},
+		{"a range past retention", func(q *LoadQuery) { q.RetainedFrom = q.Start.Add(time.Minute) }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rt := refusing(t, func(*http.Request) bool { return true })
-			if tc.reply != nil {
-				rt = &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusBadRequest, tc.reply) }}
-			}
+			rt := piFixture(t, "pi/load.json")
 			q := withCounter()
 			tc.change(&q)
-			if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); err == nil {
-				t.Fatal("Load() succeeded, want the refusal")
+			if _, err := newTestSession(t, rt).Insights().Load(context.Background(), q); err != nil {
+				t.Fatalf("Load() error = %v", err)
 			}
-			// The SDK's own retries of a throttle still ask for the
-			// counter; T26's retry is the one that drops it.
-			for i, req := range rt.reqs {
-				if q.WithVCPUs != asksVCPUs(t, req) {
-					t.Errorf("call %d asked for the counter = %v, want %v: no T26 retry", i, !q.WithVCPUs, q.WithVCPUs)
-				}
-			}
-			if !q.WithVCPUs && len(rt.reqs) != 1 {
-				t.Errorf("%d calls, want 1: no retry (T26)", len(rt.reqs))
+			if got := asksVCPUs(t, rt.reqs[0]); got != tc.asks {
+				t.Errorf("load call asked for the counter = %v, want %v", got, tc.asks)
 			}
 		})
+	}
+}
+
+func TestLoadVCPURetryOnlyOnARejection(t *testing.T) {
+	throttle := []byte(`{"__type":"ThrottlingException","Message":"Rate exceeded"}`)
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return piReply(t, http.StatusBadRequest, throttle) }}
+	if _, err := newTestSession(t, rt).Insights().Load(context.Background(), withCounter()); err == nil {
+		t.Fatal("Load() succeeded, want the throttle")
+	}
+	// The SDK's own retries of a throttle still ask for the counter;
+	// T26's retry is the one that drops it.
+	for i, req := range rt.reqs {
+		if !asksVCPUs(t, req) {
+			t.Errorf("call %d dropped the counter after a throttle, want no T26 retry", i)
+		}
 	}
 }
 

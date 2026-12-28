@@ -232,13 +232,10 @@ func TestVCPULineFromEachSource(t *testing.T) {
 		{name: "processor features (customised Oracle class)", change: func(i *aws.Instance) {
 			i.Engine, i.ProcessorVCPUs = "oracle-ee", 4
 		}, want: "vCPU: 4"},
-		{name: "enhanced monitoring metric", change: func(i *aws.Instance) {
-			i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
-		}, loadVCPUs: pts(nan, 8), want: "vCPU: 8", askLoad: true},
 		{name: "metric of 0 falls back to the class", change: func(i *aws.Instance) {
-			i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
+			i.ProcessorVCPUs = 0
 		}, loadVCPUs: pts(0), byClass: map[string]int{"db.r6g.large": 2}, want: "vCPU: 2", askLoad: true, classLookup: 1},
-		{name: "enhanced monitoring off asks the load too (ADR 0019)", change: func(i *aws.Instance) {
+		{name: "the load call's counter, with or without enhanced monitoring (ADR 0019)", change: func(i *aws.Instance) {
 			i.ProcessorVCPUs = 0
 		}, loadVCPUs: pts(nan, 8), want: "vCPU: 8", askLoad: true},
 		{name: "no counter in the load falls back to the class", change: func(i *aws.Instance) {
@@ -248,7 +245,7 @@ func TestVCPULineFromEachSource(t *testing.T) {
 			i.ProcessorVCPUs = 0
 		}, want: "vCPU: unknown", askLoad: true, classLookup: 1},
 		{name: "serverless is always unknown", change: func(i *aws.Instance) {
-			i.ProcessorVCPUs, i.Class, i.MonitoringInterval = 0, "db.serverless", 60
+			i.ProcessorVCPUs, i.Class = 0, "db.serverless"
 		}, want: "vCPU: unknown"},
 	}
 	for _, tc := range cases {
@@ -778,6 +775,12 @@ func TestVCPUMissOrDenialIsAskedAgainOnRefresh(t *testing.T) {
 		if got := f.Calls("ForClass"); got != n {
 			t.Errorf("after %d refreshes: Calls(ForClass) = %d, want %d (ADR 0010)", n-1, got, n)
 		}
+		// The load asks Performance Insights again too: a call that
+		// couldn't carry the counter (R3 spec T26) is followed by one
+		// that may.
+		if !f.LastLoadQuery().WithVCPUs {
+			t.Errorf("after %d refreshes the load didn't ask for the count again", n-1)
+		}
 	}
 	f.Errs = map[string]error{"ForClass": &aws.Error{Kind: aws.KindDenied, Op: "ec2:DescribeInstanceTypes", Action: "ec2:DescribeInstanceTypes"}}
 	d.send(press("r"))
@@ -792,7 +795,7 @@ func TestVCPUMissOrDenialIsAskedAgainOnRefresh(t *testing.T) {
 
 func TestLoadFailureStillAsksEC2ForTheCount(t *testing.T) {
 	i := viewInst()
-	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
+	i.ProcessorVCPUs = 0
 	f := fakeWith(i)
 	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
 	f.Errs = map[string]error{"Load": &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"}}

@@ -19,7 +19,8 @@ const opInstanceTypes = "ec2:DescribeInstanceTypes"
 const serverlessClass = "db.serverless"
 
 // VCPUs looks up vCPU counts by instance class: ADR 0010's third source,
-// after ProcessorFeatures and Enhanced Monitoring (see Instance.KnownVCPUs).
+// after ProcessorFeatures and Performance Insights' os.general.numVCPUs
+// (ADR 0019; see Instance.KnownVCPUs).
 type VCPUs interface {
 	// ForClass returns the class's default vCPU count from EC2, or 0 when
 	// EC2 doesn't know the class. It makes at most one call per class for

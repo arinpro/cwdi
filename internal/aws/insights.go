@@ -53,7 +53,10 @@ type LoadQuery struct {
 	Start, End time.Time
 	Period     time.Duration
 	// WithVCPUs adds os.general.numVCPUs to the same call (ADR 0010,
-	// ADR 0019), unless AWS rejected it for the instance this session.
+	// ADR 0019) when the call could be repeated without it (R3 spec T26):
+	// unscoped, on Waits or a slice that has answered for the instance,
+	// within RetainedFrom, and not after AWS rejected it for the instance
+	// this session. Otherwise Load.VCPUs is nil.
 	WithVCPUs bool
 	// RetainedFrom is the oldest instant Performance Insights keeps for
 	// the instance, or zero: a rejection of a range starting before it may
@@ -294,16 +297,17 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 		})
 		return out, err
 	}
-	withVCPUs := q.WithVCPUs && !in.s.noVCPUCounter.has(q.ResourceID)
 	answered := q.ResourceID + "/" + slice.pi
+	withVCPUs := q.WithVCPUs && in.vcpuRetry(q, filter, answered)
 	out, err := call(withVCPUs)
-	if withVCPUs && invalidArgument(err) && in.vcpuRetry(q, answered) {
+	if withVCPUs && invalidArgument(err) {
 		// T26: AWS's rejection doesn't name what it refused, so the counter
-		// is suspected only when nothing else in the call can be: its
-		// slice is Waits or answered here before, and its range is within
-		// retention. The instance isn't asked for it again this session,
-		// whatever the retry says, and the retry's answer is the one D17
-		// judges. EC2 gives the count instead (ADR 0019).
+		// rides only in a call where nothing else can be at fault, and a
+		// rejection of it is the counter's. The instance isn't asked for it
+		// again this session, whatever the retry says, and the retry's
+		// answer is the one D17 judges. EC2 gives the count instead (ADR
+		// 0019); a call that couldn't retry leaves the counter out, and the
+		// TUI asks EC2 or the next refresh asks again.
 		in.s.noVCPUCounter.add(q.ResourceID)
 		out, err = call(false)
 	}
@@ -567,13 +571,15 @@ func Rejected(err error) bool {
 	return invalidArgument(err)
 }
 
-// vcpuRetry reports whether a load call rejected while it asked for the
-// vCPU counter may be repeated without it (R3 spec T26): its slice is
-// Waits or has answered for the instance this session, by answered's key,
-// and its range starts within Performance Insights' retention.
-func (in insights) vcpuRetry(q LoadQuery, answered string) bool {
+// vcpuRetry reports whether a load call could be repeated without the
+// vCPU counter if AWS rejected it (R3 spec T26), and so may ask for it:
+// the instance hasn't rejected the counter this session, the call has no
+// scope (whose filter AWS may refuse), its slice is Waits or has answered
+// for the instance, by answered's key, and its range starts within
+// Performance Insights' retention.
+func (in insights) vcpuRetry(q LoadQuery, filter map[string]string, answered string) bool {
 	known := q.Slice.sliceGroup() == GroupWaits || in.s.answeredSlices.has(answered)
-	return known && !q.Start.Before(q.RetainedFrom)
+	return known && filter == nil && !q.Start.Before(q.RetainedFrom) && !in.s.noVCPUCounter.has(q.ResourceID)
 }
 
 // avg is a statistic's AdditionalMetrics name: ".avg" is the only

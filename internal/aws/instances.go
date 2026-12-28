@@ -41,9 +41,6 @@ type Instance struct {
 	InsightsMode string
 	// PIEnabled says whether Performance Insights is on (spec AC21).
 	PIEnabled bool
-	// MonitoringInterval is Enhanced Monitoring's interval in seconds; 0 is
-	// off (ADR 0010).
-	MonitoringInterval int32
 	// ProcessorVCPUs is coreCount × threadsPerCore from ProcessorFeatures,
 	// or 0 when they aren't set (ADR 0010).
 	ProcessorVCPUs int
@@ -179,20 +176,19 @@ func (in instances) ClusterRoles(ctx context.Context, cluster string) (map[strin
 
 func toInstance(d rdstypes.DBInstance) Instance {
 	return Instance{
-		ID:                 awssdk.ToString(d.DBInstanceIdentifier),
-		Account:            accountFromARN(awssdk.ToString(d.DBInstanceArn)),
-		ResourceID:         awssdk.ToString(d.DbiResourceId),
-		Engine:             awssdk.ToString(d.Engine),
-		EngineVersion:      awssdk.ToString(d.EngineVersion),
-		ReplicaOf:          replicaSource(d),
-		Class:              awssdk.ToString(d.DBInstanceClass),
-		Status:             awssdk.ToString(d.DBInstanceStatus),
-		Cluster:            awssdk.ToString(d.DBClusterIdentifier),
-		InsightsMode:       string(d.DatabaseInsightsMode),
-		PIEnabled:          awssdk.ToBool(d.PerformanceInsightsEnabled),
-		MonitoringInterval: awssdk.ToInt32(d.MonitoringInterval),
-		ProcessorVCPUs:     processorVCPUs(d.ProcessorFeatures),
-		Retention:          timerange.ClampRetention(time.Duration(awssdk.ToInt32(d.PerformanceInsightsRetentionPeriod)) * 24 * time.Hour),
+		ID:             awssdk.ToString(d.DBInstanceIdentifier),
+		Account:        accountFromARN(awssdk.ToString(d.DBInstanceArn)),
+		ResourceID:     awssdk.ToString(d.DbiResourceId),
+		Engine:         awssdk.ToString(d.Engine),
+		EngineVersion:  awssdk.ToString(d.EngineVersion),
+		ReplicaOf:      replicaSource(d),
+		Class:          awssdk.ToString(d.DBInstanceClass),
+		Status:         awssdk.ToString(d.DBInstanceStatus),
+		Cluster:        awssdk.ToString(d.DBClusterIdentifier),
+		InsightsMode:   string(d.DatabaseInsightsMode),
+		PIEnabled:      awssdk.ToBool(d.PerformanceInsightsEnabled),
+		ProcessorVCPUs: processorVCPUs(d.ProcessorFeatures),
+		Retention:      timerange.ClampRetention(time.Duration(awssdk.ToInt32(d.PerformanceInsightsRetentionPeriod)) * 24 * time.Hour),
 	}
 }
 

@@ -67,8 +67,10 @@ func ExampleVCPUs() {
 		l, err := s.Insights().Load(context.Background(), aws.LoadQuery{
 			ResourceID: in.ResourceID, Start: end.Add(-time.Hour), End: end, Period: time.Minute, WithVCPUs: true,
 		})
-		if err == nil && len(l.VCPUs) > 0 {
-			n = int(l.VCPUs[len(l.VCPUs)-1].Value)
+		for _, p := range l.VCPUs {
+			if err == nil && !p.Missing && p.Value > 0 {
+				n = int(p.Value) // the latest point with a value
+			}
 		}
 	}
 	if n == 0 && !in.Serverless() {
