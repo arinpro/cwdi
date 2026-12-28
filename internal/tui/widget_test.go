@@ -348,15 +348,35 @@ func TestFullDrawsTheSeriesThatFit(t *testing.T) {
 	for _, l := range []string{"c", "d", "e"} {
 		w.Series = append(w.Series, widgetSeries{Label: l, Values: []float64{1, 2}})
 	}
-	// 10 lines: the title, the axis's 2, and 7 for bands of at least 2.
+	// 10 lines: the title, the axis's 2, a line saying how many more,
+	// and 6 for bands of at least 2.
+	lines := ts.drawFull(w, 40, 10, time.UTC)
 	n := 0
-	for _, l := range ts.drawFull(w, 40, 10, time.UTC) {
+	for _, l := range lines {
 		if strings.HasPrefix(plain(l), "■ ") {
 			n++
 		}
 	}
 	if n != 3 {
 		t.Errorf("%d series drawn, want the 3 that fit", n)
+	}
+	if got := plain(lines[7]); got != "+2 more" {
+		t.Errorf("line above the axis %q, want +2 more for the series left out", got)
+	}
+	if !strings.Contains(plain(lines[8]), "┬") {
+		t.Errorf("line 8 %q, want the axis under the note", plain(lines[8]))
+	}
+	// At 11 lines four bands would fill the room, leaving the note no line:
+	// it takes one, so three are drawn and the axis stays at the bottom.
+	lines = ts.drawFull(w, 40, 11, time.UTC)
+	if got, ticks := plain(lines[8]), plain(lines[9]); got != "+2 more" || !strings.Contains(ticks, "┬") {
+		t.Errorf("lines 8 and 9 = %q and %q, want +2 more over the axis", got, ticks)
+	}
+	// When every series fits, there's no note.
+	for _, l := range ts.drawFull(testWidget(), 40, 10, time.UTC) {
+		if strings.Contains(plain(l), "more") {
+			t.Errorf("line %q, want no note when every series is drawn", plain(l))
+		}
 	}
 }
 
