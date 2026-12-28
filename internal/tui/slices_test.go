@@ -370,7 +370,7 @@ func TestNarrowLegendKeepsAHostsWholeName(t *testing.T) {
 
 func TestSliceChangeAsksNoVCPUCount(t *testing.T) {
 	i := viewInst()
-	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60 // the load call asks first
+	i.ProcessorVCPUs = 0 // the load call asks first
 	f := slicesFake(aws.GroupUsers)
 	f.Pages = [][]aws.Instance{{i}}
 	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
@@ -385,7 +385,7 @@ func TestSliceChangeAsksNoVCPUCount(t *testing.T) {
 
 func TestSliceChangeBeforeTheFirstChartKeepsAskingTheVCPUCount(t *testing.T) {
 	i := viewInst()
-	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60 // only the load call asks
+	i.ProcessorVCPUs = 0 // only the load call asks
 	f := slicesFake(aws.GroupUsers)
 	f.Pages = [][]aws.Instance{{i}}
 	d := open(t, f) // EC2 doesn't know the class: the count stays unknown

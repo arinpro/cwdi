@@ -506,7 +506,7 @@ func TestKeysWaitForTheDimensions(t *testing.T) {
 
 func TestScopeChangeAsksNoVCPUCount(t *testing.T) {
 	i := viewInst()
-	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
+	i.ProcessorVCPUs = 0
 	f := slicesFake(aws.GroupUsers)
 	f.Pages = [][]aws.Instance{{i}}
 	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
@@ -521,7 +521,7 @@ func TestScopeChangeAsksNoVCPUCount(t *testing.T) {
 
 func TestScopeBeforeTheFirstChartKeepsAskingTheVCPUCount(t *testing.T) {
 	i := viewInst()
-	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
+	i.ProcessorVCPUs = 0
 	f := slicesFake(aws.GroupUsers)
 	f.Pages = [][]aws.Instance{{i}}
 	d := open(t, f)

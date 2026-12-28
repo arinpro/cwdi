@@ -160,7 +160,7 @@ func TestDescribeFiltersByIdentifierInOneCall(t *testing.T) {
 	want := Instance{
 		ID: "orders-writer", ResourceID: "db-ABCDEFGHIJKLMNOPQRSTUVWXYZ", Engine: "aurora-postgresql", EngineVersion: "16.4",
 		Class: "db.r6g.2xlarge", Status: "available", Cluster: "orders", InsightsMode: "advanced",
-		PIEnabled: true, MonitoringInterval: 60, ProcessorVCPUs: 8, Account: "123456789012", Retention: 7 * 24 * time.Hour,
+		PIEnabled: true, ProcessorVCPUs: 8, Account: "123456789012", Retention: 7 * 24 * time.Hour,
 	}
 	if got != want {
 		t.Errorf("Describe() = %+v\nwant %+v", got, want)

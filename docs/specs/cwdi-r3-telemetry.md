@@ -281,15 +281,18 @@ on all of them):
   policy lists them, and the policy test checks it.
 
 ### The vCPU line
-- [ ] **T26** The load call asks for `os.general.numVCPUs` whenever
+- [x] **T26** The load call asks for `os.general.numVCPUs` whenever
   `ProcessorFeatures` don't give the count, Enhanced Monitoring or not,
-  except on `db.serverless` (ADR 0019). If AWS rejects that name, cwdi
-  repeats the call once without it, doesn't ask again for that instance
-  in the session, and falls back to EC2 as ADR 0010 does. AWS's
-  rejection doesn't name the metric, so the retry runs only for an
-  `InvalidArgumentException` on a load call that asked for the counter,
-  carried no slice new to the instance, and has a range within
-  Performance Insights' retention; and it runs before R2's D17, so only
+  except on `db.serverless` (ADR 0019), and the call could be repeated
+  without it: it has no scope, its slice is Waits or one that has
+  answered for the instance in the session, and its range is within
+  Performance Insights' retention. *(Amended in review of #58: a call
+  that couldn't be repeated leaves the counter out, so a rejection of
+  its slice or scope is never blamed on the counter; the TUI falls back
+  to EC2, and the next refresh asks again.)* If AWS rejects such a call
+  with an `InvalidArgumentException`, cwdi repeats it once without the
+  counter, doesn't ask again for that instance in the session, and falls
+  back to EC2 as ADR 0010 does. The retry runs before R2's D17, so only
   a rejection of the retried call can remove a slice. This retry, at
   most once per instance per session, joins R1b's FB2 retry as an
   exception to R2's D18. AC8's Enhanced-Monitoring-off case now expects

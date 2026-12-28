@@ -58,9 +58,22 @@ func ExampleVCPUs() {
 		fmt.Println(err)
 		return
 	}
-	in := aws.Instance{Class: "db.r6g.large"}
+	in := aws.Instance{Class: "db.r6g.large", ResourceID: "db-ABC"}
+	// ADR 0019's order: ProcessorFeatures, then the load call's counter,
+	// then EC2.
 	n, askLoad := in.KnownVCPUs()
-	if n == 0 && !askLoad && !in.Serverless() {
+	if n == 0 && askLoad {
+		end := time.Now()
+		l, err := s.Insights().Load(context.Background(), aws.LoadQuery{
+			ResourceID: in.ResourceID, Start: end.Add(-time.Hour), End: end, Period: time.Minute, WithVCPUs: true,
+		})
+		for _, p := range l.VCPUs {
+			if err == nil && !p.Missing && p.Value > 0 {
+				n = int(p.Value) // the latest point with a value
+			}
+		}
+	}
+	if n == 0 && !in.Serverless() {
 		// One EC2 call for the class at most; a later lookup is cached.
 		n, err = s.VCPUs().ForClass(context.Background(), in.Class)
 	}
