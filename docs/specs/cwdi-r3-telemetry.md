@@ -136,10 +136,11 @@ on all of them):
   that works in every terminal. Charts drawn as pixels (the kitty, iTerm2
   and Sixel graphics protocols) are a later option, on the roadmap's
   "Decided later" list.
-- **Replica lag.** The console's default dashboard has no replica-lag
-  widget on Aurora readers (2026-12-28), so neither does cwdi. An RDS
-  read replica wasn't observed: RDS refuses to create one when it manages
-  the source's master password. On the roadmap's "Decided later" list.
+- **Replica lag.** CloudWatch has it (`AuroraReplicaLag`, `ReplicaLag`),
+  and the RDS console's Monitoring tab lists every CloudWatch metric, but
+  Database Insights' default Metrics dashboard has no replica-lag widget
+  on Aurora readers (2026-12-28), and cwdi follows that dashboard. On the
+  roadmap's "Decided later" list.
 - **Customising the dashboard** (Create widget, Reset dashboard): cwdi
   shows the defaults.
 - **Box-drawing lines** (`─╭╯`): solid, but 5 heights per chart against
