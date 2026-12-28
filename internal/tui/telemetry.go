@@ -61,10 +61,8 @@ func (m *Model) switchPanel(on bool) tea.Cmd {
 		return nil // the range can't be fetched (R1b B6)
 	}
 	if on {
-		if v.pi.have || v.cw.have || v.metricsAsked {
-			if !v.metricsStale {
-				return nil
-			}
+		if v.metricsAsked && !v.metricsStale {
+			return nil
 		}
 		return m.fetchMetrics(v.asked)
 	}
@@ -89,7 +87,7 @@ func (m *Model) fetchMetrics(b timerange.Bounds) tea.Cmd {
 	v.metrics = metricsData{bounds: b}
 	widgets := aws.WidgetsFor(v.inst.Engine)
 	var cmds []tea.Cmd
-	if q := cloudWatchMetrics(widgets); len(q) > 0 && m.cfg.CloudWatch != nil {
+	if q := cloudWatchMetrics(widgets); len(q) > 0 {
 		cw, mq := m.cfg.CloudWatch, aws.MetricsQuery{
 			InstanceID: v.inst.ID, Start: b.Start, End: b.End, Period: b.Period, Now: m.cfg.Now(), Metrics: q,
 		}
@@ -115,7 +113,8 @@ func (m *Model) fetchMetrics(b timerange.Bounds) tea.Cmd {
 }
 
 // cloudWatchMetrics are the CloudWatch series of ws, in table order. No
-// engine's table names one twice, so each is asked for once.
+// engine's table names one twice (the AWS layer's tests check), so each
+// is asked for once.
 func cloudWatchMetrics(ws []aws.Widget) []aws.CWMetric {
 	var out []aws.CWMetric
 	for _, w := range ws {
@@ -180,14 +179,16 @@ func (m *Model) widgets() []aws.Widget {
 
 // gridShape is how many widgets sit across the Telemetry panel's width
 // and how many rows of them its n lines show (T4): as many as fit at
-// widgetWidth each, a space apart, at least one; and the width each
-// takes.
-func (m *Model) gridShape(n int) (cols, rows, width int) {
+// widgetWidth each, a space apart, at least one; the width each takes;
+// and the height, widgetHeight unless the box is shorter, when one row
+// of shorter widgets keeps each one's axis and legend.
+func (m *Model) gridShape(n int) (cols, rows, width, height int) {
 	inner := m.inner()
 	cols = max(1, (inner+1)/(widgetWidth+1))
 	width = (inner - (cols - 1)) / cols
-	rows = max(1, (n-2)/widgetHeight) // the box's borders
-	return cols, rows, width
+	body := max(1, n-2) // the box's borders
+	height = min(widgetHeight, body)
+	return cols, max(1, body/height), width, height
 }
 
 // telemetryPanel draws Telemetry's box in n lines: the tab bar as its
@@ -196,7 +197,7 @@ func (m *Model) telemetryPanel(n int) []string {
 	v := &m.view
 	ws := m.widgets()
 	title := m.st.pill.Render(fmt.Sprintf(" Metrics (%d) ", len(ws)))
-	cols, rows, width := m.gridShape(n)
+	cols, rows, width, height := m.gridShape(n)
 	specs := m.widgetSpecs(ws)
 	// The selected widget's row shows, at the bottom once past the
 	// first rows, as the tables keep their cursor's row.
@@ -207,9 +208,9 @@ func (m *Model) telemetryPanel(n int) []string {
 		for k := r * cols; k < min(len(specs), (r+1)*cols); k++ {
 			s := specs[k]
 			s.Selected = k == v.widget
-			drawn = append(drawn, m.st.drawWidget(s, width, widgetHeight, modeBraille, m.location()))
+			drawn = append(drawn, m.st.drawWidget(s, width, height, modeBraille, m.location()))
 		}
-		for line := range widgetHeight {
+		for line := range height {
 			parts := make([]string, len(drawn))
 			for c, d := range drawn {
 				parts[c] = pad(d[line], width)

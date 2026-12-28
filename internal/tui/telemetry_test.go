@@ -92,16 +92,20 @@ func TestMOpensTelemetryAndBack(t *testing.T) {
 }
 
 func Test8OpensMetricsFromLoadAnalysis(t *testing.T) {
-	d := open(t, telemetryFake())
+	f := telemetryFake()
+	d := open(t, f)
 	d.resize(120, 40)
 	d.key("8")
 	if !telemetryOn(d) {
 		t.Errorf("8 from Load analysis didn't open Metrics (T1)")
 	}
+	before := calls(f)
 	d.key("8")
+	d.key("9")
 	if !telemetryOn(d) {
-		t.Errorf("8 within Metrics left it")
+		t.Errorf("8 or 9 within Metrics left it")
 	}
+	wantCalls(t, "8 and 9 within Telemetry", made(f, before), map[string]int{})
 }
 
 func Test9DoesNothingUntilEvents(t *testing.T) {
@@ -478,16 +482,15 @@ func TestCursorSameColumnInEveryWidget(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("left")
 	d.key("left")
-	specs := d.m.widgetSpecs(d.m.widgets())
+	at := d.m.view.cursorAt // the load chart's cursor bar
 	b := d.m.view.metrics.bounds
-	want := int(d.m.view.cursorAt.Sub(b.Start) / b.Period)
-	for _, s := range specs {
-		if s.Cursor != want || s.Points != periods(b) {
-			t.Errorf("%s: cursor %d of %d points, want %d of %d (T5)", s.Title, s.Cursor, s.Points, want, periods(b))
+	for _, s := range d.m.widgetSpecs(d.m.widgets()) {
+		// The widget's cursor point covers the chart's cursor time.
+		from := s.Start.Add(time.Duration(s.Cursor) * b.Period)
+		if s.Cursor < 0 || s.Cursor >= s.Points || at.Before(from) || !at.Before(from.Add(b.Period)) {
+			t.Errorf("%s: cursor at point %d of %d, from %v; want the point holding the chart's cursor, %v (T5)",
+				s.Title, s.Cursor, s.Points, from, at)
 		}
-	}
-	if want < 0 || want >= periods(b) {
-		t.Errorf("cursor at point %d, outside the %d points", want, periods(b))
 	}
 }
 
@@ -621,5 +624,29 @@ func TestRangeChangeDropsTheOldRangesMetrics(t *testing.T) {
 	d.run(d.m.applyRange(timerange.Relative(15 * time.Minute)))
 	if v := d.m.view; v.cw.have || v.pi.have {
 		t.Errorf("after a range change, the old range's metrics are still drawn: cw %v, pi %v (F12)", v.cw.have, v.pi.have)
+	}
+}
+
+func TestSliceInTelemetryLeavesTopForLater(t *testing.T) {
+	d, f := openSlices(t, aws.GroupUsers)
+	d.key("m")
+	before := calls(f)
+	d.key("b")
+	wantCalls(t, "b on Telemetry", made(f, before), map[string]int{"Load": 1})
+	before = calls(f)
+	d.key("m")
+	wantCalls(t, "back after b", made(f, before), map[string]int{"Top": 1})
+}
+
+func TestShortTerminalKeepsWidgetAxisAndLegend(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.resize(80, 24)
+	v := plain(d.view())
+	_, box, ok := strings.Cut(v, "Metrics (19)")
+	if !ok {
+		t.Fatalf("80×24, no Telemetry box:\n%s", v)
+	}
+	if !strings.Contains(box, "┬") || !strings.Contains(box, "■ ") {
+		t.Errorf("80×24 Telemetry, want each widget's axis and legend in the box:\n%s", v)
 	}
 }
