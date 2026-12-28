@@ -30,6 +30,9 @@ const (
 type widgetSeries struct {
 	Label  string
 	Values []float64
+	// Note says why the series has no values, such as a missing
+	// permission (R3 spec T16); the legend gives it after the label.
+	Note string
 }
 
 // widgetSpec is what a widget draws: one of the engine table's widgets
@@ -50,6 +53,11 @@ type widgetSpec struct {
 	Cursor int
 	// Selected draws the title in the accent: the grid's selection (T4).
 	Selected bool
+	// Note, when set, is drawn centred in the plot in place of the
+	// series, which have nothing to draw: why the widget is empty (T8,
+	// T9, T17, T20, T21). The series' own notes then stay out of the
+	// legend, which would repeat it.
+	Note string
 }
 
 // widgetChrome is a widget's lines besides its plot: the title, the
@@ -74,7 +82,14 @@ func (s styles) drawWidget(w widgetSpec, width, height int, mode chartMode, loc 
 		series = series[:1]
 	}
 	n := w.axis()
-	rows, gutter := s.plotRows(series, 0, w, n, width, max(1, height-widgetChrome), mode, 0)
+	h := max(1, height-widgetChrome)
+	var rows []string
+	gutter := 0
+	if w.Note != "" {
+		rows = s.noteRows(w.Note, width, h)
+	} else {
+		rows, gutter = s.plotRows(series, 0, w, n, width, h, mode, 0)
+	}
 	out := append([]string{s.widgetTitle(w, width)}, rows...)
 	out = append(out, s.widgetAxis(w, width, gutter, n, mode, loc)...)
 	out = append(out, s.widgetLegend(w, width, mode))
@@ -132,6 +147,16 @@ func (s styles) drawFull(w widgetSpec, width, height int, loc *time.Location) []
 	}
 	out = append(out, s.widgetAxis(w, width, gutter, n, modeBlocks, loc)...)
 	return widgetBox(out, width, height)
+}
+
+// noteRows are h blank plot rows with note, sanitised, dimmed and cut to
+// width, centred on the middle one: no y labels, as there is no scale.
+func (s styles) noteRows(note string, width, h int) []string {
+	rows := make([]string, h)
+	text := truncate(sanitize.String(note), width)
+	lead := (width - lipgloss.Width(text)) / 2
+	rows[(h-1)/2] = strings.Repeat(" ", lead) + s.dim.Render(text)
+	return rows
 }
 
 // axis is the number of points on w's time axis: its window's, or its
@@ -278,6 +303,9 @@ func (s styles) widgetLegend(w widgetSpec, width int, mode chartMode) string {
 	labels := make([]string, len(w.Series))
 	for k, se := range w.Series {
 		labels[k] = sanitize.String(se.Label)
+		if se.Note != "" && w.Note == "" {
+			labels[k] += " " + s.dim.Render(sanitize.String(se.Note))
+		}
 	}
 	if mode == modeBlocks && len(labels) > 0 {
 		l := s.waits[0].Render("■") + " " + labels[0]

@@ -540,3 +540,54 @@ func TestFullBandsInTheirHeadingsColours(t *testing.T) {
 		t.Fatalf("%d bands, want 2", k+1)
 	}
 }
+
+func TestWidgetNoteCentredWhenNoPoints(t *testing.T) {
+	w := testWidget()
+	w.Series = []widgetSeries{{Label: "read", Values: []float64{math.NaN(), math.NaN()}}}
+	w.Note = "No data in this range"
+	lines := draw(w, 36, 10, modeBraille)
+	mid := plain(lines[3]) // the plot's middle row of 6 (lines 1–6)
+	if got := strings.TrimSpace(mid); got != w.Note {
+		t.Fatalf("plot's middle row = %q, want the note alone (T8)", mid)
+	}
+	if lead := len(mid) - len(strings.TrimLeft(mid, " ")); lead != (36-len(w.Note))/2 {
+		t.Errorf("note starts at %d, want %d: centred", lead, (36-len(w.Note))/2)
+	}
+	for _, l := range lines[1:7] {
+		if strings.ContainsAny(plain(l), "%0123456789") && !strings.Contains(plain(l), w.Note) {
+			t.Errorf("plot row %q, want no y labels without points", plain(l))
+		}
+	}
+	if !strings.Contains(plain(lines[7]), "─") {
+		t.Errorf("axis %q, want it kept under a note", plain(lines[7]))
+	}
+	if !strings.Contains(plain(lines[9]), "■ read") {
+		t.Errorf("legend %q, want it kept under a note", plain(lines[9]))
+	}
+}
+
+func TestLegendCarriesSeriesNote(t *testing.T) {
+	w := testWidget()
+	w.Series[1] = widgetSeries{Label: "FreeableMemory", Note: "needs cloudwatch:GetMetricData"}
+	lines := draw(w, 80, 10, modeBraille)
+	if legend := plain(lines[9]); !strings.Contains(legend, "■ FreeableMemory needs cloudwatch:GetMetricData") {
+		t.Errorf("legend %q, want the series followed by its note (T16)", legend)
+	}
+	if !strings.ContainsAny(plain(strings.Join(lines[1:7], "")), "⠁⠂⠄⡀⠈⠐⠠⢀⠉⠒⠤⣀") {
+		t.Error("plot has no lines, want the series without a note still drawn")
+	}
+}
+
+func TestNoteSanitisedAndCut(t *testing.T) {
+	w := testWidget()
+	w.Series = nil
+	w.Note = "throttled\x1b]0;owned\x07 by AWS, a note far wider than its widget"
+	for i, l := range draw(w, 20, 10, modeBraille) {
+		if strings.ContainsAny(plain(l), "\x07\x1b") {
+			t.Errorf("line %d %q, want no control characters", i, l)
+		}
+		if n := lipgloss.Width(l); n > 20 {
+			t.Errorf("line %d is %d wide, want at most 20", i, n)
+		}
+	}
+}
