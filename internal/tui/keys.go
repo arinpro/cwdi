@@ -38,6 +38,11 @@ type keyMap struct {
 	// Expand opens the highlighted digest into its statements (+), or
 	// closes it (-) (D13).
 	Expand key.Binding
+	// Telemetry switches the panel under the chart between Load analysis
+	// and Telemetry, and PanelTab opens Telemetry's tabs by number: 8
+	// Metrics, 9 Events (R3 spec T1, ADR 0020). PanelTab shows only in
+	// the ? help, as TabNum does.
+	Telemetry, PanelTab key.Binding
 }
 
 func newKeyMap() keyMap {
@@ -72,6 +77,8 @@ func newKeyMap() keyMap {
 		SliceBack: key.NewBinding(key.WithKeys("B"), key.WithDisabled()),
 		Scope:     key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "scope"), key.WithDisabled()),
 		Expand:    key.NewBinding(key.WithKeys("+", "-"), key.WithHelp("+/-", "expand"), key.WithDisabled()),
+		Telemetry: key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "telemetry"), key.WithDisabled()),
+		PanelTab:  key.NewBinding(key.WithKeys("8", "9"), key.WithHelp("8", "metrics"), key.WithDisabled()),
 	}
 }
 
@@ -81,7 +88,7 @@ func newKeyMap() keyMap {
 // the ? help.
 func (k keyMap) ShortHelp() []key.Binding {
 	return []key.Binding{
-		k.Up, k.Open, k.Left, k.Wait, k.Sort, k.Filter, k.Tab, k.Slice, k.Scope, k.Expand, k.Window, k.Zone, k.Copy,
+		k.Up, k.Open, k.Left, k.Wait, k.Sort, k.Filter, k.Tab, k.Telemetry, k.Slice, k.Scope, k.Expand, k.Window, k.Zone, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
@@ -91,5 +98,5 @@ func (k keyMap) ShortHelp() []key.Binding {
 // R2's tab goes first, so any terminal shows the v0.1.0 keys it showed
 // before (spec D20); the tab bar over the panel shows the tabs anyway.
 func (k keyMap) narrowDrops() []key.Binding {
-	return []key.Binding{k.Expand, k.Scope, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Expand, k.Scope, k.Telemetry, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }

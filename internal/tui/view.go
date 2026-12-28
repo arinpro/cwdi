@@ -42,7 +42,19 @@ const (
 
 // viewKey handles a key on the instance screen.
 func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
+	if m.view.telemetry {
+		if cmd, ok := m.telemetryKey(msg); ok {
+			return cmd
+		}
+	}
 	switch {
+	case key.Matches(msg, m.keys.Telemetry):
+		return m.switchPanel(!m.view.telemetry)
+	case key.Matches(msg, m.keys.PanelTab):
+		if msg.Code == '8' {
+			return m.switchPanel(true)
+		}
+		return nil // 9 is Events, from M5 (#62)
 	case key.Matches(msg, m.keys.Return) && m.view.cursorOn:
 		// The chart's cursor goes first, then a kept filter (B18).
 		m.view.cursorOn = false
@@ -459,7 +471,11 @@ func (m *Model) renderInstance(lines int) string {
 		// brings more statements or fewer.
 		chartN := chartLines(avail)
 		out = append(out, m.loadPanel(chartN, colours)...)
-		out = append(out, m.tabPanel(avail-chartN, colours)...)
+		if v.telemetry {
+			out = append(out, m.telemetryPanel(avail-chartN)...)
+		} else {
+			out = append(out, m.tabPanel(avail-chartN, colours)...)
+		}
 	}
 	if lines > 0 && len(out) > lines {
 		out = out[:lines]

@@ -22,7 +22,7 @@ import (
 
 func testConfig(f *awstest.Fake) Config {
 	return Config{
-		Instances: f, Insights: f, VCPUs: f, Now: func() time.Time { return testNow },
+		Instances: f, Insights: f, VCPUs: f, CloudWatch: f, Now: func() time.Time { return testNow },
 		Region: "eu-west-1", Profile: "dev", Range: timerange.Relative(time.Hour), Location: time.UTC,
 	}
 }

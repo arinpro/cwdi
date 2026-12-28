@@ -97,20 +97,21 @@ func runWith(args []string, stdout, stderr io.Writer, d deps) int {
 	// The UI restores the terminal before it returns, so the error, a
 	// recovered panic included (F15), prints on a usable shell.
 	if err := d.startUI(ctx, tui.Config{
-		Instances: session.Instances(),
-		Insights:  session.Insights(),
-		VCPUs:     session.VCPUs(),
-		Now:       time.Now, // main is where the real clock is injected
-		Version:   version.Get().Version,
-		Region:    session.Region(),
-		Profile:   session.Profile(),
-		Endpoint:  session.Endpoint(),
-		Range:     opts.Range,
-		Location:  time.Local,
-		UTC:       opts.UTC,
-		Instance:  opts.Instance,
-		Refresh:   opts.Refresh,
-		Copier:    clipboard.New(os.Getenv), // only the clipboard package runs programs (ADR 0011)
+		Instances:  session.Instances(),
+		Insights:   session.Insights(),
+		CloudWatch: session.CloudWatch(),
+		VCPUs:      session.VCPUs(),
+		Now:        time.Now, // main is where the real clock is injected
+		Version:    version.Get().Version,
+		Region:     session.Region(),
+		Profile:    session.Profile(),
+		Endpoint:   session.Endpoint(),
+		Range:      opts.Range,
+		Location:   time.Local,
+		UTC:        opts.UTC,
+		Instance:   opts.Instance,
+		Refresh:    opts.Refresh,
+		Copier:     clipboard.New(os.Getenv), // only the clipboard package runs programs (ADR 0011)
 	}); err != nil {
 		fmt.Fprintf(stderr, "cwdi: %v\n", err)
 		return exitRuntime

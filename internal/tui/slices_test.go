@@ -496,9 +496,9 @@ func TestChartCursorUnderHostsKeepsWholeNames(t *testing.T) {
 	}
 }
 
-func TestKeyBarAt210FitsEveryKeyUnderEverySlice(t *testing.T) {
+func TestKeyBarAt224FitsEveryKeyUnderEverySlice(t *testing.T) {
 	d, _ := openSlices(t, aws.GroupHosts, aws.GroupUsers, aws.GroupSessionTypes, aws.GroupApplications, aws.GroupDatabases)
-	d.resize(210, 40)
+	d.resize(224, 40)
 	for range len(sliceOrder) {
 		for _, cursor := range []bool{false, true} {
 			if cursor {

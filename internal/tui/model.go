@@ -44,6 +44,14 @@ type Insights interface {
 	SQLText(ctx context.Context, q aws.SQLTextQuery) (aws.SQLText, error)
 	Dimensions(ctx context.Context, q aws.DimensionsQuery) aws.Dims
 	Statements(ctx context.Context, q aws.StatementsQuery) (aws.Top, error)
+	// CounterList and Counters feed Telemetry's Metrics (R3 spec T9, T13).
+	CounterList(ctx context.Context, q aws.CounterListQuery) aws.CounterList
+	Counters(ctx context.Context, q aws.CountersQuery) (aws.Counters, error)
+}
+
+// CloudWatch is what Telemetry's Metrics read from CloudWatch (T13).
+type CloudWatch interface {
+	Metrics(ctx context.Context, q aws.MetricsQuery) (aws.Metrics, error)
 }
 
 // VCPUs looks up an instance class's vCPU count (ADR 0010).
@@ -58,6 +66,8 @@ type Config struct {
 	// Insights and VCPUs feed the instance view.
 	Insights Insights
 	VCPUs    VCPUs
+	// CloudWatch feeds Telemetry's CloudWatch series.
+	CloudWatch CloudWatch
 	// Now is the clock that stamps fetched data (spec F1, F2).
 	Now func() time.Time
 	// Version is cwdi's version, which the header's badge shows.
@@ -154,9 +164,10 @@ func New(c Config) *Model {
 		list:    listState{id: noListing},
 		rng:     c.Range,
 		utc:     c.UTC,
-		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch},
-		detail:  detailState{id: noFetch, copyID: noFetch},
-		roles:   rolesState{id: noFetch},
+		view: viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch,
+			cw: panel[aws.Metrics]{id: noFetch}, pi: panel[piResult]{id: noFetch}},
+		detail: detailState{id: noFetch, copyID: noFetch},
+		roles:  rolesState{id: noFetch},
 
 		examples: map[exampleKey]string{},
 		texts:    map[string]aws.SQLText{},
@@ -381,6 +392,8 @@ func (m *Model) syncKeys() {
 	switch {
 	case onView && m.view.cursorOn:
 		m.keys.Return.SetHelp("esc", "hide cursor")
+	case onView && m.view.telemetry:
+		// Back to Load analysis, its filter and scope kept (T1).
 	case onView && m.view.filter != "":
 		m.keys.Return.SetHelp("esc", "clear")
 	case onView && m.view.scope != nil:
@@ -407,6 +420,17 @@ func (m *Model) syncKeys() {
 	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
 	set(live && m.view.load.have && anyPoint(m.view.load.data.Total), &m.keys.Left, &m.keys.Right, &m.keys.Wait, &m.keys.WaitBack)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
+	// Telemetry keeps the chart's keys and the tab numbers, which go back
+	// to Load analysis; the table's keys reach nothing there, so they
+	// aren't offered (R3 spec T1, ADR 0020). Its only tab until Events
+	// (M5) leaves tab nothing to cycle.
+	set(live, &m.keys.Telemetry, &m.keys.PanelTab)
+	m.keys.Telemetry.SetHelp("m", "telemetry")
+	if tel := live && m.view.telemetry; tel {
+		m.keys.Telemetry.SetHelp("m", "load analysis")
+		set(false, &m.keys.Top, &m.keys.Bottom, &m.keys.Open, &m.keys.Filter, &m.keys.Sort, &m.keys.SortBack,
+			&m.keys.Scope, &m.keys.Expand, &m.keys.Tab, &m.keys.TabBack)
+	}
 	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
 	// a rides on r's item, as S does on s's: one refresh item, so a reads
