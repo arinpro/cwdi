@@ -38,8 +38,9 @@ var rdsStorage = []Widget{
 var auroraStorage = []Widget{
 	widget("IO operations", UnitPerSecond, counters("os.diskIO.auroraStorage.readIOsPS", "os.diskIO.auroraStorage.writeIOsPS",
 		"os.diskIO.rdstemp.readIOsPS", "os.diskIO.rdstemp.writeIOsPS")...),
-	widget("IO throughput", UnitBytesPerSecond, counters("os.diskIO.auroraStorage.readThroughput", "os.diskIO.auroraStorage.writeThroughput",
-		"os.diskIO.rdstemp.readKbPS", "os.diskIO.rdstemp.writeKbPS")...),
+	widget("IO throughput", UnitBytesPerSecond, append(counters(
+		"os.diskIO.auroraStorage.readThroughput", "os.diskIO.auroraStorage.writeThroughput"),
+		kilobytes("os.diskIO.rdstemp.readKbPS", "os.diskIO.rdstemp.writeKbPS")...)...),
 	widget("IO disk queue depth", UnitCount, counters("os.diskIO.auroraStorage.diskQueueDepth", "os.diskIO.rdstemp.avgQueueLen")...),
 }
 
@@ -132,12 +133,12 @@ var engineWidgets = map[string][]Widget{
 		widget("Connections", UnitCount, metric("DatabaseConnections", "Average")),
 		widget("Logons", UnitPerSecond, counter("db.User.logons cumulative", "avg")),
 		widget("Redo size", UnitBytesPerSecond, counter("db.Redo.redo size", "avg")),
-		widget("Swap space usage", UnitBytes, counters("os.swap.total", "os.swap.free", "os.swap.cached")...),
-		widget("Swapping", UnitBytes, counters("os.swap.in", "os.swap.out")...),
+		widget("Swap space usage", UnitBytes, kilobytes("os.swap.total", "os.swap.free", "os.swap.cached")...),
+		widget("Swapping", UnitBytes, kilobytes("os.swap.in", "os.swap.out")...),
 	},
 	"sqlserver": {
 		widget("CPU Utilization", UnitPercent, counters("os.cpuUtilization.kern", "os.cpuUtilization.user")...),
-		widget("Free memory available", UnitBytes, counter("os.memory.physAvailKb", "avg")),
+		widget("Free memory available", UnitBytes, kilobytes("os.memory.physAvailKb")...),
 		ioLatency,
 		widget("IO operations", UnitPerSecond, counters("os.disks.rdCountPS", "os.disks.wrCountPS")...),
 		widget("IO throughput", UnitBytesPerSecond, counters("os.disks.rdBytesPS", "os.disks.wrBytesPS")...),

@@ -12,6 +12,7 @@ import (
 	awssdk "github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/pi"
 	pitypes "github.com/aws/aws-sdk-go-v2/service/pi/types"
+	"github.com/aws/smithy-go"
 )
 
 // opCounterList lists an instance's counters (R3 spec T9).
@@ -179,6 +180,14 @@ func counterJobs(ws []Widget) []counterJob {
 func (in insights) Counters(ctx context.Context, q CountersQuery) (Counters, error) {
 	got := Counters{Series: map[string][]Point{}}
 	start, end := q.Start.UTC(), q.End.UTC()
+	scale := map[string]float64{}
+	for _, w := range q.Widgets {
+		for _, s := range w.Series {
+			if s.Source == SourcePI && s.Scale != 0 {
+				scale[s.Name+"."+s.Stat] = s.Scale
+			}
+		}
+	}
 	rejected := map[int]bool{}
 	for _, job := range counterJobs(q.Widgets) {
 		key := job.key(q.ResourceID)
@@ -205,7 +214,7 @@ func (in insights) Counters(ctx context.Context, q CountersQuery) (Counters, err
 			})
 			return err
 		})
-		if Rejected(err) {
+		if unknownCounter(err) {
 			// One unknown name fails the whole request (T21): its widgets say
 			// so, and it isn't sent again for the instance this session.
 			in.s.rejectedBatches.add(key)
@@ -222,9 +231,17 @@ func (in insights) Counters(ctx context.Context, q CountersQuery) (Counters, err
 				err: errors.New("response continues on another page")}
 		}
 		for _, m := range out.MetricList {
-			if m.Key != nil {
-				got.Series[awssdk.ToString(m.Key.Metric)] = toPoints(m.DataPoints, end)
+			if m.Key == nil {
+				continue
 			}
+			key := awssdk.ToString(m.Key.Metric)
+			points := toPoints(m.DataPoints, end)
+			if f, ok := scale[key]; ok {
+				for i := range points {
+					points[i].Value *= f // a Missing point's 0 stays 0
+				}
+			}
+			got.Series[key] = points
 		}
 	}
 	for i := range q.Widgets {
@@ -233,4 +250,17 @@ func (in insights) Counters(ctx context.Context, q CountersQuery) (Counters, err
 		}
 	}
 	return got, nil
+}
+
+// unknownMetric is how AWS refuses a request naming a counter it doesn't
+// know (captured in #59).
+const unknownMetric = "not a known metric"
+
+// unknownCounter reports whether AWS refused a request for naming an
+// unknown counter. Other InvalidArgumentExceptions, such as a key's
+// denial or a window AWS refuses, are errors of the fetch, not of its
+// names, so they don't mark the batch for the session.
+func unknownCounter(err error) bool {
+	apiErr, ok := errors.AsType[smithy.APIError](err)
+	return ok && Rejected(err) && strings.Contains(apiErr.ErrorMessage(), unknownMetric)
 }

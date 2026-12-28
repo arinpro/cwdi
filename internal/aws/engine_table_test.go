@@ -2,6 +2,9 @@ package aws
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -114,5 +117,65 @@ func TestWidgetsForIsACopy(t *testing.T) {
 	ws[0].Series[0].Name = "changed"
 	if WidgetsFor("postgres")[0].Series[0].Name == "changed" {
 		t.Error("WidgetsFor shares the table: a caller's change reached it")
+	}
+}
+
+func titles(ws []Widget) []string {
+	out := make([]string, len(ws))
+	for i, w := range ws {
+		out[i] = w.Title + fmt.Sprint(len(w.Series))
+	}
+	return out
+}
+
+func TestWidgetsForEditionsUseTheirFamilysTable(t *testing.T) {
+	for engine, family := range map[string]string{
+		"oracle-ee": "oracle", "oracle-se2-cdb": "oracle", "custom-oracle-ee": "oracle",
+		"sqlserver-se": "sqlserver", "sqlserver-web": "sqlserver", "custom-sqlserver-web": "sqlserver",
+		"mariadb": "mariadb",
+	} {
+		if got, want := titles(WidgetsFor(engine)), titles(WidgetsFor(familyEngines[family])); !slices.Equal(got, want) {
+			t.Errorf("WidgetsFor(%q) = %v, want %s's %v", engine, got, family, want)
+		}
+	}
+}
+
+// realUnits is each counter's unit, as a real instance of the family
+// listed it.
+func realUnits(t *testing.T, family string) map[string]string {
+	t.Helper()
+	var body struct {
+		Metrics []struct{ Metric, Unit string }
+	}
+	if err := json.Unmarshal(readFixture(t, "pi/counters-"+family+".json"), &body); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, m := range body.Metrics {
+		out[m.Metric] = m.Unit
+	}
+	return out
+}
+
+// A counter AWS gives in KB is scaled to the bytes its widget shows, and
+// no other is. AWS lists rdstemp.writeKbPS as "Per Second", so the name
+// counts as well as the unit.
+func TestEngineTableScalesKilobytes(t *testing.T) {
+	for _, family := range telemetryFamilies {
+		units := realUnits(t, family)
+		for _, w := range WidgetsFor(familyEngines[family]) {
+			for _, s := range w.Series {
+				if s.Source != SourcePI || s.pattern() {
+					continue
+				}
+				kb := units[s.Name] == "KB" || strings.Contains(s.Name, "Kb")
+				if want := map[bool]float64{true: 1024, false: 0}[kb]; s.Scale != want {
+					t.Errorf("%s %q: %s has Scale %v, want %v (AWS's unit %q)", family, w.Title, s.Name, s.Scale, want, units[s.Name])
+				}
+				if kb && w.Unit != UnitBytes && w.Unit != UnitBytesPerSecond {
+					t.Errorf("%s %q: %s is scaled to bytes in a widget of %s", family, w.Title, s.Name, w.Unit)
+				}
+			}
+		}
 	}
 }

@@ -200,7 +200,8 @@ func ExampleWidgetsFor() {
 func ExampleExpand() {
 	ws := aws.WidgetsFor("postgres")[4:6] // the two per-volume widgets
 	list := aws.CounterList{Names: map[string]bool{
-		"os.diskIO.nvme1n1.readIOsPS": true, "os.diskIO.rdsdev.readIOsPS": true,
+		"os.diskIO.nvme1n1.readIOsPS": true, "os.diskIO.nvme2n1.readIOsPS": true,
+		"os.diskIO.rdsdev.readIOsPS":   true, // an aggregate, not a device: left out
 		"os.diskIO.nvme1n1.writeIOsPS": true,
 	}}
 	for _, w := range aws.Expand(ws, list) {
@@ -212,7 +213,7 @@ func ExampleExpand() {
 	fmt.Println(len(denied), len(denied[0].Series))
 	// Output:
 	// EBS IO read operations by volume: nvme1n1
-	// EBS IO read operations by volume: rdsdev
+	// EBS IO read operations by volume: nvme2n1
 	// EBS IO write operations by volume: nvme1n1
 	// 2 0
 }

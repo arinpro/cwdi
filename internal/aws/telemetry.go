@@ -50,6 +50,10 @@ type SeriesSpec struct {
 	// Volume is the volume a pattern was expanded for, for the legend;
 	// "" otherwise.
 	Volume string
+	// Scale turns AWS's values into the widget's unit: 1024 for a counter
+	// AWS gives in KB under a widget in bytes; 0 means 1. Counters applies
+	// it.
+	Scale float64
 }
 
 // pattern reports whether the series is a per-volume pattern.
@@ -97,13 +101,22 @@ func (l CounterList) volumes(s SeriesSpec) []SeriesSpec {
 			continue
 		}
 		v, ok := strings.CutSuffix(rest, after)
-		if !ok || v == "" || strings.Contains(v, ".") {
+		if !ok || !blockDevice(v) {
 			continue
 		}
 		out = append(out, SeriesSpec{Source: s.Source, Name: name, Stat: s.Stat, Volume: v})
 	}
 	slices.SortFunc(out, func(a, b SeriesSpec) int { return strings.Compare(a.Name, b.Name) })
 	return out
+}
+
+// blockDevice reports whether a listed volume is a disk device. RDS also
+// lists aggregates of the same disks (filesystem, rdsdev, and rdsdbdata
+// on Oracle), which would draw one disk's IO two or three times; the
+// console's per-volume widgets name only devices (nvme* on Nitro
+// instances, xvd* on older Xen ones).
+func blockDevice(v string) bool {
+	return !strings.Contains(v, ".") && (strings.HasPrefix(v, "nvme") || strings.HasPrefix(v, "xvd"))
 }
 
 // counter and metric build the table's series.
@@ -120,6 +133,15 @@ func counters(names ...string) []SeriesSpec {
 	out := make([]SeriesSpec, len(names))
 	for i, n := range names {
 		out[i] = counter(n, "avg")
+	}
+	return out
+}
+
+// kilobytes is counters given in KB, for a widget in bytes.
+func kilobytes(names ...string) []SeriesSpec {
+	out := counters(names...)
+	for i := range out {
+		out[i].Scale = 1024
 	}
 	return out
 }

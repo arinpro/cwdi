@@ -80,3 +80,36 @@ func TestExpandLeavesTheTableAlone(t *testing.T) {
 		t.Errorf("Expand changed its input: %v", ws[0].Series)
 	}
 }
+
+func TestExpandVolumesInNameOrder(t *testing.T) {
+	l := listOf("os.diskIO.nvme6n1.readIOsPS", "os.diskIO.nvme2n1.readIOsPS", "os.diskIO.nvme5n1.readIOsPS",
+		"os.diskIO.nvme1n1.readIOsPS", "os.diskIO.nvme4n1.readIOsPS", "os.diskIO.nvme3n1.readIOsPS")
+	want := []string{"nvme1n1", "nvme2n1", "nvme3n1", "nvme4n1", "nvme5n1", "nvme6n1"}
+	// The list is a map: repeat so an unsorted expansion can't pass by luck.
+	for range 20 {
+		got := make([]string, 0, len(want))
+		for _, s := range Expand([]Widget{testByVolume}, l)[0].Series {
+			got = append(got, s.Volume)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("volumes = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestExpandDrawsDevicesNotAggregates(t *testing.T) {
+	// The real lists also hold filesystem and rdsdev (and rdsdbdata on
+	// Oracle): the same disk's IO again, which the console doesn't draw.
+	for family, want := range map[string][]string{"postgres": {"nvme1n1"}, "oracle": {"nvme1n1"}} {
+		var got []string
+		for _, s := range Expand([]Widget{testByVolume}, realCounters(t, family))[0].Series {
+			got = append(got, s.Volume)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s volumes = %v, want %v", family, got, want)
+		}
+	}
+	if got := Expand([]Widget{testByVolume}, listOf("os.diskIO.xvdf.readIOsPS"))[0].Series; len(got) != 1 {
+		t.Errorf("Xen device: %v, want it drawn", got)
+	}
+}

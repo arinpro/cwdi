@@ -237,3 +237,85 @@ func TestCountersNoPISeriesNoCall(t *testing.T) {
 		t.Errorf("Counters() = %v with %d calls, want no call for CloudWatch-only widgets", err, rt.count(""))
 	}
 }
+
+func TestCountersOtherBatchesStillReturn(t *testing.T) {
+	unknown := readFixture(t, "pi/error-unknown-metric.json")
+	rt := &fixtureTransport{respond: func(_ string, req *http.Request) *http.Response {
+		qs, _ := piRequest(t, req)["MetricQueries"].(cbor.List)
+		if strings.HasPrefix(string(qs[0].(cbor.Map)["Metric"].(cbor.String)), "db.a.") {
+			return piReply(t, http.StatusBadRequest, unknown)
+		}
+		return piReply(t, http.StatusOK, []byte(`{"AlignedStartTime": {"$time": "2026-12-18T11:00:00Z"}, "AlignedEndTime": {"$time": "2026-12-18T12:00:00Z"}, "Identifier": "db-X",
+			"MetricList": [{"Key": {"Metric": "db.c.c0.avg"}, "DataPoints": [{"Timestamp": {"$time": "2026-12-18T11:59:00Z"}, "Value": 1.5}]}]}`))
+	}}
+	q := counterWindow
+	// a and b fill the first batch, which AWS rejects; c is the second.
+	q.Widgets = []Widget{piWidget("a", 6), piWidget("b", 6), piWidget("c", 4)}
+	got, err := newTestSession(t, rt).Insights().Counters(context.Background(), q)
+	if err != nil {
+		t.Fatalf("Counters() error = %v, want the other batch's data", err)
+	}
+	if !slices.Equal(got.Rejected, []int{0, 1}) {
+		t.Errorf("Rejected = %v, want [0 1], the widgets in the rejected batch", got.Rejected)
+	}
+	if !slices.ContainsFunc(got.Series["db.c.c0.avg"], func(p Point) bool { return !p.Missing && p.Value == 1.5 }) {
+		t.Errorf("Series[db.c.c0.avg] = %v, want the second batch's point after the first was rejected", got.Series["db.c.c0.avg"])
+	}
+}
+
+func TestCounterListIsACopy(t *testing.T) {
+	in := newTestSession(t, counterPages(t)).Insights()
+	first := in.CounterList(context.Background(), CounterListQuery{ResourceID: "db-X"})
+	clear(first.Names)
+	if again := in.CounterList(context.Background(), CounterListQuery{ResourceID: "db-X"}); len(again.Names) == 0 {
+		t.Error("a caller's change to Names reached the session's cache")
+	}
+}
+
+func TestCountersOtherRefusalsNotRemembered(t *testing.T) {
+	for name, reply := range map[string]string{
+		// A customer-managed key's denial comes as InvalidArgumentException
+		// (captured in #37), and so may a window AWS refuses.
+		"key denied":     string(readFixture(t, "pi/error-kms-decrypt.json")),
+		"window refused": `{"__type": "InvalidArgumentException", "Message": "The specified StartTime is out of range"}`,
+		// Only InvalidArgumentException is the captured refusal of a name.
+		"other code": `{"__type": "com.amazon.coral.validate#ValidationException", "message": "The specified metric is not a known metric"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+				return piReply(t, http.StatusBadRequest, []byte(reply))
+			}}
+			q := counterWindow
+			q.Widgets = []Widget{network}
+			in := newTestSession(t, rt).Insights()
+			for range 2 {
+				if got, err := in.Counters(context.Background(), q); err == nil || len(got.Rejected) != 0 {
+					t.Fatalf("Counters() = %v, %v; want the error, no widget rejected", got, err)
+				}
+			}
+			if n := rt.count("GetResourceMetrics"); n != 2 {
+				t.Errorf("%d calls, want 2: only an unknown counter marks the batch for the session", n)
+			}
+		})
+	}
+}
+
+func TestCountersScalesKilobytes(t *testing.T) {
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piReply(t, http.StatusOK, []byte(`{"AlignedStartTime": {"$time": "2026-12-18T11:00:00Z"}, "AlignedEndTime": {"$time": "2026-12-18T12:00:00Z"}, "Identifier": "db-X",
+			"MetricList": [{"Key": {"Metric": "os.swap.free.avg"}, "DataPoints": [{"Timestamp": {"$time": "2026-12-18T11:58:00Z"}, "Value": 2}, {"Timestamp": {"$time": "2026-12-18T11:59:00Z"}}]},
+			               {"Key": {"Metric": "os.network.rx.avg"}, "DataPoints": [{"Timestamp": {"$time": "2026-12-18T11:59:00Z"}, "Value": 2}]}]}`))
+	}}
+	q := counterWindow
+	q.Widgets = []Widget{{Title: "Swap", Unit: UnitBytes, Series: kilobytes("os.swap.free")}, network}
+	got, err := newTestSession(t, rt).Insights().Counters(context.Background(), q)
+	if err != nil {
+		t.Fatalf("Counters() error = %v", err)
+	}
+	if swap := got.Series["os.swap.free.avg"]; len(swap) != 2 || swap[0].Value != 2048 || !swap[1].Missing {
+		t.Errorf("swap = %v, want 2 KB as 2048 bytes and the gap still Missing", swap)
+	}
+	if rx := got.Series["os.network.rx.avg"]; len(rx) != 1 || rx[0].Value != 2 {
+		t.Errorf("rx = %v, want an unscaled counter as AWS gave it", rx)
+	}
+}
