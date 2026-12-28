@@ -48,7 +48,7 @@ on all of them):
 |---|---|---|
 | RDS PostgreSQL 18.3 | 19 | 8 |
 | RDS MySQL 8.4 and MariaDB | 23 | 11 |
-| Aurora MySQL 3.10 (reader) | 21 | about 16 |
+| Aurora MySQL 3.10 (reader) | 21 | 16 |
 | Aurora PostgreSQL 17.9 (reader) | 18 | 3 |
 | Oracle SE2 19c | 14 | 7 |
 | SQL Server Express 2019 | 13 | 3 |
@@ -127,24 +127,30 @@ on all of them):
    Without `cloudwatch:GetMetricData`, each CloudWatch widget says it
    needs that permission, and the Performance Insights widgets still
    draw. Without `rds:DescribeEvents`, the Events tab says so. Without
-   `pi:ListAvailableResourceMetrics`, cwdi goes by the engine table
-   (goal 10). None is a breaking change (`COMPATIBILITY.md`: a new feature's optional
+   `pi:ListAvailableResourceMetrics`, the two per-volume widgets say
+   so and the rest draw (goal 10). None is a breaking change (`COMPATIBILITY.md`: a new feature's optional
    permission), so existing policies keep working.
 9. **Instances without Performance Insights.** Telemetry still opens:
    the CloudWatch widgets and the events draw for the chosen window, and
    each Performance Insights widget says Performance Insights is off.
-10. **Checked against the instance.** One unknown counter name fails the
-    whole `GetResourceMetrics` request ("The specified metric is not a
-    known metric", SQL Server, `os.cpuUtilization.total`, 2026-12-28).
-    So before its first fetch, cwdi asks Performance Insights which
+10. **Names as the console sends them.** One unknown counter name fails
+    the whole `GetResourceMetrics` request ("The specified metric is not
+    a known metric", SQL Server, `os.cpuUtilization.total`, 2026-12-28).
+    Each console widget sends a fixed list of names, drawn whether the
+    instance lists them or not (Oracle's `os.diskIO.readIOsPS` isn't
+    listed, and AWS answers it), so cwdi sends the engine table's names
+    as they are; M2 sent every one to a real instance of its family and
+    AWS answered each. The two per-volume widgets are the exception: the
+    console names volumes there that vary by engine and don't follow the
+    instance's (`nvme2n1` to `nvme5n1` on PostgreSQL, `nvme2n1` on MySQL,
+    `nvme1n1` to `nvme4n1` and more on MariaDB, `nvme1n1` on Oracle, all
+    on the same storage). So cwdi asks Performance Insights which
     counters the instance has (`pi:ListAvailableResourceMetrics`, once
-    per instance per session; free and optional) and leaves out any
-    widget series the instance lacks. Without that permission it goes by
-    the engine table alone. A table entry is a concrete series, or a
-    per-volume pattern (`os.diskIO.<volume>.readIOsPS`) that the counter
-    list expands into one series per volume it lists; without the list,
-    pattern widgets are hidden. An engine or version not in the table uses its family's
-    widgets (a new MySQL version uses MySQL's).
+    per instance per session; free and optional; the console makes the
+    same call when an instance opens) and draws one series per volume it
+    lists. Without that permission those two widgets say so. An engine
+    or version not in the table uses its family's widgets (a new MySQL
+    version uses MySQL's).
 11. **The vCPU line without Enhanced Monitoring.** Performance Insights'
     `os.general.numVCPUs` came without Enhanced Monitoring on every
     engine observed, so the load chart asks for it on those instances
@@ -218,13 +224,13 @@ on all of them):
 - [ ] **T9** Before its first metrics fetch for an instance, cwdi lists
   the instance's counters with `pi:ListAvailableResourceMetrics` (`os`
   and `db` types, every page AWS returns, once per instance per
-  session). It expands each per-volume pattern into one series per
-  listed volume and leaves out any series the instance doesn't list; a
-  widget left with none is hidden, and the widget count says so
-  (`Metrics (18 of 19)`). Denied, cwdi goes by the table alone, hides
-  the pattern widgets, and doesn't ask again for the session (as R2's
-  D16, per instance as T13 says); throttled or timed out, it does the
-  same for this fetch and asks again on the next.
+  session) and expands each per-volume pattern into one series per
+  listed volume. Every other series is sent as the table has it,
+  listed or not, and no widget is hidden. Denied, the per-volume
+  widgets say `needs pi:ListAvailableResourceMetrics` and the list
+  isn't asked for again for the session (as R2's D16, per instance as
+  T13 says); throttled or timed out, they draw no series for this fetch
+  and the list is asked for again on the next.
 
 ### Events
 - [ ] **T10** Events lists the RDS events for the instance in the load
@@ -340,14 +346,16 @@ existing key keeps its meaning in Load analysis, so R3 is non-breaking.
   Insights counter with its statistic, or a CloudWatch `AWS/RDS` metric
   with its statistic). A series is concrete or a per-volume pattern
   (T9).
-- Filled from the console as observed on 2026-12-28 (§1); a test checks
-  each Performance Insights name against the instance's captured counter
-  list, as `TestEngineTableMatchesRealNames` does for R1's names.
+- Filled from the console as observed on 2026-12-28 (§1), each widget's
+  names as its "View in metrics" query shows them. A test checks each
+  Performance Insights name against the names a real instance of its
+  family answered, and each per-volume pattern against that instance's
+  counter list.
 
 ### AWS calls (all reads)
 | Call | When | Permission |
 |---|---|---|
-| `pi:ListAvailableResourceMetrics` | once per instance per session, before the first metrics fetch, paged (25 a page) | optional |
+| `pi:ListAvailableResourceMetrics` | once per instance per session, before the first metrics fetch, every page AWS returns (one, as observed: `MaxResults` is ignored by the CLI and refused through the SDK) | optional |
 | `pi:GetResourceMetrics` | each Telemetry fetch, batched to the API's limit | already required |
 | `cloudwatch:GetMetricData` | each Telemetry fetch, one call unless paged | optional |
 | `rds:DescribeEvents` | each Telemetry fetch, for the instance and an Aurora member's cluster, paged by AWS | optional |
@@ -365,8 +373,8 @@ line saying what works without it.
   feeds, naming the cause, and the rest draw. A throttled or timed-out
   source keeps its last data, marked stale, until the next fetch.
 - [ ] **T21** **A rejected counter.** If `GetResourceMetrics` still
-  rejects a name as unknown (the counter list was denied, or AWS
-  changed), the widgets in that batch say `not available on this
+  rejects a name as unknown (AWS changed its names since the table was
+  checked), the widgets in that batch say `not available on this
   instance` and the other batches draw; that batch is not sent again
   for the instance in the session.
 - [ ] **T22** **Old windows.** CloudWatch keeps 1-minute data for 15
@@ -420,10 +428,11 @@ every call, and cwdi records nothing.
 
 ## 7. Open questions
 
-1. **`GetResourceMetrics`' per-request limit** on metric queries sets
-   how many calls one fetch makes (T13); M2 checks it against AWS's
-   documentation and a real call, with the CPU widget's full series
-   list.
+1. ~~**`GetResourceMetrics`' per-request limit**~~ Answered in M2: 15
+   metric queries a request, as AWS's API reference says; a 16th is
+   refused (`ValidationException`, real call, 2026-12-28). The CPU
+   widget is seven series on every engine but SQL Server (two), so a
+   fetch makes two or three calls.
 
 ## Milestones
 
@@ -436,17 +445,17 @@ call-count tests passing (R2's D18 and D21, T27).
 | M1 | **The vCPU line.** `os.general.numVCPUs` without the Enhanced Monitoring gate, the one retry, EC2 as fallback | T26; ADR 0019 | none |
 | M2 | **The AWS layer.** The CloudWatch client and the three new reads under ADR 0009's allow-list (an entry in its Amendments; the README policy); the engine table from Appendix A with its per-volume patterns (the CPU list and `GetResourceMetrics`' per-request limit checked against AWS); the counter list's pages and pattern expansion; batching; paging; fixtures from real responses | AWS layer of: T3 (table), T9 (list, expansion), T13 (calls, paging), T21 (batch rejection), T22 (CloudWatch periods), T24 (event paging); T19 | none |
 | M3 | **The chart renderer.** Braille lines, shared cells, y labels and axis, the cursor column, block-character mode, the fuzz test | T4 (the widget), T5 (drawing), T7, T25 | none |
-| M4 | **Telemetry and Metrics.** `m`, `8`/`9`, `tab`, the grid, the full-size view, `esc`'s order, table keys off, no data, missing permissions, PI off, narrow terminals, fetching only while visible, the help screen's count, the calls per event | T1, T2, T3 (grid), T4 (widgets per row), T5 (window and cursor), T6, T8, T9 (hidden widgets, count), T13 and T14 (metrics), T15, T16 (CloudWatch), T17 (metrics), T18 (metric names), T20 (metrics), T21 (message), T22 (the full-size note), T23, T27 (all rows but Enter), T28 (metrics); ADR 0020 | M2, M3 |
+| M4 | **Telemetry and Metrics.** `m`, `8`/`9`, `tab`, the grid, the full-size view, `esc`'s order, table keys off, no data, missing permissions, PI off, narrow terminals, fetching only while visible, the help screen's count, the calls per event | T1, T2, T3 (grid), T4 (widgets per row), T5 (window and cursor), T6, T8, T9 (the per-volume widgets' messages), T13 and T14 (metrics), T15, T16 (CloudWatch), T17 (metrics), T18 (metric names), T20 (metrics), T21 (message), T22 (the full-size note), T23, T27 (all rows but Enter), T28 (metrics); ADR 0020 | M2, M3 |
 | M5 | **Events.** The list with cluster events, Enter to move the cursor, no events, past 14 days, more than 1,000 | T10–T12, T13 and T14 (events), T16 (events), T17 (events), T18 (event notes), T20 (events), T22 (14 days), T24, T27 (Enter), T28 (events) | M2, M4 |
 
 M1, M2 and M3 can run in parallel; M4 needs M2 and M3, and M5 needs M4.
 
 ## Appendix A: the console's default widgets, as observed
 
-Names are as the console's legends showed them; some (Aurora
-PostgreSQL's I/O latency, Oracle's EBS operations) may lack a volume
-part, so M2 checks every name against the instance's counter list
-before the engine table is built.
+Names are as each widget's "View in metrics" query names them. M2
+sent every Performance Insights name below to a real instance of its
+family, and AWS answered each, listed by the instance or not
+(`testdata/pi/table-<family>.json`).
 
 Database Insights › Database Telemetry › Metrics, standard mode,
 us-east-1, 2026-12-28, Enhanced Monitoring off. Statistics are `.avg`
@@ -454,11 +463,11 @@ unless shown. **[cw]** marks a CloudWatch `AWS/RDS` metric; the rest are
 Performance Insights counters. `{a,b}` stands for several series.
 
 ### RDS PostgreSQL 18.3 (19)
-1. CPU Utilization (Percent): `os.cpuUtilization.*` (steal, guest, irq, wait, …)
+1. CPU Utilization (Percent): `os.cpuUtilization.{steal,guest,irq,wait,user,system,nice}`, no total or idle; the same on every engine but SQL Server
 2. Free Memory (Bytes): FreeableMemory [cw]
 3. IO latency (Seconds): ReadLatency, WriteLatency [cw]
 4. EBS I/O operations (Per second): ReadIOPS, WriteIOPS [cw]
-5. EBS IO read operations by volume: `os.diskIO.<volume>.readIOsPS`, one per volume
+5. EBS IO read operations by volume: `os.diskIO.<volume>.readIOsPS`, one per volume the instance lists (the console's own volume names vary; §2 goal 10)
 6. EBS IO write operations by volume: `os.diskIO.<volume>.writeIOsPS`
 7. IO throughput (Bytes per second): ReadThroughput, WriteThroughput [cw]
 8. Free storage space (Bytes) (Minimum): FreeStorageSpace [cw, Minimum]
@@ -475,7 +484,7 @@ Performance Insights counters. `{a,b}` stands for several series.
 19. Deadlocks (Deadlocks per minute): `db.Concurrency.deadlocks`
 
 ### RDS MySQL 8.4 and MariaDB (23)
-1–8. As PostgreSQL's 1–8 (volumes named `nvme2n1` and so on).
+1–8. As PostgreSQL's 1–8.
 9. Network throughput: `os.network.{tx,rx}`
 10. Connection Utilization: `db.Users.Threads_connected`
 11. Sessions: DBLoad [cw], `db.Users.{Threads_running,Aborted_clients}`
@@ -501,8 +510,7 @@ IO operations, IO throughput and IO disk queue depth, each for
 MySQL's 10–14; Query latency: SelectLatency, InsertLatency,
 UpdateLatency, DeleteLatency, CommitLatency, DMLLatency, DDLLatency [cw];
 Query throughput: SelectThroughput, InsertThroughput, UpdateThroughput,
-DeleteThroughput, CommitThroughput, DMLThroughput, DDLThroughput and
-more [cw; the legend scrolled, to recount]; then MySQL's 15 and 17–21.
+DeleteThroughput, CommitThroughput, DMLThroughput, DDLThroughput [cw]; then MySQL's 15 and 17–21.
 
 ### Aurora PostgreSQL 17.9 (18)
 1. CPU Utilization: `os.cpuUtilization.*`
@@ -546,8 +554,6 @@ more [cw; the legend scrolled, to recount]; then MySQL's 15 and 17–21.
 12. Processes blocked: `db.General Statistics.Processes blocked`
 13. Deadlocks (per second): `db.Locks.Number of Deadlocks (_Total)`
 
-Not observed: MariaDB beyond its first and last rows (the same as
-MySQL's), Aurora writers (the readers were opened), and a CPU legend
-in full (it scrolls; M2 reads the full series list from
-`ListAvailableResourceMetrics`, in M2).
+Not observed: MariaDB beyond its first rows and its last (the same as
+MySQL's), and Aurora writers (the readers were opened).
 
