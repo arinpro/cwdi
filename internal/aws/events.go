@@ -60,14 +60,18 @@ type Events struct {
 	// TooOld is true when the whole range is older than 14 days; List is
 	// then empty and no call was made.
 	TooOld bool
+	// ClusterErr is why the cluster's events are missing, such as a
+	// denial IAM scopes to the cluster; List then holds the instance's.
+	ClusterErr error
 }
 
 // EventsReader reads RDS events.
 type EventsReader interface {
 	// Events pages DescribeEvents for the instance, and for its cluster
-	// when it has one, until the merged list passes 1,000 (R3 spec T13,
-	// T24). Once denied for an instance, it returns the denial without
-	// asking again that session.
+	// when it has one, each until it passes 1,000 events, and keeps the
+	// oldest 1,000 of both (R3 spec T13, T24). A denial is remembered per
+	// source for the session and not asked again. The instance's failure
+	// is the error; the cluster's is Events.ClusterErr.
 	Events(ctx context.Context, q EventsQuery) (Events, error)
 }
 
@@ -76,41 +80,36 @@ func (s *Session) Events() EventsReader { return events{s} }
 
 type events struct{ s *Session }
 
+// eventSource is one source of events: the instance, or its cluster.
+type eventSource struct {
+	typ rdstypes.SourceType
+	id  string
+}
+
+// key names the source in the session's denials: instance and cluster
+// identifiers can coincide, and IAM can allow one and deny the other.
+func (src eventSource) key() string { return string(src.typ) + "/" + src.id }
+
 func (ev events) Events(ctx context.Context, q EventsQuery) (Events, error) {
 	oldest := q.Now.Add(-eventsRetention)
 	if q.End.Before(oldest) {
 		return Events{TooOld: true}, nil
 	}
-	if ev.s.eventsDenied.has(q.InstanceID) {
-		return Events{}, &Error{Kind: KindDenied, Op: opEvents, Action: opEvents}
-	}
 	out := Events{Partial: q.Start.Before(oldest)}
 	if out.Partial {
 		q.Start = oldest // all RDS keeps
 	}
-	sources := []struct {
-		typ rdstypes.SourceType
-		id  string
-	}{{rdstypes.SourceTypeDbInstance, q.InstanceID}}
+	list, more, err := ev.source(ctx, q, eventSource{rdstypes.SourceTypeDbInstance, q.InstanceID})
+	if err != nil {
+		return Events{}, err
+	}
+	out.List, out.More = list, more
 	if q.Cluster != "" {
-		sources = append(sources, struct {
-			typ rdstypes.SourceType
-			id  string
-		}{rdstypes.SourceTypeDbCluster, q.Cluster})
+		list, more, err := ev.source(ctx, q, eventSource{rdstypes.SourceTypeDbCluster, q.Cluster})
+		out.List, out.More, out.ClusterErr = append(out.List, list...), out.More || more, err
 	}
-	for _, src := range sources {
-		var marker *string
-		for len(out.List) <= maxEvents {
-			page, next, err := ev.page(ctx, q, src.typ, src.id, marker)
-			if err != nil {
-				return Events{}, err
-			}
-			out.List = append(out.List, page...)
-			if marker = next; marker == nil {
-				break
-			}
-		}
-	}
+	// Each source's list is its oldest events, so the merge's oldest 1,000
+	// are complete: anything a source didn't fetch is newer than its last.
 	slices.SortStableFunc(out.List, func(a, b Event) int { return a.Time.Compare(b.Time) })
 	if len(out.List) > maxEvents {
 		out.List, out.More = out.List[:maxEvents], true
@@ -118,29 +117,53 @@ func (ev events) Events(ctx context.Context, q EventsQuery) (Events, error) {
 	return out, nil
 }
 
+// source pages DescribeEvents for one source until it runs out or holds
+// more than 1,000 events, saying whether it stopped early. A denial is
+// remembered for that source and returned without asking again.
+func (ev events) source(ctx context.Context, q EventsQuery, src eventSource) ([]Event, bool, error) {
+	if ev.s.eventsDenied.has(src.key()) {
+		return nil, false, &Error{Kind: KindDenied, Op: opEvents, Action: opEvents}
+	}
+	var list []Event
+	var marker *string
+	for {
+		page, next, err := ev.page(ctx, q, src, marker)
+		if err != nil {
+			if e, ok := errors.AsType[*Error](err); ok && e.Kind == KindDenied && (e.Action == "" || e.Action == opEvents) {
+				ev.s.eventsDenied.add(src.key())
+			}
+			return nil, false, err
+		}
+		list = append(list, page...)
+		if marker = next; marker == nil {
+			return list, false, nil
+		}
+		if len(list) > maxEvents {
+			return list, true, nil
+		}
+	}
+}
+
 // page makes one DescribeEvents call and returns its events and the
 // marker for the next page, or nil.
-func (ev events) page(ctx context.Context, q EventsQuery, typ rdstypes.SourceType, id string, marker *string) ([]Event, *string, error) {
+func (ev events) page(ctx context.Context, q EventsQuery, src eventSource, marker *string) ([]Event, *string, error) {
 	var res *rds.DescribeEventsOutput
 	err := ev.s.do(ctx, opEvents, func(ctx context.Context) error {
 		var err error
 		res, err = ev.s.rds.DescribeEvents(ctx, &rds.DescribeEventsInput{
-			SourceType: typ, SourceIdentifier: awssdk.String(id),
+			SourceType: src.typ, SourceIdentifier: awssdk.String(src.id),
 			StartTime: awssdk.Time(q.Start.UTC()), EndTime: awssdk.Time(q.End.UTC()),
 			MaxRecords: awssdk.Int32(eventsPage), Marker: marker,
 		})
 		return err
 	})
 	if err != nil {
-		if e, ok := errors.AsType[*Error](err); ok && e.Kind == KindDenied && (e.Action == "" || e.Action == opEvents) {
-			ev.s.eventsDenied.add(q.InstanceID)
-		}
 		return nil, nil, err
 	}
 	list := make([]Event, 0, len(res.Events))
 	for _, e := range res.Events {
 		list = append(list, Event{
-			Time: awssdk.ToTime(e.Date).UTC(), FromCluster: typ == rdstypes.SourceTypeDbCluster,
+			Time: awssdk.ToTime(e.Date).UTC(), FromCluster: src.typ == rdstypes.SourceTypeDbCluster,
 			Categories: e.EventCategories, Message: awssdk.ToString(e.Message),
 		})
 	}

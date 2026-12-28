@@ -125,8 +125,8 @@ func TestMetricsFollowsNextToken(t *testing.T) {
 	if n := rt.count(opGetMetricData); n != 2 {
 		t.Fatalf("%d calls, want 2: one per page", n)
 	}
-	if tok := piRequest(t, rt.reqs[1])["NextToken"]; tok == nil {
-		t.Error("the second call carries no NextToken")
+	if tok := piRequest(t, rt.reqs[1])["NextToken"]; tok != cbor.String("page-2") {
+		t.Errorf("the second call's NextToken = %v, want the first page's, page-2", tok)
 	}
 	missing := 0
 	for _, p := range got.Series[0].Points {
@@ -174,5 +174,34 @@ func TestMetricsThrottledIsAskedAgain(t *testing.T) {
 	}
 	if rt.count("") <= first {
 		t.Error("a throttled call wasn't asked again: only a denial is remembered")
+	}
+}
+
+// CloudWatch steps a series' points from StartTime rounded down to the
+// minute, so a period over a minute must start on its own boundary for
+// the points to land on the grid.
+func TestMetricsAlignsTheStartToThePeriod(t *testing.T) {
+	rt := &fixtureTransport{respond: func(_ string, req *http.Request) *http.Response {
+		start := cborTime(t, piRequest(t, req)["StartTime"])
+		ts := `[{"$time": "` + start.Format(time.RFC3339) + `"}, {"$time": "` + start.Add(5*time.Minute).Format(time.RFC3339) + `"}]`
+		return piReply(t, http.StatusOK, []byte(`{"MetricDataResults": [{"Id": "m0", "StatusCode": "Complete", "Timestamps": `+ts+`, "Values": [1, 2]}]}`))
+	}}
+	q := halfHour
+	q.Start, q.End, q.Period = fixedNow.Add(-27*time.Minute), fixedNow.Add(-20*time.Minute), 5*time.Minute
+	q.Metrics = q.Metrics[:1]
+	got, err := newTestSession(t, rt).CloudWatch().Metrics(context.Background(), q)
+	if err != nil {
+		t.Fatalf("Metrics() error = %v", err)
+	}
+	if s := cborTime(t, piRequest(t, rt.reqs[0])["StartTime"]); !s.Equal(fixedNow.Add(-30 * time.Minute)) {
+		t.Errorf("StartTime = %v, want %v, the 5-minute boundary at or before the window's start", s, fixedNow.Add(-30*time.Minute))
+	}
+	for _, p := range got.Series[0].Points {
+		if p.Missing {
+			t.Errorf("point at %v is Missing, want CloudWatch's value there", p.Time)
+		}
+	}
+	if len(got.Series[0].Points) != 2 {
+		t.Errorf("%d points, want 2", len(got.Series[0].Points))
 	}
 }

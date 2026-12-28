@@ -126,9 +126,9 @@ func TestEventsPagesAndCapsAt1000(t *testing.T) {
 	if len(got.List) != 1000 || !got.More {
 		t.Errorf("%d events, More = %v; want 1000 and More (R3 spec T24)", len(got.List), got.More)
 	}
-	// 1000 from the instance's pages, then one cluster page passes the cap.
-	if n := rt.count(opDescribeEvents); n > 11 {
-		t.Errorf("%d calls, want paging to stop once past 1000", n)
+	// Each source pages until it alone passes 1000: 11 pages each.
+	if n := rt.count(opDescribeEvents); n != 22 {
+		t.Errorf("%d calls, want 22: each source stops once past 1000", n)
 	}
 	if m := eventsForm(t, rt.reqs[1]).Get("Marker"); m != "next" {
 		t.Errorf("second call's Marker = %q, want the first page's", m)
@@ -189,7 +189,9 @@ func TestEventsDeniedOnceNotAskedAgain(t *testing.T) {
 }
 
 func TestEventErrorsNeverIncludeMessages(t *testing.T) {
-	hostile := "\x1b]52;c;cGF5bG9hZA==\x07 secret-host.internal"
+	// Valid XML, so the first page decodes and its message is in hand when
+	// the second page fails.
+	hostile := "Connection from secret-host.internal user=admin refused"
 	first := true
 	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
 		if first {
@@ -201,10 +203,89 @@ func TestEventErrorsNeverIncludeMessages(t *testing.T) {
 	q := threeHours
 	q.Cluster = ""
 	_, err := newTestSession(t, rt).Events().Events(context.Background(), q)
-	if err == nil {
-		t.Fatal("Events() error = nil, want the second page's failure")
+	if e, ok := errors.AsType[*Error](err); !ok || e.Kind != KindThrottled {
+		t.Fatalf("Events() error = %v, want the second page's throttling", err)
 	}
-	if strings.Contains(err.Error(), "secret-host") || strings.Contains(err.Error(), "\x1b") {
+	if n := rt.count(opDescribeEvents); n < 2 {
+		t.Fatalf("%d calls, want the second page asked for", n)
+	}
+	if strings.Contains(err.Error(), "secret-host") || strings.Contains(err.Error(), "admin") {
 		t.Errorf("error %q carries an event's message (R3 spec T28)", err)
+	}
+}
+
+// A busy instance must not crowd out its cluster's events, a failover
+// among them: each source pages up to the cap on its own.
+func TestEventsBusyInstanceStillListsTheCluster(t *testing.T) {
+	instance := pagedEvents(100)
+	rt := &fixtureTransport{respond: func(op string, req *http.Request) *http.Response {
+		if eventsForm(t, req).Get("SourceType") == "db-cluster" {
+			return rdsReply(http.StatusOK, []byte(`<DescribeEventsResponse xmlns="http://rds.amazonaws.com/doc/2014-10-31/"><DescribeEventsResult><Events><Event><SourceIdentifier>cwdi-test-cluster</SourceIdentifier><SourceType>db-cluster</SourceType><Message>Completed failover to DB instance: cwdi-test</Message><EventCategories><EventCategory>failover</EventCategory></EventCategories><Date>2026-12-18T09:30:00Z</Date></Event></Events></DescribeEventsResult></DescribeEventsResponse>`))
+		}
+		return instance.respond(op, req)
+	}}
+	got, err := newTestSession(t, rt).Events().Events(context.Background(), threeHours)
+	if err != nil {
+		t.Fatalf("Events() error = %v", err)
+	}
+	if len(got.List) == 0 || !got.List[0].FromCluster {
+		t.Fatalf("first event = %+v, want the cluster's failover, the oldest", got.List[:min(1, len(got.List))])
+	}
+	if len(got.List) != 1000 || !got.More {
+		t.Errorf("%d events, More = %v; want 1000 and More", len(got.List), got.More)
+	}
+}
+
+// IAM can allow an instance's events and deny its cluster's: the
+// instance's still list, and only the cluster's denial is remembered.
+func TestEventsClusterDeniedKeepsTheInstance(t *testing.T) {
+	instance, denied := readFixture(t, "rds/describe-events-instance.xml"), readFixture(t, "rds/error-access-denied-events.xml")
+	rt := &fixtureTransport{respond: func(_ string, req *http.Request) *http.Response {
+		if eventsForm(t, req).Get("SourceType") == "db-cluster" {
+			return rdsReply(http.StatusForbidden, denied)
+		}
+		return rdsReply(http.StatusOK, instance)
+	}}
+	ev := newTestSession(t, rt).Events()
+	for i := range 2 {
+		got, err := ev.Events(context.Background(), threeHours)
+		if err != nil {
+			t.Fatalf("call %d: Events() error = %v, want the instance's events", i, err)
+		}
+		if len(got.List) == 0 {
+			t.Errorf("call %d: no events, want the instance's", i)
+		}
+		if e, ok := errors.AsType[*Error](got.ClusterErr); !ok || e.Kind != KindDenied || e.Action != "rds:DescribeEvents" {
+			t.Errorf("call %d: ClusterErr = %v, want the cluster's denial", i, got.ClusterErr)
+		}
+	}
+	clusterCalls := 0
+	for _, req := range rt.reqs {
+		if eventsForm(t, req).Get("SourceType") == "db-cluster" {
+			clusterCalls++
+		}
+	}
+	if n := rt.count(opDescribeEvents); n != 3 || clusterCalls != 1 {
+		t.Errorf("%d calls, %d for the cluster; want the instance asked twice and the denied cluster once", n, clusterCalls)
+	}
+}
+
+// An instance and its cluster can share a name; the cluster's denial
+// still leaves the instance's events readable on the next call.
+func TestEventsClusterDeniedSameNameKeepsTheInstance(t *testing.T) {
+	instance, denied := readFixture(t, "rds/describe-events-instance.xml"), readFixture(t, "rds/error-access-denied-events.xml")
+	rt := &fixtureTransport{respond: func(_ string, req *http.Request) *http.Response {
+		if eventsForm(t, req).Get("SourceType") == "db-cluster" {
+			return rdsReply(http.StatusForbidden, denied)
+		}
+		return rdsReply(http.StatusOK, instance)
+	}}
+	q := threeHours
+	q.Cluster = q.InstanceID
+	ev := newTestSession(t, rt).Events()
+	for i := range 2 {
+		if _, err := ev.Events(context.Background(), q); err != nil {
+			t.Fatalf("call %d: Events() error = %v, want the instance's events", i, err)
+		}
 	}
 }

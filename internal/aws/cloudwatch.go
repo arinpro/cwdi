@@ -101,10 +101,17 @@ func (c cloudWatch) Metrics(ctx context.Context, q MetricsQuery) (Metrics, error
 		return Metrics{}, &Error{Kind: KindDenied, Op: opMetrics, Action: opMetrics}
 	}
 	period := CloudWatchPeriod(q.Start, q.Now, q.Period)
+	// CloudWatch steps each series from StartTime rounded down only to the
+	// minute, so a coarser period starts on its own boundary to land on
+	// the grid.
+	start := q.Start.UTC().Truncate(period)
 	queries := make([]cwtypes.MetricDataQuery, len(q.Metrics))
+	index := make(map[string]int, len(q.Metrics))
 	for i, m := range q.Metrics {
+		id := fmt.Sprintf("m%d", i)
+		index[id] = i
 		queries[i] = cwtypes.MetricDataQuery{
-			Id: awssdk.String(fmt.Sprintf("m%d", i)),
+			Id: awssdk.String(id),
 			MetricStat: &cwtypes.MetricStat{
 				Metric: &cwtypes.Metric{
 					Namespace: awssdk.String(rdsNamespace), MetricName: awssdk.String(m.Name),
@@ -125,7 +132,7 @@ func (c cloudWatch) Metrics(ctx context.Context, q MetricsQuery) (Metrics, error
 		err := c.s.do(ctx, opMetrics, func(ctx context.Context) error {
 			var err error
 			out, err = c.s.cw.GetMetricData(ctx, &cloudwatch.GetMetricDataInput{
-				StartTime: awssdk.Time(q.Start.UTC()), EndTime: awssdk.Time(q.End.UTC()),
+				StartTime: awssdk.Time(start), EndTime: awssdk.Time(q.End.UTC()),
 				MetricDataQueries: queries, ScanBy: cwtypes.ScanByTimestampAscending, NextToken: token,
 			})
 			return err
@@ -137,8 +144,8 @@ func (c cloudWatch) Metrics(ctx context.Context, q MetricsQuery) (Metrics, error
 			return Metrics{}, err
 		}
 		for _, r := range out.MetricDataResults {
-			var i int
-			if _, err := fmt.Sscanf(awssdk.ToString(r.Id), "m%d", &i); err != nil || i < 0 || i >= len(values) {
+			i, ok := index[awssdk.ToString(r.Id)]
+			if !ok {
 				continue
 			}
 			for j, ts := range r.Timestamps {
@@ -153,17 +160,16 @@ func (c cloudWatch) Metrics(ctx context.Context, q MetricsQuery) (Metrics, error
 	}
 	m := Metrics{Period: period}
 	for i, metric := range q.Metrics {
-		m.Series = append(m.Series, CWSeries{Metric: metric, Points: grid(q.Start, q.End, period, values[i])})
+		m.Series = append(m.Series, CWSeries{Metric: metric, Points: grid(start, q.End, period, values[i])})
 	}
 	return m, nil
 }
 
-// grid lays values on one point per period from start, aligned as
-// CloudWatch aligns its timestamps, up to end; a period with no value is
-// Missing.
+// grid lays values on one point per period from start, which is on a
+// period boundary, up to end; a period with no value is Missing.
 func grid(start, end time.Time, period time.Duration, values map[time.Time]float64) []Point {
 	var pts []Point
-	for t := start.UTC().Truncate(period); t.Before(end); t = t.Add(period) {
+	for t := start; t.Before(end); t = t.Add(period) {
 		v, ok := values[t]
 		pts = append(pts, Point{Time: t, Value: v, Missing: !ok})
 	}
