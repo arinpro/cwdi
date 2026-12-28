@@ -281,7 +281,7 @@ on all of them):
   policy lists them, and the policy test checks it.
 
 ### The vCPU line
-- [ ] **T26** The load call asks for `os.general.numVCPUs` whenever
+- [x] **T26** The load call asks for `os.general.numVCPUs` whenever
   `ProcessorFeatures` don't give the count, Enhanced Monitoring or not,
   except on `db.serverless` (ADR 0019). If AWS rejects that name, cwdi
   repeats the call once without it, doesn't ask again for that instance

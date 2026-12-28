@@ -225,7 +225,9 @@ apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
   member's cluster events, on Telemetry's Events tab. Without it, that
   tab says so; everything else works.
 - `ec2:DescribeInstanceTypes` is the last place cwdi looks for an
-  instance's vCPU count; without it the vCPU line may say `unknown`.
+  instance's vCPU count, after its processor settings and Performance
+  Insights, which gives it on nearly every instance; without it the vCPU
+  line says `unknown` only where neither gave one.
 - `kms:Decrypt` is needed only when a customer-managed KMS key encrypts
   Performance Insights data; AWS checks it for the top tables and
   statement text (the load chart works without it).
