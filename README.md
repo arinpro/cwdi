@@ -151,6 +151,7 @@ error.
 | Instance | `Space` | Scope the chart to the row, or clear it |
 | Instance | `+`, `-` | Expand a SQL digest into its statements, collapse it |
 | Instance | `tab`, `shift+tab`, `1`–`7` | Next tab, previous tab, a tab by number |
+| Instance | `m`, `8` | Telemetry's metrics under the chart, or back to the tabs |
 | Instance | `s`, `S` | Sort the tab by the next column, reverse it |
 | Instance | `Esc` | Hide the cursor, clear the filter, clear the scope, or go back |
 | SQL detail | `↑↓`, `PgUp` `PgDn`, `g` `G` | Scroll |
