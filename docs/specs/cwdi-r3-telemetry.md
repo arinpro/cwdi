@@ -1,0 +1,553 @@
+# Spec: cwdi R3, telemetry
+
+- Status: Agreed
+- Roadmap: `docs/roadmaps/cwdi.md`, release R3
+- Amends: R1's AC8 (the Enhanced Monitoring clause, T26), R2's D18 and
+  D21 (Telemetry's calls and events, T27; T26's retry) and ADR 0010's
+  second step (ADR 0019)
+- Builds on: `docs/specs/cwdi-load-and-top-sql.md` (R1),
+  `docs/specs/cwdi-r1b-console-parity.md` (R1b) and
+  `docs/specs/cwdi-r2-slice-and-drill.md` (R2)
+- Tracking issue: #51
+- ADRs: ADR 0019 (vCPU count source, revisiting ADR 0010), ADR 0020
+  (Telemetry keys); amends ADR 0009's allow-list (T19)
+
+## 1. Problem and users
+
+The users are R1's: engineers and DBAs who already have AWS credentials
+and live in a terminal, usually in the middle of an incident on an RDS or
+Aurora instance.
+
+After R2, cwdi answers "what is the database waiting on, which SQL causes
+it, and who runs it?". It doesn't answer "what was the host doing at the
+time?": CPU, memory, disk and network, and the database's own counters
+(connections, transactions, cache hits, deadlocks). Nor does it show what
+happened to the instance (a failover, a reboot, a parameter change). For
+these, users still open the console's **Database Telemetry** tab.
+
+### The console, as observed
+
+On one instance per engine in Database Insights standard mode
+(us-east-1, 2026-12-28; Performance Insights on, Enhanced Monitoring off
+on all of them):
+
+- **Database Telemetry** has five tabs: Metrics, Logs, Slow SQL Queries,
+  Events and OS Processes. In standard mode, Logs, Slow SQL Queries,
+  Events and OS Processes say "You need to onboard to Database Insights
+  Advanced". The RDS console still shows events, the process list and
+  logs for the same instance, and the APIs behind them answer in
+  standard mode, so by the roadmap's rule they are not Advanced-only.
+- **Metrics** is a grid of line-chart widgets, three across, each with a
+  title naming its unit, a y axis, a time axis and a legend naming each
+  series. The dashboard can be customised (Create widget, Reset
+  dashboard). An empty widget says "No data available within the time
+  range."
+- **The default widgets differ by engine**, in number and in source:
+
+| Engine (as observed) | Widgets | CloudWatch metrics among them |
+|---|---|---|
+| RDS PostgreSQL 18.3 | 19 | 8 |
+| RDS MySQL 8.4 and MariaDB | 23 | 11 |
+| Aurora MySQL 3.10 (reader) | 21 | about 16 |
+| Aurora PostgreSQL 17.9 (reader) | 18 | 3 |
+| Oracle SE2 19c | 14 | 7 |
+| SQL Server Express 2019 | 13 | 3 |
+
+  The rest come from Performance Insights' `os.*` and `db.*` counters.
+  A widget's title doesn't fix its source: "EBS I/O operations" is
+  CloudWatch's ReadIOPS and WriteIOPS on MySQL and Performance Insights'
+  `os.diskIO.*` on Oracle. SQL Server's OS counters are Windows ones
+  (`os.disks.*`, `os.memory.physAvailKb`) and it has no CPU total.
+  Oracle's and SQL Server's counter names contain spaces
+  (`db.SQL Statistics.Batch Requests`). Appendix A lists every widget,
+  engine by engine; the engine table (§4) is built from it.
+- **No replica-lag widget** on either Aurora reader by default.
+- **The OS counters arrive without Enhanced Monitoring** on every engine
+  above, `os.general.numVCPUs` included. ADR 0010 assumed they need it.
+
+## 2. Goals and non-goals
+
+### Goals
+
+1. **Where it lives.** A key switches the panel under the load chart
+   between **Load analysis** (R2's top tables) and **Telemetry**, which
+   has two tabs, **Metrics** and **Events**, as the console's Database
+   Telemetry tab does. Nothing for Telemetry is fetched until it opens.
+2. **Which metrics.** The console's default Metrics widgets for the
+   instance's engine: the same titles, series and sources (Performance
+   Insights or CloudWatch), for the load chart's window.
+3. **How they're drawn.** A grid of small line charts, as many across as
+   the terminal's width allows (three at about 120 columns), scrolling
+   for the rest. Each chart has its title (with a mark on those from
+   CloudWatch, which are billed per metric), y labels at the top, middle
+   and bottom of its range, the time axis, and a coloured legend, one
+   colour per series. Lines are drawn with Braille characters: each
+   character cell holds a 2×4 grid of dots, so a chart 27 columns by
+   5 rows has 54×20 points, and several series can overlay. A cell has
+   one colour, so where series share a cell, the one later in the
+   legend colours it; exact values come from the full-size view (goal
+   5). The load chart's cursor shows as a column in every chart.
+4. **A fallback for fonts without Braille.** A setting draws each chart
+   with block characters instead: a single-series widget as filled bars;
+   a multi-series one as its first series' bars, the legend saying
+   `1 of N`, with every series in its own row in the full-size view.
+5. **One chart in full.** Enter on a chart opens it full size, in the
+   load chart's columns, with each series' value at the cursor, its
+   minimum and its maximum.
+6. **Events, as the console lists them.** The Events tab lists the RDS
+   events in the load chart's window, the instance's and, for an Aurora
+   member, its cluster's (a failover is a cluster event): time,
+   category and the event's note. The console's Events tab also shows a severity, but
+   `DescribeEvents` returns none and the console's mapping from category
+   isn't documented, so cwdi leaves it out. Nothing is marked on
+   the charts, as in the console. Enter on an event moves the load
+   chart's cursor to the bar that holds its time, so the load legend and
+   every metric chart show that moment; the top tables keep covering the
+   whole window, as the cursor leaves them today (R1b B18). This one key
+   goes beyond the console.
+7. **Fetched only while visible.** Telemetry's metrics and events are
+   fetched when Telemetry opens, and on `r` and a range change while it
+   is on screen. A panel is *out of date* when the range it last fetched
+   differs from the chart's, or `r` or a tick on a relative range ran while it was hidden; it
+   fetches when shown. They cover the load chart's window and period
+   (never finer than 1 minute for CloudWatch's RDS metrics, which have no
+   finer data). Auto-refresh (`--refresh` or `a`) fetches them again only
+   while Telemetry is on screen and the range is relative; an absolute
+   range makes no calls on ticks, as R1b's B14 says.
+   CloudWatch's `GetMetricData` is billed per metric requested (about
+   $0.01 per 1,000 in us-east-1, 2026-12): one fetch of Aurora MySQL's
+   defaults, about 16 CloudWatch metrics, costs about $0.00016, and the
+   fastest auto-refresh, every 30 seconds, about $0.02 an hour. Performance
+   Insights' counters cost nothing extra. The help screen states how
+   many CloudWatch metrics one fetch requests for the open instance.
+8. **Three new permissions, all optional.** `cloudwatch:GetMetricData`,
+   `rds:DescribeEvents` and `pi:ListAvailableResourceMetrics` join the
+   README's policy, but cwdi works without them, as it does without
+   `rds:DescribeDBClusters` today.
+   Without `cloudwatch:GetMetricData`, each CloudWatch widget says it
+   needs that permission, and the Performance Insights widgets still
+   draw. Without `rds:DescribeEvents`, the Events tab says so. Without
+   `pi:ListAvailableResourceMetrics`, cwdi goes by the engine table
+   (goal 10). None is a breaking change (`COMPATIBILITY.md`: a new feature's optional
+   permission), so existing policies keep working.
+9. **Instances without Performance Insights.** Telemetry still opens:
+   the CloudWatch widgets and the events draw for the chosen window, and
+   each Performance Insights widget says Performance Insights is off.
+10. **Checked against the instance.** One unknown counter name fails the
+    whole `GetResourceMetrics` request ("The specified metric is not a
+    known metric", SQL Server, `os.cpuUtilization.total`, 2026-12-28).
+    So before its first fetch, cwdi asks Performance Insights which
+    counters the instance has (`pi:ListAvailableResourceMetrics`, once
+    per instance per session; free and optional) and leaves out any
+    widget series the instance lacks. Without that permission it goes by
+    the engine table alone. A table entry is a concrete series, or a
+    per-volume pattern (`os.diskIO.<volume>.readIOsPS`) that the counter
+    list expands into one series per volume it lists; without the list,
+    pattern widgets are hidden. An engine or version not in the table uses its family's
+    widgets (a new MySQL version uses MySQL's).
+11. **The vCPU line without Enhanced Monitoring.** Performance Insights'
+    `os.general.numVCPUs` came without Enhanced Monitoring on every
+    engine observed, so the load chart asks for it on those instances
+    too, with EC2 kept as the fallback (ADR 0019).
+
+### Non-goals
+
+- **Pixel-accurate lines.** A terminal draws characters on a grid, so
+  any text chart approximates the console's line; Braille is the closest
+  that works in every terminal. Charts drawn as pixels (the kitty, iTerm2
+  and Sixel graphics protocols) are a later option, on the roadmap's
+  "Decided later" list.
+- **Replica lag.** CloudWatch has it (`AuroraReplicaLag`, `ReplicaLag`),
+  and the RDS console's Monitoring tab lists every CloudWatch metric, but
+  Database Insights' default Metrics dashboard has no replica-lag widget
+  on Aurora readers (2026-12-28), and cwdi follows that dashboard. On the
+  roadmap's "Decided later" list.
+- **Customising the dashboard** (Create widget, Reset dashboard): cwdi
+  shows the defaults.
+- **Box-drawing lines** (`─╭╯`): solid, but 5 heights per chart against
+  Braille's 20, and overlapping series hide each other (compared side by
+  side, 2026-12-28).
+- **Event marks on the time axis.** The list already gives each event's
+  time, and the console marks nothing; marks would also crowd a long
+  window (daily backups over 7 days). On the roadmap's "Decided later"
+  list.
+- Logs, the process list and slow SQL: R3b and R5.
+
+## 3. Behaviour and acceptance criteria
+
+### The panel
+- [ ] **T1** `m` switches the panel under the load chart between Load
+  analysis and Telemetry; the panel's tab bar shows which is open.
+  Telemetry has two tabs, Metrics (with its widget count) and Events
+  (with its event count): `tab`/`shift+tab` cycle the open panel's tabs,
+  `8` opens Metrics and `9` Events from either panel, and `1`–`7`
+  return to Load analysis at that tab (ADR 0020); a hidden tab's number
+  does nothing, as in ADR 0018. `↑↓`/`j k` move
+  between widgets in reading order or between events; `←→` stay the
+  chart cursor. Load analysis's table keys (`space`, `+`/`-`, `/`,
+  `s`/`S`, `y`, `g`/`G`) do nothing while Telemetry is on screen;
+  `w`/`W` still act on the load chart, which stays on screen. `esc` leaves a full-size widget, then hides the cursor, then
+  goes back to Load analysis, never clearing its filter or scope.
+- [ ] **T2** Until Telemetry first opens on an instance, cwdi makes no
+  CloudWatch, `DescribeEvents` or Telemetry Performance Insights call for
+  it. Leaving Telemetry makes the calls T27 gives.
+
+### Metrics
+- [ ] **T3** Metrics shows the engine table's widgets for the instance's
+  engine (§4), in its order, each with the table's title, series and
+  sources. An engine or version not in the table uses its family's
+  widgets.
+- [ ] **T4** Each widget is a Braille line chart: its title (a `cw` mark
+  when any series comes from CloudWatch), y labels at the top, middle
+  and bottom of its range in the widget's unit, the time axis, and a
+  legend with one colour per series; where series share a cell, the one
+  later in the legend colours it. Widgets sit as many across as fit
+  at 36 columns each, at least one; the rest scroll.
+- [ ] **T5** Every widget covers the load chart's window at its period,
+  and CloudWatch's at no finer than 60 s. The load chart's cursor shows
+  as one highlighted column in every widget, at the same time.
+- [ ] **T6** Enter on a widget opens it full size in the load chart's
+  columns, with each series' value at the cursor, its minimum and its
+  maximum for the window; Esc goes back to the grid.
+- [ ] **T7** With `--charts blocks`, each widget draws without Braille: a
+  single-series widget as filled bars, a multi-series one as its first
+  series' bars with `1 of N` in the legend; its full-size view shows
+  every series, one row of bars each.
+- [ ] **T8** A widget with no data in the window says `No data in this
+  range`, as the console's does.
+- [ ] **T9** Before its first metrics fetch for an instance, cwdi lists
+  the instance's counters with `pi:ListAvailableResourceMetrics` (`os`
+  and `db` types, every page AWS returns, once per instance per
+  session). It expands each per-volume pattern into one series per
+  listed volume and leaves out any series the instance doesn't list; a
+  widget left with none is hidden, and the widget count says so
+  (`Metrics (18 of 19)`). Denied, cwdi goes by the table alone, hides
+  the pattern widgets, and doesn't ask again for the session (as R2's
+  D16, per instance as T13 says); throttled or timed out, it does the
+  same for this fetch and asks again on the next.
+
+### Events
+- [ ] **T10** Events lists the RDS events for the instance in the load
+  chart's window, and for an Aurora member its cluster's too, merged
+  oldest first: time (in the chart's time zone),
+  category and the event's note.
+- [ ] **T11** Enter on an event moves the load chart's cursor to the bar
+  that contains its time; the load legend and every metric chart show
+  that bar, and the top tables still cover the whole window (R1b B18).
+  It makes no call.
+- [ ] **T12** No events in the window: `No events in this range`.
+
+### Fetching and cost
+- [ ] **T13** Opening Telemetry, and `r` or a range change while it is on
+  screen, fetch its metrics and events (a hidden panel whose data is out
+  of date fetches when shown again): `GetMetricData` for all the open
+  instance's CloudWatch series, one call unless AWS pages the answer
+  (100,800 points a call); `DescribeEvents`, one call for the instance
+  and one for its cluster, each paged as AWS returns it; and as few
+  `GetResourceMetrics` calls as the API's per-request limit allows for
+  its counters. With Performance Insights off, no Performance Insights
+  call is made. Each of the three new reads, denied once on an
+  instance, is not made again for that instance in the session (as
+  R2's D16, scoped to the instance because IAM policies can be). A newer fetch cancels an
+  older one and drops its results.
+- [ ] **T14** Auto-refresh (`--refresh` or `a`) fetches Telemetry again only
+  while it is the panel on screen and the range is relative; hidden, or
+  on an absolute range (R1b B14), a tick makes none of T13's calls.
+- [ ] **T15** The help screen states how many CloudWatch metrics one
+  fetch requests for the open instance, and that CloudWatch bills each.
+
+### Permissions and missing data
+- [ ] **T16** Without `cloudwatch:GetMetricData`, each widget's CloudWatch
+  series is replaced by `needs cloudwatch:GetMetricData`; its other
+  series still draw. Without `rds:DescribeEvents`, the Events tab says
+  `needs rds:DescribeEvents`. Without either, the rest of cwdi works.
+- [ ] **T17** With Performance Insights off, Telemetry opens: CloudWatch
+  series and events draw, and each Performance Insights series says
+  `Performance Insights is off`.
+- [ ] **T18** Every text from AWS on these screens (event notes, metric
+  and unit names) is sanitised as AC23 requires.
+- [ ] **T19** cwdi's read-only allow-list (ADR 0009) gains
+  `cloudwatch:GetMetricData`, `rds:DescribeEvents` and
+  `pi:ListAvailableResourceMetrics`, and nothing else; the README's
+  policy lists them, and the policy test checks it.
+
+### The vCPU line
+- [ ] **T26** The load call asks for `os.general.numVCPUs` whenever
+  `ProcessorFeatures` don't give the count, Enhanced Monitoring or not,
+  except on `db.serverless` (ADR 0019). If AWS rejects that name, cwdi
+  repeats the call once without it, doesn't ask again for that instance
+  in the session, and falls back to EC2 as ADR 0010 does. AWS's
+  rejection doesn't name the metric, so the retry runs only for an
+  `InvalidArgumentException` on a load call that asked for the counter,
+  carried no slice new to the instance, and has a range within
+  Performance Insights' retention; and it runs before R2's D17, so only
+  a rejection of the retried call can remove a slice. This retry, at
+  most once per instance per session, joins R1b's FB2 retry as an
+  exception to R2's D18. AC8's Enhanced-Monitoring-off case now expects
+  the counter in the load call.
+
+### Calls per event
+- [ ] **T27** R2's D21 table gains these rows; every other event makes
+  D21's calls, and while Telemetry is on screen the hidden top table
+  makes none (no `DescribeDimensionKeys`). Tests count them. "T13's" is
+  T13's calls, each paged as AWS returns it, less any denied or
+  rejected for the instance (T13, T21) and, with Performance Insights
+  off, less the Performance Insights ones; the counter list only on an
+  instance's first fetch. "Back to Load analysis" is `m`, `esc`'s last
+  step, or the number of its open tab.
+
+  | Event | Calls |
+  |---|---|
+  | `m`, `8` or `9` to Telemetry, first time or out of date | T13's |
+  | `m`, `8` or `9` to Telemetry, up to date; `8`/`9`/`tab` within it | none |
+  | Back to Load analysis, up to date; filter and scope kept | none |
+  | Back to Load analysis, out of date; filter and scope kept | 1 DDK, plus 1 DDK if a digest is expanded (D21's Refresh, without its GRM) |
+  | `1`–`7` from Telemetry to a different tab | D21's tab change (its DDK covers the current range) |
+  | `r`, a range change, or an auto-refresh tick on a relative range, Telemetry on screen | D18's refresh calls without its DDKs (the chart's GRM with T26's counter, its vCPU and cluster lookups, T26's retry), plus T13's; with Performance Insights off, none of the GRM |
+  | Auto-refresh tick on an absolute range | none (R1b B14) |
+  | Another instance opened | D21's row; the panel resets to Load analysis, so no Telemetry call |
+  | Cursor move, Enter on an event, `esc` before its last step | none |
+  | Load analysis's table keys while Telemetry is on screen | none (they do nothing); `w`/`W` as D21 |
+
+
+## 4. Interfaces
+
+### Keys (ADR 0020)
+| Key | Does |
+|---|---|
+| `m` | switch the panel between Load analysis and Telemetry |
+| `tab` / `shift+tab` | cycle the open panel's tabs |
+| `8` / `9` | open Metrics / Events, from either panel |
+| `1`–`7` | R2's tabs; from Telemetry, back to Load analysis at that tab |
+| `↑↓` / `j k` | move between widgets (reading order) or events |
+| `enter` | open a widget full size; on an event, move the cursor to its bar |
+| `esc` | in Telemetry: leave a full-size widget, then hide the cursor, then go back to Load analysis; there, as ADR 0018 says |
+
+The key bar adds `m telemetry`; `8` and `9` appear only in `?`. Load
+analysis's table keys, except `w`/`W` on the chart, do nothing while
+Telemetry is on screen. Every
+existing key keeps its meaning in Load analysis, so R3 is non-breaking.
+
+### Flag
+- `--charts braille|blocks` (default `braille`): how Telemetry's
+  widgets are drawn (T7). It doesn't change the load chart, which stays
+  bars. Flags are public surface.
+
+### The engine table
+- A table in `internal/aws`, beside `engines.go`'s per-engine facts: for
+  each engine family, its widgets in the console's order, each with its
+  title, unit and series, and each series' source (a Performance
+  Insights counter with its statistic, or a CloudWatch `AWS/RDS` metric
+  with its statistic). A series is concrete or a per-volume pattern
+  (T9).
+- Filled from the console as observed on 2026-12-28 (§1); a test checks
+  each Performance Insights name against the instance's captured counter
+  list, as `TestEngineTableMatchesRealNames` does for R1's names.
+
+### AWS calls (all reads)
+| Call | When | Permission |
+|---|---|---|
+| `pi:ListAvailableResourceMetrics` | once per instance per session, before the first metrics fetch, paged (25 a page) | optional |
+| `pi:GetResourceMetrics` | each Telemetry fetch, batched to the API's limit | already required |
+| `cloudwatch:GetMetricData` | each Telemetry fetch, one call unless paged | optional |
+| `rds:DescribeEvents` | each Telemetry fetch, for the instance and an Aurora member's cluster, paged by AWS | optional |
+
+`cloudwatch` is a new SDK client in `internal/aws` (a new module,
+`service/cloudwatch`, justified in its PR), under ADR 0009's
+allow-list. The README's policy gains the three actions, each with a
+line saying what works without it.
+
+## 5. Failure modes and edge cases
+
+- [ ] **T20** **One source fails, the others draw.** Performance
+  Insights, CloudWatch and events are fetched independently; a failure
+  in one (denied, throttled, timed out) shows in the widgets or tab it
+  feeds, naming the cause, and the rest draw. A throttled or timed-out
+  source keeps its last data, marked stale, until the next fetch.
+- [ ] **T21** **A rejected counter.** If `GetResourceMetrics` still
+  rejects a name as unknown (the counter list was denied, or AWS
+  changed), the widgets in that batch say `not available on this
+  instance` and the other batches draw; that batch is not sent again
+  for the instance in the session.
+- [ ] **T22** **Old windows.** CloudWatch keeps 1-minute data for 15
+  days, 5-minute data for 63 days and hourly data for 455 days; for a
+  window reaching past one of these, the CloudWatch period is the next
+  coarser one, and the full-size widget says which. RDS keeps events for
+  14 days: a window wholly older than that makes no `DescribeEvents`
+  call and says `RDS keeps events for 14 days` instead of an empty
+  list; a window partly older lists what AWS returns, with that note.
+- [ ] **T23** **Narrow terminals.** A title too long for its widget is
+  shortened with `…`; the full-size view shows it whole.
+- [ ] **T24** **Many events.** The list holds every event in the window,
+  paging `DescribeEvents` as AWS returns it, up to 1,000 in the merged
+  list, then stops paging; past that it
+  says `more than 1,000 events in this range` and asks for a shorter
+  one.
+- Calls use R1's timeouts and cancellation; none of them retries on its
+  own beyond the SDK's standard retry.
+- An instance deleted mid-session: its calls fail as R1's do, and
+  Telemetry says so.
+
+## 6. Threat model
+
+**Assets.** The AWS account's resources, which cwdi must never change;
+the account's bill (CloudWatch charges per metric requested) and its
+shared API quotas; what the user's terminal shows; and the data on these
+screens (event notes can name hosts, users and parameter groups).
+
+**Entry points and trust boundaries.** Responses from Performance
+Insights, CloudWatch and RDS events are untrusted text and numbers. The
+`--charts` flag and keys come from the user, who is trusted. AWS
+credentials stay with the SDK, as in R1.
+
+| Threat (STRIDE) | Mitigation |
+|---|---|
+| **Elevation of privilege / tampering:** the new CloudWatch client, or a new RDS call, mutates the account | ADR 0009's allow-list refuses any call not on it before signing; R3 adds only three reads (T19) |
+| **Denial of service / cost:** fetching loops run up the bill or exhaust the account's `GetMetricData` quota, slowing other tools | No fetch until Telemetry opens, none while hidden or on an absolute range's ticks, no repeat of a denied call, a newer fetch cancels an older one (T2, T13, T14, T27); the cost is stated (T15) |
+| **Tampering with the terminal:** an event note or metric label carries escape sequences | Sanitised as AC23 requires (T18) |
+| **Information disclosure:** event notes or metric values written to disk or logs | None written: Telemetry data stays in memory (T28) |
+| **Denial of service:** values that break the renderer (NaN, infinities, negatives, a flat or empty series) crash or hang the view | **T25** below, with a fuzz test of the chart renderer (production-readiness item 9) |
+
+- [ ] **T28** Event notes and metric values never reach the logger,
+  error messages or disk, as R1's AC20 requires for SQL text; a test
+  with a hostile event fixture checks the log output.
+- [ ] **T25** The chart renderer draws any series, including NaN,
+  infinities, negatives, one point, a flat line and none, without
+  panicking, in bounded time, and within its box; a fuzz test covers it.
+
+Spoofing and repudiation add nothing beyond R1: the SDK authenticates
+every call, and cwdi records nothing.
+
+## 7. Open questions
+
+1. **`GetResourceMetrics`' per-request limit** on metric queries sets
+   how many calls one fetch makes (T13); M2 checks it against AWS's
+   documentation and a real call, with the CPU widget's full series
+   list.
+
+## Milestones
+
+Each is one PR that says "Part of #51". Each updates the README, the
+user guide and the `?` box for its keys and flags, and keeps the
+call-count tests passing (R2's D18 and D21, T27).
+
+| | Milestone | Criteria | Depends on |
+|---|---|---|---|
+| M1 | **The vCPU line.** `os.general.numVCPUs` without the Enhanced Monitoring gate, the one retry, EC2 as fallback | T26; ADR 0019 | none |
+| M2 | **The AWS layer.** The CloudWatch client and the three new reads under ADR 0009's allow-list (an entry in its Amendments; the README policy); the engine table from Appendix A with its per-volume patterns (the CPU list and `GetResourceMetrics`' per-request limit checked against AWS); the counter list's pages and pattern expansion; batching; paging; fixtures from real responses | AWS layer of: T3 (table), T9 (list, expansion), T13 (calls, paging), T21 (batch rejection), T22 (CloudWatch periods), T24 (event paging); T19 | none |
+| M3 | **The chart renderer.** Braille lines, shared cells, y labels and axis, the cursor column, block-character mode, the fuzz test | T4 (the widget), T5 (drawing), T7, T25 | none |
+| M4 | **Telemetry and Metrics.** `m`, `8`/`9`, `tab`, the grid, the full-size view, `esc`'s order, table keys off, no data, missing permissions, PI off, narrow terminals, fetching only while visible, the help screen's count, the calls per event | T1, T2, T3 (grid), T4 (widgets per row), T5 (window and cursor), T6, T8, T9 (hidden widgets, count), T13 and T14 (metrics), T15, T16 (CloudWatch), T17 (metrics), T18 (metric names), T20 (metrics), T21 (message), T22 (the full-size note), T23, T27 (all rows but Enter), T28 (metrics); ADR 0020 | M2, M3 |
+| M5 | **Events.** The list with cluster events, Enter to move the cursor, no events, past 14 days, more than 1,000 | T10–T12, T13 and T14 (events), T16 (events), T17 (events), T18 (event notes), T20 (events), T22 (14 days), T24, T27 (Enter), T28 (events) | M2, M4 |
+
+M1, M2 and M3 can run in parallel; M4 needs M2 and M3, and M5 needs M4.
+
+## Appendix A: the console's default widgets, as observed
+
+Names are as the console's legends showed them; some (Aurora
+PostgreSQL's I/O latency, Oracle's EBS operations) may lack a volume
+part, so M2 checks every name against the instance's counter list
+before the engine table is built.
+
+Database Insights › Database Telemetry › Metrics, standard mode,
+us-east-1, 2026-12-28, Enhanced Monitoring off. Statistics are `.avg`
+unless shown. **[cw]** marks a CloudWatch `AWS/RDS` metric; the rest are
+Performance Insights counters. `{a,b}` stands for several series.
+
+### RDS PostgreSQL 18.3 (19)
+1. CPU Utilization (Percent): `os.cpuUtilization.*` (steal, guest, irq, wait, …)
+2. Free Memory (Bytes): FreeableMemory [cw]
+3. IO latency (Seconds): ReadLatency, WriteLatency [cw]
+4. EBS I/O operations (Per second): ReadIOPS, WriteIOPS [cw]
+5. EBS IO read operations by volume: `os.diskIO.<volume>.readIOsPS`, one per volume
+6. EBS IO write operations by volume: `os.diskIO.<volume>.writeIOsPS`
+7. IO throughput (Bytes per second): ReadThroughput, WriteThroughput [cw]
+8. Free storage space (Bytes) (Minimum): FreeStorageSpace [cw, Minimum]
+9. Vacuum: Max used transaction IDs: `db.Transactions.max_used_xact_ids.max`
+10. Max time idle in transaction (Seconds): `db.state.idle_in_transaction_max_time.max`
+11. Network throughput (Bytes per second): `os.network.{tx,rx}`
+12. Connection Utilization (Connections): `db.User.numbackends`
+13. Sessions: `db.state.{idle_in_transaction_aborted_count,idle_in_transaction_count,idle_count,active_count}`
+14. Tuples: DML (Tuples per second): `db.SQL.tup_{deleted,updated,inserted}`
+15. Tuples: Reads (Tuples per second): `db.SQL.tup_{returned,fetched}`
+16. Transactions (per second): `db.Transactions.xact_{commit,rollback}`
+17. Transaction in progress: `db.Transactions.{blocked,active}_transactions`
+18. IO cache vs. disk reads (Pages per second): `db.IO.blks_read`, `db.Cache.blks_hit`
+19. Deadlocks (Deadlocks per minute): `db.Concurrency.deadlocks`
+
+### RDS MySQL 8.4 and MariaDB (23)
+1–8. As PostgreSQL's 1–8 (volumes named `nvme2n1` and so on).
+9. Network throughput: `os.network.{tx,rx}`
+10. Connection Utilization: `db.Users.Threads_connected`
+11. Sessions: DBLoad [cw], `db.Users.{Threads_running,Aborted_clients}`
+12. Logins (Connections): `db.Users.{Connections,Aborted_connects}`
+13. InnoDB history list length: `db.Transactions.trx_rseg_history_len`
+14. Queries (Per second): `db.SQL.Queries`
+15. DML (Rows per second): `db.SQL.Innodb_rows_{deleted,updated,inserted}`
+16. Select throughput: `db.SQL.Com_select`
+17. Active transactions vs. locks: `db.Transactions.active_transactions`, `db.Locks.innodb_row_lock_waits`
+18. Buffer pool hit ratio (Percent): `db.Cache.innoDB_buffer_pool_hit_rate`
+19. IO cache vs. disk reads: `db.Cache.{Innodb_buffer_pool_reads,innoDB_buffer_pool_hits}`
+20. Row lock time (Milliseconds): `db.Locks.Innodb_row_lock_time`
+21. Deadlocks (per minute): `db.Locks.innodb_deadlocks`
+22. Swap space usage (Bytes): SwapUsage [cw]
+23. Bin log disk usage (Bytes): BinLogDiskUsage [cw]
+
+### Aurora MySQL 3.10 (21)
+CPU; Free Memory: FreeableMemory [cw]; Out of Memory Kills:
+`os.memory.outOfMemoryKillCount`; I/O Latency:
+`os.diskIO.auroraStorage.{readLatency,writeLatency}`, `os.diskIO.rdstemp.await`;
+IO operations, IO throughput and IO disk queue depth, each for
+`os.diskIO.auroraStorage.*` and `os.diskIO.rdstemp.*`; Network; then
+MySQL's 10–14; Query latency: SelectLatency, InsertLatency,
+UpdateLatency, DeleteLatency, CommitLatency, DMLLatency, DDLLatency [cw];
+Query throughput: SelectThroughput, InsertThroughput, UpdateThroughput,
+DeleteThroughput, CommitThroughput, DMLThroughput, DDLThroughput and
+more [cw; the legend scrolled, to recount]; then MySQL's 15 and 17–21.
+
+### Aurora PostgreSQL 17.9 (18)
+1. CPU Utilization: `os.cpuUtilization.*`
+2. Free Memory: FreeableMemory [cw]
+3. I/O Latency (Milliseconds): CommitLatency [cw], `os.diskIO.{readLatency,writeLatency,await}`
+4. IO operations: `os.diskIO.auroraStorage.{readIOsPS,writeIOsPS}`, `os.diskIO.rdstemp.{readIOsPS,writeIOsPS}`
+5. IO throughput: `os.diskIO.auroraStorage.{readThroughput,writeThroughput}`, `os.diskIO.rdstemp.{readKbPS,writeKbPS}`
+6. IO disk queue depth: `os.diskIO.auroraStorage.diskQueueDepth`, `os.diskIO.rdstemp.avgQueueLen`
+7–10. As PostgreSQL's 9–12 (12 as `db.User.numbackends.max`).
+11. Sessions: DBLoad [cw], `db.state.{idle_in_transaction_aborted_count,idle_in_transaction_count}`
+12. Queries (Per second): `db.SQL.{queries_started,queries_finished}`
+13–18. As PostgreSQL's 14–19.
+
+### Oracle SE2 19c (14)
+1. CPU Utilization: `os.cpuUtilization.*`
+2. Free Memory: FreeableMemory [cw]
+3. IO latency: ReadLatency, WriteLatency [cw]
+4. EBS I/O operations: `os.diskIO.{readIOsPS,writeIOsPS}`
+5–6. EBS IO read and write operations by volume: `os.diskIO.<volume>.{readIOsPS,writeIOsPS}`
+7. IO throughput: ReadThroughput, WriteThroughput [cw]
+8. Free storage space (Minimum): FreeStorageSpace [cw, Minimum]
+9. Network throughput: `os.network.{tx,rx}`
+10. Connections (Count): DatabaseConnections [cw]
+11. Logons (Logons per second): `db.User.logons cumulative`
+12. Redo size (Bytes per second): `db.Redo.redo size`
+13. Swap space usage (Bytes): `os.swap.{total,free,cached}`
+14. Swapping (Bytes): `os.swap.{in,out}`
+
+### SQL Server Express 2019 (13)
+1. CPU Utilization: `os.cpuUtilization.{kern,user}`
+2. Free memory available (Bytes): `os.memory.physAvailKb`
+3. IO latency: ReadLatency, WriteLatency [cw]
+4. IO operations (per second): `os.disks.{rdCountPS,wrCountPS}`
+5. IO throughput: `os.disks.{rdBytesPS,wrBytesPS}`
+6. Free storage space (Minimum): FreeStorageSpace [cw, Minimum]
+7. Network throughput: `os.network.{rdBytesPS,wrBytesPS}`
+8. Connection Utilization: `db.General Statistics.User Connections`
+9. Batch requests (Per second): `db.SQL Statistics.Batch Requests`
+10. Stored procedure compilations: `db.SQL Statistics.{SQL Re-Compilations,SQL Compilations}`
+11. Transaction in progress: `db.Databases.Active Transactions (_Total)`
+12. Processes blocked: `db.General Statistics.Processes blocked`
+13. Deadlocks (per second): `db.Locks.Number of Deadlocks (_Total)`
+
+Not observed: MariaDB beyond its first and last rows (the same as
+MySQL's), Aurora writers (the readers were opened), and a CPU legend
+in full (it scrolls; M2 reads the full series list from
+`ListAvailableResourceMetrics`, in M2).
+
