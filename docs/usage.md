@@ -202,8 +202,9 @@ tab. The breadcrumb names the tab and the row the cursor is on.
 `m` puts Telemetry under the chart in place of the tabs, and `m` again
 brings the tabs back, with their filter and scope as they were; `8`
 opens it on its Metrics tab and `9` on its Events tab, and `tab` or
-`shift+tab` switch between the two; `m` reopens the one you left. Its Metrics tab draws the console's default metric charts
-for the instance's engine, in the console's order, as many across as fit
+`shift+tab` switch between the two; `m` reopens the one you left.
+Its Metrics tab draws the console's default metric charts for the
+instance's engine, in the console's order, as many across as fit
 at 36 columns each: Performance Insights counters, and CloudWatch
 metrics, whose titles end in `cw`. Every chart covers the load chart's
 range, so the chart's cursor stands at the same time in each. `↑↓`

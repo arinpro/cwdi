@@ -445,13 +445,18 @@ func TestRangeChangeSelectsTheFirstEvent(t *testing.T) {
 }
 
 func TestRefreshKeepsTheSelectedEventAmongEqualTimes(t *testing.T) {
+	// Pairs alike in all but one of what tells events apart.
 	at := testNow.Add(-time.Minute)
-	d, _ := openEvents(t, 120, 40, func(f *awstest.Fake) {
-		f.EventsResult = aws.Events{List: []aws.Event{{Time: at, Message: "Monitoring Interval changed"}, {Time: at, Message: "Performance Insights has been enabled"}}}
-	})
-	d.key("down")
-	d.key("r")
-	if d.m.view.event != 1 {
-		t.Errorf("after a refresh, event %d selected, want 1: the same event, not the first at its time", d.m.view.event)
+	for name, pair := range map[string][]aws.Event{
+		"note":   {{Time: at, Message: "Monitoring Interval changed"}, {Time: at, Message: "Performance Insights has been enabled"}},
+		"source": {{Time: at, Message: "Backing up"}, {Time: at, FromCluster: true, Message: "Backing up"}},
+		"time":   {{Time: at, Message: "Backing up"}, {Time: at.Add(time.Second), Message: "Backing up"}},
+	} {
+		d, _ := openEvents(t, 120, 40, func(f *awstest.Fake) { f.EventsResult = aws.Events{List: pair} })
+		d.key("down")
+		d.key("r")
+		if d.m.view.event != 1 {
+			t.Errorf("%s: after a refresh, event %d selected, want 1: the same event, not the first like it", name, d.m.view.event)
+		}
 	}
 }
