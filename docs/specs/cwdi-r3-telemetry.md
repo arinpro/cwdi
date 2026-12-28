@@ -6,7 +6,8 @@
   `docs/specs/cwdi-r1b-console-parity.md` (R1b) and
   `docs/specs/cwdi-r2-slice-and-drill.md` (R2)
 - Tracking issue: #51
-- ADRs: to be listed once the open topics below are settled
+- ADRs: ADR 0019 (vCPU count source, revisiting ADR 0010), ADR 0020
+  (Telemetry keys); amends ADR 0009's allow-list (T19)
 
 This draft records the decisions made so far. Sections marked
 *Pending* are still being discussed, one question at a time.
@@ -232,8 +233,41 @@ the key that switches panels.
 
 ## 4. Interfaces
 
-*Pending:* keys, the fallback setting, the engine table (widget by
-widget, from the observation notes), the AWS calls and the IAM policy.
+### Keys (ADR 0020)
+- `<telemetry>`: switch the panel between Load analysis and Telemetry.
+- Within Telemetry: the tab keys R2 uses switch Metrics and Events;
+  arrows move between widgets or events; Enter opens a widget full size
+  or moves the cursor to an event; Esc leaves the full-size widget.
+- ADR 0020 picks the switch key and checks every new key against
+  ADR 0018's map. Keys are public surface (`COMPATIBILITY.md`).
+
+### Flag
+- `--charts braille|blocks` (default `braille`): how Telemetry's
+  widgets are drawn (T7). It doesn't change the load chart, which stays
+  bars. Flags are public surface.
+
+### The engine table
+- A table in `internal/aws`, beside `engines.go`'s per-engine facts: for
+  each engine family, its widgets in the console's order, each with its
+  title, unit and series, and each series' source (a Performance
+  Insights counter with its statistic, or a CloudWatch `AWS/RDS` metric
+  with its statistic).
+- Filled from the console as observed on 2026-12-28 (§1); a test checks
+  each Performance Insights name against the instance's captured counter
+  list, as `TestEngineTableMatchesRealNames` does for R1's names.
+
+### AWS calls (all reads)
+| Call | When | Permission |
+|---|---|---|
+| `pi:ListAvailableResourceMetrics` | once per instance per session, before the first metrics fetch | optional |
+| `pi:GetResourceMetrics` | each Telemetry fetch, batched to the API's limit | already required |
+| `cloudwatch:GetMetricData` | each Telemetry fetch, one call | optional |
+| `rds:DescribeEvents` | each Telemetry fetch, paged by AWS | optional |
+
+`cloudwatch` is a new SDK client in `internal/aws` (a new module,
+`service/cloudwatch`, justified in its PR), under ADR 0009's
+allow-list. The README's policy gains the three actions, each with a
+line saying what works without it.
 
 ## 5. Failure modes and edge cases
 
