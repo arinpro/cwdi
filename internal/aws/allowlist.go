@@ -27,6 +27,10 @@ var allowed = map[string]map[string]bool{
 		// Which slices and tabs an instance has (ADR 0017); optional in
 		// the IAM policy, as a denial falls back to the engine table.
 		"ListAvailableResourceDimensions": true,
+		// Which counters an instance has, for the volumes Telemetry's
+		// per-volume widgets draw (R3 spec T9); optional, as a denial
+		// leaves only those two widgets empty.
+		"ListAvailableResourceMetrics": true,
 	},
 	// The vCPU line's last source when the instance and its load don't
 	// give the count (ADR 0010).
