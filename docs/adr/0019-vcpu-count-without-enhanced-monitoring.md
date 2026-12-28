@@ -1,6 +1,6 @@
 # 0019. The vCPU count without Enhanced Monitoring
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Deciders: @arinpro
 - Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), open question 1
@@ -81,5 +81,34 @@ line with no fallback; unverified beyond the seven engines observed.
 a permission and tests.
 
 ## Decision
+<!-- Drafted with Claude; chosen by the author from presented options. -->
+Option A. ADR 0010's order stays, without its Enhanced Monitoring gate:
+
+1. `ProcessorFeatures` from the listing, when both values are set.
+2. `os.general.numVCPUs` in the load call, on every instance. If AWS
+   rejects the request for that name, cwdi repeats it once without the
+   counter and doesn't ask again for that instance in the session. A
+   value of 0 counts as absent.
+3. `ec2:DescribeInstanceTypes`, as ADR 0010 says: cached per class, and
+   skipped for classes EC2 can't have.
+
+`db.serverless` stays `vCPU: unknown`, since its capacity scales, though
+Performance Insights returns the counter there. This amends ADR 0010's
+second step; the rest of ADR 0010 stands.
+
+B was rejected because it moves `pi:ListAvailableResourceMetrics` to
+every instance's first open, which takes one call more than D18 allows
+and breaks R3's T2. C was rejected because it keeps users without the
+EC2 permission on `unknown` when Performance Insights could answer. D
+was rejected because it drops a working fallback on evidence from seven
+instances.
 
 ## Consequences
+- **Easier:** the vCPU line appears on nearly every provisioned instance
+  without `ec2:DescribeInstanceTypes`, and with fewer EC2 calls.
+- **Harder:** the load call gains a retry path, which needs its own
+  test, and one first view per instance can cost one call more than AC9
+  allows if the name is rejected; R3's spec records that exception
+  (T26).
+- **Watch:** any engine or version that rejects the counter, which would
+  show as that retry. If it's common, revisit B.

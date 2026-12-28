@@ -2,6 +2,8 @@
 
 - Status: Draft
 - Roadmap: `docs/roadmaps/cwdi.md`, release R3
+- Amends: R1's AC9 (T26's one retry) and ADR 0010's second step
+  (ADR 0019)
 - Builds on: `docs/specs/cwdi-load-and-top-sql.md` (R1),
   `docs/specs/cwdi-r1b-console-parity.md` (R1b) and
   `docs/specs/cwdi-r2-slice-and-drill.md` (R2)
@@ -228,6 +230,14 @@ the key that switches panels.
   `pi:ListAvailableResourceMetrics`, and nothing else; the README's
   policy lists them, and the policy test checks it.
 
+### The vCPU line
+- [ ] **T26** The load call asks Performance Insights for the vCPU count
+  on every instance, Enhanced Monitoring or not (ADR 0019). If AWS
+  rejects that name, cwdi repeats the call once without it, doesn't ask
+  again for that instance in the session, and falls back to EC2 as
+  ADR 0010 does; that one retry is the only time a view exceeds R1's
+  AC9.
+
 ## 4. Interfaces
 
 ### Keys (ADR 0020)
@@ -323,12 +333,7 @@ every call, and cwdi records nothing.
 
 ## 7. Open questions
 
-1. **The vCPU count (ADR 0019).** `os.general.numVCPUs` came without
-   Enhanced Monitoring on every engine observed, against ADR 0010's
-   premise. Whether cwdi asks Performance Insights for it on every
-   instance, and keeps EC2's `DescribeInstanceTypes` as the fallback or
-   drops it, is ADR 0019's decision.
-2. **The switch key (ADR 0020).**
-3. **`GetResourceMetrics`' per-request limit** on metric queries sets
+1. **The switch key (ADR 0020).**
+2. **`GetResourceMetrics`' per-request limit** on metric queries sets
    how many calls one fetch makes (T13); the first milestone checks it
    against AWS's documentation and a real call.

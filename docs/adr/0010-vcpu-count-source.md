@@ -1,6 +1,6 @@
 # 0010. Source of the vCPU count
 
-- Status: Accepted
+- Status: Accepted; its second step amended by [ADR 0019](0019-vcpu-count-without-enhanced-monitoring.md) (no Enhanced Monitoring gate)
 - Amended: 2026-12-18, before merge, after review: ProcessorFeatures first, the counter only with Enhanced Monitoring, cached EC2 misses (chosen by the author)
 - Date: 2026-12-18
 - Deciders: @arinpro
