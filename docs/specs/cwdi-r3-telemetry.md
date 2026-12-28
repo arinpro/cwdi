@@ -212,10 +212,10 @@ on all of them):
 - [x] **T5** Every widget covers the load chart's window at its period,
   and CloudWatch's at no finer than 60 s. The load chart's cursor shows
   as one highlighted column in every widget, at the same time.
-- [ ] **T6** Enter on a widget opens it full size in the load chart's
+- [x] **T6** Enter on a widget opens it full size in the load chart's
   columns, with each series' value at the cursor, its minimum and its
   maximum for the window; Esc goes back to the grid.
-- [ ] **T7** With `--charts blocks`, each widget draws without Braille: a
+- [x] **T7** With `--charts blocks`, each widget draws without Braille: a
   single-series widget as filled bars, a multi-series one as its first
   series' bars with `1 of N` in the legend; its full-size view shows
   every series, one row of bars each.
@@ -262,7 +262,7 @@ on all of them):
 - [ ] **T14** Auto-refresh (`--refresh` or `a`) fetches Telemetry again only
   while it is the panel on screen and the range is relative; hidden, or
   on an absolute range (R1b B14), a tick makes none of T13's calls.
-- [ ] **T15** The help screen states how many CloudWatch metrics one
+- [x] **T15** The help screen states how many CloudWatch metrics one
   fetch requests for the open instance, and that CloudWatch bills each.
 
 ### Permissions and missing data
@@ -389,7 +389,7 @@ line saying what works without it.
   14 days: a window wholly older than that makes no `DescribeEvents`
   call and says `RDS keeps events for 14 days` instead of an empty
   list; a window partly older lists what AWS returns, with that note.
-- [ ] **T23** **Narrow terminals.** A title too long for its widget is
+- [x] **T23** **Narrow terminals.** A title too long for its widget is
   shortened with `…`; the full-size view shows it whole.
 - [ ] **T24** **Many events.** The list holds every event in the window,
   paging `DescribeEvents` as AWS returns it, up to 1,000 in the merged
