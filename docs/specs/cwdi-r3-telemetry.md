@@ -154,23 +154,81 @@ on all of them):
 
 ## 3. Behaviour and acceptance criteria
 
-*Pending.* Settled so far, to be numbered with the rest:
+Keys are named as ADR 0020 will choose them; `<telemetry>` stands for
+the key that switches panels.
 
-- Opening Telemetry fetches its metrics; switching back to Load analysis
-  doesn't.
-- Every chart covers the load chart's window, and its cursor column is
-  the load chart's.
-- A widget with no data says so, as the console does.
-- Events cover the load chart's window; Enter on one moves the cursor to
-  its minute.
-- Without `cloudwatch:GetMetricData`, the CloudWatch widgets name it and
-  the others draw; without `rds:DescribeEvents`, the Events tab names it.
-- With Performance Insights off, CloudWatch widgets and events still
-  draw, and each Performance Insights widget says it's off.
-- Telemetry fetches nothing while hidden, auto-refresh included; it
-  fetches on open, `r` and a range change.
-- Widget titles, series and sources match the engine table for the
-  instance's engine.
+### The panel
+- [ ] **T1** `<telemetry>` switches the panel under the load chart between
+  Load analysis and Telemetry; the panel's tab bar shows which is open.
+  Telemetry has two tabs, Metrics (with its widget count) and Events
+  (with its event count), switched as R2's tabs are.
+- [ ] **T2** Until Telemetry first opens on an instance, cwdi makes no
+  CloudWatch, `DescribeEvents` or Telemetry Performance Insights call for
+  it. Switching back to Load analysis makes no call.
+
+### Metrics
+- [ ] **T3** Metrics shows the engine table's widgets for the instance's
+  engine (§4), in its order, each with the table's title, series and
+  sources. An engine or version not in the table uses its family's
+  widgets.
+- [ ] **T4** Each widget is a Braille line chart: its title (a `cw` mark
+  when any series comes from CloudWatch), y labels at the top, middle
+  and bottom of its range in the widget's unit, the time axis, and a
+  legend with one colour per series. Widgets sit as many across as fit
+  at 36 columns each, at least one; the rest scroll.
+- [ ] **T5** Every widget covers the load chart's window at its period,
+  and CloudWatch's at no finer than 60 s. The load chart's cursor shows
+  as one highlighted column in every widget, at the same time.
+- [ ] **T6** Enter on a widget opens it full size in the load chart's
+  columns, with each series' value at the cursor, its minimum and its
+  maximum for the window; Esc goes back to the grid.
+- [ ] **T7** With the block-character setting, each widget draws without
+  Braille: a single-series widget as filled bars, a multi-series one one
+  series at a time, the legend naming which.
+- [ ] **T8** A widget with no data in the window says `No data in this
+  range`, as the console's does.
+- [ ] **T9** Before its first metrics fetch for an instance, cwdi calls
+  `pi:ListAvailableResourceMetrics` once per session and leaves out any
+  series the instance doesn't list; a widget left with none is hidden,
+  and the widget count says so (`Metrics (18 of 19)`). Denied, cwdi goes
+  by the table alone.
+
+### Events
+- [ ] **T10** Events lists the RDS events for the instance in the load
+  chart's window, oldest first: time (in the chart's time zone),
+  severity, category and the event's note, as the console's do.
+  Severity follows the console's mapping from category.
+- [ ] **T11** Enter on an event moves the load chart's cursor to its
+  minute; the top tables and the metrics follow the cursor as they do
+  today.
+- [ ] **T12** No events in the window: `No events in this range`.
+
+### Fetching and cost
+- [ ] **T13** Opening Telemetry, `r` and a range change fetch its
+  metrics and events: one `GetMetricData` call for all the open
+  instance's CloudWatch series, one `DescribeEvents` call (more only if
+  AWS pages them), and as few `GetResourceMetrics` calls as the API's
+  per-request limit allows for its counters. A newer fetch cancels an
+  older one and drops its results.
+- [ ] **T14** With `--refresh`, auto-refresh fetches Telemetry again only
+  while it is the panel on screen; hidden, it makes none of T13's calls.
+- [ ] **T15** The help screen states how many CloudWatch metrics one
+  fetch requests for the open instance, and that CloudWatch bills each.
+
+### Permissions and missing data
+- [ ] **T16** Without `cloudwatch:GetMetricData`, each widget's CloudWatch
+  series is replaced by `needs cloudwatch:GetMetricData`; its other
+  series still draw. Without `rds:DescribeEvents`, the Events tab says
+  `needs rds:DescribeEvents`. Without either, the rest of cwdi works.
+- [ ] **T17** With Performance Insights off, Telemetry opens: CloudWatch
+  series and events draw, and each Performance Insights series says
+  `Performance Insights is off`.
+- [ ] **T18** Every text from AWS on these screens (event notes, metric
+  and unit names) is sanitised as AC23 requires.
+- [ ] **T19** cwdi's read-only allow-list (ADR 0009) gains
+  `cloudwatch:GetMetricData`, `rds:DescribeEvents` and
+  `pi:ListAvailableResourceMetrics`, and nothing else; the README's
+  policy lists them, and the policy test checks it.
 
 ## 4. Interfaces
 
