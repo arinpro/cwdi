@@ -1,0 +1,21 @@
+{
+  "_comment": "The engine table's Performance Insights names for sqlserver (without per-volume patterns), as a real sqlserver instance answered them in one GetResourceMetrics batch each, us-east-1, 2026-12-28. AWS fails a whole batch on an unknown name, so each one here is a name AWS accepts; several are not in the instance's counter list.",
+  "accepted": [
+    "db.Databases.Active Transactions (_Total).avg",
+    "db.General Statistics.Processes blocked.avg",
+    "db.General Statistics.User Connections.avg",
+    "db.Locks.Number of Deadlocks (_Total).avg",
+    "db.SQL Statistics.Batch Requests.avg",
+    "db.SQL Statistics.SQL Compilations.avg",
+    "db.SQL Statistics.SQL Re-Compilations.avg",
+    "os.cpuUtilization.kern.avg",
+    "os.cpuUtilization.user.avg",
+    "os.disks.rdBytesPS.avg",
+    "os.disks.rdCountPS.avg",
+    "os.disks.wrBytesPS.avg",
+    "os.disks.wrCountPS.avg",
+    "os.memory.physAvailKb.avg",
+    "os.network.rdBytesPS.avg",
+    "os.network.wrBytesPS.avg"
+  ]
+}

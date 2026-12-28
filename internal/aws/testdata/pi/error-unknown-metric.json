@@ -1,0 +1,5 @@
+{
+  "_comment": "Captured from RDS postgres 18.3 (us-east-1) on 2026-12-28 for #59: GetResourceMetrics' answer (HTTP 400) to a request naming os.cpuUtilization.nosuch.avg beside a real counter. One unknown name fails the whole request.",
+  "Message": "The specified metric is not a known metric",
+  "__type": "amazonaws.pi.shared#InvalidArgumentException"
+}

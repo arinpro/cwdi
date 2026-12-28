@@ -1,0 +1,236 @@
+package aws
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	awssdk "github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/pi"
+	pitypes "github.com/aws/aws-sdk-go-v2/service/pi/types"
+)
+
+// opCounterList lists an instance's counters (R3 spec T9).
+const opCounterList = "pi:ListAvailableResourceMetrics"
+
+// counterBatch is the most metric queries GetResourceMetrics takes in one
+// request: AWS's API reference says 15, and a 16th is refused (captured
+// in #59).
+const counterBatch = 15
+
+// CounterListQuery names the instance whose counters to list.
+type CounterListQuery struct {
+	// ResourceID is the instance's DbiResourceId.
+	ResourceID string
+}
+
+// CounterList is the Performance Insights counters an instance has, as
+// pi:ListAvailableResourceMetrics lists them (R3 spec T9).
+type CounterList struct {
+	// Names holds each listed counter, without a statistic.
+	Names map[string]bool
+	// ByTable is true when the list couldn't be read: cwdi goes by the
+	// engine table alone, and its per-volume widgets have no series.
+	ByTable bool
+	// Denied is true when AWS denied the list, now or earlier in the
+	// session: the per-volume widgets say the permission is missing.
+	Denied bool
+}
+
+// CountersQuery asks for the Performance Insights series of widgets, as
+// Expand left them, over a window.
+type CountersQuery struct {
+	// ResourceID is the instance's DbiResourceId.
+	ResourceID string
+	Start, End time.Time
+	// Period is the load chart's.
+	Period  time.Duration
+	Widgets []Widget
+}
+
+// Counters is the Performance Insights series of a CountersQuery.
+type Counters struct {
+	// Series holds each series' points by its name and statistic, as in
+	// "os.network.rx.avg"; a gap is Missing.
+	Series map[string][]Point
+	// Rejected are the indexes, in the query's Widgets, of the widgets
+	// whose batch AWS refused as naming an unknown counter (R3 spec T21).
+	Rejected []int
+}
+
+// counterCache remembers each instance's counter list for the session.
+type counterCache struct {
+	mu   sync.Mutex
+	byID map[string]map[string]bool
+}
+
+func (c *counterCache) get(id string) (map[string]bool, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	names, ok := c.byID[id]
+	return names, ok
+}
+
+func (c *counterCache) put(id string, names map[string]bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.byID == nil {
+		c.byID = map[string]map[string]bool{}
+	}
+	c.byID[id] = names
+}
+
+func (in insights) CounterList(ctx context.Context, q CounterListQuery) CounterList {
+	if names, ok := in.s.counters.get(q.ResourceID); ok {
+		return CounterList{Names: maps.Clone(names)}
+	}
+	if in.s.counterListDenied.has(q.ResourceID) {
+		return CounterList{ByTable: true, Denied: true}
+	}
+	names := map[string]bool{}
+	var token *string
+	for {
+		var out *pi.ListAvailableResourceMetricsOutput
+		err := in.s.do(ctx, opCounterList, func(ctx context.Context) error {
+			var err error
+			out, err = in.s.pi.ListAvailableResourceMetrics(ctx, &pi.ListAvailableResourceMetricsInput{
+				ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
+				MetricTypes: []string{"os", "db"}, NextToken: token,
+			})
+			return err
+		})
+		if err != nil {
+			// A denial holds for the instance for the session (scoped per
+			// instance, as IAM can be); anything else is asked again on the
+			// next call (T9). A partial list would hide real series, so
+			// either way this call goes by the table.
+			if e, ok := errors.AsType[*Error](err); ok && e.Kind == KindDenied && (e.Action == "" || e.Action == opCounterList) {
+				in.s.counterListDenied.add(q.ResourceID)
+				return CounterList{ByTable: true, Denied: true}
+			}
+			return CounterList{ByTable: true}
+		}
+		for _, m := range out.Metrics {
+			names[awssdk.ToString(m.Metric)] = true
+		}
+		if token = out.NextToken; token == nil {
+			break
+		}
+	}
+	in.s.counters.put(q.ResourceID, names)
+	return CounterList{Names: maps.Clone(names)}
+}
+
+// counterJob is one GetResourceMetrics request: its queries' names, and
+// the widgets they serve.
+type counterJob struct {
+	names   []string
+	widgets []int
+}
+
+// key names the job in the session's rejected batches.
+func (j counterJob) key(resourceID string) string {
+	return resourceID + "\x00" + strings.Join(j.names, "\x00")
+}
+
+// counterJobs packs the widgets' Performance Insights series into
+// requests of at most counterBatch queries, whole widgets each, in table
+// order, so a rejection maps to widgets. A widget with more series than
+// that takes requests of its own.
+func counterJobs(ws []Widget) []counterJob {
+	var jobs []counterJob
+	var cur counterJob
+	flush := func() {
+		if len(cur.names) > 0 {
+			jobs = append(jobs, cur)
+		}
+		cur = counterJob{}
+	}
+	for i, w := range ws {
+		var names []string
+		for _, s := range w.Series {
+			if s.Source == SourcePI {
+				names = append(names, s.Name+"."+s.Stat)
+			}
+		}
+		switch {
+		case len(names) == 0:
+			continue
+		case len(names) > counterBatch:
+			flush()
+			for chunk := range slices.Chunk(names, counterBatch) {
+				jobs = append(jobs, counterJob{names: chunk, widgets: []int{i}})
+			}
+			continue
+		case len(cur.names)+len(names) > counterBatch:
+			flush()
+		}
+		cur.names = append(cur.names, names...)
+		cur.widgets = append(cur.widgets, i)
+	}
+	flush()
+	return jobs
+}
+
+func (in insights) Counters(ctx context.Context, q CountersQuery) (Counters, error) {
+	got := Counters{Series: map[string][]Point{}}
+	start, end := q.Start.UTC(), q.End.UTC()
+	rejected := map[int]bool{}
+	for _, job := range counterJobs(q.Widgets) {
+		key := job.key(q.ResourceID)
+		if in.s.rejectedBatches.has(key) {
+			for _, i := range job.widgets {
+				rejected[i] = true
+			}
+			continue
+		}
+		queries := make([]pitypes.MetricQuery, len(job.names))
+		for i, n := range job.names {
+			queries[i] = pitypes.MetricQuery{Metric: awssdk.String(n)}
+		}
+		var out *pi.GetResourceMetricsOutput
+		err := in.s.do(ctx, opLoad, func(ctx context.Context) error {
+			var err error
+			out, err = in.s.pi.GetResourceMetrics(ctx, &pi.GetResourceMetricsInput{
+				ServiceType: pitypes.ServiceTypeRds, Identifier: awssdk.String(q.ResourceID),
+				StartTime: awssdk.Time(start), EndTime: awssdk.Time(end),
+				PeriodInSeconds: awssdk.Int32(periodSeconds(q.Period)),
+				// As Load's: Point.Time is a period's start, and no MaxResults.
+				PeriodAlignment: pitypes.PeriodAlignmentStartTime,
+				MetricQueries:   queries,
+			})
+			return err
+		})
+		if Rejected(err) {
+			// One unknown name fails the whole request (T21): its widgets say
+			// so, and it isn't sent again for the instance this session.
+			in.s.rejectedBatches.add(key)
+			for _, i := range job.widgets {
+				rejected[i] = true
+			}
+			continue
+		}
+		if err != nil {
+			return Counters{}, err
+		}
+		if out.NextToken != nil {
+			return Counters{}, &Error{Kind: KindOther, Op: opLoad, Code: "IncompleteResponse",
+				err: errors.New("response continues on another page")}
+		}
+		for _, m := range out.MetricList {
+			if m.Key != nil {
+				got.Series[awssdk.ToString(m.Key.Metric)] = toPoints(m.DataPoints, end)
+			}
+		}
+	}
+	for i := range q.Widgets {
+		if rejected[i] {
+			got.Rejected = append(got.Rejected, i)
+		}
+	}
+	return got, nil
+}

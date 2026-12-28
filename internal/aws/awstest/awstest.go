@@ -42,6 +42,10 @@ type Fake struct {
 	LoadBySlice map[aws.Group]aws.Load
 	TopBySlice  map[aws.Group]aws.Top
 	LoadErrs    map[aws.Group]error
+	// CounterLists answers CounterList by resource id; a missing one is
+	// ByTable. CountersResult answers Counters.
+	CounterLists   map[string]aws.CounterList
+	CountersResult aws.Counters
 	// StatementsResult answers Statements, and DimsResult Dimensions.
 	StatementsResult aws.Top
 	DimsResult       aws.Dims
@@ -287,6 +291,24 @@ func (f *Fake) SQLText(ctx context.Context, q aws.SQLTextQuery) (aws.SQLText, er
 		return aws.SQLText{}, err
 	}
 	return f.SQLTexts[q.SQLID], nil
+}
+
+// CounterList implements aws.Insights. Like the real one it never fails:
+// Errs and a cancelled Block are ignored.
+func (f *Fake) CounterList(ctx context.Context, q aws.CounterListQuery) aws.CounterList {
+	_ = f.enter(ctx, "CounterList") // the real call has no error to return
+	if l, ok := f.CounterLists[q.ResourceID]; ok {
+		return l
+	}
+	return aws.CounterList{ByTable: true}
+}
+
+// Counters implements aws.Insights.
+func (f *Fake) Counters(ctx context.Context, _ aws.CountersQuery) (aws.Counters, error) {
+	if err := f.enter(ctx, "Counters"); err != nil {
+		return aws.Counters{}, err
+	}
+	return f.CountersResult, nil
 }
 
 // ForClass implements aws.VCPUs.

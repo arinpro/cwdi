@@ -1,0 +1,33 @@
+{
+  "_comment": "The engine table's Performance Insights names for postgres (without per-volume patterns), as a real postgres instance answered them in one GetResourceMetrics batch each, us-east-1, 2026-12-28. AWS fails a whole batch on an unknown name, so each one here is a name AWS accepts; several are not in the instance's counter list.",
+  "accepted": [
+    "db.Cache.blks_hit.avg",
+    "db.Concurrency.deadlocks.avg",
+    "db.IO.blks_read.avg",
+    "db.SQL.tup_deleted.avg",
+    "db.SQL.tup_fetched.avg",
+    "db.SQL.tup_inserted.avg",
+    "db.SQL.tup_returned.avg",
+    "db.SQL.tup_updated.avg",
+    "db.Transactions.active_transactions.avg",
+    "db.Transactions.blocked_transactions.avg",
+    "db.Transactions.max_used_xact_ids.max",
+    "db.Transactions.xact_commit.avg",
+    "db.Transactions.xact_rollback.avg",
+    "db.User.numbackends.avg",
+    "db.state.active_count.avg",
+    "db.state.idle_count.avg",
+    "db.state.idle_in_transaction_aborted_count.avg",
+    "db.state.idle_in_transaction_count.avg",
+    "db.state.idle_in_transaction_max_time.max",
+    "os.cpuUtilization.guest.avg",
+    "os.cpuUtilization.irq.avg",
+    "os.cpuUtilization.nice.avg",
+    "os.cpuUtilization.steal.avg",
+    "os.cpuUtilization.system.avg",
+    "os.cpuUtilization.user.avg",
+    "os.cpuUtilization.wait.avg",
+    "os.network.rx.avg",
+    "os.network.tx.avg"
+  ]
+}
