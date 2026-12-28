@@ -43,14 +43,14 @@ on all of them):
   range."
 - **The default widgets differ by engine**, in number and in source:
 
-| Engine (as observed) | Widgets | From CloudWatch |
+| Engine (as observed) | Widgets | CloudWatch metrics among them |
 |---|---|---|
-| RDS PostgreSQL 18.3 | 19 | 9 |
-| RDS MySQL 8.4 and MariaDB | 23 | 10 |
+| RDS PostgreSQL 18.3 | 19 | 7 |
+| RDS MySQL 8.4 and MariaDB | 23 | 11 |
 | Aurora MySQL 3.10 (reader) | 21 | about 16 |
 | Aurora PostgreSQL 17.9 (reader) | 18 | 3 |
-| Oracle SE2 19c | 14 | 6 |
-| SQL Server Express 2019 | 13 | 2 |
+| Oracle SE2 19c | 14 | 7 |
+| SQL Server Express 2019 | 13 | 3 |
 
   The rest come from Performance Insights' `os.*` and `db.*` counters.
   A widget's title doesn't fix its source: "EBS I/O operations" is
@@ -58,8 +58,8 @@ on all of them):
   `os.diskIO.*` on Oracle. SQL Server's OS counters are Windows ones
   (`os.disks.*`, `os.memory.physAvailKb`) and it has no CPU total.
   Oracle's and SQL Server's counter names contain spaces
-  (`db.SQL Statistics.Batch Requests`). The full lists, widget by widget,
-  go in the engine table (§4).
+  (`db.SQL Statistics.Batch Requests`). Appendix A lists every widget,
+  engine by engine; the engine table (§4) is built from it.
 - **No replica-lag widget** on either Aurora reader by default.
 - **The OS counters arrive without Enhanced Monitoring** on every engine
   above, `os.general.numVCPUs` included. ADR 0010 assumed they need it.
@@ -343,3 +343,109 @@ every call, and cwdi records nothing.
 1. **`GetResourceMetrics`' per-request limit** on metric queries sets
    how many calls one fetch makes (T13); the first milestone checks it
    against AWS's documentation and a real call.
+
+## Appendix A: the console's default widgets, as observed
+
+Database Insights › Database Telemetry › Metrics, standard mode,
+us-east-1, 2026-12-28, Enhanced Monitoring off. Statistics are `.avg`
+unless shown. **[cw]** marks a CloudWatch `AWS/RDS` metric; the rest are
+Performance Insights counters. `{a,b}` stands for several series.
+
+### RDS PostgreSQL 18.3 (19)
+1. CPU Utilization (Percent): `os.cpuUtilization.*` (steal, guest, irq, wait, …)
+2. Free Memory (Bytes): FreeableMemory [cw]
+3. IO latency (Seconds): ReadLatency, WriteLatency [cw]
+4. EBS I/O operations (Per second): ReadIOPS, WriteIOPS [cw]
+5. EBS IO read operations by volume: `os.diskIO.<volume>.readIOsPS`, one per volume
+6. EBS IO write operations by volume: `os.diskIO.<volume>.writeIOsPS`
+7. IO throughput (Bytes per second): ReadThroughput, WriteThroughput [cw]
+8. Free storage space (Bytes) (Minimum): FreeStorageSpace [cw, Minimum]
+9. Vacuum: Max used transaction IDs: `db.Transactions.max_used_xact_ids.max`
+10. Max time idle in transaction (Seconds): `db.state.idle_in_transaction_max_time.max`
+11. Network throughput (Bytes per second): `os.network.{tx,rx}`
+12. Connection Utilization (Connections): `db.User.numbackends`
+13. Sessions: `db.state.{idle_in_transaction_aborted_count,idle_in_transaction_count,idle_count,active_count}`
+14. Tuples: DML (Tuples per second): `db.SQL.tup_{deleted,updated,inserted}`
+15. Tuples: Reads (Tuples per second): `db.SQL.tup_{returned,fetched}`
+16. Transactions (per second): `db.Transactions.xact_{commit,rollback}`
+17. Transaction in progress: `db.Transactions.{blocked,active}_transactions`
+18. IO cache vs. disk reads (Pages per second): `db.IO.blks_read`, `db.Cache.blks_hit`
+19. Deadlocks (Deadlocks per minute): `db.Concurrency.deadlocks`
+
+### RDS MySQL 8.4 and MariaDB (23)
+1–8. As PostgreSQL's 1–8 (volumes named `nvme2n1` and so on).
+9. Network throughput: `os.network.{tx,rx}`
+10. Connection Utilization: `db.Users.Threads_connected`
+11. Sessions: DBLoad [cw], `db.Users.{Threads_running,Aborted_clients}`
+12. Logins (Connections): `db.Users.{Connections,Aborted_connects}`
+13. InnoDB history list length: `db.Transactions.trx_rseg_history_len`
+14. Queries (Per second): `db.SQL.Queries`
+15. DML (Rows per second): `db.SQL.Innodb_rows_{deleted,updated,inserted}`
+16. Select throughput: `db.SQL.Com_select`
+17. Active transactions vs. locks: `db.Transactions.active_transactions`, `db.Locks.innodb_row_lock_waits`
+18. Buffer pool hit ratio (Percent): `db.Cache.innoDB_buffer_pool_hit_rate`
+19. IO cache vs. disk reads: `db.Cache.{Innodb_buffer_pool_reads,innoDB_buffer_pool_hits}`
+20. Row lock time (Milliseconds): `db.Locks.Innodb_row_lock_time`
+21. Deadlocks (per minute): `db.Locks.innodb_deadlocks`
+22. Swap space usage (Bytes): SwapUsage [cw]
+23. Bin log disk usage (Bytes): BinLogDiskUsage [cw]
+
+### Aurora MySQL 3.10 (21)
+CPU; Free Memory: FreeableMemory [cw]; Out of Memory Kills:
+`os.memory.outOfMemoryKillCount`; I/O Latency:
+`os.diskIO.auroraStorage.{readLatency,writeLatency}`, `os.diskIO.rdstemp.await`;
+IO operations, IO throughput and IO disk queue depth, each for
+`os.diskIO.auroraStorage.*` and `os.diskIO.rdstemp.*`; Network; then
+MySQL's 10–14; Query latency: SelectLatency, InsertLatency,
+UpdateLatency, DeleteLatency, CommitLatency, DMLLatency, DDLLatency [cw];
+Query throughput: SelectThroughput, InsertThroughput, UpdateThroughput,
+DeleteThroughput, CommitThroughput, DMLThroughput, DDLThroughput and
+more [cw; the legend scrolled, to recount]; then MySQL's 15 and 17–21.
+
+### Aurora PostgreSQL 17.9 (18)
+1. CPU Utilization: `os.cpuUtilization.*`
+2. Free Memory: FreeableMemory [cw]
+3. I/O Latency (Milliseconds): CommitLatency [cw], `os.diskIO.{readLatency,writeLatency,await}`
+4. IO operations: `os.diskIO.auroraStorage.{readIOsPS,writeIOsPS}`, `os.diskIO.rdstemp.{readIOsPS,writeIOsPS}`
+5. IO throughput: `os.diskIO.auroraStorage.{readThroughput,writeThroughput}`, `os.diskIO.rdstemp.{readKbPS,writeKbPS}`
+6. IO disk queue depth: `os.diskIO.auroraStorage.diskQueueDepth`, `os.diskIO.rdstemp.avgQueueLen`
+7–10. As PostgreSQL's 9–12 (12 as `db.User.numbackends.max`).
+11. Sessions: DBLoad [cw], `db.state.{idle_in_transaction_aborted_count,idle_in_transaction_count}`
+12. Queries (Per second): `db.SQL.{queries_started,queries_finished}`
+13–18. As PostgreSQL's 14–19.
+
+### Oracle SE2 19c (14)
+1. CPU Utilization: `os.cpuUtilization.*`
+2. Free Memory: FreeableMemory [cw]
+3. IO latency: ReadLatency, WriteLatency [cw]
+4. EBS I/O operations: `os.diskIO.{readIOsPS,writeIOsPS}`
+5–6. EBS IO read and write operations by volume: `os.diskIO.<volume>.{readIOsPS,writeIOsPS}`
+7. IO throughput: ReadThroughput, WriteThroughput [cw]
+8. Free storage space (Minimum): FreeStorageSpace [cw, Minimum]
+9. Network throughput: `os.network.{tx,rx}`
+10. Connections (Count): DatabaseConnections [cw]
+11. Logons (Logons per second): `db.User.logons cumulative`
+12. Redo size (Bytes per second): `db.Redo.redo size`
+13. Swap space usage (Bytes): `os.swap.{total,free,cached}`
+14. Swapping (Bytes): `os.swap.{in,out}`
+
+### SQL Server Express 2019 (13)
+1. CPU Utilization: `os.cpuUtilization.{kern,user}`
+2. Free memory available (Bytes): `os.memory.physAvailKb`
+3. IO latency: ReadLatency, WriteLatency [cw]
+4. IO operations (per second): `os.disks.{rdCountPS,wrCountPS}`
+5. IO throughput: `os.disks.{rdBytesPS,wrBytesPS}`
+6. Free storage space (Minimum): FreeStorageSpace [cw, Minimum]
+7. Network throughput: `os.network.{rdBytesPS,wrBytesPS}`
+8. Connection Utilization: `db.General Statistics.User Connections`
+9. Batch requests (Per second): `db.SQL Statistics.Batch Requests`
+10. Stored procedure compilations: `db.SQL Statistics.{SQL Re-Compilations,SQL Compilations}`
+11. Transaction in progress: `db.Databases.Active Transactions (_Total)`
+12. Processes blocked: `db.General Statistics.Processes blocked`
+13. Deadlocks (per second): `db.Locks.Number of Deadlocks (_Total)`
+
+Not observed: MariaDB beyond its first and last rows (the same as
+MySQL's), Aurora writers (the readers were opened), and a CPU legend
+in full (it scrolls; the first milestone reads the full series list from
+`ListAvailableResourceMetrics`).
+
