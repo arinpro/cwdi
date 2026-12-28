@@ -91,34 +91,43 @@ func (w widgetSpec) pointTime(p int, loc *time.Location) string {
 }
 
 // drawFullLines draws w full size in Braille (T6): fullHead, a stat line
-// per series, which is its legend, then the plot and the time axis. When
-// the stat lines would leave the plot under minFullPlot rows, the last
-// shown says how many more there are.
-func (s styles) drawFullLines(w widgetSpec, note string, width, height int, loc *time.Location) []string {
+// per series, which is its legend, then the plot of every series and
+// the time axis. When the stat lines would leave the plot under
+// minFullPlot rows (down to one, so a stat line still shows), those from
+// top that fit are shown, top clamped so
+// the last is the last series, and a line says how many more ↑↓ reach;
+// shown is how many were, which the model scrolls by, as in blocks.
+func (s styles) drawFullLines(w widgetSpec, top int, note string, width, height int, loc *time.Location) (lines []string, shown int) {
 	if width <= 0 || height <= 0 {
-		return nil
+		return nil, 0
 	}
 	out := s.fullHead(w, note, width)
 	room := height - len(out) - 2 // the axis's two lines
 	if w.Note != "" {
-		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height)
+		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), 0
 	}
-	k := min(len(w.Series), max(0, room-minFullPlot))
-	if k < len(w.Series) && k > 0 {
-		for i := range k - 1 {
-			out = append(out, s.seriesStat(w, i, loc))
-		}
-		out = append(out, s.dim.Render(fmt.Sprintf("+%d more", len(w.Series)-k+1)))
-	} else {
-		for i := range k {
-			out = append(out, s.seriesStat(w, i, loc))
-		}
+	// The lines for stats: what minFullPlot leaves, but at least 2 (a
+	// stat and how many more) while the plot keeps a row, so no series
+	// is drawn unnamed.
+	k := min(len(w.Series), max(room-minFullPlot, min(2, room-1), 0))
+	shown = k
+	if k < len(w.Series) && k > 1 {
+		shown = k - 1 // one line says how many more
+	}
+	top = max(0, min(top, len(w.Series)-shown))
+	for i := top; i < top+shown; i++ {
+		out = append(out, s.seriesStat(w, i, loc))
+	}
+	if more := s.dim.Render(fmt.Sprintf("↑↓ %d more", len(w.Series)-shown)); shown < k {
+		out = append(out, more)
+	} else if shown < len(w.Series) && shown > 0 {
+		out[len(out)-1] += "  " + more // one line: after the stat
 	}
 	n := w.axis()
 	rows, gutter := s.plotRows(w.Series, 0, w, n, width, max(1, room-k), modeBraille, 0)
 	out = append(out, rows...)
 	out = append(out, s.widgetAxis(w, width, gutter, n, modeBraille, loc)...)
-	return widgetBox(out, width, height)
+	return widgetBox(out, width, height), shown
 }
 
 // drawFull draws w full size in blocks (T6, T7): fullHead, then each

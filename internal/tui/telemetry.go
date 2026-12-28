@@ -196,10 +196,10 @@ func (m *Model) telemetryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 }
 
 // fullKey handles a key while a widget is open full size (T6): esc goes
-// back to the grid first, before the cursor (T1); in blocks, ↑↓ scroll
-// its series, stopping with the last at the bottom (syncKeys turns them
-// off in Braille, which draws them all). The rest go on to the view's
-// keys; it reports whether it took msg. None makes a call.
+// back to the grid first, before the cursor (T1); ↑↓ scroll its series'
+// stats (bands in blocks), stopping with the last at the bottom. The
+// rest go on to the view's keys; it reports whether it took msg. None
+// makes a call.
 func (m *Model) fullKey(msg tea.KeyPressMsg) bool {
 	v := &m.view
 	switch {
@@ -296,7 +296,7 @@ func (m *Model) telemetryPanel(n int) []string {
 		}
 	}
 	specs := m.widgetSpecs(ws)
-	if v.full && v.widget < len(specs) {
+	if v.full && v.widget < len(specs) { // Expand keeps the table's count
 		out = append(out, m.fullWidget(specs[v.widget], n-2-len(out))...)
 		return m.st.box(m.width, n, title, "", out, true)
 	}
@@ -323,20 +323,20 @@ func (m *Model) telemetryPanel(n int) []string {
 }
 
 // fullWidget draws s full size in the box's width and height lines (T6),
-// with CloudWatch's period note when s has a CloudWatch series (T22). In
-// blocks it keeps how many series had room, which ↑↓ scroll by.
+// with CloudWatch's period note when s has a CloudWatch series (T22). It
+// keeps how many series had room, which ↑↓ scroll by.
 func (m *Model) fullWidget(s widgetSpec, height int) []string {
 	v := &m.view
 	note := ""
 	if s.CloudWatch && v.cw.have {
 		note = cwPeriodNote(v.metrics.bounds.Period, v.cw.data.Period)
 	}
-	if m.chartMode() == modeBraille {
-		return m.st.drawFullLines(s, note, m.inner(), height, m.location())
+	draw := m.st.drawFullLines
+	if m.chartMode() == modeBlocks {
+		draw = m.st.drawFull
 	}
-	lines, shown := m.st.drawFull(s, v.fullTop, note, m.inner(), height, m.location())
+	lines, shown := draw(s, v.fullTop, note, m.inner(), height, m.location())
 	v.fullRoom = shown
-	v.fullTop = max(0, min(v.fullTop, len(s.Series)-shown))
 	return lines
 }
 

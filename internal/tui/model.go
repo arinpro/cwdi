@@ -448,12 +448,13 @@ func (m *Model) syncKeys() {
 			&m.keys.Scope, &m.keys.Expand, &m.keys.Tab, &m.keys.TabBack)
 	}
 	// enter opens the selected widget full size; there, ↑↓ scroll its
-	// series in blocks and in Braille, which draws them all, do nothing
-	// (R3 spec T6, T7).
+	// series (R3 spec T6, T7).
 	if tel := (live || piOffTel) && m.view.telemetry; tel {
 		set(!m.view.full, &m.keys.Open)
-		if m.view.full {
-			set(m.chartMode() == modeBlocks, &m.keys.Up, &m.keys.Down)
+		if v := &m.view; v.full {
+			// Offered while some series' stats don't fit (T6).
+			ws := m.widgets()
+			set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
 			m.keys.Up.SetHelp("↑↓", "scroll")
 		}
 	}
@@ -521,6 +522,12 @@ func (m *Model) render() string {
 		}
 	case screenInstance:
 		body = m.renderInstance(lines)
+		if m.view.full {
+			// As the detail's below: drawing a widget full size says how
+			// many series' stats fit, so whether ↑↓ scroll (R3 spec T6).
+			m.syncKeys()
+			foot = m.keyBar()
+		}
 	case screenSQL:
 		body = m.renderDetail(lines)
 		// Drawing the detail fits its text to the pane, which says

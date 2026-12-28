@@ -153,12 +153,41 @@ func TestBlocksFullViewScrolls(t *testing.T) {
 	}
 }
 
-func TestBrailleFullViewArrowsDoNothing(t *testing.T) {
-	d, _ := openTelemetry(t)
+func TestBrailleFullViewArrowsDoNothingWhenAllFit(t *testing.T) {
+	d, _ := openTelemetry(t) // 40 lines: CPU Utilization's 7 stat lines fit
 	d.key("enter")
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑↓") {
+		t.Errorf("key bar %q offers ↑↓ with every stat line shown", bar)
+	}
 	d.key("down")
 	if v := d.m.view; v.widget != 0 || v.fullTop != 0 || !v.full {
 		t.Errorf("down in the Braille full view: widget %d, top %d, full %v; want nothing changed", v.widget, v.fullTop, v.full)
+	}
+}
+
+func TestBrailleFullViewScrollsStats(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.resize(80, 24) // the smallest cwdi draws
+	d.key("enter")   // CPU Utilization, 7 series
+	if v := plain(d.view()); !strings.Contains(v, "↑↓ ") || !strings.Contains(v, "↑↓ scroll") {
+		t.Fatalf("80×24 full view, want some stat lines, ↑↓ N more, and ↑↓ scroll offered:\n%s", v)
+	}
+	for range 10 {
+		d.key("down")
+	}
+	if v := plain(d.view()); !strings.Contains(v, "■ os.cpuUtilization.nice  ") && !strings.Contains(v, "□ os.cpuUtilization.nice  ") {
+		t.Errorf("scrolled down, want the last series' stats (R3 spec T6):\n%s", v)
+	}
+}
+
+func TestNarrowKeyBarKeepsMOverEnterInTelemetry(t *testing.T) {
+	d, _ := openTelemetry(t)
+	for w := 224; w >= 80; w-- {
+		d.resize(w, 40)
+		bar := plain(lastLine(d.view()))
+		if !strings.Contains(bar, "m load analysis") && strings.Contains(bar, "enter open") {
+			t.Fatalf("at %d columns the Telemetry bar %q dropped m before enter", w, bar)
+		}
 	}
 }
 

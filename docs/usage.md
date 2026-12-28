@@ -212,7 +212,8 @@ cursor, then goes back to the tabs; `1`–`7` go back at that tab.
 `Enter` opens the selected chart full size, across the panel. Under
 its title each series has a line with its value at the cursor and the
 cursor's time (with the cursor hidden, its latest value), and its
-minimum and maximum over the range; `←→` move the cursor as before.
+minimum and maximum over the range; `←→` move the cursor as before,
+and `↑↓` scroll the lines when they don't all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. `Esc` goes back to the charts before it hides the
 cursor; `m` and `1`–`7` leave Telemetry, which opens on the charts
@@ -220,7 +221,7 @@ next time.
 
 With `--charts blocks`, a chart with more than one series draws its
 first as bars and says `1 of N` in its legend; full size, every series
-gets its own row of bars, and `↑↓` scroll them when they don't all fit.
+gets its own row of bars, which `↑↓` scroll.
 
 CloudWatch keeps 1-minute data for 15 days, 5-minute data for 63 days
 and hourly data after that. For a range reaching further back, cwdi asks

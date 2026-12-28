@@ -70,6 +70,14 @@ func TestSeriesStatSanitisesVolume(t *testing.T) {
 	}
 }
 
+func TestFullTitleSanitised(t *testing.T) {
+	w := testWidget()
+	w.Title = "IOPS\x1b]0;owned\x07 by volume"
+	if head := strings.Join(ts.fullHead(w, "", 40), ""); strings.ContainsAny(plain(head), "\x07") || strings.Contains(plain(head), "\x1b]") {
+		t.Errorf("full title %q carries a control sequence (R3 spec T18)", head)
+	}
+}
+
 func TestFullTitleWrapsNotCut(t *testing.T) {
 	w := testWidget()
 	w.Title = "Database connections and active transactions"
@@ -97,7 +105,7 @@ func TestFullHeadSaysCoarserPeriod(t *testing.T) {
 func TestFullLinesBraille(t *testing.T) {
 	w := testWidget()
 	w.Cursor = 3
-	lines := ts.drawFullLines(w, "", 80, 16, time.UTC)
+	lines, _ := ts.drawFullLines(w, 0, "", 80, 16, time.UTC)
 	if len(lines) != 16 {
 		t.Fatalf("%d lines, want 16", len(lines))
 	}
@@ -156,11 +164,31 @@ func TestFullLinesKeepThePlotWithManySeries(t *testing.T) {
 	}
 	// 10 lines: the title, the axis's 2, and 7 for stat lines and a plot
 	// of at least 3 rows: 3 stat lines and one saying 3 more.
-	lines := ts.drawFullLines(w, "", 60, 10, time.UTC)
-	if got := plain(lines[4]); !strings.HasPrefix(plain(lines[3]), "■ c ") || got != "+3 more" {
-		t.Errorf("lines 3-4 %q, %q; want c's stats, then +3 more", plain(lines[3]), got)
+	lines, shown := ts.drawFullLines(w, 0, "", 60, 10, time.UTC)
+	if got := plain(lines[4]); shown != 3 || !strings.HasPrefix(plain(lines[3]), "■ c ") || got != "↑↓ 3 more" {
+		t.Errorf("shown %d, lines 3-4 %q, %q; want 3: c's stats, then ↑↓ 3 more", shown, plain(lines[3]), got)
 	}
 	if !strings.ContainsFunc(plain(strings.Join(lines[5:8], "")), isBraille) || !strings.Contains(plain(lines[8]), "┬") {
 		t.Errorf("want the plot on lines 5-7 and the axis on 8:\n%s", plain(strings.Join(lines, "\n")))
+	}
+	// Scrolled past the end: the last 3, f at the bottom.
+	lines, _ = ts.drawFullLines(w, 9, "", 60, 10, time.UTC)
+	if !strings.HasPrefix(plain(lines[1]), "■ d ") || !strings.HasPrefix(plain(lines[3]), "■ f ") {
+		t.Errorf("top past the end, stat lines %q … %q, want d to f", plain(lines[1]), plain(lines[3]))
+	}
+}
+
+func TestFullLinesTinyRoomStillNamesSeries(t *testing.T) {
+	w := testWidget()
+	w.Title = "A title long enough to wrap onto lines"
+	// 6 lines at width 60: the title, the period note, the axis's 2,
+	// leaving 2: one for the plot and one for a stat line, which says
+	// how many more.
+	lines, shown := ts.drawFullLines(w, 0, "a period note", 60, 6, time.UTC)
+	if got := plain(lines[2]); shown != 1 || !strings.HasPrefix(got, "■ read") || !strings.HasSuffix(got, "↑↓ 1 more") {
+		t.Errorf("shown %d, line 2 %q; want read's stats and ↑↓ 1 more\n%s", shown, got, plain(strings.Join(lines, "\n")))
+	}
+	if !strings.Contains(plain(lines[4]), "┬") {
+		t.Errorf("line 4 %q, want the axis kept", plain(lines[4]))
 	}
 }

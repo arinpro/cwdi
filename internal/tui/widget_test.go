@@ -279,7 +279,7 @@ func FuzzWidget(f *testing.F) {
 		}
 		width, height := int(w%160), int(h%40)
 		full, _ := ts.drawFull(spec, int(h), "a note", width, height, time.UTC)
-		fullLines := ts.drawFullLines(spec, "a note", width, height, time.UTC)
+		fullLines, _ := ts.drawFullLines(spec, int(w), "a note", width, height, time.UTC)
 		for _, lines := range [][]string{draw(spec, width, height, mode), full, fullLines} {
 			if width == 0 || height == 0 {
 				if len(lines) != 0 {
