@@ -679,11 +679,65 @@ func TestWidgetAxisOnThePeriodBoundaries(t *testing.T) {
 	d.key("left") // the chart's cursor on its newest bar
 	cpu := d.m.widgetSpecs(d.m.widgets())[0]
 	k := slices.IndexFunc(cpu.Series, func(s widgetSeries) bool { return s.Label == "os.cpuUtilization.user" })
+	if k < 0 || len(cpu.Series[k].Values) == 0 {
+		t.Fatalf("%s has no os.cpuUtilization.user points: %+v", cpu.Title, cpu.Series)
+	}
 	if v := cpu.Series[k].Values; v[len(v)-1] != 42 {
 		t.Errorf("the widget's last point is %v, want the newest bucket's 42", v[len(v)-1])
 	}
 	p := d.m.view.metrics.bounds.Period
 	if at := cpu.Start.Add(time.Duration(cpu.Cursor) * p); !at.Equal(d.m.view.cursorAt) {
 		t.Errorf("widget cursor at %v, want the chart's bar at %v (T5)", at, d.m.view.cursorAt)
+	}
+}
+
+func TestPointAxis(t *testing.T) {
+	at := func(h, m, s int) time.Time { return time.Date(2026, 12, 19, h, m, s, 0, time.UTC) }
+	for _, tc := range []struct {
+		name     string
+		in, want timerange.Bounds
+	}{
+		{"off the boundaries", timerange.Bounds{Start: at(11, 0, 7), End: at(12, 0, 7), Period: time.Minute},
+			timerange.Bounds{Start: at(11, 0, 0), End: at(12, 1, 0), Period: time.Minute}},
+		{"on them", timerange.Bounds{Start: at(11, 0, 0), End: at(12, 0, 0), Period: time.Minute},
+			timerange.Bounds{Start: at(11, 0, 0), End: at(12, 0, 0), Period: time.Minute}},
+		{"a day", timerange.Bounds{Start: at(9, 30, 0), End: at(9, 30, 0).Add(72 * time.Hour), Period: 24 * time.Hour},
+			timerange.Bounds{Start: at(0, 0, 0), End: at(0, 0, 0).Add(96 * time.Hour), Period: 24 * time.Hour}},
+		{"no period", timerange.Bounds{Start: at(11, 0, 7), End: at(12, 0, 7)},
+			timerange.Bounds{Start: at(11, 0, 7), End: at(12, 0, 7)}},
+	} {
+		if got := pointAxis(tc.in); got != tc.want {
+			t.Errorf("%s: pointAxis = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestPointAxisAtMostOnePointMore(t *testing.T) {
+	// One point past the range's own count at most, for every range
+	// the picker offers, from a clock off every boundary.
+	now := testNow.Add(7*time.Second + 300*time.Millisecond)
+	for _, span := range []time.Duration{5 * time.Minute, 15 * time.Minute, time.Hour, 3 * time.Hour, 24 * time.Hour, 7 * 24 * time.Hour} {
+		b, err := timerange.Resolve(timerange.Relative(span), now, 7*24*time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, own := periods(pointAxis(b)), periods(b); n > own+1 {
+			t.Errorf("%v: the axis holds %d points, the range %d; want at most one more", span, n, own)
+		}
+	}
+}
+
+func TestCursorOutsideTheWidgetAxisIsHidden(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("left")
+	b := pointAxis(d.m.view.metrics.bounds)
+	for _, at := range []time.Time{b.Start.Add(-time.Second), b.End} {
+		d.m.view.cursorAt = at // as while the chart's answer is a refresh behind
+		for _, s := range d.m.widgetSpecs(d.m.widgets()) {
+			if s.Cursor != -1 {
+				t.Errorf("chart cursor at %v, off the widget axis %v–%v; %s shows it at point %d, want none", at, b.Start, b.End, s.Title, s.Cursor)
+				break
+			}
+		}
 	}
 }

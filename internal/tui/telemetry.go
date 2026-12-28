@@ -222,14 +222,15 @@ func (m *Model) telemetryPanel(n int) []string {
 }
 
 // widgetSpecs are ws drawn over the load chart's window: every series on
-// its axis, of the window's periods, with the chart's cursor at the same
-// point in each (T5).
+// pointAxis's period-aligned axis, with the chart's cursor at the same
+// point in each (T5), or none while its time is off that axis, as when
+// a refresh has answered for Telemetry but not yet for the chart.
 func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 	v := &m.view
 	b := pointAxis(v.metrics.bounds)
 	n := periods(b)
 	cursor := -1
-	if v.cursorOn && b.Period > 0 {
+	if v.cursorOn && b.Period > 0 && !v.cursorAt.Before(b.Start) && v.cursorAt.Before(b.End) {
 		cursor = int(v.cursorAt.Sub(b.Start) / b.Period)
 	}
 	cw := map[aws.CWMetric][]aws.Point{}
@@ -276,7 +277,8 @@ func pointAxis(b timerange.Bounds) timerange.Bounds {
 	return timerange.Bounds{Start: start, End: start.Add(n * b.Period), Period: b.Period}
 }
 
-// periods is the number of b's periods: the load chart's points.
+// periods is the number of b's periods: for pointAxis's bounds, the
+// widgets' points.
 func periods(b timerange.Bounds) int {
 	if b.Period <= 0 || !b.End.After(b.Start) {
 		return 0
