@@ -117,7 +117,8 @@ the fleet view; Windows.
   fixed Performance Insights period: 5m and 15m use 1s, 1h and 3h use 60s,
   6h and 24h use 300s, 7d uses 3600s. The chart resamples to the terminal
   width.
-- [x] **AC8** When the vCPU count is known, it's drawn as a horizontal line.
+- [x] **AC8** *(Amended by [R3](cwdi-r3-telemetry.md) T26: the counter is
+  requested whether or not Enhanced Monitoring is on.)* When the vCPU count is known, it's drawn as a horizontal line.
   When unknown (for example Aurora Serverless v2, or the source isn't
   available), the chart shows `vCPU: unknown` and no line. Per ADR 0010
   the count comes from `ProcessorFeatures` when set, else from

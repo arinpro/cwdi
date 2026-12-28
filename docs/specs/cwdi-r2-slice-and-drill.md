@@ -220,7 +220,7 @@ Against the same instance with the AWS CLI:
   panel as v0.1.0 shows any failed call (F3, F4).
 
 ### Cost and compatibility
-- [x] **D18** A refresh makes R1b B14's calls (one `GetResourceMetrics`
+- [x] **D18** *(Amended by [R3](cwdi-r3-telemetry.md) T26 and T27.)* A refresh makes R1b B14's calls (one `GetResourceMetrics`
   for the chart, one `DescribeDimensionKeys` for the open tab, at most one
   vCPU lookup, and B14's exceptions: FB2's single retry and the
   `DescribeDBClusters` lookups), plus one `DescribeDimensionKeys` while a
@@ -241,7 +241,7 @@ Against the same instance with the AWS CLI:
   list the new keys, and a test checks the key bar against the bindings.
 
 ### What each event does
-- [x] **D21** Every event changes the view's state and makes calls as
+- [x] **D21** *(Amended by [R3](cwdi-r3-telemetry.md) T27.)* Every event changes the view's state and makes calls as
   this table says, and tests cover each cell. "Kept" means unchanged;
   `GRM` is `GetResourceMetrics`, `DDK` is `DescribeDimensionKeys`.
 

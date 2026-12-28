@@ -70,7 +70,9 @@ Option A.
   full size or moves the cursor to an event. In Telemetry, `esc` leaves
   a full-size widget, then hides the chart cursor, then goes back to
   Load analysis, where it unwinds as ADR 0018 says; it never clears the
-  hidden panel's filter or scope.
+  hidden panel's filter or scope. Load analysis's table keys (`space`,
+  `+ -`, `/`, `s S`, `y`, `w W`, `g G`) do nothing while Telemetry is on
+  screen, since they would change a table that can't be seen.
 
 Every existing key keeps its meaning, so R3 stays non-breaking. B was
 rejected because a flat bar of nine tabs is unlike the console's two

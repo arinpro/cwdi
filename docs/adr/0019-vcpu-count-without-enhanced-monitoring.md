@@ -29,8 +29,8 @@ line from EC2, which needs the optional `ec2:DescribeInstanceTypes`
 permission; without it the line says `vCPU: unknown`. Classes with no EC2
 equivalent (Oracle's `*.tpc*.mem*x`) are unknown either way.
 
-R3 adds `pi:ListAvailableResourceMetrics` (spec goal 10), called once per
-instance per session before Telemetry's first fetch, which says whether
+R3 adds `pi:ListAvailableResourceMetrics` (spec goal 10), paged and
+listed once per instance per session before Telemetry's first fetch, which says whether
 the instance has the counter. R1's AC9 and R2's D18 bound the calls per
 view: at most one for the vCPU count.
 
@@ -56,8 +56,9 @@ function (`vcpus.go`).
 Call `pi:ListAvailableResourceMetrics` when an instance opens (R3 already
 adds the call, for Telemetry) and ask for `os.general.numVCPUs` only if it
 is listed. EC2 remains the fallback.
-**Pros:** never a failed load call. **Cons:** the list call moves from
-Telemetry's first open to every instance's first open, one more call on
+**Pros:** never a failed load call. **Cons:** the list calls (several
+pages: about a hundred counters at 25 a page) move from Telemetry's
+first open to every instance's first open, more calls on
 open than D18 allows and against R3's T2 (no Telemetry call until it
 opens); without the list permission, cwdi falls back to the Enhanced
 Monitoring gate. **Cost to change later:** low.
@@ -97,7 +98,7 @@ Performance Insights returns the counter there. This amends ADR 0010's
 second step; the rest of ADR 0010 stands.
 
 B was rejected because it moves `pi:ListAvailableResourceMetrics` to
-every instance's first open, which takes one call more than D18 allows
+every instance's first open, which takes calls D18 doesn't allow
 and breaks R3's T2. C was rejected because it keeps users without the
 EC2 permission on `unknown` when Performance Insights could answer. D
 was rejected because it drops a working fallback on evidence from seven
