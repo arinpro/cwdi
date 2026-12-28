@@ -75,17 +75,19 @@ Option A.
 
 - A row above the panel shows the top level: Load analysis and
   Telemetry, the open one as a pill.
-- `↑`/`↓` move focus between the panel's rows, its sub-tab row and the
-  top row. `↑` on the first row of a table, the widget grid or the event
-  list moves up a level.
+- `↑`/`↓` (and `k`/`j`, bound with them) move focus between the
+  panel's rows, its sub-tab row and the top row. `↑` on the first row
+  of a table, the widget grid or the event list moves up a level.
 - `tab`/`shift+tab` cycle the tabs of the focused row. With focus on the
   rows, they cycle the sub-tabs, as before.
 - The focused row's open tab is drawn bright and underlined, with a `›`
   before it. The other row's open tab is grey, and the table's `›` dims.
 - While a tab row has focus, `↓` moves focus down one level, `enter`
-  and `esc` return it to the rows, and keys that act on rows (sort,
-  filter, copy, scope) do nothing. With focus on the rows, `esc` unwinds
-  as ADR 0020 and ADR 0018 say.
+  and `esc` return it to the rows, and keys that act on rows (scope,
+  expand, filter, sort, copy, first and last row, open) do nothing;
+  every other key works as on the rows. The R3 spec's T29 lists each
+  key. With focus on the rows, `esc` unwinds as ADR 0020 and ADR 0018
+  say.
 - The key bar follows the focus and names where `tab` goes
   (`tab Telemetry`).
 - `m` is removed. It never shipped, so removing it isn't breaking.
