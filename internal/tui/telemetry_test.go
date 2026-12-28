@@ -666,3 +666,24 @@ func TestFreshnessDatesWhatTelemetryShows(t *testing.T) {
 		t.Errorf("key bar %q back on Load analysis, want ● 30s ago", bar)
 	}
 }
+
+func TestWidgetAxisOnThePeriodBoundaries(t *testing.T) {
+	// AWS puts points on period boundaries; a clock 7s past one leaves
+	// the range's start off them.
+	f := telemetryFake()
+	newest := testNow // the bucket holding the range's end
+	f.CountersResult.Series["os.cpuUtilization.user.avg"] = append(pts(10, 20), aws.Point{Time: newest, Value: 42})
+	d := openConfig(t, f, func(c *Config) { c.Now = func() time.Time { return testNow.Add(7 * time.Second) } })
+	d.resize(120, 40)
+	d.key("m")
+	d.key("left") // the chart's cursor on its newest bar
+	cpu := d.m.widgetSpecs(d.m.widgets())[0]
+	k := slices.IndexFunc(cpu.Series, func(s widgetSeries) bool { return s.Label == "os.cpuUtilization.user" })
+	if v := cpu.Series[k].Values; v[len(v)-1] != 42 {
+		t.Errorf("the widget's last point is %v, want the newest bucket's 42", v[len(v)-1])
+	}
+	p := d.m.view.metrics.bounds.Period
+	if at := cpu.Start.Add(time.Duration(cpu.Cursor) * p); !at.Equal(d.m.view.cursorAt) {
+		t.Errorf("widget cursor at %v, want the chart's bar at %v (T5)", at, d.m.view.cursorAt)
+	}
+}

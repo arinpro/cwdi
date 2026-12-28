@@ -226,7 +226,7 @@ func (m *Model) telemetryPanel(n int) []string {
 // point in each (T5).
 func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 	v := &m.view
-	b := v.metrics.bounds
+	b := pointAxis(v.metrics.bounds)
 	n := periods(b)
 	cursor := -1
 	if v.cursorOn && b.Period > 0 {
@@ -259,6 +259,21 @@ func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 		specs[i] = spec
 	}
 	return specs
+}
+
+// pointAxis is the axis AWS's points of b's period fall on: from the
+// period boundary at or before b's start, through the period holding
+// its end, as Performance Insights and CloudWatch both align them to
+// boundaries the range's own start is seldom on. Truncate counts from
+// the zero time, a midnight, so it finds AWS's boundaries for every
+// period that divides a day, as cwdi's all do.
+func pointAxis(b timerange.Bounds) timerange.Bounds {
+	if b.Period <= 0 || !b.End.After(b.Start) {
+		return b
+	}
+	start := b.Start.Truncate(b.Period)
+	n := (b.End.Sub(start) + b.Period - 1) / b.Period
+	return timerange.Bounds{Start: start, End: start.Add(n * b.Period), Period: b.Period}
 }
 
 // periods is the number of b's periods: the load chart's points.
