@@ -1,6 +1,6 @@
 # 0020. Telemetry keys
 
-- Status: Accepted
+- Status: Accepted; how the panels are shown and switched amended by [ADR 0021](0021-tab-rows-and-focus.md) (visible tab rows moved by focus; no `m`)
 - Date: 2026-12-28
 - Deciders: @arinpro
 - Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), T1, T6, T11
