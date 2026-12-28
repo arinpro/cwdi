@@ -182,7 +182,7 @@ on all of them):
 ## 3. Behaviour and acceptance criteria
 
 ### The panel
-- [ ] **T1** `m` switches the panel under the load chart between Load
+- [x] **T1** `m` switches the panel under the load chart between Load
   analysis and Telemetry; the panel's tab bar shows which is open.
   Telemetry has two tabs, Metrics (with its widget count) and Events
   (with its event count): `tab`/`shift+tab` cycle the open panel's tabs,
@@ -194,7 +194,7 @@ on all of them):
   `s`/`S`, `y`, `g`/`G`) do nothing while Telemetry is on screen;
   `w`/`W` still act on the load chart, which stays on screen. `esc` leaves a full-size widget, then hides the cursor, then
   goes back to Load analysis, never clearing its filter or scope.
-- [ ] **T2** Until Telemetry first opens on an instance, cwdi makes no
+- [x] **T2** Until Telemetry first opens on an instance, cwdi makes no
   CloudWatch, `DescribeEvents` or Telemetry Performance Insights call for
   it. Leaving Telemetry makes the calls T27 gives.
 
@@ -236,18 +236,18 @@ on all of them):
   and the list is asked for again on the next.
 
 ### Events
-- [ ] **T10** Events lists the RDS events for the instance in the load
+- [x] **T10** Events lists the RDS events for the instance in the load
   chart's window, and for an Aurora member its cluster's too, merged
   oldest first: time (in the chart's time zone),
   category and the event's note.
-- [ ] **T11** Enter on an event moves the load chart's cursor to the bar
+- [x] **T11** Enter on an event moves the load chart's cursor to the bar
   that contains its time; the load legend and every metric chart show
   that bar, and the top tables still cover the whole window (R1b B18).
   It makes no call.
-- [ ] **T12** No events in the window: `No events in this range`.
+- [x] **T12** No events in the window: `No events in this range`.
 
 ### Fetching and cost
-- [ ] **T13** Opening Telemetry, and `r` or a range change while it is on
+- [x] **T13** Opening Telemetry, and `r` or a range change while it is on
   screen, fetch its metrics and events (a hidden panel whose data is out
   of date fetches when shown again): `GetMetricData` for all the open
   instance's CloudWatch series, one call unless AWS pages the answer
@@ -259,21 +259,21 @@ on all of them):
   instance, is not made again for that instance in the session (as
   R2's D16, scoped to the instance because IAM policies can be). A newer fetch cancels an
   older one and drops its results.
-- [ ] **T14** Auto-refresh (`--refresh` or `a`) fetches Telemetry again only
+- [x] **T14** Auto-refresh (`--refresh` or `a`) fetches Telemetry again only
   while it is the panel on screen and the range is relative; hidden, or
   on an absolute range (R1b B14), a tick makes none of T13's calls.
 - [x] **T15** The help screen states how many CloudWatch metrics one
   fetch requests for the open instance, and that CloudWatch bills each.
 
 ### Permissions and missing data
-- [ ] **T16** Without `cloudwatch:GetMetricData`, each widget's CloudWatch
+- [x] **T16** Without `cloudwatch:GetMetricData`, each widget's CloudWatch
   series is replaced by `needs cloudwatch:GetMetricData`; its other
   series still draw. Without `rds:DescribeEvents`, the Events tab says
   `needs rds:DescribeEvents`. Without either, the rest of cwdi works.
-- [ ] **T17** With Performance Insights off, Telemetry opens: CloudWatch
+- [x] **T17** With Performance Insights off, Telemetry opens: CloudWatch
   series and events draw, and each Performance Insights series says
   `Performance Insights is off`.
-- [ ] **T18** Every text from AWS on these screens (event notes, metric
+- [x] **T18** Every text from AWS on these screens (event notes, metric
   and unit names) is sanitised as AC23 requires.
 - [ ] **T19** cwdi's read-only allow-list (ADR 0009) gains
   `cloudwatch:GetMetricData`, `rds:DescribeEvents` and
@@ -296,7 +296,7 @@ on all of them):
   the counter in the load call.
 
 ### Calls per event
-- [ ] **T27** R2's D21 table gains these rows; every other event makes
+- [x] **T27** R2's D21 table gains these rows; every other event makes
   D21's calls, and while Telemetry is on screen the hidden top table
   makes none (no `DescribeDimensionKeys`). Tests count them. "T13's" is
   T13's calls, each paged as AWS returns it, less any denied or
@@ -372,7 +372,7 @@ line saying what works without it.
 
 ## 5. Failure modes and edge cases
 
-- [ ] **T20** **One source fails, the others draw.** Performance
+- [x] **T20** **One source fails, the others draw.** Performance
   Insights, CloudWatch and events are fetched independently; a failure
   in one (denied, throttled, timed out) shows in the widgets or tab it
   feeds, naming the cause, and the rest draw. A throttled or timed-out
@@ -382,7 +382,7 @@ line saying what works without it.
   checked), the widgets in that batch say `not available on this
   instance` and the other batches draw; that batch is not sent again
   for the instance in the session.
-- [ ] **T22** **Old windows.** CloudWatch keeps 1-minute data for 15
+- [x] **T22** **Old windows.** CloudWatch keeps 1-minute data for 15
   days, 5-minute data for 63 days and hourly data for 455 days; for a
   window reaching past one of these, the CloudWatch period is the next
   coarser one, and the full-size widget says which. RDS keeps events for
@@ -391,7 +391,7 @@ line saying what works without it.
   list; a window partly older lists what AWS returns, with that note.
 - [x] **T23** **Narrow terminals.** A title too long for its widget is
   shortened with `…`; the full-size view shows it whole.
-- [ ] **T24** **Many events.** The list holds every event in the window,
+- [x] **T24** **Many events.** The list holds every event in the window,
   paging `DescribeEvents` as AWS returns it, up to 1,000 in the merged
   list, then stops paging; past that it
   says `more than 1,000 events in this range` and asks for a shorter
@@ -421,7 +421,7 @@ credentials stay with the SDK, as in R1.
 | **Information disclosure:** event notes or metric values written to disk or logs | None written: Telemetry data stays in memory (T28) |
 | **Denial of service:** values that break the renderer (NaN, infinities, negatives, a flat or empty series) crash or hang the view | **T25** below, with a fuzz test of the chart renderer (production-readiness item 9) |
 
-- [ ] **T28** Event notes and metric values never reach the logger,
+- [x] **T28** Event notes and metric values never reach the logger,
   error messages or disk, as R1's AC20 requires for SQL text; a test
   with a hostile event fixture checks the log output.
 - [ ] **T25** The chart renderer draws any series, including NaN,
