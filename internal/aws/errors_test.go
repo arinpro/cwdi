@@ -257,6 +257,14 @@ func TestRealDenialsNameTheAction(t *testing.T) {
 		_, err := s.Instances().ClusterRoles(ctx, "")
 		return err
 	}
+	metricsCall := func(ctx context.Context, s *Session) error {
+		_, err := s.CloudWatch().Metrics(ctx, MetricsQuery{InstanceID: "db1", Start: fixedNow.Add(-time.Hour), End: fixedNow, Now: fixedNow, Metrics: []CWMetric{{"FreeableMemory", "Average"}}})
+		return err
+	}
+	eventsCall := func(ctx context.Context, s *Session) error {
+		_, err := s.Events().Events(ctx, EventsQuery{InstanceID: "db1", Start: fixedNow.Add(-time.Hour), End: fixedNow, Now: fixedNow})
+		return err
+	}
 	tests := []struct {
 		name       string
 		call       func(context.Context, *Session) error
@@ -275,6 +283,13 @@ func TestRealDenialsNameTheAction(t *testing.T) {
 		{"PI GetDimensionKeyDetails", textCall, func(t *testing.T) *http.Response {
 			return piReply(t, http.StatusForbidden, readFixture(t, "pi/error-access-denied.json"))
 		}, "pi:GetDimensionKeyDetails"},
+		{"CloudWatch GetMetricData", metricsCall, cwDeniedReply, "cloudwatch:GetMetricData"},
+		{"RDS DescribeEvents", eventsCall, func(t *testing.T) *http.Response {
+			return rdsReply(http.StatusForbidden, readFixture(t, "rds/error-access-denied-events.xml"))
+		}, "rds:DescribeEvents"},
+		{"RDS DescribeEvents, a message naming nothing", eventsCall, func(*testing.T) *http.Response {
+			return rdsReply(http.StatusForbidden, []byte(`<ErrorResponse><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>Access Denied</Message></Error></ErrorResponse>`))
+		}, "rds:DescribeEvents"},
 		{"a key's kms:Decrypt on top SQL", topCall, func(t *testing.T) *http.Response {
 			return piReply(t, http.StatusBadRequest, readFixture(t, "pi/error-kms-decrypt.json"))
 		}, "kms:Decrypt"},
