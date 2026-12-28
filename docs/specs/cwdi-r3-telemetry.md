@@ -211,10 +211,12 @@ on all of them):
   other row's open tab is grey, and the table's `›` dims. In a full-size
   widget `↑↓` scroll its series, as now; focus can't leave it until `esc`
   closes it. While a tab row has focus:
-  - `tab`/`shift+tab` cycle that row's tabs; `enter` and `esc` return
-    focus to the rows.
-  - Keys that act on the rows do nothing: `space`, `+`/`-`, `/`, `s`/`S`,
-    `y`, `g`/`G` (`Home`/`End`), and `enter` opening a row or widget.
+  - `tab`/`shift+tab` cycle that row's tabs; `esc` returns focus to the
+    rows.
+  - Keys that act on the rows first return focus to the rows, then act
+    as they would there, so what shipped keeps working after an
+    overshooting `↑`: `space`, `+`/`-`, `/`, `s`/`S`, `y`, `g`/`G`
+    (`Home`/`End`), and `enter` opening the selected row or widget.
   - Every other key works as it does on the rows: `←→`/`h l`, `w`/`W`,
     `b`/`B`, `t`, `r`, `a`, `z`, `?`, `q`/`Ctrl-C`, and `1`–`9`, which
     also return focus to the rows.
@@ -384,7 +386,7 @@ on all of them):
 | `8` / `9` | open Metrics / Events, from either panel |
 | `1`–`7` | R2's tabs; from Telemetry, back to Load analysis at that tab |
 | `↑↓` / `j k` | move between rows, widgets (reading order) or events; `↑`/`k` on the first row moves focus to the sub-tab row, then the top row, and `↓`/`j` back down a level at a time (T29) |
-| `enter` | open a widget full size; on an event, move the cursor to its bar; on a tab row, back to the rows |
+| `enter` | open a widget full size; on an event, move the cursor to its bar; on a tab row, return focus to the rows first |
 | `esc` | on a tab row: back to the rows; in Telemetry: leave a full-size widget, then hide the cursor, then go back to Load analysis; there, as ADR 0018 says |
 
 The key bar follows the focus (T29); `8` and `9` appear only in `?`. Load
@@ -392,8 +394,9 @@ analysis's table keys, except `w`/`W` on the chart, do nothing while
 Telemetry is on screen. Every
 key that shipped keeps its meaning on the rows, so R3 is non-breaking:
 `↑`/`k` on the first row did nothing before, so giving it a meaning is
-additive, and a row key that does nothing on a tab row works again once
-`enter`, `esc` or enough `↓` presses return focus (ADR 0021 watches for overshooting).
+additive, and a row key pressed on a tab row returns focus to the rows
+and acts as before. Only `esc` after an overshooting `↑` takes one press
+more, to return focus first (ADR 0021 watches for overshooting).
 `m`, `8` and `9` came after v0.1.3, so removing `m` breaks no release.
 
 ### Flag

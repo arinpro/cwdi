@@ -5,6 +5,7 @@
 - Deciders: @arinpro
 - Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), T1, T27, T29, T30
 - Amends: [ADR 0020](0020-telemetry-keys.md) (how the panels are switched and shown)
+- Amended: 2026-12-29, before merge, after review: a row key pressed on a tab row returns focus to the rows and acts, instead of doing nothing, so no shipped key sequence changes (chosen by the author)
 
 ## Context
 ADR 0020 gave cwdi the console's two levels: a top level with Load
@@ -36,7 +37,7 @@ moves up a level. `tab`/`shift+tab` cycle the tabs of the focused row;
 with focus on the rows they cycle the sub-tabs, as today. The focused
 row's open tab is drawn brighter, with a `›` before it. While a tab row
 has focus, `↓` moves down a level, `enter` and `esc` return to the rows,
-and keys that act on rows do nothing. `m` is removed; `1`–`9` stay as direct jumps.
+and keys that act on rows return focus to the rows, then act. `m` is removed; `1`–`9` stay as direct jumps.
 **Pros:** both levels are visible, as in the console; nothing new to
 learn, since `tab` and `↑↓` keep their meanings and the only new step is
 `↑` on the first row, which did nothing before; it extends to a third
@@ -82,10 +83,12 @@ Option A.
   rows, they cycle the sub-tabs, as before.
 - The focused row's open tab is drawn bright and underlined, with a `›`
   before it. The other row's open tab is grey, and the table's `›` dims.
-- While a tab row has focus, `↓` moves focus down one level, `enter`
-  and `esc` return it to the rows, and keys that act on rows (scope,
-  expand, filter, sort, copy, first and last row, open) do nothing;
-  every other key works as on the rows. The R3 spec's T29 lists each
+- While a tab row has focus, `↓` moves focus down one level and `esc`
+  returns it to the rows. Keys that act on rows (scope, expand, filter,
+  sort, copy, first and last row, `enter` to open) first return focus to
+  the rows, then act, so a shipped key pressed after an overshooting `↑`
+  still does what it did; only `esc` takes one press more. Every other
+  key works as on the rows. The R3 spec's T29 lists each
   key. With focus on the rows, `esc` unwinds as ADR 0020 and ADR 0018
   say.
 - The key bar follows the focus and names where `tab` goes
