@@ -213,6 +213,15 @@ on all of them):
   to Load analysis (T27); a range change keeps the panel; both put focus
   on the rows. The top row
   costs one line: at 80×24 the panel shows one row fewer.
+- [ ] **T30** The mouse, as R1b's #24 has it for rows. A click on a tab
+  in either tab row opens it, as `tab` to it would (T27's calls), and
+  puts focus on the rows. A click on a widget selects it, and a click on
+  the selected widget opens it full size, as `enter` does; a click on an
+  event selects it, and a click on the selected event moves the cursor
+  to it. The wheel moves through widgets or events as `↑↓` do, but never
+  moves focus to a tab row. A click in Telemetry never acts on Load
+  analysis's hidden table. While the help, the range picker or a filter
+  being typed is open, the mouse does nothing, as now.
 - [x] **T2** Until Telemetry first opens on an instance, cwdi makes no
   CloudWatch, `DescribeEvents` or Telemetry Performance Insights call for
   it. Leaving Telemetry makes the calls T27 gives.
@@ -481,8 +490,8 @@ call-count tests passing (R2's D18 and D21, T27).
 | M3 | **The chart renderer.** Braille lines, shared cells, y labels and axis, the cursor column, block-character mode, the fuzz test | T4 (the widget), T5 (drawing), T7, T25 | none |
 | M4 | **Telemetry and Metrics.** `m`, `8`/`9`, `tab`, the grid, the full-size view, `esc`'s order, table keys off, no data, missing permissions, PI off, narrow terminals, fetching only while visible, the help screen's count, the calls per event | T1, T2, T3 (grid), T4 (widgets per row), T5 (window and cursor), T6, T8, T9 (the per-volume widgets' messages), T13 and T14 (metrics), T15, T16 (CloudWatch), T17 (metrics), T18 (metric names), T20 (metrics), T21 (message), T22 (the full-size note), T23, T27 (all rows but Enter), T28 (metrics); ADR 0020 | M2, M3 |
 | M5 | **Events.** The list with cluster events, Enter to move the cursor, no events, past 14 days, more than 1,000 | T10–T12, T13 and T14 (events), T16 (events), T17 (events), T18 (event notes), T20 (events), T22 (14 days), T24, T27 (Enter), T28 (events) | M2, M4 |
-| M6 | **Tab rows and focus.** The top row, focus between the rows, `tab` on the focused row, `m` removed, the key bar at 80 columns | T1 (amended), T29, T27 (the `tab` rows and focus moves); ADR 0021 | M5 |
-| M7 | **The grid scrolls down.** Rows fill the panel, the last cut off; the selected row whole; the scrollbar; 80×24 and wide terminals | T4 (amended) | M4 |
+| M6 | **Tab rows and focus.** The top row, focus between the rows, `tab` on the focused row, `m` removed, the key bar at 80 columns, clicking a tab | T1 (amended), T29, T27 (the `tab` rows and focus moves), T30 (tabs, the wheel and focus); ADR 0021 | M5 |
+| M7 | **The grid scrolls down.** Rows fill the panel, the last cut off; the selected row whole; the scrollbar; 80×24 and wide terminals; clicking a widget or an event | T4 (amended), T30 (widgets, events, no click through to the hidden table) | M4 |
 
 M1, M2 and M3 can run in parallel; M4 needs M2 and M3, M5 needs M4, M6 needs M5, and M7 needs M4; M6
 and M7 can run in parallel.
