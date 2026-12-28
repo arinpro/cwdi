@@ -153,11 +153,13 @@ error.
 | Instance | `Space` | Scope the chart to the row, or clear it |
 | Instance | `+`, `-` | Expand a SQL digest into its statements, collapse it |
 | Instance | `tab`, `shift+tab`, `1`–`7` | Next tab, previous tab, a tab by number |
-| Instance | `m`, `8` | Telemetry's metrics under the chart, or back to the tabs |
+| Instance | `m`, `8`, `9` | Telemetry under the chart (`8` its metrics, `9` its events), or back to the tabs |
 | Instance | `s`, `S` | Sort the tab by the next column, reverse it |
 | Instance | `Esc` | Hide the cursor, clear the filter, clear the scope, or go back |
 | Telemetry | `Enter`, `Esc` | Open a chart full size, with its values at the cursor; back to the charts |
 | Telemetry | `↑↓` | Full size, scroll the series when they don't all fit |
+| Telemetry | `tab`, `shift+tab` | Switch between Metrics and Events |
+| Telemetry | `↑↓`, `Enter` | On Events, select an event; move the chart's cursor to it |
 | SQL detail | `↑↓`, `PgUp` `PgDn`, `g` `G` | Scroll |
 | SQL detail | `y` | Copy the statement |
 | SQL detail | `r` | Fetch text still missing |

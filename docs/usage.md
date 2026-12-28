@@ -51,8 +51,9 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Instance | `tab`, `shift+tab` | Open the next or previous tab (see below) |
 | Instance | `1`–`7` | Open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing. From Telemetry, back to the tabs at that one |
 | Instance | `m` | Switch the panel under the chart between the tabs and Telemetry (see below) |
-| Instance | `8` | Open Telemetry's Metrics |
-| Telemetry | `Enter` | Open the selected chart full size (see below); `Esc` goes back to the charts |
+| Instance | `8`, `9` | Open Telemetry's Metrics, or its Events |
+| Telemetry | `tab`, `shift+tab` | Switch between Metrics and Events |
+| Telemetry | `Enter` | On Metrics, open the selected chart full size (see below), and `Esc` goes back to the charts; on Events, move the chart's cursor to the selected event |
 | Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows |
 | Instance | `s`, `S` | Sort the tab by the next column, or reverse the sort: on SQL load, calls/s, rows/s and ms/call, on the others load and name |
 | Instance | `/` | Filter the tab by text in its rows' names; `Esc` clears it, `Enter` keeps it |
@@ -200,8 +201,10 @@ tab. The breadcrumb names the tab and the row the cursor is on.
 
 `m` puts Telemetry under the chart in place of the tabs, and `m` again
 brings the tabs back, with their filter and scope as they were; `8`
-opens it too. Its Metrics tab draws the console's default metric charts
-for the instance's engine, in the console's order, as many across as fit
+opens it on its Metrics tab and `9` on its Events tab, and `tab` or
+`shift+tab` switch between the two; `m` reopens the one you left.
+Its Metrics tab draws the console's default metric charts for the
+instance's engine, in the console's order, as many across as fit
 at 36 columns each: Performance Insights counters, and CloudWatch
 metrics, whose titles end in `cw`. Every chart covers the load chart's
 range, so the chart's cursor stands at the same time in each. `↑↓`
@@ -229,10 +232,37 @@ for the next coarser period, and a full-size chart with CloudWatch
 metrics says which, such as `CloudWatch: 5-minute points; it keeps
 1-minute data for 15 days`.
 
+### Events
+
+The Events tab lists the RDS events in the load chart's range, oldest
+first: when (in the chart's time zone), the event's categories and its
+note. For an Aurora instance, its cluster's events, a failover among
+them, are listed with its own. `↑↓` select an event, and `Enter` moves
+the chart's cursor to the bar holding it, so the load legend and every
+metric chart read that moment; the tabs' rows still cover the whole
+range. An event outside the chart's range, as one can be while a
+refresh is still coming, leaves the cursor where it is. The tab's title
+counts the events.
+
+A range with none says `No events in this range`. RDS keeps events for
+14 days: a range wholly older than that makes no call and says `RDS
+keeps events for 14 days`, and a range partly older lists what RDS kept,
+with that note. The list holds at most 1,000 events; past that it says
+`more than 1,000 events in this range; choose a shorter one`. Without
+`rds:DescribeEvents` the tab says `needs rds:DescribeEvents`, and
+without it for the cluster alone, the instance's events are listed
+under `cluster events: needs rds:DescribeEvents`. With Performance
+Insights off, the events still list; there's no load chart for
+`Enter` to move a cursor on.
+
+### Calls
+
 Telemetry makes no call until you first open it on an instance. It then
 asks CloudWatch for its metrics in one call (CloudWatch bills each
-metric; `?` says how many it asks for on the open instance) and
-Performance Insights for its counters, and asks again on
+metric; `?` says how many it asks for on the open instance),
+Performance Insights for its counters and RDS for its events (one call
+for the instance and one for its cluster, each paged as RDS answers),
+and asks again on
 `r`, a range change or an auto refresh only while it is on screen. While
 it is, the tabs aren't fetched; going back fetches the open one if a
 refresh ran meanwhile.

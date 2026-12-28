@@ -22,13 +22,14 @@ import (
 
 func testConfig(f *awstest.Fake) Config {
 	return Config{
-		Instances: f, Insights: f, VCPUs: f, CloudWatch: f, Now: func() time.Time { return testNow },
+		Instances: f, Insights: f, VCPUs: f, CloudWatch: f, Events: f, Now: func() time.Time { return testNow },
 		Region: "eu-west-1", Profile: "dev", Range: timerange.Relative(time.Hour), Location: time.UTC,
 	}
 }
 
 // press builds the message Bubble Tea sends for a key press: "q", "?",
-// "ctrl+c", "esc", "enter", "tab", "up", "down", "pgup" or "pgdown".
+// "ctrl+c", "esc", "enter", "tab", "shift+tab", "up", "down", "pgup" or
+// "pgdown".
 func press(s string) tea.KeyPressMsg {
 	switch s {
 	case "ctrl+c":
@@ -39,6 +40,8 @@ func press(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "tab":
 		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "shift+tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 	case "space":
 		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	case "up":
