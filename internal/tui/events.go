@@ -105,9 +105,11 @@ func (m *Model) cursorToEvent() {
 // (T1).
 func (m *Model) telemetryTabs(widgets int) string {
 	v := &m.view
+	// No count until there's a list: none fetched yet, a first fetch
+	// failed, or a denial dropped it.
 	events := "Events"
-	if list := m.shownEvents(); v.ev.have && !isKind(v.ev.err, aws.KindDenied) {
-		n := fmt.Sprintf("%d", len(list))
+	if v.ev.have && !isKind(v.ev.err, aws.KindDenied) {
+		n := fmt.Sprintf("%d", len(v.ev.data.List))
 		if v.ev.data.More {
 			n = "1,000+"
 		}

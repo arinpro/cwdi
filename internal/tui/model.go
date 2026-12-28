@@ -454,9 +454,8 @@ func (m *Model) syncKeys() {
 			&m.keys.Scope, &m.keys.Expand)
 	}
 	// enter opens the selected widget full size; there, ↑↓ scroll its
-	// series (R3 spec T6, T7).
-	// On Events, ↑↓ move between events and enter moves the chart's
-	// cursor to one, while there's a chart (T11).
+	// series (R3 spec T6, T7). On Events, ↑↓ move between events and
+	// enter moves the chart's cursor to one, while there's a chart (T11).
 	m.keys.Open.SetHelp("enter", "open")
 	if tel := (live || piOffTel) && m.view.telemetry; tel {
 		set(true, &m.keys.Tab, &m.keys.TabBack)
