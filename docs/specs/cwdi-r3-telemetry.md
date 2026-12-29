@@ -216,8 +216,9 @@ on all of them):
     rows.
   - Keys that act on the rows first return focus to the rows, then act
     as they would there, so what shipped keeps working after an
-    overshooting `↑`: `space`, `+`/`-`, `/`, `s`/`S`, `y`, `g`/`G`
-    (`Home`/`End`), and `enter` opening the selected row or widget.
+    overshooting `↑`: `space`, `+`/`-`, `/`, `s`/`S`, `g`/`G`
+    (`Home`/`End`), and `enter` opening the selected row or widget
+    (`y` acts only in the SQL detail, which has no tab rows).
   - Every other key works as it does on the rows: `←→`/`h l`, `w`/`W`,
     `b`/`B`, `t`, `r`, `a`, `z`, `?`, `q`/`Ctrl-C`, and `1`–`9`, which
     also return focus to the rows.
