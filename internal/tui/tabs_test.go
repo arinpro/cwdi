@@ -46,7 +46,7 @@ func openTabs(t *testing.T, groups ...aws.Group) (*driver, *awstest.Fake) {
 // tabPanelTitle is the tab bar of an instance whose dimensions haven't
 // listed more than v0.1.0's two: where tests before R2 found the panel by
 // its "Top SQL" title.
-const tabPanelTitle = "SQL · waits"
+const tabPanelTitle = "Top SQL · Top waits"
 
 // aboutLine is the tab panel's first line, saying what its rows are:
 // where its title's right side said it before R2 (spec D3).
@@ -85,14 +85,11 @@ func (d *driver) key(k string) {
 
 func TestTabBarListsTheInstancesTabsInOrder(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupUsers, aws.GroupHosts)
-	if got := tabTitle(d); !strings.Contains(got, "SQL · waits · hosts · users") {
-		t.Errorf("tab bar %q, want SQL · waits · hosts · users (D5)", got)
+	if got := tabTitle(d); !strings.Contains(got, "Top SQL · Top waits · Top hosts · Top users") {
+		t.Errorf("tab bar %q, want Top SQL · Top waits · Top hosts · Top users, as the console names them (D5)", got)
 	}
-	if !strings.Contains(d.view(), d.m.st.tabPill.Render(" SQL ")) {
+	if !strings.Contains(d.view(), d.m.st.tabPill.Render(" Top SQL ")) {
 		t.Error("the open tab, SQL, isn't highlighted")
-	}
-	if strings.Contains(tabTitle(d), "Top SQL") {
-		t.Errorf("tab bar %q still says Top SQL", tabTitle(d))
 	}
 }
 
@@ -118,7 +115,7 @@ func TestTabBarShortensThenShowsOnlyTheOpenTab(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupHosts, aws.GroupUsers, aws.GroupSessionTypes, aws.GroupApplications, aws.GroupDatabases)
 	d.key("4") // users
 	full := plain(d.m.tabBar(200))
-	if !strings.Contains(full, "SQL · waits · hosts · users · session types · applications · databases") {
+	if !strings.Contains(full, "Top SQL · Top waits · Top hosts · Top users · Top session types · Top applications · Top databases") {
 		t.Errorf("wide bar %q, want every name in full", full)
 	}
 	short := plain(d.m.tabBar(50))
@@ -126,8 +123,8 @@ func TestTabBarShortensThenShowsOnlyTheOpenTab(t *testing.T) {
 		t.Errorf("narrow bar %q, want the short names (F11)", short)
 	}
 	only := plain(d.m.tabBar(20))
-	if strings.TrimSpace(only) != "‹ users ›" {
-		t.Errorf("narrowest bar %q, want ‹ users › (F11)", only)
+	if strings.TrimSpace(only) != "‹ Top users ›" {
+		t.Errorf("narrowest bar %q, want ‹ Top users › (F11)", only)
 	}
 }
 

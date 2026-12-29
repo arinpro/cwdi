@@ -52,7 +52,7 @@ func TestHelpBoxOverlaysTheScreen(t *testing.T) {
 		}
 		end := x + helpWidth
 		// The top row (T29) is blank past its two tabs.
-		blank := strings.TrimSpace(ansi.TruncateLeft(base[i], end, "")) == "" && strings.Contains(base[i], "Load analysis")
+		blank := strings.TrimSpace(ansi.TruncateLeft(base[i], end, "")) == "" && strings.Contains(base[i], "DB Load Analysis")
 		if right, was := ansi.TruncateLeft(l, end, ""), ansi.TruncateLeft(base[i], end, ""); right != was || (strings.TrimSpace(was) == "" && !blank) {
 			t.Errorf("line %d right of the box: %q, was %q (want it kept, and not blank)", i, right, was)
 		}

@@ -284,8 +284,8 @@ func TestTopRowSitsBetweenChartAndPanel(t *testing.T) {
 	if top != chartEnd+1 {
 		t.Fatalf("top row at line %d, want right under the chart's box (line %d)", top, chartEnd+1)
 	}
-	if got := strings.TrimSpace(lines[top]); got != "Load analysis   Telemetry" {
-		t.Errorf("top row %q, want Load analysis   Telemetry (T1)", lines[top])
+	if got := strings.TrimSpace(lines[top]); got != "DB Load Analysis   Database Telemetry" {
+		t.Errorf("top row %q, want DB Load Analysis   Database Telemetry (T1)", lines[top])
 	}
 	d.key("8")
 	if lines, _, top, _, _ := panelRows(t, d); !strings.Contains(lines[top], "Telemetry") || !strings.Contains(lines[top+1], "Metrics (19)") {
@@ -315,10 +315,10 @@ func TestFocusMarksTheFocusedRow(t *testing.T) {
 		top, sub  string
 		telemetry bool
 	}{
-		{"rows", 0, "  Load analysis", "╭─  SQL", false},
-		{"sub", 1, "  Load analysis", "╭›  SQL", false},
-		{"top", 2, "› Load analysis", "╭─  SQL", false},
-		{"telemetry sub", 1, "  Load analysis", "╭›  Metrics", true},
+		{"rows", 0, "  DB Load Analysis", "╭─  Top SQL", false},
+		{"sub", 1, "  DB Load Analysis", "╭›  Top SQL", false},
+		{"top", 2, "› DB Load Analysis", "╭─  Top SQL", false},
+		{"telemetry sub", 1, "  DB Load Analysis", "╭›  Metrics", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d, _ := openTabs(t)
@@ -350,7 +350,7 @@ func TestOpenTabsGreyUnlessTheirRowHasFocus(t *testing.T) {
 			d.key(step.key)
 		}
 		v := d.view()
-		if !strings.Contains(v, step.top.Render(" Load analysis ")) || !strings.Contains(v, step.sub.Render(" SQL ")) {
+		if !strings.Contains(v, step.top.Render(" DB Load Analysis ")) || !strings.Contains(v, step.sub.Render(" Top SQL ")) {
 			t.Errorf("focus %v: open tabs drawn wrong; want the focused row's bright, the other's grey (T29)", d.m.view.focus)
 		}
 	}
@@ -381,7 +381,7 @@ func TestPIOffDrawsTheTopRowUnderItsNote(t *testing.T) {
 	lines := strings.Split(plain(d.view()), "\n")
 	for i, l := range lines {
 		if strings.Contains(l, piOffText) {
-			if i+1 >= len(lines) || strings.TrimSpace(lines[i+1]) != "Load analysis   Telemetry" {
+			if i+1 >= len(lines) || strings.TrimSpace(lines[i+1]) != "DB Load Analysis   Database Telemetry" {
 				t.Errorf("under the PI-off note %q, want the top row", lines[i+1])
 			}
 			return
@@ -524,15 +524,15 @@ func TestClickOnTopRowTabSwitchesPanels(t *testing.T) {
 		t.Fatalf("Telemetry found on line %d, want the top row's %d", y, top)
 	}
 	before := calls(f)
-	d.send(clickAt(x+len("Telemetry"), y)) // the pill's last cell
+	d.send(clickAt(x+len("Database Telemetry")-len("Database "), y)) // the pill's last cell
 	d.settleAll()
 	if !d.m.view.telemetry || d.m.view.focus != focusRows {
 		t.Fatalf("click on Telemetry: telemetry %v focus %v, want Telemetry, focus on the rows (T30)", d.m.view.telemetry, d.m.view.focus)
 	}
 	wantCalls(t, "a click on Telemetry, first time", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 	before = calls(f)
-	x, y = tabAt(t, d, "Load analysis", chartEnd+1)
-	d.send(clickAt(x+len("Load analysis"), y))
+	x, y = tabAt(t, d, "DB Load Analysis", chartEnd+1)
+	d.send(clickAt(x+len("DB Load Analysis"), y))
 	d.settleAll()
 	if d.m.view.telemetry {
 		t.Errorf("click on Load analysis, want it back (T30)")
@@ -572,7 +572,7 @@ func TestClickOnTheOpenTabOnlyMovesFocus(t *testing.T) {
 	d.key("up")
 	d.key("up")
 	_, _, top, _, _ := panelRows(t, d)
-	x, _ := tabAt(t, d, "Load analysis", top)
+	x, _ := tabAt(t, d, "DB Load Analysis", top)
 	before := calls(f)
 	d.send(clickAt(x, top))
 	d.settleAll()

@@ -20,17 +20,20 @@ type tabInfo struct {
 	head string
 	// support says its rows have a Support ID column: hosts and users.
 	support bool
+	// title is the tab bar's name, as the console has it ("Top SQL");
+	// name is how messages and the breadcrumb say it.
+	title string
 }
 
 // tabInfos are the seven tabs, keyed by group.
 var tabInfos = map[aws.Group]tabInfo{
-	aws.GroupSQL:          {"SQL", "SQL", "statement", "statements", "STATEMENT", false},
-	aws.GroupWaits:        {"waits", "wait", "wait", "waits", "WAIT", false},
-	aws.GroupHosts:        {"hosts", "host", "host", "hosts", "HOST", true},
-	aws.GroupUsers:        {"users", "user", "user", "users", "USER", true},
-	aws.GroupSessionTypes: {"session types", "sess", "session type", "session types", "SESSION TYPE", false},
-	aws.GroupApplications: {"applications", "app", "application", "applications", "APPLICATION", false},
-	aws.GroupDatabases:    {"databases", "db", "database", "databases", "DATABASE", false},
+	aws.GroupSQL:          {"SQL", "SQL", "statement", "statements", "STATEMENT", false, "Top SQL"},
+	aws.GroupWaits:        {"waits", "wait", "wait", "waits", "WAIT", false, "Top waits"},
+	aws.GroupHosts:        {"hosts", "host", "host", "hosts", "HOST", true, "Top hosts"},
+	aws.GroupUsers:        {"users", "user", "user", "users", "USER", true, "Top users"},
+	aws.GroupSessionTypes: {"session types", "sess", "session type", "session types", "SESSION TYPE", false, "Top session types"},
+	aws.GroupApplications: {"applications", "app", "application", "applications", "APPLICATION", false, "Top applications"},
+	aws.GroupDatabases:    {"databases", "db", "database", "databases", "DATABASE", false, "Top databases"},
 }
 
 // tabOrder is the bar's order, which 1–7 number (ADR 0018).
@@ -73,7 +76,7 @@ func (m *Model) tabBarSpans(width int) (string, []tabSpan) {
 	for _, short := range []bool{false, true} {
 		names := make([]string, len(tabs))
 		for k, g := range tabs {
-			names[k] = tabInfos[g].name
+			names[k] = tabInfos[g].title
 			if short {
 				names[k] = tabInfos[g].short
 			}
@@ -86,7 +89,7 @@ func (m *Model) tabBarSpans(width int) (string, []tabSpan) {
 			return bar, spans
 		}
 	}
-	bar := open.Render("‹ " + tabInfos[m.view.tab].name + " ›")
+	bar := open.Render("‹ " + tabInfos[m.view.tab].title + " ›")
 	return bar, []tabSpan{{from: 0, to: lipgloss.Width(bar), tab: int(m.view.tab)}}
 }
 

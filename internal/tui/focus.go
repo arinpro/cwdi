@@ -181,7 +181,7 @@ func (m *Model) topRow() (string, []tabSpan) {
 	if m.view.telemetry {
 		open = 1
 	}
-	row, spans := m.tabRowParts([]string{"Load analysis", "Telemetry"}, open, m.openTabStyle(focusTop), " ")
+	row, spans := m.tabRowParts([]string{"DB Load Analysis", "Database Telemetry"}, open, m.openTabStyle(focusTop), " ")
 	mark := " "
 	if m.view.focus == focusTop {
 		mark = m.st.accent.Render("›")
