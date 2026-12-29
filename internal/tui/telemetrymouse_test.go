@@ -110,6 +110,10 @@ func TestClickSelectsThenGoesToAnEvent(t *testing.T) {
 	}
 }
 
+// TestClickInTelemetryNeverReachesTheHiddenTable guards against a future
+// click that could match Telemetry's lines: today's can't (event lines
+// start with a date, and Metrics draws no › marker). The routing to
+// telemetryClick is what the select-then-open tests above cover.
 func TestClickInTelemetryNeverReachesTheHiddenTable(t *testing.T) {
 	for _, events := range []bool{false, true} {
 		d, _ := openEvents(t, 120, 40, func(*awstest.Fake) {})

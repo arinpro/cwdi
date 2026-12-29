@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/arinpro/cwdi/internal/aws/awstest"
 )
 
 // metricsBody is the Metrics box's lines between its borders, plain, and
@@ -172,5 +175,35 @@ func TestGridWideTerminal(t *testing.T) {
 	}
 	if under := 2 * g.height; under >= len(body) || strings.TrimSpace(strings.Trim(body[under], "│┃")) == "" {
 		t.Errorf("240×60: the line under the whole rows is blank or missing, want the next row cut off (T4):\n%s", strings.Join(body, "\n"))
+	}
+}
+
+func TestUpPastTheTopScrollsTheGridUp(t *testing.T) {
+	d, _ := openTelemetry(t)
+	n := len(d.m.widgets())
+	for range n - 1 {
+		d.key("down")
+	}
+	for k := n - 2; k >= 0; k-- {
+		d.key("up")
+		if body, _ := metricsBody(t, d); !selectedWhole(d, body) {
+			t.Fatalf("up to widget %d: its row isn't whole (T4):\n%s", k, strings.Join(body, "\n"))
+		}
+	}
+	if r := thumbRows(t, d.view(), "Metrics ("); len(r) == 0 || r[0] != 1 {
+		t.Errorf("back at the first widget: thumb on rows %v, want it at the top", r)
+	}
+}
+
+func TestUpPastTheTopScrollsTheEventsUp(t *testing.T) {
+	d, _ := openEvents(t, 80, 24, func(f *awstest.Fake) { f.EventsResult = manyEvents(40) })
+	for range 39 {
+		d.key("down")
+	}
+	for k := 38; k >= 0; k-- {
+		d.key("up")
+		if want := fmt.Sprintf("event #%02d", k); !strings.Contains(eventsBox(t, d), want) {
+			t.Fatalf("up to %s: it isn't on screen:\n%s", want, eventsBox(t, d))
+		}
 	}
 }

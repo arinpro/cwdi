@@ -186,8 +186,8 @@ func (m *Model) eventsLayout(n int) (notes []string, room, start int) {
 			note(noEventsNote) // T12
 		}
 	}
-	room = max(0, n-2-len(notes)) // the box's borders
-	start = follow(v.eventTop, v.event, max(1, room), len(list))
+	room = max(1, n-2-len(notes)) // the box's borders
+	start = follow(v.eventTop, v.event, room, len(list))
 	return notes, room, start
 }
 
