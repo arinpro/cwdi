@@ -262,3 +262,21 @@ func TestTinyPanelDrawsWidgetsBare(t *testing.T) {
 		t.Errorf("a 2-line widget %q, want it bare in 2 lines: no room for a box", got)
 	}
 }
+
+func TestShortWidgetsKeepAxisAndLegend(t *testing.T) {
+	d, _ := openTelemetry(t)
+	s := d.m.widgetSpecs(d.m.widgets())[0] // CPU Utilization: points, so a legend
+	for h := 5; h <= widgetHeight; h++ {
+		got := plain(strings.Join(d.m.boxedWidget(s, widgetWidth, h), "\n"))
+		if len(d.m.boxedWidget(s, widgetWidth, h)) != h || !strings.Contains(got, "┬") || !strings.Contains(got, "■ ") {
+			t.Errorf("a %d-line widget, want %d lines with its axis and legend (T4):\n%s", h, h, got)
+		}
+	}
+	// At 80×24 under two status lines, the grid's widgets shrink most.
+	d = staleTelemetry(t)
+	d.resize(80, 24)
+	body, _ := metricsBody(t, d)
+	if v := strings.Join(body, "\n"); !strings.Contains(v, "┬") || !strings.Contains(v, "■ ") {
+		t.Errorf("80×24 with status lines: want each widget's axis and legend:\n%s", v)
+	}
+}

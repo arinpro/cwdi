@@ -357,10 +357,12 @@ func (m *Model) gridAt(n, notes int) gridLayout {
 
 // boxedWidget draws s in a box width by height, as the panels are: its
 // title in the top border, the border lit when s is selected. A box too
-// short for a line inside its borders draws the widget bare.
+// short to hold its axis and legend draws the widget bare.
 func (m *Model) boxedWidget(s widgetSpec, width, height int) []string {
 	const frame = 7 // the top border's cells besides the title
-	if height < 3 {
+	// Inside its borders a box needs a plot row, the axis and the legend:
+	// a shorter one draws the widget bare, which keeps them (T4).
+	if height-2 < widgetChrome {
 		return m.st.drawWidget(s, width, height, m.chartMode(), m.location())
 	}
 	// The title's line becomes the borders' two; the box's padding takes
