@@ -247,7 +247,7 @@ on all of them):
   engine (§4), in its order, each with the table's title, series and
   sources. An engine or version not in the table uses its family's
   widgets.
-- [ ] **T4** *(Amended 2026-12-29: the grid fills the panel's
+- [x] **T4** *(Amended 2026-12-29: the grid fills the panel's
   height and shows a scrollbar; one row with empty lines under it read as
   paging sideways.)* Each widget is a Braille line chart: its title (a `cw` mark
   when any series comes from CloudWatch), y labels at the top, middle
