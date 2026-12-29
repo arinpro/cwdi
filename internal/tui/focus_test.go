@@ -548,8 +548,8 @@ func TestKeyBarOnTabRowsSaysWhereKeysGo(t *testing.T) {
 		key        string
 		want, gone []string
 	}{
-		{"", []string{"←→ tabs", "↑ top tabs", "↓ rows", "esc back", "q quit"}, []string{"enter", "/ filter", "c cursor", "tab "}},
-		{"up", []string{"←→ tabs", "↓ sub-tabs", "esc back"}, []string{"↑ "}},
+		{"", []string{"←→ tabs", "↑ top tabs", "↓ rows", "c cursor", "esc back", "q quit"}, []string{"enter", "/ filter", "tab "}},
+		{"up", []string{"←→ tabs", "↓ sub-tabs", "c cursor", "esc back"}, []string{"↑ "}},
 		{"right", []string{"←→ tabs", "↓ sub-tabs"}, nil},
 		{"down", []string{"←→ tabs", "↑ top tabs", "↓ rows"}, nil},
 		{"down", []string{"↑↓←→ move", "c cursor"}, []string{"top tabs", "←→ tabs"}},
@@ -814,7 +814,7 @@ func TestTabRowBarFitsAt80(t *testing.T) {
 	d.key("up")
 	d.key("up")
 	bar := plain(lastLine(d.view()))
-	for _, want := range []string{"←→ tabs", "↓ sub-tabs", "esc back", "q quit"} {
+	for _, want := range []string{"←→ tabs", "↓ sub-tabs", "c cursor", "esc back", "q quit"} {
 		if !strings.Contains(bar, want) {
 			t.Errorf("80-column top-row bar %q lacks %q (T29)", bar, want)
 		}
@@ -858,5 +858,42 @@ func TestUpDoesNotClimbToHiddenTabRows(t *testing.T) {
 		if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑ tabs") {
 			t.Errorf("%s: with the range refused the bar %q offers ↑ to tab rows not on screen", name, bar)
 		}
+	}
+}
+
+// A view opens on a tab row, and keeps focus there across a range
+// change, but while the tab rows aren't live (the dimensions asked for,
+// or the range refused) focus acts as on the rows: no tab changes and
+// the rows' bar, not the tab rows' (D21, B6).
+func TestTabRowKeysWaitUntilTheRowsAreLive(t *testing.T) {
+	for name, set := range map[string]func(*driver){
+		"dimensions asked for": func(d *driver) { d.m.view.keep = &kept{tab: aws.GroupHosts} },
+		"range refused":        func(d *driver) { d.m.view.rangeErr = errors.New("range refused") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, f := openTabsFresh(t, aws.GroupHosts)
+			set(d)
+			d.m.syncKeys()
+			before := calls(f)
+			bar := plain(lastLine(d.view()))
+			if strings.Contains(bar, "←→ tabs") || strings.Contains(bar, "top tabs") || !strings.Contains(bar, "esc back") {
+				t.Errorf("key bar %q, want the rows' bar, not tab rows that take no keys", bar)
+			}
+			if strings.Contains(d.view(), d.m.st.focusPill.Render(" Top SQL ")) {
+				t.Errorf("Top SQL drawn focused while its row takes no keys")
+			}
+			for _, k := range []string{"right", "left", "up"} {
+				d.key(k)
+			}
+			if d.m.view.tab != aws.GroupSQL {
+				t.Errorf("←→ moved to tab %v while the tab rows aren't live", d.m.view.tab)
+			}
+			wantCalls(t, "←→ while the tab rows aren't live", made(f, before), map[string]int{})
+			d.m.view.keep, d.m.view.rangeErr = nil, nil // the dimensions answer, or a range that works
+			d.m.syncKeys()
+			if bar := plain(lastLine(d.view())); d.m.focus() != focusSub || !strings.Contains(bar, "←→ tabs") {
+				t.Errorf("once the tab rows are live: focus %v, bar %q; want Top SQL focused again", d.m.focus(), bar)
+			}
+		})
 	}
 }

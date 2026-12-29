@@ -228,8 +228,11 @@ on all of them):
     cursor, clear the filter, clear the scope, leave Telemetry, back to
     the list), `c`, `w`/`W`, `b`/`B`, `t`, `r`, `a`, `z`, `?`,
     `q`/`Ctrl-C`, and `1`–`9`, which also return focus to the rows.
-  The key bar follows the focus: on a tab row it shows `←→ tabs` and
-  where `↑`/`↓` go, and at 80 columns `←→ tabs` is the last to drop.
+  The key bar follows the focus: on a tab row it shows `←→ tabs`, where
+  `↑`/`↓` go and `c cursor`, and at 80 columns `←→ tabs` is the last to
+  drop. While the dimensions are still asked for or the range is
+  refused, the tab rows take no keys (D21, B6): focus acts as on the
+  rows until they're live, then returns to where it was.
   Opening another instance resets the panel to Load analysis (T27), with
   focus on its Top SQL tab again; a range change keeps the panel and
   the focus. The top row costs one line: at 80×24 the panel shows one row
@@ -532,7 +535,7 @@ call-count tests passing (R2's D18 and D21, T27).
 | M3 | **The chart renderer.** Braille lines, shared cells, y labels and axis, the cursor column, block-character mode, the fuzz test | T4 (the widget), T5 (drawing), T7, T25 | none |
 | M4 | **Telemetry and Metrics.** `m`, `8`/`9`, `tab`, the grid, the full-size view, `esc`'s order, table keys off, no data, missing permissions, PI off, narrow terminals, fetching only while visible, the help screen's count, the calls per event | T1, T2, T3 (grid), T4 (widgets per row), T5 (window and cursor), T6, T8, T9 (the per-volume widgets' messages), T13 and T14 (metrics), T15, T16 (CloudWatch), T17 (metrics), T18 (metric names), T20 (metrics), T21 (message), T22 (the full-size note), T23, T27 (all rows but Enter), T28 (metrics); ADR 0020 | M2, M3 |
 | M5 | **Events.** The list with cluster events, Enter to move the cursor, no events, past 14 days, more than 1,000 | T10–T12, T13 and T14 (events), T16 (events), T17 (events), T18 (event notes), T20 (events), T22 (14 days), T24, T27 (Enter), T28 (events) | M2, M4 |
-| M6 | **Tab rows and focus.** The top row, focus between the rows, `←→` on the focused row (`tab` removed, amended), `m` removed (README key table, `?` help and user guide too), the key bar at 80 columns, clicking a tab, the wheel kept off the tab rows (it sends `↑`/`↓` today) | T1 (amended), T29, T27 (the `tab` rows and focus moves), T30 (tabs, the wheel and focus); ADR 0021 | M5 |
+| M6 | **Tab rows and focus.** The top row, focus between the rows, `←→` on the focused row (`tab` removed, amended), `m` removed (README key table, `?` help and user guide too), the key bar at 80 columns, clicking a tab, the wheel kept off the tab rows (it sends `↑`/`↓` today) | T1 (amended), T29, T27 (the tab-row and focus moves), T30 (tabs, the wheel and focus); ADR 0021 | M5 |
 | M7 | **The grid scrolls down.** Rows fill the panel, the last cut off; the selected row whole; the scrollbar; 80×24 and wide terminals; clicking a widget or an event | T4 (amended), T30 (widgets, events, no click through to the hidden table) | M5 |
 
 M1, M2 and M3 can run in parallel; M4 needs M2 and M3, M5 needs M4, and M6 and M7 need M5. M6 and M7 can

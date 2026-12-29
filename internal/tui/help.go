@@ -26,9 +26,6 @@ func (m *Model) helpGroups() []helpGroup {
 	if k.Left.Enabled() && k.Left.Help().Key == "" {
 		k.Left.SetHelp("←→", "cursor; on Metrics, charts")
 	}
-	if k.Cursor.Enabled() && k.Cursor.Help().Key == "" {
-		k.Cursor.SetHelp("c", "cursor")
-	}
 	if k.Cursor.Enabled() {
 		k.Cursor.SetHelp("c", "cursor; then ←→ move it")
 	}

@@ -58,6 +58,19 @@ func (m *Model) tabRowsLive() bool {
 		(!v.inst.PIEnabled || v.keep == nil)
 }
 
+// focus is where keys and drawing take the focus to be: the stored one
+// while the tab rows are live, else the rows. A view opens on a tab row,
+// and a range change keeps it there, while the dimensions may still be
+// asked for or the range refused; then the tab rows take no keys (D21,
+// B6), so nothing may act or be drawn as if they had focus. The stored
+// focus comes back once they're live.
+func (m *Model) focus() focusLevel {
+	if !m.tabRowsLive() {
+		return focusRows
+	}
+	return m.view.focus
+}
+
 // setFocus moves the focus to f and offers the keys that act there.
 func (m *Model) setFocus(f focusLevel) {
 	m.view.focus = f
@@ -89,9 +102,8 @@ func startFocus(i aws.Instance) focusLevel {
 // every other key, esc included, works as on the rows (ADR 0021,
 // amended). None makes a call but a tab change's (T27).
 func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	v := &m.view
 	k := &m.keys
-	if v.focus == focusRows {
+	if m.focus() == focusRows {
 		if key.Matches(msg, k.Up) && m.atFirst() && m.tabRowsLive() {
 			if m.hasSub() {
 				m.setFocus(focusSub)
@@ -104,12 +116,12 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	switch {
 	case key.Matches(msg, k.Up):
-		if v.focus == focusSub {
+		if m.focus() == focusSub {
 			m.setFocus(focusTop)
 		}
 		return nil, true
 	case key.Matches(msg, k.Down):
-		if v.focus == focusTop && m.hasSub() {
+		if m.focus() == focusTop && m.hasSub() {
 			m.setFocus(focusSub)
 		} else {
 			m.setFocus(focusRows)
@@ -139,7 +151,7 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 func (m *Model) stepRow(by int) tea.Cmd {
 	v := &m.view
 	switch {
-	case v.focus == focusTop:
+	case m.focus() == focusTop:
 		return m.switchPanel(by > 0)
 	case v.telemetry:
 		return m.openTelemetryTab(by > 0)
@@ -163,7 +175,7 @@ type tabSpan struct{ from, to, tab int }
 // openTabStyle is how a tab row draws its open tab: bright with focus on
 // the row, else grey (T29).
 func (m *Model) openTabStyle(row focusLevel) lipgloss.Style {
-	if m.view.focus == row {
+	if m.focus() == row {
 		return m.st.focusPill
 	}
 	return m.st.tabPill
@@ -202,7 +214,7 @@ func (m *Model) topRow() (string, []tabSpan) {
 	}
 	row, spans := m.tabRowParts([]string{"DB Load Analysis", "Database Telemetry"}, open, m.openTabStyle(focusTop), " ")
 	mark := " "
-	if m.view.focus == focusTop {
+	if m.focus() == focusTop {
 		mark = m.st.accent.Render("›")
 	}
 	for k := range spans {
@@ -218,14 +230,14 @@ func (m *Model) topRow() (string, []tabSpan) {
 // title: its border takes the accent while focus is on its rows, and the
 // title its › while focus is on the row (T29).
 func (m *Model) panelBox(n int, title string, body []string) []string {
-	f := m.view.focus
+	f := m.focus()
 	return m.st.tabBox(m.width, n, title, body, f == focusRows, f == focusSub)
 }
 
 // rowMark is the panel's selection marker: dim while focus is on a tab
 // row, so the row with focus is the one that stands out (T29).
 func (m *Model) rowMark() string {
-	if m.view.focus != focusRows {
+	if m.focus() != focusRows {
 		return m.st.dim.Render("›")
 	}
 	return "›"
@@ -239,20 +251,20 @@ func (m *Model) rowMark() string {
 func (m *Model) syncTabRowKeys(onView, piOff bool) {
 	v := &m.view
 	k := &m.keys
-	k.tabRow = onView && v.focus != focusRows
+	k.tabRow = onView && m.focus() != focusRows
 	k.Down.SetHelp("", "")
-	if piOff && !v.telemetry && v.focus == focusRows && m.tabRowsLive() {
+	if piOff && !v.telemetry && m.focus() == focusRows && m.tabRowsLive() {
 		k.Up.SetHelp("↑", "tabs")
 	}
 	if !k.tabRow {
 		return
 	}
 	k.Up.SetHelp("", "")
-	if v.focus == focusSub {
+	if m.focus() == focusSub {
 		k.Up.SetHelp("↑", "top tabs")
 	}
 	k.Down.SetHelp("↓", "rows")
-	if v.focus == focusTop && m.hasSub() {
+	if m.focus() == focusTop && m.hasSub() {
 		k.Down.SetHelp("↓", "sub-tabs")
 	}
 	k.Left.SetEnabled(true)

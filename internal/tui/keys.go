@@ -23,7 +23,9 @@ type keyMap struct {
 	PageUp, PageDown, Copy key.Binding
 	// Zone switches times between the local zone and UTC (R1b B9).
 	Zone key.Binding
-	// Left and Right move the chart's cursor (B18); Left's help names
+	// Left and Right move along a focused tab row (T29), between the
+	// Metrics grid's widgets (T4), or the chart's cursor while c shows it
+	// (B18, ADR 0020 amended); they never show it. Left's help names
 	// both. Wait and WaitBack step through the waits the chart shows
 	// alone (B19); Wait's help names both.
 	Left, Right, Wait, WaitBack key.Binding
@@ -41,12 +43,13 @@ type keyMap struct {
 	// spec T1, ADR 0020). It shows only in the ? help, as TabNum does;
 	// the top tab row switches the panels (ADR 0021).
 	PanelTab key.Binding
-	// Cursor shows the chart's cursor on its newest bar, or hides it. On
-	// Telemetry's Metrics grid ←→ move between widgets until it's on
-	// (R3 spec T4); elsewhere they show and move it too, as since v0.1.0.
+	// Cursor shows the chart's cursor on its newest bar, or hides it: the
+	// only key that shows it, on every panel with a load chart (ADR 0020,
+	// amended).
 	Cursor key.Binding
 	// tabRow says focus is on one of the panel's tab rows, where the bar
-	// shows only ←→ along it, how to move between rows, esc, ? and q
+	// shows only ←→ along it, how to move between rows, c (a view opens
+	// on a tab row, and ←→ there don't move the cursor), esc, ? and q
 	// (T29).
 	tabRow bool
 }
@@ -92,7 +95,7 @@ func newKeyMap() keyMap {
 // the ? help.
 func (k keyMap) ShortHelp() []key.Binding {
 	if k.tabRow {
-		return []key.Binding{k.Left, k.Up, k.Down, k.Return, k.Help, k.Quit}
+		return []key.Binding{k.Left, k.Up, k.Down, k.Cursor, k.Return, k.Help, k.Quit}
 	}
 	return []key.Binding{
 		k.Up, k.Open, k.Left, k.Cursor, k.Wait, k.Sort, k.Filter, k.Slice, k.Scope, k.Expand, k.Window, k.Zone, k.Copy,
@@ -106,11 +109,11 @@ func (k keyMap) ShortHelp() []key.Binding {
 // (R3 spec T1, T6). With ←→ no longer showing the chart's cursor, an
 // 80-column bar keeps the key that does, c, past s; and while the
 // cursor shows, ←→, which move it, past t (ADR 0020, amended). On a tab
-// row, ←→ along it go last (T29).
+// row, c goes first and ←→ along it last (T29).
 func (k keyMap) narrowDrops(telemetry bool) []key.Binding {
 	switch {
 	case k.tabRow:
-		return []key.Binding{k.Return, k.Up, k.Down, k.Left}
+		return []key.Binding{k.Cursor, k.Return, k.Up, k.Down, k.Left}
 	case telemetry:
 		return []key.Binding{k.Expand, k.Scope, k.Open, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Up}
 	}

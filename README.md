@@ -154,7 +154,7 @@ error.
 | Instance | `Space` | Scope the chart to the row, or clear it |
 | Instance | `+`, `-` | Expand a SQL digest into its statements, collapse it |
 | Instance | `←→` or `hl` on a tab row | Previous tab, next tab. A view opens on its Top SQL tab |
-| Instance | `↓`, `↑` on the first row | Move focus down to the rows, and back up to the tab rows (the open panel's tabs, then DB Load Analysis and Database Telemetry) |
+| Instance | `↓` from a tab row, `↑` on the first row | Move focus down to the rows, and back up to the tab rows (the open panel's tabs, then DB Load Analysis and Database Telemetry) |
 | Instance | `1`–`7`, `8`, `9` | Shortcuts: a tab by number; Telemetry's metrics, its events |
 | Instance | `s`, `S` | Sort the tab by the next column, reverse it |
 | Instance | `Esc` | Hide the cursor, clear the filter, clear the scope, or go back |

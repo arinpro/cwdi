@@ -367,7 +367,7 @@ func (m *Model) boxedWidget(s widgetSpec, width, height int) []string {
 	d := m.st.drawWidget(s, width-4, height-1, m.chartMode(), m.location())
 	// The selection's border takes the accent only while focus is on the
 	// widgets (T29); its title keeps it, so the selection still shows.
-	return m.st.box(width, height, m.st.widgetTitle(s, width-frame), "", d[1:], s.Selected && m.view.focus == focusRows)
+	return m.st.box(width, height, m.st.widgetTitle(s, width-frame), "", d[1:], s.Selected && m.focus() == focusRows)
 }
 
 // follow is the first of total items to show in room, scrolled from top

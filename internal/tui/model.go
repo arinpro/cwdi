@@ -420,7 +420,7 @@ func (m *Model) syncKeys() {
 		// Between widgets, and up to the top row, the panels' switch;
 		// ↓ only where it has somewhere to go (T29, AC21).
 		set(true, &m.keys.Up)
-		set(piOffTel || m.view.focus != focusRows, &m.keys.Down)
+		set(piOffTel || m.focus() != focusRows, &m.keys.Down)
 	}
 	// In the SQL detail the arrows scroll the statement, offered only
 	// when it's taller than the pane; elsewhere they move a cursor.
