@@ -2,7 +2,6 @@ package tui
 
 import (
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -62,28 +61,33 @@ func (m *Model) offered() []aws.Group {
 // pill. When the names don't fit in width it uses the short ones, and
 // below that only the open tab, between ‹ › (F11).
 func (m *Model) tabBar(width int) string {
+	bar, _ := m.tabBarSpans(width)
+	return bar
+}
+
+// tabBarSpans is tabBar and where each tab sits in it, by its group
+// (T30). The narrowest form shows only the open tab.
+func (m *Model) tabBarSpans(width int) (string, []tabSpan) {
 	tabs := m.offered()
-	draw := func(short bool) string {
-		parts := make([]string, 0, len(tabs))
-		for _, g := range tabs {
-			name := tabInfos[g].name
-			if short {
-				name = tabInfos[g].short
-			}
-			style := m.st.dim
-			if g == m.view.tab {
-				style = m.st.pill
-			}
-			parts = append(parts, style.Render(" "+name+" "))
-		}
-		return strings.Join(parts, m.st.dim.Render("·"))
-	}
+	open := m.openTabStyle(focusSub)
 	for _, short := range []bool{false, true} {
-		if bar := draw(short); lipgloss.Width(bar) <= width {
-			return bar
+		names := make([]string, len(tabs))
+		for k, g := range tabs {
+			names[k] = tabInfos[g].name
+			if short {
+				names[k] = tabInfos[g].short
+			}
+		}
+		bar, spans := m.tabRowParts(names, slices.Index(tabs, m.view.tab), open, "·")
+		if lipgloss.Width(bar) <= width {
+			for k := range spans {
+				spans[k].tab = int(tabs[spans[k].tab])
+			}
+			return bar, spans
 		}
 	}
-	return m.st.pill.Render("‹ " + tabInfos[m.view.tab].name + " ›")
+	bar := open.Render("‹ " + tabInfos[m.view.tab].name + " ›")
+	return bar, []tabSpan{{from: 0, to: lipgloss.Width(bar), tab: int(m.view.tab)}}
 }
 
 // nextTab is the offered tab by steps after the open one, wrapping.

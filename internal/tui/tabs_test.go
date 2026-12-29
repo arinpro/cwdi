@@ -88,7 +88,7 @@ func TestTabBarListsTheInstancesTabsInOrder(t *testing.T) {
 	if got := tabTitle(d); !strings.Contains(got, "SQL · waits · hosts · users") {
 		t.Errorf("tab bar %q, want SQL · waits · hosts · users (D5)", got)
 	}
-	if !strings.Contains(d.view(), d.m.st.pill.Render(" SQL ")) {
+	if !strings.Contains(d.view(), d.m.st.tabPill.Render(" SQL ")) {
 		t.Error("the open tab, SQL, isn't highlighted")
 	}
 	if strings.Contains(tabTitle(d), "Top SQL") {

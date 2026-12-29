@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 	"time"
+
+	"charm.land/lipgloss/v2"
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
@@ -245,5 +248,150 @@ func TestAnotherInstancePutsFocusOnRows(t *testing.T) {
 	openSecond(d)
 	if v := d.m.view; v.telemetry || v.focus != focusRows {
 		t.Errorf("another instance: telemetry %v focus %v, want Load analysis, focus on the rows (T27, T29)", v.telemetry, v.focus)
+	}
+}
+
+// panelRows are the plain view's lines and the indexes of the load
+// chart's bottom border, the top row and the panel's top and bottom
+// borders: the last box on screen.
+func panelRows(t *testing.T, d *driver) (lines []string, chartEnd, topRow, boxTop, boxEnd int) {
+	t.Helper()
+	lines = strings.Split(plain(d.view()), "\n")
+	chartEnd, boxTop, boxEnd = -1, -1, -1
+	for i, l := range lines {
+		switch {
+		case strings.HasPrefix(l, "╭"):
+			boxTop = i
+		case strings.HasPrefix(l, "╰"):
+			if boxTop < 0 || chartEnd < 0 {
+				chartEnd = i
+			}
+			boxEnd = i
+		}
+	}
+	if boxTop < 1 || boxEnd <= boxTop {
+		t.Fatalf("no panel box on screen:\n%s", strings.Join(lines, "\n"))
+	}
+	return lines, chartEnd, boxTop - 1, boxTop, boxEnd
+}
+
+func TestTopRowSitsBetweenChartAndPanel(t *testing.T) {
+	d, _ := openTabs(t)
+	lines, chartEnd, top, _, _ := panelRows(t, d)
+	if top != chartEnd+1 {
+		t.Fatalf("top row at line %d, want right under the chart's box (line %d)", top, chartEnd+1)
+	}
+	if got := strings.TrimSpace(lines[top]); got != "Load analysis   Telemetry" {
+		t.Errorf("top row %q, want Load analysis   Telemetry (T1)", lines[top])
+	}
+	d.key("8")
+	if lines, _, top, _, _ := panelRows(t, d); !strings.Contains(lines[top], "Telemetry") || !strings.Contains(lines[top+1], "Metrics (19)") {
+		t.Errorf("Telemetry's rows %q / %q, want the top row over Metrics · Events", lines[top], lines[top+1])
+	}
+}
+
+func TestTopRowCostsThePanelALine(t *testing.T) {
+	d, _ := openTabs(t)
+	d.resize(80, 24)
+	lines, chartEnd, _, boxTop, boxEnd := panelRows(t, d)
+	if got, want := chartEnd+1-1, chartLines(24-2); got != want { // under the header
+		t.Errorf("chart box %d lines, want %d, as before the top row", got, want)
+	}
+	if boxEnd != len(lines)-2 {
+		t.Errorf("panel ends at line %d, want %d, right over the key bar", boxEnd, len(lines)-2)
+	}
+	if got, want := boxEnd-boxTop+1, 24-2-chartLines(22)-1; got != want {
+		t.Errorf("panel %d lines, want %d: one fewer for the top row (T29)", got, want)
+	}
+}
+
+func TestFocusMarksTheFocusedRow(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		ups       int
+		top, sub  string
+		telemetry bool
+	}{
+		{"rows", 0, "  Load analysis", "╭─  SQL", false},
+		{"sub", 1, "  Load analysis", "╭›  SQL", false},
+		{"top", 2, "› Load analysis", "╭─  SQL", false},
+		{"telemetry sub", 1, "  Load analysis", "╭›  Metrics", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, _ := openTabs(t)
+			if tc.telemetry {
+				d.key("8")
+			}
+			for range tc.ups {
+				d.key("up")
+			}
+			lines, _, top, boxTop, _ := panelRows(t, d)
+			if !strings.HasPrefix(lines[top], tc.top) {
+				t.Errorf("top row %q, want it to start %q (T29)", lines[top], tc.top)
+			}
+			if !strings.HasPrefix(lines[boxTop], tc.sub) {
+				t.Errorf("sub row %q, want it to start %q (T29)", lines[boxTop], tc.sub)
+			}
+		})
+	}
+}
+
+func TestOpenTabsGreyUnlessTheirRowHasFocus(t *testing.T) {
+	d, _ := openTabs(t)
+	st := d.m.st
+	for _, step := range []struct {
+		key      string
+		top, sub lipgloss.Style
+	}{{"", st.tabPill, st.tabPill}, {"up", st.tabPill, st.focusPill}, {"up", st.focusPill, st.tabPill}} {
+		if step.key != "" {
+			d.key(step.key)
+		}
+		v := d.view()
+		if !strings.Contains(v, step.top.Render(" Load analysis ")) || !strings.Contains(v, step.sub.Render(" SQL ")) {
+			t.Errorf("focus %v: open tabs drawn wrong; want the focused row's bright, the other's grey (T29)", d.m.view.focus)
+		}
+	}
+}
+
+func TestTableMarkerDimsWithFocusOnATabRow(t *testing.T) {
+	d, _ := openTabs(t)
+	dim := d.m.st.dim.Render("›")
+	if strings.Contains(d.view(), dim) {
+		t.Fatalf("the table's › is dim with focus on the rows")
+	}
+	d.key("up")
+	if !strings.Contains(d.view(), dim) {
+		t.Errorf("focus on the sub row, want the table's › dim (T29)")
+	}
+}
+
+func TestEventMarkerDimsWithFocusOnATabRow(t *testing.T) {
+	d, _ := openEvents(t, 120, 40, func(*awstest.Fake) {})
+	d.key("up")
+	if !strings.Contains(d.view(), d.m.st.dim.Render("›")) {
+		t.Errorf("focus on the sub row, want the event list's › dim (T29)")
+	}
+}
+
+func TestPIOffDrawsTheTopRowUnderItsNote(t *testing.T) {
+	d, _ := openPIOff(t, func(*Config) {})
+	lines := strings.Split(plain(d.view()), "\n")
+	for i, l := range lines {
+		if strings.Contains(l, piOffText) {
+			if i+1 >= len(lines) || strings.TrimSpace(lines[i+1]) != "Load analysis   Telemetry" {
+				t.Errorf("under the PI-off note %q, want the top row", lines[i+1])
+			}
+			return
+		}
+	}
+	t.Fatalf("no PI-off note:\n%s", plain(d.view()))
+}
+
+func TestNoAccentBorderWithFocusOnATabRow(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("up")
+	accent, _, _ := strings.Cut(d.m.st.edgeOn.Render("x"), "x")
+	if strings.Contains(d.view(), accent) {
+		t.Errorf("focus on the sub row, but a border (the panel's or the selected widget's) still takes the accent (T29)")
 	}
 }

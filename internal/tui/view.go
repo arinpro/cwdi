@@ -460,17 +460,20 @@ func (m *Model) renderInstance(lines int) string {
 	case !i.PIEnabled:
 		// It explains, and offers no fix: cwdi changes nothing (AC21).
 		out = append(out, piOffText)
-		if !v.telemetry {
-			break
-		}
-		// Telemetry's CloudWatch series still draw (R3 spec T17).
+		// Telemetry's CloudWatch series still draw (R3 spec T17), under
+		// the top row that switches to them (T29).
 		switch avail := lines - len(out); {
-		case v.picker != nil:
+		case v.telemetry && v.picker != nil:
 			out = append(out, m.renderPicker(avail)...)
-		case v.rangeErr != nil:
+		case v.telemetry && v.rangeErr != nil:
 			out = append(out, m.st.err.Render(truncate(v.rangeErr.Error(), m.width)))
+		case v.telemetry:
+			row, _ := m.topRow()
+			out = append(out, row)
+			out = append(out, m.telemetryPanel(avail-1)...)
 		default:
-			out = append(out, m.telemetryPanel(avail)...)
+			row, _ := m.topRow()
+			out = append(out, row)
 		}
 	case v.rangeErr != nil:
 		out = append(out, m.st.err.Render(truncate(v.rangeErr.Error(), m.width)))
@@ -491,10 +494,14 @@ func (m *Model) renderInstance(lines int) string {
 		// brings more statements or fewer.
 		chartN := chartLines(avail)
 		out = append(out, m.loadPanel(chartN, colours)...)
+		// The top row takes its line from the panel, not the chart
+		// (T29).
+		row, _ := m.topRow()
+		out = append(out, row)
 		if v.telemetry {
-			out = append(out, m.telemetryPanel(avail-chartN)...)
+			out = append(out, m.telemetryPanel(avail-chartN-1)...)
 		} else {
-			out = append(out, m.tabPanel(avail-chartN, colours)...)
+			out = append(out, m.tabPanel(avail-chartN-1, colours)...)
 		}
 	}
 	if lines > 0 && len(out) > lines {
@@ -651,7 +658,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	// The title is the bar; what the rows are takes the first line
 	// (D3, D5), so a long bar never cuts it.
 	title := m.tabBar(m.width - 8)
-	box := func(lines []string) []string { return m.st.box(m.width, n, title, "", lines, true) } // the view's keys act here
+	box := func(lines []string) []string { return m.panelBox(n, title, lines) }
 	var out []string
 	if status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
 		out = append(out, status)
@@ -741,9 +748,9 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		isScope := v.scope != nil && rowKey(v.scope.row) == rowKey(r)
 		switch {
 		case selected && isScope:
-			marker = "›◆"
+			marker = m.rowMark() + "◆"
 		case selected:
-			marker = "› "
+			marker = m.rowMark() + " "
 		case isScope:
 			marker = "◆ " // the row the chart is scoped to
 		}

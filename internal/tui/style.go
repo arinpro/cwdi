@@ -20,6 +20,10 @@ type styles struct {
 	// pill is text on an accent fill: cwdi's badge at the header's left,
 	// and a panel's title drawn as a tab, such as Top SQL's.
 	pill lipgloss.Style
+	// tabPill is a tab row's open tab while focus is elsewhere, grey;
+	// focusPill the open tab of the tab row with focus, the accent's fill
+	// underlined (R3 spec T29).
+	tabPill, focusPill lipgloss.Style
 	// edge is a panel's border, and edgeOn the border of the panel with
 	// focus.
 	edge, edgeOn lipgloss.Style
@@ -38,27 +42,29 @@ type styles struct {
 
 func newStyles(t theme) styles {
 	s := styles{
-		accent:  lipgloss.NewStyle().Bold(true).Foreground(t.accent),
-		dim:     lipgloss.NewStyle().Foreground(t.muted),
-		err:     lipgloss.NewStyle().Foreground(t.err),
-		ok:      lipgloss.NewStyle().Foreground(t.ok),
-		warn:    lipgloss.NewStyle().Foreground(t.warn),
-		info:    lipgloss.NewStyle().Foreground(t.info),
-		sel:     lipgloss.NewStyle().Foreground(t.text).Background(t.selection),
-		fill:    lipgloss.NewStyle().Foreground(t.text).Background(t.surface),
-		cursor:  lipgloss.NewStyle().Background(t.cursor),
-		pill:    lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
-		edge:    lipgloss.NewStyle().Foreground(t.dim),
-		edgeOn:  lipgloss.NewStyle().Foreground(t.accent),
-		thumb:   lipgloss.NewStyle().Foreground(t.text),
-		head:    lipgloss.NewStyle().Bold(true),
-		other:   lipgloss.NewStyle().Foreground(t.other),
-		line:    lipgloss.NewStyle().Foreground(t.line),
-		kw:      lipgloss.NewStyle().Bold(true).Foreground(t.kw),
-		fn:      lipgloss.NewStyle().Foreground(t.fn),
-		str:     lipgloss.NewStyle().Foreground(t.str),
-		num:     lipgloss.NewStyle().Foreground(t.num),
-		comment: lipgloss.NewStyle().Italic(true).Foreground(t.muted),
+		accent:    lipgloss.NewStyle().Bold(true).Foreground(t.accent),
+		dim:       lipgloss.NewStyle().Foreground(t.muted),
+		err:       lipgloss.NewStyle().Foreground(t.err),
+		ok:        lipgloss.NewStyle().Foreground(t.ok),
+		warn:      lipgloss.NewStyle().Foreground(t.warn),
+		info:      lipgloss.NewStyle().Foreground(t.info),
+		sel:       lipgloss.NewStyle().Foreground(t.text).Background(t.selection),
+		fill:      lipgloss.NewStyle().Foreground(t.text).Background(t.surface),
+		cursor:    lipgloss.NewStyle().Background(t.cursor),
+		pill:      lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
+		tabPill:   lipgloss.NewStyle().Foreground(t.text).Background(t.selection),
+		focusPill: lipgloss.NewStyle().Bold(true).Underline(true).Foreground(t.onAccent).Background(t.accent),
+		edge:      lipgloss.NewStyle().Foreground(t.dim),
+		edgeOn:    lipgloss.NewStyle().Foreground(t.accent),
+		thumb:     lipgloss.NewStyle().Foreground(t.text),
+		head:      lipgloss.NewStyle().Bold(true),
+		other:     lipgloss.NewStyle().Foreground(t.other),
+		line:      lipgloss.NewStyle().Foreground(t.line),
+		kw:        lipgloss.NewStyle().Bold(true).Foreground(t.kw),
+		fn:        lipgloss.NewStyle().Foreground(t.fn),
+		str:       lipgloss.NewStyle().Foreground(t.str),
+		num:       lipgloss.NewStyle().Foreground(t.num),
+		comment:   lipgloss.NewStyle().Italic(true).Foreground(t.muted),
 	}
 	for _, c := range t.waits {
 		s.waits = append(s.waits, lipgloss.NewStyle().Foreground(c))
@@ -116,6 +122,24 @@ func (s styles) panelStatus(err error, have bool, fetched, text string) string {
 // right may carry their own styles; right is cut before title.
 func (s styles) box(width, height int, title, right string, body []string, focused bool) []string {
 	return s.frame(width, height, title, right, body, focused, 1)
+}
+
+// tabBox is box for a panel whose title is its tab row: marked puts the
+// accent's › before the title, in the corner's dash, when that row has
+// focus (R3 spec T29), so the mark costs no width.
+func (s styles) tabBox(width, height int, title string, body []string, focused, marked bool) []string {
+	out := s.frame(width, height, title, "", body, focused, 1)
+	if marked && len(out) > 0 {
+		edge := s.edge
+		if focused {
+			edge = s.edgeOn
+		}
+		corner := edge.Render("╭─ ")
+		if rest, ok := strings.CutPrefix(out[0], corner); ok {
+			out[0] = edge.Render("╭") + s.accent.Render("›") + " " + rest
+		}
+	}
+	return out
 }
 
 // frame is box with pad cells of space inside each side: 1 for most

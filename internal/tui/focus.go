@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // focusLevel is where the instance screen's panel has focus (R3 spec
@@ -110,4 +113,83 @@ func (m *Model) cycleRow(by int) tea.Cmd {
 		return m.openTelemetryTab(!v.onEvents)
 	}
 	return m.switchTab(m.nextTab(by))
+}
+
+// tabSpan is where a tab sits in a drawn tab row, in cells from the
+// row's start, from inclusive and to exclusive, and which tab it is:
+// for the top row 0 Load analysis and 1 Telemetry, for Load analysis's
+// row its aws.Group, for Telemetry's 0 Metrics and 1 Events. Rows return
+// their spans from the code that draws them, so a click reads the layout
+// the screen shows (T30).
+type tabSpan struct{ from, to, tab int }
+
+// openTabStyle is how a tab row draws its open tab: bright with focus on
+// the row, else grey (T29).
+func (m *Model) openTabStyle(row focusLevel) lipgloss.Style {
+	if m.view.focus == row {
+		return m.st.focusPill
+	}
+	return m.st.tabPill
+}
+
+// tabRowParts joins a tab row's names, the open one in style open and
+// the rest dim, sep apart, and says where each sits.
+func (m *Model) tabRowParts(names []string, open int, openStyle lipgloss.Style, sep string) (string, []tabSpan) {
+	var b strings.Builder
+	spans := make([]tabSpan, 0, len(names))
+	x := 0
+	for k, name := range names {
+		if k > 0 {
+			b.WriteString(m.st.dim.Render(sep))
+			x += lipgloss.Width(sep)
+		}
+		style := m.st.dim
+		if k == open {
+			style = openStyle
+		}
+		cell := " " + name + " "
+		b.WriteString(style.Render(cell))
+		spans = append(spans, tabSpan{from: x, to: x + lipgloss.Width(cell), tab: k})
+		x += lipgloss.Width(cell)
+	}
+	return b.String(), spans
+}
+
+// topRow is the line between the load chart and the panel: Load
+// analysis and Telemetry, the open one a pill, with a › before them when
+// the row has focus (R3 spec T1, T29).
+func (m *Model) topRow() (string, []tabSpan) {
+	open := 0
+	if m.view.telemetry {
+		open = 1
+	}
+	row, spans := m.tabRowParts([]string{"Load analysis", "Telemetry"}, open, m.openTabStyle(focusTop), " ")
+	mark := " "
+	if m.view.focus == focusTop {
+		mark = m.st.accent.Render("›")
+	}
+	for k := range spans {
+		spans[k].from++
+		spans[k].to++
+	}
+	// Padded to the width, as every line under the header is, so an
+	// overlay such as the help keeps the screen's shape.
+	return pad(mark+row, m.width), spans
+}
+
+// panelBox frames the panel under the chart in n lines, its tab row as
+// title: its border takes the accent while focus is on its rows, and the
+// title its › while focus is on the row (T29).
+func (m *Model) panelBox(n int, title string, body []string) []string {
+	f := m.view.focus
+	return m.st.tabBox(m.width, n, title, body, f == focusRows, f == focusSub)
+}
+
+// rowMark is the panel's selection marker: dim while focus is on a tab
+// row, so the row with focus is the one that stands out (T29).
+func (m *Model) rowMark() string {
+	if m.view.focus != focusRows {
+		return m.st.dim.Render("›")
+	}
+	return "›"
 }

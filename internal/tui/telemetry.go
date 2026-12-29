@@ -368,7 +368,9 @@ func (m *Model) boxedWidget(s widgetSpec, width, height int) []string {
 	// The title's line becomes the borders' two; the box's padding takes
 	// a cell each side.
 	d := m.st.drawWidget(s, width-4, height-1, m.chartMode(), m.location())
-	return m.st.box(width, height, m.st.widgetTitle(s, width-frame), "", d[1:], s.Selected)
+	// The selection's border takes the accent only while focus is on the
+	// widgets (T29); its title keeps it, so the selection still shows.
+	return m.st.box(width, height, m.st.widgetTitle(s, width-frame), "", d[1:], s.Selected && m.view.focus == focusRows)
 }
 
 // follow is the first of total items to show in room, scrolled from top
@@ -392,7 +394,7 @@ func (m *Model) telemetryPanel(n int) []string {
 	specs := m.widgetSpecs(ws)
 	if v.full && v.widget < len(specs) { // Expand keeps the table's count
 		out = append(out, m.fullWidget(specs[v.widget], n-2-len(out))...)
-		return m.st.box(m.width, n, title, "", out, true)
+		return m.panelBox(n, title, out)
 	}
 	notes := len(out)
 	g := m.gridAt(n, notes)
@@ -414,7 +416,7 @@ func (m *Model) telemetryPanel(n int) []string {
 			out = append(out, strings.Join(parts, " "))
 		}
 	}
-	box := m.st.box(m.width, n, title, "", out, true) // the view's keys act here
+	box := m.panelBox(n, title, out)
 	// Counted in lines, not rows, so the thumb moves as the lines do and
 	// shows a cut-off row as part of what's in view.
 	return m.st.scrollbar(box, notes, g.body, g.top*g.height, g.rows*g.height)
