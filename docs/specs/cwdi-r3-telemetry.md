@@ -232,7 +232,11 @@ on all of them):
   `↑`/`↓` go and `c cursor`, and at 80 columns `←→ tabs` is the last to
   drop. While the dimensions are still asked for or the range is
   refused, the tab rows take no keys (D21, B6): focus acts as on the
-  rows until they're live, then returns to where it was.
+  rows until they're live, then returns to where it was, unless the
+  wheel put it on the rows meanwhile. With Performance Insights off and
+  the range refused, Load analysis draws no top row (`8`/`9` still open
+  Telemetry); leaving Telemetry from its sub row puts focus on the top
+  row, since Load analysis has no sub row then.
   Opening another instance resets the panel to Load analysis (T27), with
   focus on its Top SQL tab again; a range change keeps the panel and
   the focus. The top row costs one line: at 80×24 the panel shows one row

@@ -938,3 +938,44 @@ func TestPIOffRefusedRangeDrawsNoDeadTopRow(t *testing.T) {
 		t.Errorf("key bar %q offers ↑, which does nothing here", bar)
 	}
 }
+
+// While the tab rows aren't live, nothing is drawn as if a tab row had
+// focus, wherever focus is stored: no › on either row, the table's ›
+// not dim, and the panel's (or the selected widget's) border in the
+// accent, as with focus on the rows (T29, D21).
+func TestNoTabRowLooksFocusedUntilTheRowsAreLive(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		ups       int
+		telemetry bool
+	}{{"sub", 0, false}, {"top", 1, false}, {"telemetry sub", 0, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, _ := openTabsFresh(t, aws.GroupHosts)
+			d.m.cfg.CloudWatch = telemetryFake()
+			if tc.telemetry {
+				d.key("8")
+				d.key("up")
+			}
+			for range tc.ups {
+				d.key("up")
+			}
+			d.m.view.keep = &kept{tab: aws.GroupHosts} // as while the dimensions are asked for (D21)
+			d.m.syncKeys()
+			v := d.view()
+			lines, _, top, boxTop, _ := panelRows(t, d)
+			if strings.HasPrefix(lines[top], "›") || strings.HasPrefix(lines[boxTop], "╭›") {
+				t.Errorf("a tab row marked as focused while it takes no keys: %q, %q", lines[top], lines[boxTop])
+			}
+			if !tc.telemetry && strings.Contains(v, d.m.st.dim.Render("›")) {
+				t.Errorf("the table's › dim while the tab rows take no keys")
+			}
+			accent, _, _ := strings.Cut(d.m.st.edgeOn.Render("x"), "x")
+			got := strings.Count(v, accent)
+			d.m.view.keep = nil
+			d.m.setFocus(focusRows)
+			if want := strings.Count(d.view(), accent); got != want {
+				t.Errorf("%d accented border lines, want %d as with focus on the rows: the panel's, and the selected widget's", got, want)
+			}
+		})
+	}
+}
