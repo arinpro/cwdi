@@ -54,7 +54,7 @@ func TestEventsQueryCoversTheChartAndTheCluster(t *testing.T) {
 		i.Cluster = cluster
 		f.Pages = [][]aws.Instance{{i}}
 		d := open(t, f)
-		d.key("m")
+		d.togglePanel()
 		q := f.LastEventsQuery()
 		if q.InstanceID != "db-1" || q.Cluster != cluster || !q.Start.Equal(d.m.view.asked.Start) || !q.End.Equal(d.m.view.asked.End) || !q.Now.Equal(testNow) {
 			t.Errorf("Events query %+v, want db-1, cluster %q, over the chart's range %+v, now %v (T10, T13)", q, cluster, d.m.view.asked, testNow)
@@ -338,7 +338,7 @@ func TestNewerFetchDropsAnOlderEventsAnswer(t *testing.T) {
 	d := open(t, f)
 	f.Block, f.BlockOnly = make(chan struct{}), map[string]bool{"Events": true}
 	defer close(f.Block)
-	d.send(press("m"))
+	d.send(press("8"))
 	waitFor(t, func() bool { return f.Calls("Events") == 1 })
 	d.send(press("r"))
 	waitFor(t, func() bool { return f.Cancelled() >= 1 })
@@ -397,21 +397,10 @@ func TestEventNotesNeverInErrorsOrNotices(t *testing.T) {
 
 func TestMReopensTheTabLeft(t *testing.T) {
 	d, _ := openEvents(t, 120, 40, func(*awstest.Fake) {})
-	d.key("m")
-	d.key("m")
+	d.togglePanel()
+	d.togglePanel()
 	if !telemetryOn(d) || !d.m.view.onEvents {
 		t.Errorf("m back to Telemetry, want the Events tab it was left on")
-	}
-}
-
-func TestNarrowEventsBarKeepsMOverTab(t *testing.T) {
-	d, _ := openEvents(t, 224, 40, func(*awstest.Fake) {})
-	for w := 224; w >= 80; w-- {
-		d.resize(w, 40)
-		bar := plain(lastLine(d.view()))
-		if !strings.Contains(bar, "m load analysis") && strings.Contains(bar, "tab tabs") {
-			t.Fatalf("at %d columns the Events bar %q dropped m, the way back, before tab", w, bar)
-		}
 	}
 }
 

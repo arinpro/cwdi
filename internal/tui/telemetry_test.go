@@ -37,7 +37,7 @@ func openTelemetry(t *testing.T) (*driver, *awstest.Fake) {
 	f := telemetryFake()
 	d := open(t, f)
 	d.resize(120, 40)
-	d.key("m")
+	d.togglePanel()
 	return d, f
 }
 
@@ -78,17 +78,17 @@ func wantCalls(t *testing.T, event string, got, want map[string]int) {
 // telemetryOn reports whether the view shows Telemetry's box.
 func telemetryOn(d *driver) bool { return strings.Contains(d.view(), "Metrics (19)") }
 
-func TestMOpensTelemetryAndBack(t *testing.T) {
+func TestTopRowOpensTelemetryAndBack(t *testing.T) {
 	d, _ := openTelemetry(t)
 	if v := d.view(); !telemetryOn(d) || strings.Contains(v, "load in AAS") {
-		t.Fatalf("after m, want Telemetry's Metrics (19) in place of Load analysis:\n%s", v)
+		t.Fatalf("after tab on the top row, want Telemetry's Metrics (19) in place of Load analysis:\n%s", v)
 	}
 	if !chartDrawn(d.view()) {
 		t.Errorf("the load chart left with Load analysis, want it kept (T1)")
 	}
-	d.key("m")
+	d.togglePanel()
 	if v := d.view(); telemetryOn(d) || !strings.Contains(v, "load in AAS") {
-		t.Errorf("after m again, want Load analysis back:\n%s", v)
+		t.Errorf("after tab on the top row again, want Load analysis back:\n%s", v)
 	}
 }
 
@@ -139,14 +139,14 @@ func TestTabCyclesTelemetrysTabsWithoutCalls(t *testing.T) {
 func TestNumberFromTelemetryReturnsToThatTab(t *testing.T) {
 	d, f := openTabs(t, aws.GroupUsers)
 	f.MetricsResult = telemetryFake().MetricsResult
-	d.key("m")
+	d.togglePanel()
 	before := calls(f)
 	d.key("1") // the open tab: back as m
 	if telemetryOn(d) || d.m.view.tab != aws.GroupSQL {
 		t.Fatalf("1 from Telemetry, want Load analysis at SQL")
 	}
 	wantCalls(t, "1 to the open tab, up to date", made(f, before), map[string]int{})
-	d.key("m")
+	d.togglePanel()
 	before = calls(f)
 	d.key("4") // users
 	if telemetryOn(d) || d.m.view.tab != aws.GroupUsers {
@@ -157,7 +157,7 @@ func TestNumberFromTelemetryReturnsToThatTab(t *testing.T) {
 
 func TestHiddenTabNumberDoesNothingInTelemetry(t *testing.T) {
 	d, f := openTabs(t) // SQL and waits only
-	d.key("m")
+	d.togglePanel()
 	before := calls(f)
 	d.key("4")
 	if !d.m.view.telemetry {
@@ -193,7 +193,7 @@ func TestEscOrderInTelemetry(t *testing.T) {
 	d.send(press("/"))
 	d.typeText("SEL")
 	d.send(press("enter"))
-	d.key("m")
+	d.togglePanel()
 	d.key("c")
 	d.key("esc")
 	if v := d.m.view; v.cursorOn || !v.telemetry {
@@ -211,7 +211,7 @@ func TestEscOffersBackInTelemetry(t *testing.T) {
 	d.send(press("/"))
 	d.typeText("SEL")
 	d.send(press("enter"))
-	d.key("m")
+	d.togglePanel()
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc back") {
 		t.Errorf("key bar %q in Telemetry with a filter kept, want esc back: esc doesn't clear it there", bar)
 	}
@@ -282,7 +282,7 @@ func TestAnotherInstanceOpensOnLoadAnalysis(t *testing.T) {
 	second.ID, second.ResourceID = "db-2", "db-RES2"
 	f.Pages = [][]aws.Instance{{viewInst(), second}}
 	d := open(t, f)
-	d.key("m")
+	d.togglePanel()
 	d.key("down")
 	before := calls(f)
 	openSecond(d)
@@ -297,14 +297,8 @@ func TestAnotherInstanceOpensOnLoadAnalysis(t *testing.T) {
 func TestKeyBarOffersTelemetryKeys(t *testing.T) {
 	d := open(t, telemetryFake())
 	d.resize(224, 40)
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "m telemetry") {
-		t.Errorf("Load analysis key bar %q, want m telemetry", bar)
-	}
-	d.key("m")
+	d.togglePanel()
 	bar := plain(lastLine(d.view()))
-	if !strings.Contains(bar, "m load analysis") {
-		t.Errorf("Telemetry key bar %q, want m load analysis", bar)
-	}
 	for _, gone := range []string{"/ filter", "s/S sort", "space scope"} {
 		if strings.Contains(bar, gone) {
 			t.Errorf("Telemetry key bar %q offers %q, which does nothing there", bar, gone)
@@ -318,27 +312,11 @@ func TestKeyBarOffersTelemetryKeys(t *testing.T) {
 	}
 }
 
-func TestNarrowKeyBarDropsMAfterScope(t *testing.T) {
-	d, _ := openSlices(t, aws.GroupUsers)
-	for w := 224; w > 150; w-- {
-		d.resize(w, 40)
-		bar := plain(lastLine(d.view()))
-		if strings.Contains(bar, "m telemetry") {
-			continue
-		}
-		if strings.Contains(bar, "space scope") || !strings.Contains(bar, "tab tabs") {
-			t.Errorf("at %d columns the bar %q lost m before space, or with tab (ADR 0020)", w, bar)
-		}
-		return
-	}
-	t.Errorf("m telemetry never dropped")
-}
-
 func TestHelpNamesTelemetryKeys(t *testing.T) {
 	d := open(t, telemetryFake())
 	d.key("?")
-	if v := plain(d.view()); !regexp.MustCompile(`m +telemetry`).MatchString(v) || !regexp.MustCompile(`8/9 +metrics/events`).MatchString(v) {
-		t.Errorf("? help, want m, and 8 and 9 (ADR 0020):\n%s", v)
+	if v := plain(d.view()); !regexp.MustCompile(`8/9 +metrics/events`).MatchString(v) {
+		t.Errorf("? help, want 8 and 9 (ADR 0020):\n%s", v)
 	}
 }
 
@@ -359,7 +337,7 @@ func TestFirstOpenOfTelemetryCalls(t *testing.T) {
 	f := telemetryFake()
 	d := open(t, f)
 	before := calls(f)
-	d.key("m")
+	d.togglePanel()
 	wantCalls(t, "the first m", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 	q := f.LastMetricsQuery()
 	if q.InstanceID != "db-1" || !q.Start.Equal(d.m.view.asked.Start) || !q.End.Equal(d.m.view.asked.End) {
@@ -381,7 +359,7 @@ func TestFirstOpenOfTelemetryCalls(t *testing.T) {
 func TestReopenUpToDateMakesNoCalls(t *testing.T) {
 	d, f := openTelemetry(t)
 	before := calls(f)
-	d.key("m")
+	d.togglePanel()
 	wantCalls(t, "back, up to date", made(f, before), map[string]int{})
 	d.key("8")
 	wantCalls(t, "8 to Telemetry, up to date", made(f, before), map[string]int{})
@@ -393,21 +371,21 @@ func TestRefreshOnTelemetryLeavesTopForLater(t *testing.T) {
 	d.key("r")
 	wantCalls(t, "r on Telemetry", made(f, before), map[string]int{"Load": 1, "Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 	before = calls(f)
-	d.key("m")
+	d.togglePanel()
 	wantCalls(t, "back, out of date", made(f, before), map[string]int{"Top": 1})
 	before = calls(f)
-	d.key("m")
+	d.togglePanel()
 	wantCalls(t, "m again, up to date", made(f, before), map[string]int{})
 }
 
 func TestRefreshHiddenMarksTelemetryOutOfDate(t *testing.T) {
 	d, f := openTelemetry(t)
-	d.key("m")
+	d.togglePanel()
 	before := calls(f)
 	d.key("r")
 	wantCalls(t, "r on Load analysis", made(f, before), map[string]int{"Load": 1, "Top": 1})
 	before = calls(f)
-	d.key("m")
+	d.togglePanel()
 	wantCalls(t, "m, out of date", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 }
 
@@ -417,23 +395,23 @@ func TestBackOutOfDateRefetchesAnExpandedDigest(t *testing.T) {
 	if d.m.view.open == nil {
 		t.Fatal("+ didn't expand the digest")
 	}
-	d.key("m")
+	d.togglePanel()
 	d.key("r")
 	before := calls(f)
-	d.key("m")
+	d.togglePanel()
 	wantCalls(t, "back, out of date, a digest expanded", made(f, before), map[string]int{"Top": 1, "Statements": 1})
 }
 
 func TestNumberToAnotherTabAfterRefreshMakesOneCall(t *testing.T) {
 	d, f := openTabs(t, aws.GroupUsers)
-	d.key("m")
+	d.togglePanel()
 	d.key("r")
 	before := calls(f)
 	d.key("4")
 	wantCalls(t, "4 after r on Telemetry", made(f, before), map[string]int{"Top": 1})
 	before = calls(f)
-	d.key("m")
-	d.key("m")
+	d.togglePanel()
+	d.togglePanel()
 	wantCalls(t, "m twice after the tab change", made(f, before), map[string]int{})
 }
 
@@ -451,7 +429,7 @@ func TestRangeChangeOnTelemetry(t *testing.T) {
 func TestAutoTickOnTelemetry(t *testing.T) {
 	f := telemetryFake()
 	d := openConfig(t, f, func(c *Config) { c.Refresh = time.Minute })
-	d.key("m")
+	d.togglePanel()
 	before := calls(f)
 	tickDue(d)
 	d.settleAll()
@@ -464,7 +442,7 @@ func TestAutoTickOnAbsoluteRangeMakesNoTelemetryCall(t *testing.T) {
 		c.Range = timerange.Fixed(testNow.Add(-2*time.Hour), testNow.Add(-time.Hour))
 		c.Refresh = time.Minute
 	})
-	d.key("m")
+	d.togglePanel()
 	before := calls(f)
 	tickDue(d)
 	wantCalls(t, "a tick on an absolute range", made(f, before), map[string]int{})
@@ -516,7 +494,7 @@ func TestGridUsesExpandedVolumes(t *testing.T) {
 	f.CountersResult.Series["os.diskIO.nvme1n1.readIOsPS.avg"] = pts(5, 6, 7)
 	d := open(t, f)
 	d.resize(120, 40)
-	d.key("m")
+	d.togglePanel()
 	var got []string
 	for _, w := range f.LastCountersQuery().Widgets {
 		for _, s := range w.Series {
@@ -621,7 +599,7 @@ func heldTelemetry(t *testing.T) (d *driver, f *awstest.Fake, release func()) {
 	f.Block = make(chan struct{})
 	release = sync.OnceFunc(func() { close(f.Block) })
 	t.Cleanup(release)
-	d.send(press("m"))
+	d.send(press("8"))
 	waitFor(t, func() bool { return f.Calls("Metrics") == 1 && f.Calls("CounterList") == 1 })
 	return d, f, release
 }
@@ -658,7 +636,7 @@ func TestTickWhileTelemetryFetchesOnlyTicks(t *testing.T) {
 		f := telemetryFake()
 		d := openConfig(t, f, func(c *Config) { c.Refresh = time.Minute })
 		f.Block, f.BlockOnly = make(chan struct{}), map[string]bool{held: true}
-		d.send(press("m"))
+		d.send(press("8"))
 		waitFor(t, func() bool { return f.Calls(held) == 1 })
 		d.quiet() // the other fetch answers
 		loads := f.Calls("Load")
@@ -683,12 +661,12 @@ func TestRangeChangeDropsTheOldRangesMetrics(t *testing.T) {
 
 func TestSliceInTelemetryLeavesTopForLater(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
-	d.key("m")
+	d.togglePanel()
 	before := calls(f)
 	d.key("b")
 	wantCalls(t, "b on Telemetry", made(f, before), map[string]int{"Load": 1})
 	before = calls(f)
-	d.key("m")
+	d.togglePanel()
 	wantCalls(t, "back after b", made(f, before), map[string]int{"Top": 1})
 }
 
@@ -714,7 +692,7 @@ func TestFreshnessDatesWhatTelemetryShows(t *testing.T) {
 		t.Errorf("key bar %q after r on Telemetry, want ● 0s ago: the hidden table's age isn't on screen", bar)
 	}
 	d.clockAt(50 * time.Second)
-	d.key("m") // back: the table catches up, so the oldest is the chart's
+	d.togglePanel() // back: the table catches up, so the oldest is the chart's
 	d.send(clockMsg{})
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "● 30s ago") {
 		t.Errorf("key bar %q back on Load analysis, want ● 30s ago", bar)
@@ -729,7 +707,7 @@ func TestWidgetAxisOnThePeriodBoundaries(t *testing.T) {
 	f.CountersResult.Series["os.cpuUtilization.user.avg"] = append(pts(10, 20), aws.Point{Time: newest, Value: 42})
 	d := openConfig(t, f, func(c *Config) { c.Now = func() time.Time { return testNow.Add(7 * time.Second) } })
 	d.resize(120, 40)
-	d.key("m")
+	d.togglePanel()
 	d.key("c") // the chart's cursor on its newest bar
 	cpu := d.m.widgetSpecs(d.m.widgets())[0]
 	k := slices.IndexFunc(cpu.Series, func(s widgetSeries) bool { return s.Label == "os.cpuUtilization.user" })
@@ -877,22 +855,8 @@ func TestFullSizeBarKeepsTheCursorKey(t *testing.T) {
 	}
 }
 
-func TestNarrowTelemetryBarDropsMBeforeC(t *testing.T) {
+func TestTelemetryBarKeepsCAt120(t *testing.T) {
 	d, _ := openTelemetry(t)
-	sawC := false
-	for w := 224; w >= 80; w-- {
-		d.resize(w, 40)
-		bar := plain(lastLine(d.view()))
-		hasC, hasM := strings.Contains(bar, "c cursor"), strings.Contains(bar, "m load analysis")
-		sawC = sawC || hasC
-		if hasM && !hasC {
-			t.Fatalf("at %d columns the grid's bar %q keeps m but dropped c, want m dropped first", w, bar)
-		}
-	}
-	if !sawC {
-		t.Error("the grid's bar never showed c cursor")
-	}
-	d.resize(120, 40)
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") {
 		t.Errorf("120-column grid bar %q lacks c cursor: nothing else there says how to show the cursor", bar)
 	}
@@ -900,7 +864,7 @@ func TestNarrowTelemetryBarDropsMBeforeC(t *testing.T) {
 
 func TestGridBarWithoutLoad(t *testing.T) {
 	d, _ := openPIOff(t, func(*Config) {})
-	d.key("m")
+	d.togglePanel()
 	d.resize(224, 40)
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↑↓←→ move") || strings.Contains(bar, "c cursor") || strings.Contains(bar, "←→ cursor") {
 		t.Errorf("PI-off grid bar %q, want ↑↓←→ move (they move charts) and no cursor key", bar)

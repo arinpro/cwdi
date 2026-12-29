@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -393,5 +394,90 @@ func TestNoAccentBorderWithFocusOnATabRow(t *testing.T) {
 	accent, _, _ := strings.Cut(d.m.st.edgeOn.Render("x"), "x")
 	if strings.Contains(d.view(), accent) {
 		t.Errorf("focus on the sub row, but a border (the panel's or the selected widget's) still takes the accent (T29)")
+	}
+}
+
+func TestKeyBarOnTabRowsSaysWhereKeysGo(t *testing.T) {
+	d, _ := openTabs(t, aws.GroupHosts)
+	d.m.cfg.CloudWatch = telemetryFake()
+	for _, step := range []struct {
+		key        string
+		want, gone []string
+	}{
+		{"up", []string{"↑ top tabs", "↓ rows", "tab waits", "esc back", "q quit"}, []string{"enter", "/ filter"}},
+		{"up", []string{"↓ sub-tabs", "tab Telemetry", "esc back"}, []string{"↑ "}},
+		{"tab", []string{"↓ sub-tabs", "tab Load analysis"}, nil},
+		{"down", []string{"↑ top tabs", "↓ rows", "tab Events"}, nil},
+		{"esc", []string{"↑↓←→ move"}, []string{"top tabs", "tab Events"}},
+		{"resize", []string{"tab tabs"}, []string{"tab Events"}}, // wide enough to show tab
+	} {
+		if step.key == "resize" {
+			d.resize(224, 40)
+		} else {
+			d.key(step.key)
+		}
+		bar := plain(lastLine(d.view()))
+		for _, w := range step.want {
+			if !strings.Contains(bar, w) {
+				t.Errorf("after %s (focus %v), bar %q lacks %q (T29)", step.key, d.m.view.focus, bar, w)
+			}
+		}
+		for _, g := range step.gone {
+			if strings.Contains(bar, g) {
+				t.Errorf("after %s (focus %v), bar %q offers %q", step.key, d.m.view.focus, bar, g)
+			}
+		}
+	}
+}
+
+func TestTabRowBarDropsTabLast(t *testing.T) {
+	d, _ := openTabs(t)
+	d.key("up")
+	d.key("up")
+	for room := 80; room > 10; room-- {
+		bar := plain(d.m.shortKeys(room))
+		if strings.Contains(bar, "tab Telemetry") {
+			continue
+		}
+		for _, other := range []string{"esc back", "↓ sub-tabs"} {
+			if strings.Contains(bar, other) {
+				t.Errorf("in %d cells the bar %q dropped tab before %q; want tab last (T29)", room, bar, other)
+			}
+		}
+	}
+	if bar := plain(d.m.shortKeys(80)); !strings.Contains(bar, "tab Telemetry") || !strings.Contains(bar, "esc back") {
+		t.Errorf("at 80 cells the top row's bar %q, want all its keys", bar)
+	}
+}
+
+// mItem finds an m key in a key bar or the ? help.
+var mItem = regexp.MustCompile(`(^|\s)m +(telemetry|load analysis|hide telemetry)`)
+
+func TestThereIsNoMKey(t *testing.T) {
+	d, f := openTabs(t, aws.GroupHosts)
+	d.resize(224, 40)
+	before := calls(f)
+	d.key("m")
+	if d.m.view.telemetry {
+		t.Errorf("m opened Telemetry; there is no m key (ADR 0021)")
+	}
+	wantCalls(t, "m", made(f, before), map[string]int{})
+	if bar := plain(lastLine(d.view())); mItem.MatchString(bar) {
+		t.Errorf("key bar %q offers m", bar)
+	}
+	d.key("?")
+	if v := plain(d.view()); mItem.MatchString(v) {
+		t.Errorf("? help offers m:\n%s", v)
+	}
+}
+
+func TestPIOffBarOffersTheTabRows(t *testing.T) {
+	d, _ := openPIOff(t, func(*Config) {})
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↑ tabs") || strings.Contains(bar, "↓") {
+		t.Errorf("PI-off Load analysis bar %q, want ↑ tabs and no ↓ (T29, AC21)", bar)
+	}
+	d.key("up")
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↓ rows") || !strings.Contains(bar, "tab Telemetry") {
+		t.Errorf("PI-off top row bar %q, want ↓ rows and tab Telemetry", bar)
 	}
 }

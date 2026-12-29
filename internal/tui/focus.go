@@ -193,3 +193,47 @@ func (m *Model) rowMark() string {
 	}
 	return "›"
 }
+
+// syncTabRowKeys names in the key bar where ↑, ↓ and tab go from a
+// focused tab row (T29): the bar shows only those, esc, ? and q. With
+// Performance Insights off, Load analysis's rows are none, so ↑ there
+// names the tab rows it reaches.
+func (m *Model) syncTabRowKeys(onView, piOff bool) {
+	v := &m.view
+	k := &m.keys
+	k.tabRow = onView && v.focus != focusRows
+	k.Down.SetHelp("", "")
+	k.Tab.SetHelp("tab", "tabs")
+	if piOff && !v.telemetry && v.focus == focusRows {
+		k.Up.SetHelp("↑", "tabs")
+	}
+	if !k.tabRow {
+		return
+	}
+	k.Up.SetHelp("", "")
+	if v.focus == focusSub {
+		k.Up.SetHelp("↑", "top tabs")
+	}
+	k.Down.SetHelp("↓", "rows")
+	if v.focus == focusTop && m.hasSub() {
+		k.Down.SetHelp("↓", "sub-tabs")
+	}
+	k.Tab.SetHelp("tab", m.nextTabName())
+	k.Return.SetHelp("esc", "back")
+}
+
+// nextTabName is the tab that tab opens from the focused tab row.
+func (m *Model) nextTabName() string {
+	v := &m.view
+	switch {
+	case v.focus == focusTop && v.telemetry:
+		return "Load analysis"
+	case v.focus == focusTop:
+		return "Telemetry"
+	case v.telemetry && v.onEvents:
+		return "Metrics"
+	case v.telemetry:
+		return "Events"
+	}
+	return tabInfos[m.nextTab(1)].name
+}

@@ -43,7 +43,7 @@ func openTelemetryWith(t *testing.T, set func(*awstest.Fake)) (*driver, *awstest
 	set(f)
 	d := open(t, f)
 	d.resize(120, 40)
-	d.key("m")
+	d.togglePanel()
 	return d, f
 }
 
@@ -212,14 +212,14 @@ func openPIOff(t *testing.T, change func(*Config)) (*driver, *awstest.Fake) {
 
 func TestPIOffOffersTelemetry(t *testing.T) {
 	d, _ := openPIOff(t, func(*Config) {})
-	if v := plain(d.view()); !strings.Contains(v, "m telemetry") || telemetryOn(d) {
-		t.Fatalf("PI-off view, want m offered and Telemetry not yet open (T17):\n%s", v)
+	if v := plain(d.view()); !strings.Contains(v, "↑ tabs") || telemetryOn(d) {
+		t.Fatalf("PI-off view, want ↑ to the tab rows offered and Telemetry not yet open (T17, T29):\n%s", v)
 	}
-	d.key("m")
+	d.togglePanel()
 	if v := d.view(); !telemetryOn(d) || !strings.Contains(v, piOffText) {
-		t.Errorf("after m, want Telemetry under the PI-off note:\n%s", v)
+		t.Errorf("after tab on the top row, want Telemetry under the PI-off note:\n%s", v)
 	}
-	for _, offer := range []string{"m hide telemetry", "r/a refresh/auto", "t range", "0s ago"} {
+	for _, offer := range []string{"r/a refresh/auto", "t range", "0s ago"} {
 		if v := plain(d.view()); !strings.Contains(v, offer) {
 			t.Errorf("PI-off Telemetry's key bar lacks %q:\n%s", offer, v)
 		}
@@ -232,7 +232,7 @@ func TestPIOffOffersTelemetry(t *testing.T) {
 	if v := plain(d.view()); !strings.Contains(v, "auto refresh every") {
 		t.Errorf("a on PI-off Telemetry didn't turn auto refresh on:\n%s", v)
 	}
-	d.key("m")
+	d.togglePanel()
 	d.key("8")
 	if !telemetryOn(d) {
 		t.Error("8 didn't open Telemetry on a PI-off view")
@@ -242,7 +242,7 @@ func TestPIOffOffersTelemetry(t *testing.T) {
 func TestPIOffTelemetryFetchesCloudWatchAndEvents(t *testing.T) {
 	d, f := openPIOff(t, func(c *Config) { c.Refresh = time.Minute })
 	before := calls(f)
-	d.key("m")
+	d.togglePanel()
 	wantCalls(t, "m on a PI-off view", made(f, before), map[string]int{"Metrics": 1, "Events": 1})
 	if d.m.view.nextAt.IsZero() {
 		t.Error("no auto-refresh scheduled with --refresh, want Telemetry's ticks (T14)")
@@ -260,23 +260,23 @@ func TestPIOffTelemetryFetchesCloudWatchAndEvents(t *testing.T) {
 		wantCalls(t, tc.event+" on PI-off Telemetry", made(f, before), map[string]int{"Metrics": 1, "Events": 1})
 	}
 	before = calls(f)
-	d.key("m")
-	d.key("m")
+	d.togglePanel()
+	d.togglePanel()
 	wantCalls(t, "hiding and reopening up to date", made(f, before), map[string]int{})
 	before = calls(f)
-	d.key("m")
+	d.togglePanel()
 	tickDue(d)
 	d.settleAll()
 	d.key("r")
 	wantCalls(t, "a tick and r with Telemetry hidden", made(f, before), map[string]int{})
 	before = calls(f)
-	d.key("m")
+	d.togglePanel()
 	wantCalls(t, "reopening after a hidden tick", made(f, before), map[string]int{"Metrics": 1, "Events": 1})
 	// Each reopening starts a chain of ticks and voids the last: a tick
 	// of an older chain makes no call.
 	old := d.m.view.gen
-	d.key("m")
-	d.key("m")
+	d.togglePanel()
+	d.togglePanel()
 	before = calls(f)
 	d.send(refreshTickMsg{gen: old})
 	d.settleAll()
@@ -285,7 +285,7 @@ func TestPIOffTelemetryFetchesCloudWatchAndEvents(t *testing.T) {
 
 func TestPIOffTelemetryRangePickerAndRefusal(t *testing.T) {
 	d, f := openPIOff(t, func(*Config) {})
-	d.key("m")
+	d.togglePanel()
 	d.key("t")
 	if d.m.view.picker == nil || !strings.Contains(plain(d.view()), "Relative") {
 		t.Fatalf("t on PI-off Telemetry, want the range picker drawn:\n%s", plain(d.view()))
@@ -303,7 +303,7 @@ func TestPIOffTelemetryRangePickerAndRefusal(t *testing.T) {
 
 func TestPIOffSeriesSayPIOff(t *testing.T) {
 	d, _ := openPIOff(t, func(*Config) {})
-	d.key("m")
+	d.togglePanel()
 	for _, title := range []string{"CPU Utilization", "EBS IO read operations by volume"} {
 		if got := specFor(t, d, title).Note; got != piOffNote {
 			t.Errorf("%s says %q, want %q (T17)", title, got, piOffNote)
@@ -316,7 +316,7 @@ func TestPIOffSeriesSayPIOff(t *testing.T) {
 
 func TestPIOffTelemetryKeysOff(t *testing.T) {
 	d, f := openPIOff(t, func(*Config) {})
-	d.key("m")
+	d.togglePanel()
 	before, view := calls(f), d.view()
 	for _, k := range []string{"w", "W", "1", "2", "space", "s", "/", "+", "y", "g", "G"} {
 		d.key(k)
@@ -346,7 +346,7 @@ func TestPIOffTelemetryKeysOff(t *testing.T) {
 
 func TestPIOffBackToNote(t *testing.T) {
 	d, _ := openPIOff(t, func(*Config) {})
-	d.key("m")
+	d.togglePanel()
 	d.key("esc")
 	if v := d.view(); telemetryOn(d) || !strings.Contains(v, piOffText) {
 		t.Fatalf("esc from PI-off Telemetry, want the note alone:\n%s", v)
@@ -450,7 +450,7 @@ func TestRejectedBatchKeepsIdleAnsweredSeries(t *testing.T) {
 
 func TestCloudWatchDeniedKeyBarClaimsNoKeptData(t *testing.T) {
 	d, f := openPIOff(t, func(*Config) {})
-	d.key("m")
+	d.togglePanel()
 	f.Errs = map[string]error{"Metrics": deniedCW}
 	d.key("r")
 	if bar := line(d.view(), "quit"); strings.Contains(plain(bar), "old") {

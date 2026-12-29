@@ -38,15 +38,17 @@ type keyMap struct {
 	// Expand opens the highlighted digest into its statements (+), or
 	// closes it (-) (D13).
 	Expand key.Binding
-	// Telemetry switches the panel under the chart between Load analysis
-	// and Telemetry, and PanelTab opens Telemetry's tabs by number: 8
-	// Metrics, 9 Events (R3 spec T1, ADR 0020). PanelTab shows only in
-	// the ? help, as TabNum does.
-	Telemetry, PanelTab key.Binding
+	// PanelTab opens Telemetry's tabs by number: 8 Metrics, 9 Events (R3
+	// spec T1, ADR 0020). It shows only in the ? help, as TabNum does;
+	// the top tab row switches the panels (ADR 0021).
+	PanelTab key.Binding
 	// Cursor shows the chart's cursor on its newest bar, or hides it. On
 	// Telemetry's Metrics grid ←→ move between widgets until it's on
 	// (R3 spec T4); elsewhere they show and move it too, as since v0.1.0.
 	Cursor key.Binding
+	// tabRow says focus is on one of the panel's tab rows, where the bar
+	// shows only how to move between rows and where tab goes (T29).
+	tabRow bool
 }
 
 func newKeyMap() keyMap {
@@ -81,7 +83,6 @@ func newKeyMap() keyMap {
 		SliceBack: key.NewBinding(key.WithKeys("B"), key.WithDisabled()),
 		Scope:     key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "scope"), key.WithDisabled()),
 		Expand:    key.NewBinding(key.WithKeys("+", "-"), key.WithHelp("+/-", "expand"), key.WithDisabled()),
-		Telemetry: key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "telemetry"), key.WithDisabled()),
 		PanelTab:  key.NewBinding(key.WithKeys("8", "9"), key.WithHelp("8/9", "metrics/events"), key.WithDisabled()),
 		Cursor:    key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "cursor"), key.WithDisabled()),
 	}
@@ -92,8 +93,11 @@ func newKeyMap() keyMap {
 // too, as Top's names Bottom and PageUp's PageDown; g and G show only in
 // the ? help.
 func (k keyMap) ShortHelp() []key.Binding {
+	if k.tabRow {
+		return []key.Binding{k.Up, k.Down, k.Tab, k.Return, k.Help, k.Quit}
+	}
 	return []key.Binding{
-		k.Up, k.Open, k.Left, k.Cursor, k.Wait, k.Sort, k.Filter, k.Tab, k.Telemetry, k.Slice, k.Scope, k.Expand, k.Window, k.Zone, k.Copy,
+		k.Up, k.Open, k.Left, k.Cursor, k.Wait, k.Sort, k.Filter, k.Tab, k.Slice, k.Scope, k.Expand, k.Window, k.Zone, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
@@ -103,12 +107,16 @@ func (k keyMap) ShortHelp() []key.Binding {
 // R2's tab goes first, so any terminal shows the v0.1.0 keys it showed
 // before (spec D20); the tab bar over the panel shows the tabs anyway.
 // In Telemetry, enter (a widget full size, or to an event) and tab go
-// before m, the way back (R3 spec T1, T6): the tab bar shows its tabs.
-// The cursor's key (c, or ←→ where they have no item of their own) goes
-// late, where ←→ always did.
+// early (R3 spec T1, T6): the tab rows show its tabs. The cursor's key
+// (c, or ←→ where they have no item of their own) goes late, where ←→
+// always did. On a tab row, tab, which says where it goes, goes last
+// (T29).
 func (k keyMap) narrowDrops(telemetry bool) []key.Binding {
-	if telemetry {
-		return []key.Binding{k.Expand, k.Scope, k.Open, k.Tab, k.Telemetry, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Cursor, k.Sort, k.Filter, k.Window, k.Up}
+	switch {
+	case k.tabRow:
+		return []key.Binding{k.Return, k.Up, k.Down, k.Tab}
+	case telemetry:
+		return []key.Binding{k.Expand, k.Scope, k.Open, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Cursor, k.Sort, k.Filter, k.Window, k.Up}
 	}
-	return []key.Binding{k.Expand, k.Scope, k.Telemetry, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Cursor, k.Sort, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Expand, k.Scope, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Cursor, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }

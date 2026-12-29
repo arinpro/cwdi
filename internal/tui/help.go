@@ -32,7 +32,7 @@ func (m *Model) helpGroups() []helpGroup {
 	all := []helpGroup{
 		{"Move", []key.Binding{k.Up, k.Top, k.PageUp, k.Open, k.Expand, k.Return, k.Back}},
 		{"Find", []key.Binding{k.Sort, k.Filter}},
-		{"Tabs", []key.Binding{k.Tab, k.TabNum, k.Telemetry, k.PanelTab}},
+		{"Tabs", []key.Binding{k.Tab, k.TabNum, k.PanelTab}},
 		{"Chart", []key.Binding{k.Left, k.Cursor, k.Wait, k.Slice, k.Scope}},
 		{"Statement", []key.Binding{k.Copy}},
 		{"Time", []key.Binding{k.Window, k.Zone, k.Refresh}},

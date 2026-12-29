@@ -451,13 +451,8 @@ func (m *Model) syncKeys() {
 	// Telemetry keeps the chart's keys and the tab numbers, which go back
 	// to Load analysis; the table's keys reach nothing there, so they
 	// aren't offered (R3 spec T1, ADR 0020); tab cycles its own two.
-	set(live || piOff, &m.keys.Telemetry, &m.keys.PanelTab)
-	m.keys.Telemetry.SetHelp("m", "telemetry")
-	if piOffTel {
-		m.keys.Telemetry.SetHelp("m", "hide telemetry") // back to the note alone
-	}
+	set(live || piOff, &m.keys.PanelTab)
 	if tel := live && m.view.telemetry; tel {
-		m.keys.Telemetry.SetHelp("m", "load analysis")
 		set(false, &m.keys.Top, &m.keys.Bottom, &m.keys.Open, &m.keys.Filter, &m.keys.Sort, &m.keys.SortBack,
 			&m.keys.Scope, &m.keys.Expand)
 	}
@@ -508,6 +503,7 @@ func (m *Model) syncKeys() {
 	if live || piOffTel {
 		m.keys.Refresh.SetHelp("r/a", "refresh/auto")
 	}
+	m.syncTabRowKeys(onView, piOff)
 }
 
 // profileName is how the UI names the profile: "default (SDK)" without

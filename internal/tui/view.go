@@ -51,8 +51,6 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	switch {
-	case key.Matches(msg, m.keys.Telemetry):
-		return m.switchPanel(!m.view.telemetry)
 	case key.Matches(msg, m.keys.PanelTab):
 		return m.openTelemetryTab(msg.Code == '9') // 8 Metrics, 9 Events
 	case key.Matches(msg, m.keys.Return) && m.view.cursorOn:
