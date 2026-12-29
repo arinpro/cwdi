@@ -416,8 +416,11 @@ func (m *Model) syncKeys() {
 		m.keys.Return.SetHelp("esc", "unscope")
 	}
 	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
-	if piOffTel {
-		set(true, &m.keys.Up, &m.keys.Down) // between widgets
+	if piOff {
+		// Between widgets, and up to the top row, the panels' switch;
+		// ↓ only where it has somewhere to go (T29, AC21).
+		set(true, &m.keys.Up)
+		set(piOffTel || m.view.focus != focusRows, &m.keys.Down)
 	}
 	// In the SQL detail the arrows scroll the statement, offered only
 	// when it's taller than the pane; elsewhere they move a cursor.
@@ -431,6 +434,9 @@ func (m *Model) syncKeys() {
 	// enter opens a statement's detail: only the SQL tab has one.
 	set(onList || (live && m.view.tab == aws.GroupSQL), &m.keys.Open)
 	set(live, &m.keys.Tab, &m.keys.TabBack, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
+	// tab cycles a focused tab row's tabs; with PI off Load analysis has
+	// none of its own, so only there (T29).
+	set(live || (piOff && m.view.focus != focusRows), &m.keys.Tab, &m.keys.TabBack)
 	l, ok := m.lineAt()
 	set(live && ok && scopable(l), &m.keys.Scope)
 	set(live && ok && (expandable(&m.view, l) || collapsible(&m.view, l)), &m.keys.Expand)

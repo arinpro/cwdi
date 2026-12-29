@@ -220,9 +220,10 @@ func TestEscOffersBackInTelemetry(t *testing.T) {
 func TestUpDownMoveWidgetARow(t *testing.T) {
 	d, _ := openTelemetry(t) // 120 columns: 3 across
 	d.key("up")
-	if w := d.m.view.widget; w != 0 {
-		t.Errorf("up on the first row, widget %d, want 0", w)
+	if w := d.m.view.widget; w != 0 || d.m.view.focus != focusSub {
+		t.Errorf("up on the first row, widget %d focus %v, want 0, focus on the sub row (T29)", w, d.m.view.focus)
 	}
+	d.key("down")
 	d.key("right")
 	d.key("down")
 	d.key("j")

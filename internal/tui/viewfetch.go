@@ -110,6 +110,9 @@ type viewState struct {
 	// telemetry says Telemetry is the panel under the chart, not Load
 	// analysis (R3 spec T1).
 	telemetry bool
+	// focus is where ↑↓ and tab act: the panel's rows or one of its two
+	// tab rows (R3 spec T29, ADR 0021).
+	focus focusLevel
 	// cw and pi are Metrics' CloudWatch and Performance Insights data,
 	// fetched independently (T20) over metrics.bounds, as the Events
 	// tab's ev is. telAsked says Telemetry has been fetched at all (T2),
@@ -600,6 +603,7 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	// The old range's data would be wrong under the new header, even
 	// marked stale, so the panels start empty.
 	m.cancelPanels()
+	m.view.focus = focusRows // the panel stays; focus goes to its rows (T29)
 	m.view.load = panel[aws.Load]{id: noFetch}
 	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
 	m.view.top = panel[aws.Top]{id: noFetch}

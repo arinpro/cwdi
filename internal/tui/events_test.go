@@ -223,7 +223,7 @@ func TestUpDownMoveBetweenEvents(t *testing.T) {
 	for _, step := range []struct {
 		key  string
 		want int
-	}{{"up", 0}, {"down", 1}, {"down", 1}, {"up", 0}} {
+	}{{"down", 1}, {"down", 1}, {"up", 0}} {
 		d.key(step.key)
 		if d.m.view.event != step.want {
 			t.Fatalf("after %s, event %d selected, want %d (T1)", step.key, d.m.view.event, step.want)

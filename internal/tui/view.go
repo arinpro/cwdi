@@ -42,6 +42,9 @@ const (
 
 // viewKey handles a key on the instance screen.
 func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
+	if cmd, ok := m.focusKey(msg); ok {
+		return cmd
+	}
 	if m.view.telemetry {
 		if cmd, ok := m.telemetryKey(msg); ok {
 			return cmd
