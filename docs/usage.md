@@ -84,9 +84,12 @@ old`). For three seconds after a copy, a range change, `z` or `a`, it
 confirms what happened instead.
 
 The mouse works too: the wheel moves through rows or scrolls the detail,
-a click selects a row, and a click on the selected row opens it. A box
-with more rows than it shows, such as a long top SQL, list or statement,
-has a scrollbar in its right border. To select text on screen while cwdi
+a click selects a row, and a click on the selected row opens it. In
+Telemetry, a click selects a chart or an event, and a click on the
+selected one opens the chart full size or moves the cursor to the
+event, as `Enter` does. A box with more rows than it shows, such as a
+long top SQL, list, statement or Telemetry's charts, has a scrollbar in
+its right border. To select text on screen while cwdi
 has the mouse, hold `Shift` (`Option` in iTerm2 and Terminal.app).
 
 ## The header
@@ -202,15 +205,18 @@ tab. The breadcrumb names the tab and the row the cursor is on.
 `m` puts Telemetry under the chart in place of the tabs, and `m` again
 brings the tabs back, with their filter and scope as they were; `8`
 opens it on its Metrics tab and `9` on its Events tab, and `tab` or
-`shift+tab` switch between the two; `m` reopens the one you left.
-Its Metrics tab draws the console's default metric charts for the
-instance's engine, in the console's order, as many across as fit
-at 36 columns each: Performance Insights counters, and CloudWatch
-metrics, whose titles end in `cw`. Every chart covers the load chart's
-range, so the chart's cursor stands at the same time in each. `↑↓`
-select a chart and scroll to it; `←→` and `w` `W` still act on the load
-chart, and the tabs' keys do nothing until you go back. `Esc` hides the
-cursor, then goes back to the tabs; `1`–`7` go back at that tab.
+`shift+tab` switch between the two; `m` reopens the one you left. Its
+Metrics tab draws the console's default metric charts for the instance's
+engine, in the console's order, as many across as fit at 36 columns
+each: Performance Insights counters, and CloudWatch metrics, whose
+titles end in `cw`. Every chart covers the load chart's range, so the
+chart's cursor stands at the same time in each. The charts fill the
+panel in rows, the last cut off at its border, with a scrollbar when
+they don't all fit; the load chart keeps its size. `↑↓` select a chart
+and scroll to it, its row always whole; `←→` and `w` `W` still act on
+the load chart, and the tabs' keys do nothing until you go back. `Esc`
+hides the cursor, then goes back to the tabs; `1`–`7` go back at that
+tab.
 
 `Enter` opens the selected chart full size, across the panel. Under
 its title each series has a line with its value at the cursor and the

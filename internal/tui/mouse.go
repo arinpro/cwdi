@@ -47,6 +47,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			if m.chartClick(msg.X, msg.Y) {
 				return nil
 			}
+			if m.screen == screenInstance && m.view.telemetry {
+				// Never click: Load analysis's table is hidden (T30).
+				return m.telemetryClick(msg.X, msg.Y)
+			}
 			return m.click(msg.Y)
 		}
 	}
@@ -107,5 +111,63 @@ func (m *Model) click(y int) tea.Cmd {
 		return cmd
 	}
 	*cursor = row
+	return nil
+}
+
+// telemetryClick selects the widget or event drawn at x, y in Telemetry's
+// box, or opens it if it's selected already, as enter does (T30): a
+// widget full size, an event's moment under the chart's cursor. A click
+// on a full-size widget, between widgets, on a note or on a border does
+// nothing. It finds the box on the screen render draws and lays it out
+// as telemetryPanel does.
+func (m *Model) telemetryClick(x, y int) tea.Cmd {
+	v := &m.view
+	if v.full {
+		return nil
+	}
+	lines := strings.Split(ansi.Strip(m.render()), "\n")
+	top, bottom := -1, -1
+	for i, l := range lines {
+		switch {
+		case strings.HasPrefix(l, "╭"):
+			top, bottom = i, -1
+		case strings.HasPrefix(l, "╰") && top >= 0 && bottom < 0:
+			bottom = i
+		}
+	}
+	// Telemetry's box is the last on screen: the picker and the help,
+	// which draw under or over it, take no clicks.
+	if top < 0 || bottom < 0 {
+		return nil
+	}
+	n, rel := bottom-top+1, y-top-1 // rel: the body line clicked
+	open := func() tea.Cmd {
+		_, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+		return cmd
+	}
+	if v.onEvents {
+		notes, room, start := m.eventsLayout(n)
+		k := start + rel - len(notes)
+		if rel < len(notes) || rel-len(notes) >= room || k >= len(m.shownEvents()) {
+			return nil
+		}
+		if k == v.event {
+			return open()
+		}
+		v.event = k
+		return nil
+	}
+	notes := len(m.telemetryStatus())
+	g := m.gridAt(n, notes)
+	rel -= notes
+	col, in := (x-2)/(g.width+1), (x-2)%(g.width+1) // past the border and padding
+	k := (g.top+rel/g.height)*g.cols + col
+	if rel < 0 || rel >= g.body || x < 2 || in >= g.width || col >= g.cols || k >= len(m.widgets()) {
+		return nil
+	}
+	if k == v.widget {
+		return open()
+	}
+	v.widget = k
 	return nil
 }

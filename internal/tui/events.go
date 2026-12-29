@@ -146,12 +146,13 @@ func (m *Model) telemetryTabs(widgets int) string {
 	return tab(fmt.Sprintf("Metrics (%d)", widgets), !v.onEvents) + m.st.dim.Render("·") + tab(events, v.onEvents)
 }
 
-// eventsPanel draws the Events tab's box in n lines under title: its
-// notes, then the events oldest first, scrolled to the selected one.
-func (m *Model) eventsPanel(n int, title string) []string {
+// eventsLayout is the Events tab's layout in a box of n lines: its
+// notes, the room left for events under them, and the first event shown,
+// so the selected one is in view, the list scrolled from the last
+// frame's only as far as that takes.
+func (m *Model) eventsLayout(n int) (notes []string, room, start int) {
 	v := &m.view
 	w := m.inner()
-	var notes []string
 	note := func(s string) { notes = append(notes, m.st.dim.Render(truncate(s, w))) }
 	e, list := v.ev.data, m.shownEvents()
 	switch {
@@ -185,8 +186,19 @@ func (m *Model) eventsPanel(n int, title string) []string {
 			note(noEventsNote) // T12
 		}
 	}
-	room := max(0, n-2-len(notes)) // the box's borders
-	start := max(0, min(v.event-room+1, len(list)-room))
+	room = max(1, n-2-len(notes)) // the box's borders
+	start = follow(v.eventTop, v.event, room, len(list))
+	return notes, room, start
+}
+
+// eventsPanel draws the Events tab's box in n lines under title: its
+// notes, then the events oldest first, scrolled to the selected one.
+func (m *Model) eventsPanel(n int, title string) []string {
+	v := &m.view
+	w := m.inner()
+	list := m.shownEvents()
+	notes, room, start := m.eventsLayout(n)
+	v.eventTop = start // where the next frame scrolls from
 	catW := 0
 	for _, ev := range list {
 		catW = max(catW, lipgloss.Width(categories(ev)))
