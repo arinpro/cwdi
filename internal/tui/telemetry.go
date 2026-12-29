@@ -324,25 +324,7 @@ func (m *Model) telemetryPanel(n int) []string {
 	if v.onEvents {
 		return m.eventsPanel(n, title)
 	}
-	// A source whose refresh failed over data it keeps says so, as the
-	// tables do (T20); with nothing kept, its widgets' notes say it.
-	var out []string
-	for _, src := range []struct {
-		name string
-		err  error
-		have bool
-		at   time.Time
-		// dropped: the failure replaces the data, as CloudWatch's denial
-		// does in its widgets (T16), so nothing stale is drawn to mark.
-		dropped bool
-	}{
-		{"CloudWatch", v.cw.err, v.cw.have, v.cw.fetched, isKind(v.cw.err, aws.KindDenied)},
-		{"Performance Insights", v.pi.err, v.pi.have, v.pi.fetched, false},
-	} {
-		if src.err != nil && src.have && !src.dropped {
-			out = append(out, m.st.panelStatus(src.err, true, src.at.Format("15:04:05"), src.name+": "+errorText(src.err)))
-		}
-	}
+	out := m.telemetryStatus()
 	specs := m.widgetSpecs(ws)
 	if v.full && v.widget < len(specs) { // Expand keeps the table's count
 		out = append(out, m.fullWidget(specs[v.widget], n-2-len(out))...)
@@ -371,6 +353,31 @@ func (m *Model) telemetryPanel(n int) []string {
 	// Counted in lines, not rows, so the thumb moves as the lines do and
 	// shows a cut-off row as part of what's in view.
 	return m.st.scrollbar(box, notes, g.body, g.top*g.height, g.rows*g.height)
+}
+
+// telemetryStatus are Metrics' status lines, above the grid: a source
+// whose refresh failed over data it keeps says so, as the tables do
+// (T20); with nothing kept, its widgets' notes say it.
+func (m *Model) telemetryStatus() []string {
+	v := &m.view
+	var out []string
+	for _, src := range []struct {
+		name string
+		err  error
+		have bool
+		at   time.Time
+		// dropped: the failure replaces the data, as CloudWatch's denial
+		// does in its widgets (T16), so nothing stale is drawn to mark.
+		dropped bool
+	}{
+		{"CloudWatch", v.cw.err, v.cw.have, v.cw.fetched, isKind(v.cw.err, aws.KindDenied)},
+		{"Performance Insights", v.pi.err, v.pi.have, v.pi.fetched, false},
+	} {
+		if src.err != nil && src.have && !src.dropped {
+			out = append(out, m.st.panelStatus(src.err, true, src.at.Format("15:04:05"), src.name+": "+errorText(src.err)))
+		}
+	}
+	return out
 }
 
 // fullWidget draws s full size in the box's width and height lines (T6),
