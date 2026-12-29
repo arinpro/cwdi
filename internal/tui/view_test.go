@@ -117,7 +117,24 @@ func open(t *testing.T, f *awstest.Fake) *driver {
 	return openConfig(t, f, func(*Config) {})
 }
 
+// openConfig is openFresh, then ↓ until focus is on the panel's rows,
+// where tests written before ADR 0021's amendment start: the view opens
+// on its Top SQL tab (T29), and the focus tests use openFresh to see it.
 func openConfig(t *testing.T, f *awstest.Fake, change func(*Config)) *driver {
+	t.Helper()
+	d := openFresh(t, f, change)
+	for range 2 {
+		if d.m.screen != screenInstance || d.m.view.focus == focusRows || !d.m.tabRowsLive() {
+			break
+		}
+		d.key("down")
+	}
+	return d
+}
+
+// openFresh lists f's instances, opens the first and waits for its view,
+// focus where a view starts.
+func openFresh(t *testing.T, f *awstest.Fake, change func(*Config)) *driver {
 	t.Helper()
 	d := driveConfig(t, f, change)
 	d.settle()

@@ -16,8 +16,9 @@ import (
 )
 
 // togglePanel switches the panel under the chart as m did before ADR
-// 0021: ↑ until focus is on the top row, tab, then esc back to the rows.
-// None of those makes a call but tab's (T27).
+// 0021: ↑ until focus is on the top row, → or ← to the other panel, then
+// ↓ until it's back on the rows. None of those makes a call but the
+// switch's (T27).
 func (d *driver) togglePanel() {
 	d.t.Helper()
 	for range 200 {
@@ -29,12 +30,98 @@ func (d *driver) togglePanel() {
 	if d.m.view.focus != focusTop {
 		d.t.Fatalf("↑ never reached the top row; focus %v", d.m.view.focus)
 	}
-	d.key("tab")
-	d.key("esc")
+	if d.m.view.telemetry {
+		d.key("left")
+	} else {
+		d.key("right")
+	}
+	for range 3 {
+		if d.m.view.focus == focusRows {
+			return
+		}
+		d.key("down")
+	}
+	d.t.Fatalf("↓ never reached the rows; focus %v", d.m.view.focus)
+}
+
+// stepTab does what tab and shift+tab did before ADR 0021's amendment:
+// focus on the open panel's sub row, as ↑ from the first row puts it,
+// then k ("right" or "left") there, then ↓ back to the rows.
+func (d *driver) stepTab(k string) {
+	d.t.Helper()
+	d.m.setFocus(focusSub)
+	d.key(k)
+	d.key("down")
+}
+
+// openTelemetryFresh is telemetryFake's view at 120×40, as it opens: on
+// Load analysis, focus on its Top SQL tab.
+func openTelemetryFresh(t *testing.T) (*driver, *awstest.Fake) {
+	t.Helper()
+	f := telemetryFake()
+	d := openFresh(t, f, func(*Config) {})
+	d.resize(120, 40)
+	return d, f
+}
+
+// openTabsFresh is openTabs' view as it opens, focus on Top SQL.
+func openTabsFresh(t *testing.T, groups ...aws.Group) (*driver, *awstest.Fake) {
+	t.Helper()
+	f := tabsFake(groups...)
+	d := openFresh(t, f, func(*Config) {})
+	d.resize(140, 40)
+	return d, f
+}
+
+// onTopRow is openTabs' view with focus moved to the top row.
+func onTopRow(t *testing.T) *driver {
+	t.Helper()
+	d, _ := openTabsFresh(t, aws.GroupHosts)
+	d.key("up")
+	if d.m.view.focus != focusTop {
+		t.Fatalf("focus %v, want the top row", d.m.view.focus)
+	}
+	return d
+}
+
+// onRows is openTabs' view, focus on its rows.
+func onRows(t *testing.T) *driver {
+	t.Helper()
+	d, _ := openTabs(t)
+	return d
+}
+
+func TestOpeningFocusesTheTopSQLTab(t *testing.T) {
+	d, _ := openTabsFresh(t, aws.GroupHosts)
+	if d.m.view.focus != focusSub || d.m.view.tab != aws.GroupSQL {
+		t.Fatalf("opened with focus %v on tab %v, want the sub row on Top SQL, as the console (T29)", d.m.view.focus, d.m.view.tab)
+	}
+	if !strings.Contains(d.view(), d.m.st.focusPill.Render(" Top SQL ")) {
+		t.Errorf("Top SQL isn't drawn as the focused tab on opening")
+	}
+	p := openFresh(t, piOffFake(), func(*Config) {})
+	if p.m.view.focus != focusTop {
+		t.Errorf("PI off opened with focus %v, want the top row: Load analysis has no sub row (T29)", p.m.view.focus)
+	}
+}
+
+func TestDownEntersTheRowsAtTheFirst(t *testing.T) {
+	d, f := openTabsFresh(t)
+	before := calls(f)
+	d.key("down")
+	if d.m.view.focus != focusRows || d.m.view.cursor != 0 {
+		t.Fatalf("↓ from the sub row: focus %v cursor %d, want the rows, first row (T29)", d.m.view.focus, d.m.view.cursor)
+	}
+	d.key("down")
+	if d.m.view.cursor != 1 {
+		t.Errorf("↓ on the rows: cursor %d, want 1", d.m.view.cursor)
+	}
+	wantCalls(t, "↓", made(f, before), map[string]int{})
 }
 
 func TestUpOnFirstRowClimbsToSubThenTop(t *testing.T) {
 	d, f := openTabs(t, aws.GroupHosts)
+	d.key("down")
 	d.key("down") // the second row
 	before := calls(f)
 	for _, want := range []focusLevel{focusRows, focusRows, focusSub, focusTop, focusTop} {
@@ -46,65 +133,102 @@ func TestUpOnFirstRowClimbsToSubThenTop(t *testing.T) {
 	if d.m.view.cursor != 0 {
 		t.Errorf("cursor %d after climbing, want 0", d.m.view.cursor)
 	}
-	for _, want := range []focusLevel{focusSub, focusRows, focusRows} {
+	for _, want := range []focusLevel{focusSub, focusRows} {
 		d.key("down")
 		if got := d.m.view.focus; got != want {
 			t.Fatalf("↓: focus %v, want %v (T29)", got, want)
 		}
 	}
-	if d.m.view.cursor != 1 {
-		t.Errorf("↓ from the sub row moved the cursor too: %d, want 1", d.m.view.cursor)
-	}
 	wantCalls(t, "focus moves", made(f, before), map[string]int{})
 }
 
-func TestTabOnTopRowSwitchesPanels(t *testing.T) {
-	d, f := openTelemetryFromRows(t)
-	d.key("up")
+func TestArrowsOnSubRowStepTheTabs(t *testing.T) {
+	d, f := openTabsFresh(t, aws.GroupHosts)
+	for _, step := range []struct {
+		key  string
+		want aws.Group
+		tops int
+	}{{"right", aws.GroupWaits, 1}, {"l", aws.GroupHosts, 1}, {"right", aws.GroupHosts, 0}, {"left", aws.GroupWaits, 1}, {"h", aws.GroupSQL, 1}, {"left", aws.GroupSQL, 0}} {
+		before := calls(f)
+		d.key(step.key)
+		if d.m.view.tab != step.want || d.m.view.focus != focusSub {
+			t.Fatalf("%s on the sub row: tab %v focus %v, want %v, focus kept (T29)", step.key, d.m.view.tab, d.m.view.focus, step.want)
+		}
+		if n := made(f, before)["Top"]; n != step.tops {
+			t.Errorf("%s to %v made %d Top calls, want %d (T27; none past the ends)", step.key, step.want, n, step.tops)
+		}
+	}
+}
+
+func TestArrowsOnTopRowSwitchPanels(t *testing.T) {
+	d, f := openTelemetryFresh(t)
 	d.key("up")
 	before := calls(f)
-	d.key("tab")
+	d.key("right")
 	if !d.m.view.telemetry || d.m.view.focus != focusTop {
-		t.Fatalf("tab on the top row: telemetry %v, focus %v; want Telemetry, focus kept", d.m.view.telemetry, d.m.view.focus)
+		t.Fatalf("→ on the top row: telemetry %v focus %v; want Telemetry, focus kept", d.m.view.telemetry, d.m.view.focus)
 	}
-	wantCalls(t, "tab on the top row, first time", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
+	wantCalls(t, "→ on the top row, first time", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 	before = calls(f)
-	d.key("shift+tab")
-	if d.m.view.telemetry {
-		t.Fatalf("shift+tab on the top row, want Load analysis back")
+	d.key("right") // the last tab: nothing
+	if !d.m.view.telemetry {
+		t.Fatalf("→ on the top row's last tab, want it kept: no wrap")
 	}
-	d.key("tab")
+	d.key("left")
+	d.key("left") // the first tab: nothing
+	if d.m.view.telemetry {
+		t.Fatalf("← ← on the top row, want Load analysis kept")
+	}
+	d.key("right")
 	wantCalls(t, "back and forth on the top row, up to date", made(f, before), map[string]int{})
 }
 
-// openTelemetryFromRows is telemetryFake's view at 120×40 on Load
-// analysis, focus on its rows.
-func openTelemetryFromRows(t *testing.T) (*driver, *awstest.Fake) {
-	t.Helper()
-	f := telemetryFake()
-	d := open(t, f)
-	d.resize(120, 40)
-	return d, f
-}
-
-func TestTabOnSubRowCyclesTheOpenPanelsTabs(t *testing.T) {
-	d, f := openTabs(t, aws.GroupHosts)
-	d.key("up")
+func TestArrowsOnTelemetrySubRowSwitchItsTabs(t *testing.T) {
+	d, f := openTelemetry(t)
+	d.key("up") // the grid's top row: up to Metrics · Events
 	before := calls(f)
-	d.key("shift+tab")
-	if d.m.view.tab != aws.GroupHosts || d.m.view.focus != focusSub {
-		t.Fatalf("shift+tab on the sub row: tab %v focus %v, want hosts, focus kept", d.m.view.tab, d.m.view.focus)
+	for _, step := range []struct {
+		key    string
+		events bool
+	}{{"right", true}, {"right", true}, {"left", false}, {"left", false}} {
+		d.key(step.key)
+		if d.m.view.onEvents != step.events || d.m.view.focus != focusSub {
+			t.Fatalf("%s on Telemetry's sub row: Events %v focus %v, want Events %v, focus kept; no wrap past an end", step.key, d.m.view.onEvents, d.m.view.focus, step.events)
+		}
 	}
-	wantCalls(t, "a tab change", made(f, before), map[string]int{"Top": 1})
+	wantCalls(t, "←→ within Telemetry", made(f, before), map[string]int{})
 }
 
-func TestEscOnTabRowReturnsToRows(t *testing.T) {
-	d, _ := openTabs(t)
-	d.key("up")
-	d.key("up")
+func TestTabKeyIsGone(t *testing.T) {
+	d, f := openTabsFresh(t, aws.GroupHosts)
+	d.resize(224, 40)
+	before := calls(f)
+	for _, k := range []string{"tab", "shift+tab", "down", "tab", "shift+tab"} {
+		d.key(k)
+	}
+	if d.m.view.tab != aws.GroupSQL {
+		t.Errorf("tab and shift+tab moved to %v; they do nothing now (ADR 0021, amended)", d.m.view.tab)
+	}
+	wantCalls(t, "tab and shift+tab", made(f, before), map[string]int{})
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "tab ") {
+		t.Errorf("key bar %q still offers tab", bar)
+	}
+	d.key("?")
+	if v := plain(d.view()); regexp.MustCompile(`(│ |\s{2})tab(/⇧tab)?\s{2,}[a-z]`).MatchString(v) {
+		t.Errorf("? help still offers tab:\n%s", v)
+	}
+}
+
+func TestEscOnTabRowUnwindsAsOnRows(t *testing.T) {
+	d, _ := openTabsFresh(t)
+	d.key("c")
 	d.key("esc")
-	if d.m.screen != screenInstance || d.m.view.focus != focusRows {
-		t.Errorf("esc on the top row: screen %v focus %v, want the view, focus on the rows", d.m.screen, d.m.view.focus)
+	if d.m.view.cursorOn || d.m.screen != screenInstance || d.m.view.focus != focusSub {
+		t.Fatalf("esc on the sub row with the cursor: cursor %v screen %v focus %v; want it hidden, nothing else (T29)", d.m.view.cursorOn, d.m.screen, d.m.view.focus)
+	}
+	d.key("esc")
+	if d.m.screen != screenList {
+		t.Errorf("second esc on the sub row: screen %v, want the list, as shipped", d.m.screen)
 	}
 }
 
@@ -147,13 +271,10 @@ func TestUpOnFirstEventClimbs(t *testing.T) {
 func TestPIOffSkipsTheMissingSubRow(t *testing.T) {
 	d, f := openPIOff(t, func(*Config) {})
 	d.key("up")
-	if d.m.view.focus != focusTop {
-		t.Fatalf("↑ on PI-off Load analysis: focus %v, want the top row (no sub row, T29)", d.m.view.focus)
-	}
 	before := calls(f)
-	d.key("tab")
+	d.key("right")
 	if !d.m.view.telemetry {
-		t.Fatalf("tab on the top row with PI off, want Telemetry")
+		t.Fatalf("→ on the top row with PI off, want Telemetry")
 	}
 	if made(f, before)["Metrics"] != 1 {
 		t.Errorf("Telemetry with PI off made %v, want its Metrics call", made(f, before))
@@ -163,10 +284,14 @@ func TestPIOffSkipsTheMissingSubRow(t *testing.T) {
 		t.Errorf("↓ from the top in PI-off Telemetry: focus %v, want its sub row", d.m.view.focus)
 	}
 	d.key("up")
-	d.key("tab")
+	d.key("left")
 	d.key("down")
 	if d.m.view.telemetry || d.m.view.focus != focusRows {
 		t.Errorf("back on PI-off Load analysis, ↓ from the top: telemetry %v focus %v, want the rows", d.m.view.telemetry, d.m.view.focus)
+	}
+	d.key("up")
+	if d.m.view.focus != focusTop {
+		t.Errorf("↑ on PI-off Load analysis's rows: focus %v, want the top row, skipping the missing sub row", d.m.view.focus)
 	}
 }
 
@@ -177,18 +302,6 @@ func TestFullSizeWidgetKeepsFocus(t *testing.T) {
 	if !d.m.view.full || d.m.view.focus != focusRows {
 		t.Errorf("↑ in a full-size widget: full %v focus %v, want it scrolling, focus kept (T29)", d.m.view.full, d.m.view.focus)
 	}
-}
-
-// onTopRow is openTabs' view with focus moved to the top row.
-func onTopRow(t *testing.T) *driver {
-	t.Helper()
-	d, _ := openTabs(t, aws.GroupHosts)
-	d.key("up")
-	d.key("up")
-	if d.m.view.focus != focusTop {
-		t.Fatalf("focus %v, want the top row", d.m.view.focus)
-	}
-	return d
 }
 
 func TestRowKeysOnTabRowReturnToRowsAndAct(t *testing.T) {
@@ -217,40 +330,69 @@ func TestRowKeysOnTabRowReturnToRowsAndAct(t *testing.T) {
 	}
 }
 
-func TestOtherKeysOnTabRowKeepFocus(t *testing.T) {
-	d := onTopRow(t)
-	d.key("left")
-	if !d.m.view.cursorOn || d.m.view.focus != focusTop {
-		t.Errorf("← on the top row: cursor %v focus %v, want the cursor shown, focus kept (T29)", d.m.view.cursorOn, d.m.view.focus)
-	}
-	d.key("esc") // focus back first, the cursor stays
-	if !d.m.view.cursorOn || d.m.view.focus != focusRows {
-		t.Errorf("esc on the top row: cursor %v focus %v, want focus on the rows, cursor kept", d.m.view.cursorOn, d.m.view.focus)
+func TestArrowsOnTabRowMoveTabsEvenWithTheCursor(t *testing.T) {
+	d, _ := openTabsFresh(t, aws.GroupHosts)
+	d.key("c")
+	at := d.m.view.cursorAt
+	d.key("right")
+	if d.m.view.tab != aws.GroupWaits || !d.m.view.cursorOn || !d.m.view.cursorAt.Equal(at) {
+		t.Errorf("→ on the sub row with the cursor: tab %v cursor %v at %v; want waits, the cursor where it was (focus decides)", d.m.view.tab, d.m.view.cursorOn, d.m.view.cursorAt)
 	}
 }
 
-func TestRangeChangePutsFocusOnRows(t *testing.T) {
+func TestArrowsOnRowsNeedTheCursor(t *testing.T) {
+	d := onRows(t)
+	d.key("right")
+	d.key("left")
+	if d.m.view.cursorOn {
+		t.Fatalf("←→ on the rows showed the cursor; only c does now (ADR 0020, amended)")
+	}
+	d.key("c")
+	at := d.m.view.cursorAt
+	d.key("left")
+	if !d.m.view.cursorOn || !d.m.view.cursorAt.Before(at) {
+		t.Errorf("← with the cursor shown: on %v at %v, want it a bar earlier than %v", d.m.view.cursorOn, d.m.view.cursorAt, at)
+	}
+}
+
+func TestFullSizeArrowsNeedTheCursor(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter")
+	d.key("left")
+	if d.m.view.cursorOn {
+		t.Fatalf("← in a full-size widget showed the cursor; only c does now")
+	}
+	d.key("c")
+	at := d.m.view.cursorAt
+	d.key("left")
+	if !d.m.view.cursorAt.Before(at) {
+		t.Errorf("← in a full-size widget with the cursor: at %v, want a bar earlier than %v", d.m.view.cursorAt, at)
+	}
+}
+
+func TestRangeChangeKeepsFocus(t *testing.T) {
 	d := onTopRow(t)
-	d.key("tab")
+	d.key("right")
 	d.run(d.m.applyRange(timerange.Relative(15 * time.Minute)))
 	d.settleAll()
-	if !d.m.view.telemetry || d.m.view.focus != focusRows {
-		t.Errorf("range change: telemetry %v focus %v, want Telemetry kept, focus on the rows (T29)", d.m.view.telemetry, d.m.view.focus)
+	if !d.m.view.telemetry || d.m.view.focus != focusTop {
+		t.Errorf("range change: telemetry %v focus %v, want Telemetry and focus kept (T29)", d.m.view.telemetry, d.m.view.focus)
 	}
 }
 
-func TestAnotherInstancePutsFocusOnRows(t *testing.T) {
+func TestAnotherInstanceStartsOnTheSubRow(t *testing.T) {
 	f := telemetryFake()
 	second := viewInst()
 	second.ID, second.ResourceID = "db-2", "db-RES2"
 	f.Pages = [][]aws.Instance{{viewInst(), second}}
 	d := open(t, f)
 	d.key("up")
-	d.key("up")
-	d.key("tab")
+	d.key("right")
+	d.key("down")
+	d.key("down")
 	openSecond(d)
-	if v := d.m.view; v.telemetry || v.focus != focusRows {
-		t.Errorf("another instance: telemetry %v focus %v, want Load analysis, focus on the rows (T27, T29)", v.telemetry, v.focus)
+	if v := d.m.view; v.telemetry || v.focus != focusSub {
+		t.Errorf("another instance: telemetry %v focus %v, want Load analysis, focus on Top SQL (T27, T29)", v.telemetry, v.focus)
 	}
 }
 
@@ -400,22 +542,21 @@ func TestNoAccentBorderWithFocusOnATabRow(t *testing.T) {
 }
 
 func TestKeyBarOnTabRowsSaysWhereKeysGo(t *testing.T) {
-	d, _ := openTabs(t, aws.GroupHosts)
+	d, _ := openTabsFresh(t, aws.GroupHosts)
 	d.m.cfg.CloudWatch = telemetryFake()
 	for _, step := range []struct {
 		key        string
 		want, gone []string
 	}{
-		{"up", []string{"↑ top tabs", "↓ rows", "tab waits", "esc back", "q quit"}, []string{"enter", "/ filter"}},
-		{"up", []string{"↓ sub-tabs", "tab Telemetry", "esc back"}, []string{"↑ "}},
-		{"tab", []string{"↓ sub-tabs", "tab Load analysis"}, nil},
-		{"down", []string{"↑ top tabs", "↓ rows", "tab Events"}, nil},
-		{"esc", []string{"↑↓←→ move"}, []string{"top tabs", "tab Events"}},
-		{"resize", []string{"tab tabs"}, []string{"tab Events"}}, // wide enough to show tab
+		{"", []string{"←→ tabs", "↑ top tabs", "↓ rows", "esc back", "q quit"}, []string{"enter", "/ filter", "c cursor", "tab "}},
+		{"up", []string{"←→ tabs", "↓ sub-tabs", "esc back"}, []string{"↑ "}},
+		{"right", []string{"←→ tabs", "↓ sub-tabs"}, nil},
+		{"down", []string{"←→ tabs", "↑ top tabs", "↓ rows"}, nil},
+		{"down", []string{"↑↓←→ move", "c cursor"}, []string{"top tabs", "←→ tabs"}},
+		{"c", []string{"←→ cursor", "esc hide cursor"}, []string{"←→ tabs", "c cursor"}},
+		{"up", []string{"←→ tabs", "esc hide cursor"}, []string{"←→ cursor"}}, // focus decides what ←→ do
 	} {
-		if step.key == "resize" {
-			d.resize(224, 40)
-		} else {
+		if step.key != "" {
 			d.key(step.key)
 		}
 		bar := plain(lastLine(d.view()))
@@ -432,22 +573,21 @@ func TestKeyBarOnTabRowsSaysWhereKeysGo(t *testing.T) {
 	}
 }
 
-func TestTabRowBarDropsTabLast(t *testing.T) {
-	d, _ := openTabs(t)
-	d.key("up")
+func TestTabRowBarDropsArrowsLast(t *testing.T) {
+	d, _ := openTabsFresh(t)
 	d.key("up")
 	for room := 80; room > 10; room-- {
 		bar := plain(d.m.shortKeys(room))
-		if strings.Contains(bar, "tab Telemetry") {
+		if strings.Contains(bar, "←→ tabs") {
 			continue
 		}
 		for _, other := range []string{"esc back", "↓ sub-tabs"} {
 			if strings.Contains(bar, other) {
-				t.Errorf("in %d cells the bar %q dropped tab before %q; want tab last (T29)", room, bar, other)
+				t.Errorf("in %d cells the bar %q dropped ←→ before %q; want them last (T29)", room, bar, other)
 			}
 		}
 	}
-	if bar := plain(d.m.shortKeys(80)); !strings.Contains(bar, "tab Telemetry") || !strings.Contains(bar, "esc back") {
+	if bar := plain(d.m.shortKeys(80)); !strings.Contains(bar, "←→ tabs") || !strings.Contains(bar, "esc back") {
 		t.Errorf("at 80 cells the top row's bar %q, want all its keys", bar)
 	}
 }
@@ -479,8 +619,8 @@ func TestPIOffBarOffersTheTabRows(t *testing.T) {
 		t.Errorf("PI-off Load analysis bar %q, want ↑ tabs and no ↓ (T29, AC21)", bar)
 	}
 	d.key("up")
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↓ rows") || !strings.Contains(bar, "tab Telemetry") {
-		t.Errorf("PI-off top row bar %q, want ↓ rows and tab Telemetry", bar)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↓ rows") || !strings.Contains(bar, "←→ tabs") {
+		t.Errorf("PI-off top row bar %q, want ↓ rows and ←→ tabs", bar)
 	}
 }
 
@@ -488,7 +628,7 @@ func TestHelpSaysHowToReachTheTabRows(t *testing.T) {
 	d, _ := openTabs(t)
 	d.key("?")
 	v := plain(d.view())
-	for _, want := range []string{`tab/⇧tab +next / previous tab`, `↑ first +to the tab rows`} {
+	for _, want := range []string{`←→ +tabs, on a tab row`, `↑ first +to the tab rows`, `1–7 +a tab`, `c +cursor; then ←→ move it`} {
 		if !regexp.MustCompile(want).MatchString(v) {
 			t.Errorf("? help lacks %q (T29):\n%s", want, v)
 		}
@@ -516,7 +656,7 @@ func tabAt(t *testing.T, d *driver, name string, from int) (x, y int) {
 }
 
 func TestClickOnTopRowTabSwitchesPanels(t *testing.T) {
-	d, f := openTelemetryFromRows(t)
+	d, f := openTelemetryFresh(t)
 	d.key("up") // focus anywhere: a click puts it on the rows
 	_, chartEnd, top, _, _ := panelRows(t, d)
 	x, y := tabAt(t, d, "Telemetry", chartEnd+1)
@@ -659,7 +799,8 @@ func TestMoreRowKeysOnTabRowReturnToRowsAndAct(t *testing.T) {
 	}
 
 	d = onTopRow(t)
-	d.key("esc")
+	d.key("down")
+	d.key("down")
 	d.key("G")
 	d.m.setFocus(focusTop) // ↑ can't climb from the last row; a click on a tab could leave it there
 	d.key("g")
@@ -673,7 +814,7 @@ func TestTabRowBarFitsAt80(t *testing.T) {
 	d.key("up")
 	d.key("up")
 	bar := plain(lastLine(d.view()))
-	for _, want := range []string{"↓ sub-tabs", "tab Load analysis", "esc back", "q quit"} {
+	for _, want := range []string{"←→ tabs", "↓ sub-tabs", "esc back", "q quit"} {
 		if !strings.Contains(bar, want) {
 			t.Errorf("80-column top-row bar %q lacks %q (T29)", bar, want)
 		}
@@ -692,7 +833,7 @@ func TestOpenTabReadsWithoutColour(t *testing.T) {
 }
 
 func TestTabClickWaitsForTheDimensions(t *testing.T) {
-	d, f := openTelemetryFromRows(t)
+	d, f := openTelemetryFresh(t)
 	d.m.view.keep = &kept{tab: aws.GroupHosts} // as while the dimensions are asked for (D21)
 	d.m.syncKeys()
 	_, chartEnd, _, _, _ := panelRows(t, d)
@@ -718,11 +859,4 @@ func TestUpDoesNotClimbToHiddenTabRows(t *testing.T) {
 			t.Errorf("%s: with the range refused the bar %q offers ↑ to tab rows not on screen", name, bar)
 		}
 	}
-}
-
-// onRows is openTabs' view, focus on its rows.
-func onRows(t *testing.T) *driver {
-	t.Helper()
-	d, _ := openTabs(t)
-	return d
 }

@@ -65,7 +65,7 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 			break
 		}
 		m.moveCursor(0)
-	case key.Matches(msg, m.keys.Left):
+	case key.Matches(msg, m.keys.Left): // offered only while c shows the cursor
 		m.moveCursor(-1)
 	case key.Matches(msg, m.keys.Right):
 		m.moveCursor(1)
@@ -116,12 +116,6 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 			s.by, s.up = sortLoad, false
 		}
 		m.view.cursor = 0
-	case key.Matches(msg, m.keys.Tab), key.Matches(msg, m.keys.TabBack):
-		by := 1
-		if key.Matches(msg, m.keys.TabBack) {
-			by = -1
-		}
-		return m.switchTab(m.nextTab(by))
 	case key.Matches(msg, m.keys.Scope):
 		return m.toggleScope()
 	case key.Matches(msg, m.keys.Expand):

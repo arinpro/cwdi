@@ -93,13 +93,6 @@ func (m *Model) tabBarSpans(width int) (string, []tabSpan) {
 	return bar, []tabSpan{{from: 0, to: lipgloss.Width(bar), tab: int(m.view.tab)}}
 }
 
-// nextTab is the offered tab by steps after the open one, wrapping.
-func (m *Model) nextTab(by int) aws.Group {
-	tabs := m.offered()
-	k := max(0, slices.Index(tabs, m.view.tab))
-	return tabs[((k+by)%len(tabs)+len(tabs))%len(tabs)]
-}
-
 // switchTab opens tab g as D21's tab-change row says: one call for its
 // rows, the filter cleared, the cursor on the first row, w's series
 // kept. The open tab's call in flight is cancelled and its result

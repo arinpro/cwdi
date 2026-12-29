@@ -113,7 +113,7 @@ func TestTabChangeClearsScopeWithOneMoreChartCall(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
 	d.key("space")
 	loads, tops := f.Calls("Load"), f.Calls("Top")
-	d.key("tab")
+	d.stepTab("right")
 	if scopeLine(d) != "" || f.LastLoadQuery().Scope != (aws.Scope{}) {
 		t.Errorf("tab change kept the scope (D10)")
 	}
@@ -121,7 +121,7 @@ func TestTabChangeClearsScopeWithOneMoreChartCall(t *testing.T) {
 		t.Errorf("tab change made %d chart and %d tab calls, want 1 and 1 (D21)", n, m)
 	}
 	loads = f.Calls("Load")
-	d.key("tab")
+	d.stepTab("right")
 	if n := f.Calls("Load") - loads; n != 0 {
 		t.Errorf("an unscoped tab change made %d chart calls, want none", n)
 	}
@@ -196,7 +196,7 @@ func TestEscClearsCursorThenFilterThenScopeThenLeaves(t *testing.T) {
 	d.key("/")
 	d.key("S")
 	d.key("enter")
-	d.key("left")
+	d.key("c")
 	labels := []string{}
 	label := func() { labels = append(labels, d.m.keys.Return.Help().Desc) }
 	label()
@@ -229,7 +229,7 @@ func TestKeyBarAt224FitsEveryKeyWhileScoped(t *testing.T) {
 	d, _ := openSlices(t, aws.GroupUsers)
 	d.resize(224, 40)
 	d.key("space")
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc unscope") || !strings.Contains(bar, "space scope") || !strings.Contains(bar, "+/- expand") || !strings.Contains(bar, "tab tabs") || !strings.Contains(bar, "? help") {
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc unscope") || !strings.Contains(bar, "space scope") || !strings.Contains(bar, "+/- expand") || !strings.Contains(bar, "? help") {
 		t.Errorf("scoped key bar %q, want every key", bar)
 	}
 }
@@ -317,7 +317,7 @@ func TestAnotherInstanceClearsScopeWaitFilterCursors(t *testing.T) {
 	d.key("/")
 	d.key("S")
 	d.key("enter")
-	d.key("left")
+	d.key("c")
 	openSecond(d)
 	v := &d.m.view
 	if v.scope != nil || v.only != "" || v.filter != "" || v.cursor != 0 || v.cursorOn {
@@ -494,13 +494,13 @@ func TestKeysWaitForTheDimensions(t *testing.T) {
 	waitFor(t, func() bool { return d.m.view.keep != nil })
 	d.send(press("1"))
 	d.send(press("b"))
-	if d.m.view.tab != aws.GroupSQL || d.m.view.slice != aws.GroupWaits || d.m.keys.Tab.Enabled() {
+	if d.m.view.tab != aws.GroupSQL || d.m.view.slice != aws.GroupWaits || d.m.keys.TabNum.Enabled() {
 		t.Errorf("keys acted before the dimensions answered: tab %v, slice %v", d.m.view.tab, d.m.view.slice)
 	}
 	close(f.Block)
 	d.settleAll()
-	if d.m.view.tab != aws.GroupUsers || !d.m.keys.Tab.Enabled() {
-		t.Errorf("after the dimensions: tab %v, keys on %v; want users and the keys back", d.m.view.tab, d.m.keys.Tab.Enabled())
+	if d.m.view.tab != aws.GroupUsers || !d.m.keys.TabNum.Enabled() {
+		t.Errorf("after the dimensions: tab %v, keys on %v; want users and the keys back", d.m.view.tab, d.m.keys.TabNum.Enabled())
 	}
 }
 
@@ -583,8 +583,8 @@ func TestNarrowKeyBarDropsSpaceFirst(t *testing.T) {
 		if strings.Contains(bar, "space scope") {
 			continue
 		}
-		if !strings.Contains(bar, "tab tabs") || !strings.Contains(bar, "b/B slice") {
-			t.Errorf("at %d columns the bar %q lost tab or b/B with space, or before it", w, bar)
+		if !strings.Contains(bar, "b/B slice") {
+			t.Errorf("at %d columns the bar %q lost b/B with space, or before it", w, bar)
 		}
 		return
 	}

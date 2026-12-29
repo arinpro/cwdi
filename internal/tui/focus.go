@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/arinpro/cwdi/internal/aws"
 )
 
 // focusLevel is where the instance screen's panel has focus (R3 spec
@@ -68,12 +71,23 @@ func (m *Model) tabBarWidth() int { return m.width - 8 }
 // titleOffset is the cells before a box's title: "╭─ " (or "╭› ").
 const titleOffset = 3
 
+// startFocus is where a view's focus starts, as the console's does: on
+// the open panel's tab row, Top SQL highlighted; with Performance
+// Insights off Load analysis has none, so on the top row (T29).
+func startFocus(i aws.Instance) focusLevel {
+	if i.PIEnabled {
+		return focusSub
+	}
+	return focusTop
+}
+
 // focusKey handles the keys that move focus or act on a tab row, and
 // reports whether it took msg; the rest go on as they would on the
 // rows. On the rows only ↑ at the first row is its: it climbs a level.
-// On a tab row, a key that acts on rows returns focus to them and then
-// acts there, so a shipped key pressed after an overshooting ↑ still
-// does what it did (ADR 0021). None makes a call but tab's (T27).
+// On a tab row ←→ step its tabs, whatever the chart's cursor does; a
+// key that acts on rows returns focus to them and then acts there, and
+// every other key, esc included, works as on the rows (ADR 0021,
+// amended). None makes a call but a tab change's (T27).
 func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	v := &m.view
 	k := &m.keys
@@ -101,15 +115,12 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 			m.setFocus(focusRows)
 		}
 		return nil, true
-	case key.Matches(msg, k.Tab), key.Matches(msg, k.TabBack):
+	case key.Matches(msg, k.Left), key.Matches(msg, k.Right):
 		by := 1
-		if key.Matches(msg, k.TabBack) {
+		if key.Matches(msg, k.Left) {
 			by = -1
 		}
-		return m.cycleRow(by), true
-	case key.Matches(msg, k.Return):
-		m.setFocus(focusRows)
-		return nil, true
+		return m.stepRow(by), true
 	case key.Matches(msg, k.Open), key.Matches(msg, k.Scope), key.Matches(msg, k.Expand),
 		key.Matches(msg, k.Filter), key.Matches(msg, k.Sort), key.Matches(msg, k.SortBack),
 		key.Matches(msg, k.Top), key.Matches(msg, k.Bottom),
@@ -119,18 +130,26 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// cycleRow moves the focused tab row's open tab by steps: on the top
-// row, between the panels; on the sub row, along the open panel's tabs,
-// as tab does on the rows. Focus stays on the row.
-func (m *Model) cycleRow(by int) tea.Cmd {
+// stepRow moves the focused tab row's open tab one back (by -1) or on
+// (1), stopping at the row's ends as the console's arrows do: on the top
+// row between the panels, on the sub row along the open panel's tabs.
+// Focus stays on the row; a step past an end does nothing. The top row
+// and Telemetry's have two tabs, so → opens the second and ← the first,
+// and opening the open one does nothing.
+func (m *Model) stepRow(by int) tea.Cmd {
 	v := &m.view
 	switch {
 	case v.focus == focusTop:
-		return m.switchPanel(!v.telemetry) // two panels: either way is the other
+		return m.switchPanel(by > 0)
 	case v.telemetry:
-		return m.openTelemetryTab(!v.onEvents)
+		return m.openTelemetryTab(by > 0)
+	default:
+		tabs := m.offered()
+		if k := slices.Index(tabs, v.tab) + by; k >= 0 && k < len(tabs) {
+			return m.switchTab(tabs[k])
+		}
 	}
-	return m.switchTab(m.nextTab(by))
+	return nil
 }
 
 // tabSpan is where a tab sits in a drawn tab row, in cells from the
@@ -212,8 +231,9 @@ func (m *Model) rowMark() string {
 	return "›"
 }
 
-// syncTabRowKeys names in the key bar where ↑, ↓ and tab go from a
-// focused tab row (T29): the bar shows only those, esc, ? and q. With
+// syncTabRowKeys offers ←→ on a focused tab row and names in the key
+// bar where ↑ and ↓ go from it (T29): the bar shows only those, esc, ?
+// and q. With
 // Performance Insights off, Load analysis's rows are none, so ↑ there
 // names the tab rows it reaches.
 func (m *Model) syncTabRowKeys(onView, piOff bool) {
@@ -221,7 +241,6 @@ func (m *Model) syncTabRowKeys(onView, piOff bool) {
 	k := &m.keys
 	k.tabRow = onView && v.focus != focusRows
 	k.Down.SetHelp("", "")
-	k.Tab.SetHelp("tab", "tabs")
 	if piOff && !v.telemetry && v.focus == focusRows && m.tabRowsLive() {
 		k.Up.SetHelp("↑", "tabs")
 	}
@@ -236,22 +255,9 @@ func (m *Model) syncTabRowKeys(onView, piOff bool) {
 	if v.focus == focusTop && m.hasSub() {
 		k.Down.SetHelp("↓", "sub-tabs")
 	}
-	k.Tab.SetHelp("tab", m.nextTabName())
-	k.Return.SetHelp("esc", "back")
-}
-
-// nextTabName is the tab that tab opens from the focused tab row.
-func (m *Model) nextTabName() string {
-	v := &m.view
-	switch {
-	case v.focus == focusTop && v.telemetry:
-		return "Load analysis"
-	case v.focus == focusTop:
-		return "Telemetry"
-	case v.telemetry && v.onEvents:
-		return "Metrics"
-	case v.telemetry:
-		return "Events"
-	}
-	return tabInfos[m.nextTab(1)].name
+	k.Left.SetEnabled(true)
+	k.Right.SetEnabled(true)
+	k.Up.SetEnabled(true)
+	k.Down.SetEnabled(true)
+	k.Left.SetHelp("←→", "tabs")
 }

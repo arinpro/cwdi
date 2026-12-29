@@ -39,7 +39,7 @@ func TestEnterOpensFullSize(t *testing.T) {
 func TestFullSizeFollowsCursor(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter") // CPU Utilization
-	d.key("left")
+	d.key("c")
 	first := statLine(d.view())
 	d.key("left")
 	if second := statLine(d.view()); first == "" || second == first {

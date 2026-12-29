@@ -186,6 +186,7 @@ func (m *Model) openView(i aws.Instance) tea.Cmd {
 	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
 		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1,
 		cw: panel[aws.Metrics]{id: noFetch}, pi: panel[piResult]{id: noFetch}, ev: panel[aws.Events]{id: noFetch}}
+	m.view.focus = startFocus(i) // on Top SQL, as the console (T29)
 	m.notice = ""
 	m.setScreen(screenInstance) // with PI off, it offers no fetch keys (AC21)
 	v := &m.view
@@ -603,7 +604,6 @@ func (m *Model) applyRange(r timerange.Range) tea.Cmd {
 	// The old range's data would be wrong under the new header, even
 	// marked stale, so the panels start empty.
 	m.cancelPanels()
-	m.view.focus = focusRows // the panel stays; focus goes to its rows (T29)
 	m.view.load = panel[aws.Load]{id: noFetch}
 	m.view.loadBounds = timerange.Bounds{} // the old range's, like its data
 	m.view.top = panel[aws.Top]{id: noFetch}

@@ -337,11 +337,11 @@ func TestPIOffTelemetryKeysOff(t *testing.T) {
 		t.Errorf("c on PI-off Telemetry showed a cursor on no chart")
 	}
 	wantCalls(t, "←→ and c on PI-off Telemetry", made(f, before), map[string]int{})
-	d.key("tab")
+	d.stepTab("right")
 	if !d.m.view.onEvents {
-		t.Errorf("tab on PI-off Telemetry, want its Events tab (T1, T17)")
+		t.Errorf("→ on PI-off Telemetry's sub row, want its Events tab (T1, T17)")
 	}
-	wantCalls(t, "tab on PI-off Telemetry", made(f, before), map[string]int{})
+	wantCalls(t, "→ on PI-off Telemetry's sub row", made(f, before), map[string]int{})
 }
 
 func TestPIOffBackToNote(t *testing.T) {

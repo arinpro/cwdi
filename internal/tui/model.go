@@ -433,10 +433,7 @@ func (m *Model) syncKeys() {
 	}
 	// enter opens a statement's detail: only the SQL tab has one.
 	set(onList || (live && m.view.tab == aws.GroupSQL), &m.keys.Open)
-	set(live, &m.keys.Tab, &m.keys.TabBack, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
-	// tab cycles a focused tab row's tabs; with PI off Load analysis has
-	// none of its own, so only there (T29).
-	set(live || (piOff && m.view.focus != focusRows), &m.keys.Tab, &m.keys.TabBack)
+	set(live, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
 	l, ok := m.lineAt()
 	set(live && ok && scopable(l), &m.keys.Scope)
 	set(live && ok && (expandable(&m.view, l) || collapsible(&m.view, l)), &m.keys.Expand)
@@ -444,13 +441,16 @@ func (m *Model) syncKeys() {
 	set(!onList, &m.keys.Return)
 	set(live || piOffTel, &m.keys.Window)
 	set(live, &m.keys.Sort, &m.keys.SortBack)
-	// c shows or hides the cursor wherever ←→ can move it; the key bar
-	// shows c, the arrows sharing ↑↓'s item (T4).
-	set(live && m.view.load.have && anyPoint(m.view.load.data.Total), &m.keys.Left, &m.keys.Right, &m.keys.Wait, &m.keys.WaitBack, &m.keys.Cursor)
+	// c shows or hides the cursor wherever there's load to put it on,
+	// and only while it shows do ←→ move it: they never show it (ADR
+	// 0020 and 0021, amended). On a tab row ←→ move the tabs instead.
+	hasLoad := live && m.view.load.have && anyPoint(m.view.load.data.Total)
+	set(hasLoad, &m.keys.Wait, &m.keys.WaitBack, &m.keys.Cursor)
+	set(hasLoad && m.view.cursorOn, &m.keys.Left, &m.keys.Right)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	// Telemetry keeps the chart's keys and the tab numbers, which go back
 	// to Load analysis; the table's keys reach nothing there, so they
-	// aren't offered (R3 spec T1, ADR 0020); tab cycles its own two.
+	// aren't offered (R3 spec T1, ADR 0020).
 	set(live || piOff, &m.keys.PanelTab)
 	if tel := live && m.view.telemetry; tel {
 		set(false, &m.keys.Top, &m.keys.Bottom, &m.keys.Open, &m.keys.Filter, &m.keys.Sort, &m.keys.SortBack,
@@ -461,7 +461,6 @@ func (m *Model) syncKeys() {
 	// enter moves the chart's cursor to one, while there's a chart (T11).
 	m.keys.Open.SetHelp("enter", "open")
 	if tel := (live || piOffTel) && m.view.telemetry; tel {
-		set(true, &m.keys.Tab, &m.keys.TabBack)
 		set(!m.view.full, &m.keys.Open)
 		// On the grid with the cursor off, ←→ move between widgets, with
 		// load or without (T4); c turns the cursor on for them.
@@ -482,13 +481,13 @@ func (m *Model) syncKeys() {
 			m.keys.Up.SetHelp("↑↓", "scroll")
 		}
 	}
-	// ←→ share ↑↓'s item where ↑↓ move, and c names the cursor. Where
-	// ↑↓ scroll or are off (a full-size widget), ←→ keep their own
-	// "cursor" item, as since v0.1.0, and c needs none (T4).
+	// On the grid ←→ move between widgets, sharing ↑↓'s item; while the
+	// cursor shows they move it, and the bar says so, esc naming how to
+	// hide it; otherwise c says how to show it (T4).
 	m.keys.Left.SetHelp("←→", "cursor")
 	m.keys.Cursor.SetHelp("c", "cursor")
 	switch {
-	case m.keys.Up.Enabled() && m.keys.Up.Help().Desc == "move" && m.keys.Left.Enabled():
+	case m.onGrid() && m.keys.Up.Enabled() && m.keys.Up.Help().Desc == "move":
 		m.keys.Up.SetHelp("↑↓←→", "move")
 		m.keys.Left.SetHelp("", "")
 	case m.keys.Left.Enabled():

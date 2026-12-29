@@ -33,8 +33,9 @@ const (
 )
 
 // openTelemetryTab shows Telemetry with its Events tab open (events) or
-// its Metrics: 8, 9, tab and shift+tab (T1). Within Telemetry it makes
-// no call (T27); from Load analysis it fetches as switchPanel does.
+// its Metrics: 8, 9, ←→ on its tab row and clicks (T1). Within
+// Telemetry it makes no call (T27); from Load analysis it fetches as
+// switchPanel does.
 func (m *Model) openTelemetryTab(events bool) tea.Cmd {
 	cmd := m.switchPanel(true)
 	v := &m.view

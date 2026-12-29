@@ -99,10 +99,11 @@ func TestBinaryOpensAnInstanceAgainstTheEmulator(t *testing.T) {
 	// grouped metrics, shown like any AWS error (F14, ADR 0012).
 	waitForText(t, s, "vCPU", "pi:GetResourceMetrics")
 	waitForText(t, s, "no SQL load in this window", "load in AAS ·") // top SQL answered: no load, or rows counted on its first line
-	// ↑ ↑ from the first row reach the top tab row, and tab there opens
-	// Telemetry: its Metrics box, titled with the widget count, once
-	// CloudWatch and the counters are asked for (R3 spec T1, T13, T29).
-	for _, k := range []string{"\x1b[A", "\x1b[A", "\t"} {
+	// The view opens with focus on the Top SQL tab: ↑ reaches the top
+	// tab row, and → there opens Telemetry: its Metrics box, titled with
+	// the widget count, once CloudWatch and the counters are asked for
+	// (R3 spec T1, T13, T29).
+	for _, k := range []string{"\x1b[A", "\x1b[C"} {
 		if _, err := term.Write([]byte(k)); err != nil {
 			t.Fatal(err)
 		}

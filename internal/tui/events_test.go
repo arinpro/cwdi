@@ -305,8 +305,8 @@ func TestEscFromEventsHidesTheCursorThenGoesBack(t *testing.T) {
 
 func TestKeyBarOffersEnterOnEvents(t *testing.T) {
 	d, _ := openEvents(t, 224, 40, func(*awstest.Fake) {})
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "enter go to event") || !strings.Contains(bar, "tab") {
-		t.Errorf("Events key bar %q, want enter go to event and tab", bar)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "enter go to event") || !strings.Contains(bar, "c cursor") {
+		t.Errorf("Events key bar %q, want enter go to event and c cursor", bar)
 	}
 	d.key("8")
 	if bar := plain(lastLine(d.view())); strings.Contains(bar, "go to event") {

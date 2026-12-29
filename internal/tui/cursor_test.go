@@ -62,12 +62,12 @@ func presses(d *driver, k string, n int) {
 	}
 }
 
-func TestArrowTurnsTheCursorOnAtTheNewestColumn(t *testing.T) {
+func TestCTurnsTheCursorOnAtTheNewestColumn(t *testing.T) {
 	d := openChart(t)
 	if l := legendLine(d); !strings.Contains(l, "■ CPU") || strings.Contains(l, "total") {
-		t.Fatalf("before any arrow the legend reads %q, want the waits' names only", l)
+		t.Fatalf("before c the legend reads %q, want the waits' names only", l)
 	}
-	d.send(press("left"))
+	d.send(press("c"))
 	// The newest point: CPU 1, IO:DataFileRead 0.5, other 0.5, total 2.
 	l := legendLine(d)
 	for _, want := range []string{minute(d, 3), "CPU 1.00", "IO:DataFileRead 0.50", "other 0.50", "total 2.00"} {
@@ -79,6 +79,7 @@ func TestArrowTurnsTheCursorOnAtTheNewestColumn(t *testing.T) {
 
 func TestHAndLMoveTheCursorToo(t *testing.T) {
 	d := openChart(t)
+	d.send(press("c"))
 	presses(d, "h", 300)
 	if l := legendLine(d); !strings.Contains(l, minute(d, 0)) {
 		t.Errorf("after h, readout %q, want the oldest point's time %s", l, minute(d, 0))
@@ -91,6 +92,7 @@ func TestHAndLMoveTheCursorToo(t *testing.T) {
 
 func TestCursorStopsAtTheEnds(t *testing.T) {
 	d := openChart(t)
+	d.send(press("c"))
 	presses(d, "left", 300) // far more than the chart's columns
 	// The oldest point: CPU 0.5, IO:DataFileRead 0.5, other 0, total 1.
 	l := legendLine(d)
@@ -105,7 +107,7 @@ func TestCursorStopsAtTheEnds(t *testing.T) {
 
 func TestReadoutShowsEachWaitAndTheTotal(t *testing.T) {
 	d := openChart(t)
-	d.send(press("left"))
+	d.send(press("c"))
 	// Walk left until the readout names point 2: CPU 2, IO 0.5, other 0.5.
 	for range 200 {
 		if strings.Contains(legendLine(d), minute(d, 2)) {
@@ -132,7 +134,7 @@ func TestReadoutAveragesTheColumnsPoints(t *testing.T) {
 	f.LoadResult = aws.Load{Total: pts(vals...), BySlice: []aws.Series{{Name: "CPU", Points: pts(vals...)}}, Other: pts(make([]float64, 400)...)}
 	d := open(t, f)
 	d.resize(120, 40)
-	d.send(press("left"))
+	d.send(press("c"))
 	if l := legendLine(d); !strings.Contains(l, "CPU 0.50") || !strings.Contains(l, "total 0.50") {
 		t.Errorf("readout %q, want the column's average, CPU 0.50", l)
 	}
@@ -140,6 +142,7 @@ func TestReadoutAveragesTheColumnsPoints(t *testing.T) {
 
 func TestReadoutLeavesOutWaitsAtZero(t *testing.T) {
 	d := openChart(t)
+	d.send(press("c"))
 	presses(d, "left", 300) // the oldest point: other is 0 there
 	if l := legendLine(d); strings.Contains(l, "other") {
 		t.Errorf("readout %q names other, which is 0.00 at that minute", l)
@@ -153,6 +156,7 @@ func TestReadoutOfAMissingColumnSaysNoData(t *testing.T) {
 	f.LoadResult = aws.Load{Total: nan, BySlice: []aws.Series{{Name: "CPU", Points: nan}}, Other: nan}
 	d := open(t, f)
 	d.resize(120, 40)
+	d.send(press("c"))
 	presses(d, "left", 300)
 	if l := legendLine(d); !strings.Contains(l, "no data") || strings.Contains(l, "total") {
 		t.Errorf("readout %q over a missing point, want no data", l)
@@ -168,7 +172,7 @@ func TestReadoutNarrowsButKeepsTheTotal(t *testing.T) {
 	f.LoadResult = aws.Load{Total: pts(2.5, 2.5, 2.5, 2.5), BySlice: waits, Other: pts(0.5, 0.5, 0.5, 0.5)}
 	d := open(t, f)
 	d.resize(80, 24)
-	d.send(press("left"))
+	d.send(press("c"))
 	l := legendLine(d)
 	if !strings.Contains(l, "total 2.50") || !strings.Contains(l, "+") {
 		t.Errorf("readout %q at 80 columns, want waits dropped as +n and the total kept", l)
@@ -186,7 +190,7 @@ func TestReadoutNarrowsButKeepsTheTotal(t *testing.T) {
 func TestCursorTintsItsColumnAndKeepsTheBars(t *testing.T) {
 	d := openChart(t)
 	before := chartRows(d.view())
-	d.send(press("left"))
+	d.send(press("c"))
 	after := chartRows(d.view())
 	if len(before) == 0 || len(before) != len(after) {
 		t.Fatalf("chart rows %d before the cursor, %d after", len(before), len(after))
@@ -219,7 +223,7 @@ func TestCursorTintsItsColumnAndKeepsTheBars(t *testing.T) {
 func TestCursorLeavesTheAxisAlone(t *testing.T) {
 	d := openChart(t)
 	ticks, times := line(d.view(), "┬"), line(d.view(), minute(d, 0))
-	d.send(press("left"))
+	d.send(press("c"))
 	if l := line(d.view(), "┬"); l != ticks {
 		t.Errorf("tick line %q with the cursor, %q without", l, ticks)
 	}
@@ -230,7 +234,7 @@ func TestCursorLeavesTheAxisAlone(t *testing.T) {
 
 func TestEscHidesTheCursorBeforeGoingBack(t *testing.T) {
 	d := openChart(t)
-	d.send(press("left"))
+	d.send(press("c"))
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc hide cursor") {
 		t.Errorf("key bar %q with the cursor on, want esc hide cursor", bar)
 	}
@@ -269,6 +273,7 @@ func TestCursorKeepsItsTimeAcrossARefresh(t *testing.T) {
 	f := fakeWith(viewInst())
 	d := open(t, f)
 	d.resize(120, 40)
+	d.send(press("c"))
 	presses(d, "left", 300) // the oldest point, 11:56 by testNow
 	want := minute(d, 0)
 	// The refresh starts four minutes earlier: the cursor's minute is
@@ -289,6 +294,7 @@ func TestCursorMovesToTheEndWhenItsTimeLeaves(t *testing.T) {
 	f := fakeWith(viewInst())
 	d := open(t, f)
 	d.resize(120, 40)
+	d.send(press("c"))
 	presses(d, "left", 300) // the oldest point
 	f.LoadResult = moved(10 * time.Minute)
 	d.send(press("r"))
@@ -301,7 +307,7 @@ func TestCursorMovesToTheEndWhenItsTimeLeaves(t *testing.T) {
 
 func TestCursorResetsOnANewRange(t *testing.T) {
 	d := openChart(t)
-	d.send(press("left"))
+	d.send(press("c"))
 	d.run(d.m.applyRange(d.m.rng))
 	d.settleAll()
 	if l := legendLine(d); strings.Contains(l, "total") {
@@ -311,7 +317,7 @@ func TestCursorResetsOnANewRange(t *testing.T) {
 
 func TestCursorResetsOnANewInstance(t *testing.T) {
 	d := openChart(t)
-	d.send(press("left"))
+	d.send(press("c"))
 	if !d.m.view.cursorOn {
 		t.Fatal("the cursor isn't on before leaving")
 	}
@@ -355,8 +361,8 @@ func TestClickOnTheChartGutterDoesNothing(t *testing.T) {
 
 func TestChartKeysShowOnlyWithLoadData(t *testing.T) {
 	d := openChart(t)
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || !strings.Contains(bar, "↑↓←→ move") {
-		t.Errorf("key bar %q with load data, want ↑↓←→ move and c cursor", bar)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || !strings.Contains(bar, "↑↓ move") || strings.Contains(bar, "←→") {
+		t.Errorf("key bar %q with load data, want ↑↓ move and c cursor: ←→ only move a shown cursor (ADR 0020, amended)", bar)
 	}
 	f := fakeWith(viewInst())
 	f.Errs = map[string]error{"Load": errors.New("boom")}
@@ -365,7 +371,7 @@ func TestChartKeysShowOnlyWithLoadData(t *testing.T) {
 	if bar := plain(lastLine(e.view())); strings.Contains(bar, "cursor") || strings.Contains(bar, "←→") {
 		t.Errorf("key bar %q with no load data, want no cursor key and no ←→", bar)
 	}
-	e.send(press("left"))
+	e.send(press("c"))
 	if l := legendLine(e); strings.Contains(l, "total") {
 		t.Errorf("an arrow with no load data drew a readout: %q", l)
 	}
@@ -391,7 +397,7 @@ func TestEscHidesTheCursorBeforeClearingAFilter(t *testing.T) {
 	d.send(press("/"))
 	d.typeText("SELECT")
 	d.send(press("enter"))
-	d.send(press("left"))
+	d.send(press("c"))
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc hide cursor") {
 		t.Errorf("key bar %q with a filter and the cursor, want esc hide cursor", bar)
 	}
@@ -405,7 +411,7 @@ func TestEscHidesTheCursorBeforeClearingAFilter(t *testing.T) {
 func TestNarrowKeyBarKeepsEscWhileTheCursorIsOn(t *testing.T) {
 	d := openChart(t)
 	d.resize(80, 24)
-	d.send(press("left"))
+	d.send(press("c"))
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc hide cursor") {
 		t.Errorf("80-column key bar %q with the cursor on, want esc hide cursor", bar)
 	}
@@ -425,7 +431,7 @@ func TestReadoutOfAPerSecondChartShowsSeconds(t *testing.T) {
 	f.LoadResult = aws.Load{Total: sec(60), BySlice: []aws.Series{{Name: "CPU", Points: sec(60)}}, Other: sec(60)}
 	d := open(t, f)
 	d.resize(120, 40)
-	d.send(press("left"))
+	d.send(press("c"))
 	first := strings.Fields(legendLine(d))[0]
 	presses(d, "left", 3)
 	second := strings.Fields(legendLine(d))[0]
@@ -451,13 +457,13 @@ func TestKeyBarAt224FitsEveryKeyInEachState(t *testing.T) {
 			d.clockAt(4 * time.Second) // past the flash: the freshness at its longest
 			d.send(clockMsg{})
 		case "cursor":
-			d.send(press("left"))
+			d.send(press("c"))
 		case "filter":
 			d.send(press("/"))
 			d.typeText("SEL")
 			d.send(press("enter"))
 		}
-		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "tab tabs") || !strings.Contains(bar, "b/B slice") || !strings.Contains(bar, "space scope") || !strings.Contains(bar, "+/- expand") || !strings.Contains(bar, "? help") {
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "b/B slice") || !strings.Contains(bar, "space scope") || !strings.Contains(bar, "+/- expand") || !strings.Contains(bar, "? help") {
 			t.Errorf("%s: key bar %q, want every key", state, bar)
 		}
 	}
@@ -475,7 +481,7 @@ func TestReadoutTotalsTheWaitsWhenTheTotalIsMissing(t *testing.T) {
 	}
 	d := open(t, f)
 	d.resize(120, 40)
-	d.send(press("left"))
+	d.send(press("c"))
 	if l := legendLine(d); !strings.Contains(l, "total 1.50") {
 		t.Errorf("readout %q, want the waits' total 1.50", l)
 	}
@@ -487,7 +493,7 @@ func TestCursorHidesWhenARefreshBringsNoLoad(t *testing.T) {
 	f := fakeWith(viewInst())
 	d := open(t, f)
 	d.resize(120, 40)
-	d.send(press("left"))
+	d.send(press("c"))
 	nan := pts(math.NaN(), math.NaN(), math.NaN(), math.NaN())
 	f.LoadResult = aws.Load{Total: nan, BySlice: []aws.Series{{Name: "CPU", Points: nan}}, Other: nan}
 	d.send(press("r"))
@@ -518,7 +524,7 @@ func barStarts(d *driver) []int {
 
 func TestCursorStepsOneBar(t *testing.T) {
 	d := openChart(t)
-	d.send(press("left"))
+	d.send(press("c"))
 	d.send(press("left"))
 	if l := legendLine(d); !strings.Contains(l, minute(d, 2)) {
 		t.Errorf("readout %q after two presses, want the bar before the newest, %s", l, minute(d, 2))
@@ -531,7 +537,7 @@ func TestCursorStepsOneBar(t *testing.T) {
 
 func TestCursorTintsTheWholeBar(t *testing.T) {
 	d := openChart(t)
-	d.send(press("left"))
+	d.send(press("c"))
 	g := d.m.chartGeometry()
 	lo, hi := g.layout.Cols(g.layout.Count() - 1)
 	if hi-lo < 2 {

@@ -27,10 +27,9 @@ type keyMap struct {
 	// both. Wait and WaitBack step through the waits the chart shows
 	// alone (B19); Wait's help names both.
 	Left, Right, Wait, WaitBack key.Binding
-	// Tab and TabBack step through the instance's tabs, and TabNum opens
-	// one by its fixed number (spec D5); Tab's help names TabBack, and
-	// TabNum shows only in the ? help.
-	Tab, TabBack, TabNum key.Binding
+	// TabNum opens a tab by its fixed number (spec D5), shown only in the
+	// ? help: the fast path beside ←→ on the tab rows (ADR 0021, amended).
+	TabNum key.Binding
 	// Slice and SliceBack step the chart's slice (spec D1).
 	Slice, SliceBack key.Binding
 	// Scope narrows the chart to the highlighted row, or clears it (D9).
@@ -47,7 +46,8 @@ type keyMap struct {
 	// (R3 spec T4); elsewhere they show and move it too, as since v0.1.0.
 	Cursor key.Binding
 	// tabRow says focus is on one of the panel's tab rows, where the bar
-	// shows only how to move between rows and where tab goes (T29).
+	// shows only ←→ along it, how to move between rows, esc, ? and q
+	// (T29).
 	tabRow bool
 }
 
@@ -76,8 +76,6 @@ func newKeyMap() keyMap {
 		Right:     key.NewBinding(key.WithKeys("right", "l"), key.WithDisabled()),
 		Wait:      key.NewBinding(key.WithKeys("w"), key.WithHelp("w/W", "wait"), key.WithDisabled()),
 		WaitBack:  key.NewBinding(key.WithKeys("W"), key.WithDisabled()),
-		Tab:       key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "tabs"), key.WithDisabled()),
-		TabBack:   key.NewBinding(key.WithKeys("shift+tab"), key.WithDisabled()),
 		TabNum:    key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6", "7"), key.WithHelp("1–7", "a tab"), key.WithDisabled()),
 		Slice:     key.NewBinding(key.WithKeys("b"), key.WithHelp("b/B", "slice"), key.WithDisabled()),
 		SliceBack: key.NewBinding(key.WithKeys("B"), key.WithDisabled()),
@@ -94,29 +92,27 @@ func newKeyMap() keyMap {
 // the ? help.
 func (k keyMap) ShortHelp() []key.Binding {
 	if k.tabRow {
-		return []key.Binding{k.Up, k.Down, k.Tab, k.Return, k.Help, k.Quit}
+		return []key.Binding{k.Left, k.Up, k.Down, k.Return, k.Help, k.Quit}
 	}
 	return []key.Binding{
-		k.Up, k.Open, k.Left, k.Cursor, k.Wait, k.Sort, k.Filter, k.Tab, k.Slice, k.Scope, k.Expand, k.Window, k.Zone, k.Copy,
+		k.Up, k.Open, k.Left, k.Cursor, k.Wait, k.Sort, k.Filter, k.Slice, k.Scope, k.Expand, k.Window, k.Zone, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
 
 // narrowDrops are the bar's keys in the order a narrow terminal drops
 // them, until the rest fits beside "? more": each stays in the ? help.
-// R2's tab goes first, so any terminal shows the v0.1.0 keys it showed
-// before (spec D20); the tab bar over the panel shows the tabs anyway.
-// In Telemetry, enter (a widget full size, or to an event) and tab go
-// early (R3 spec T1, T6): the tab rows show its tabs. The cursor's key
-// (c, or ←→ where they have no item of their own) goes late, where ←→
-// always did. On a tab row, tab, which says where it goes, goes last
-// (T29).
+// In Telemetry, enter (a widget full size, or to an event) goes early
+// (R3 spec T1, T6). The cursor's key (c, or ←→ while the cursor shows)
+// goes late, after s: with ←→ no longer showing the cursor, c is how
+// anyone finds it, so an 80-column bar keeps it (ADR 0020, amended). On
+// a tab row, ←→ along it go last (T29).
 func (k keyMap) narrowDrops(telemetry bool) []key.Binding {
 	switch {
 	case k.tabRow:
-		return []key.Binding{k.Return, k.Up, k.Down, k.Tab}
+		return []key.Binding{k.Return, k.Up, k.Down, k.Left}
 	case telemetry:
-		return []key.Binding{k.Expand, k.Scope, k.Open, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Cursor, k.Sort, k.Filter, k.Window, k.Up}
+		return []key.Binding{k.Expand, k.Scope, k.Open, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Cursor, k.Filter, k.Window, k.Up}
 	}
-	return []key.Binding{k.Expand, k.Scope, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Cursor, k.Sort, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Expand, k.Scope, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Cursor, k.Filter, k.Window, k.Open, k.Up}
 }

@@ -201,9 +201,6 @@ func (m *Model) telemetryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 	switch {
-	case key.Matches(msg, m.keys.Tab), key.Matches(msg, m.keys.TabBack):
-		// Two tabs: either way is the other one (T1).
-		return m.openTelemetryTab(!v.onEvents), true
 	case key.Matches(msg, m.keys.Open):
 		if len(m.widgets()) > 0 {
 			v.full, v.fullTop = true, 0

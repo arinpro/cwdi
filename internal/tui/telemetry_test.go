@@ -121,19 +121,23 @@ func Test9OpensEventsFromLoadAnalysis(t *testing.T) {
 	wantCalls(t, "9, the first time", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 }
 
-func TestTabCyclesTelemetrysTabsWithoutCalls(t *testing.T) {
+func TestArrowsAndNumbersSwitchTelemetrysTabsWithoutCalls(t *testing.T) {
 	d, f := openTelemetry(t)
 	before := calls(f)
 	for _, step := range []struct {
 		key    string
 		events bool
-	}{{"tab", true}, {"tab", false}, {"shift+tab", true}, {"8", false}, {"9", true}} {
-		d.key(step.key)
+	}{{"right", true}, {"left", false}, {"8", false}, {"9", true}} {
+		if step.key == "left" || step.key == "right" {
+			d.stepTab(step.key)
+		} else {
+			d.key(step.key)
+		}
 		if !telemetryOn(d) || d.m.view.onEvents != step.events {
 			t.Fatalf("after %s, Events open = %v, want %v (T1)", step.key, d.m.view.onEvents, step.events)
 		}
 	}
-	wantCalls(t, "tab, shift+tab, 8 and 9 within Telemetry", made(f, before), map[string]int{})
+	wantCalls(t, "←→, 8 and 9 within Telemetry", made(f, before), map[string]int{})
 }
 
 func TestNumberFromTelemetryReturnsToThatTab(t *testing.T) {
@@ -304,8 +308,9 @@ func TestKeyBarOffersTelemetryKeys(t *testing.T) {
 			t.Errorf("Telemetry key bar %q offers %q, which does nothing there", bar, gone)
 		}
 	}
-	// enter opens a widget full size (T6); tab cycles Metrics and Events (T1).
-	for _, kept := range []string{"↑↓←→ move", "c cursor", "w/W wait", "enter open", "tab tabs"} {
+	// enter opens a widget full size (T6); ←→ on the grid move between
+	// widgets, and c shows the cursor (T4).
+	for _, kept := range []string{"↑↓←→ move", "c cursor", "w/W wait", "enter open"} {
 		if !strings.Contains(bar, kept) {
 			t.Errorf("Telemetry key bar %q lacks %q", bar, kept)
 		}
@@ -790,8 +795,8 @@ func TestCTogglesTheCursorOnTheGrid(t *testing.T) {
 	if v := d.m.view; v.widget != 1 || !v.cursorAt.Before(at) {
 		t.Errorf("left with the cursor on: widget %d, cursor at %v (was %v); want the cursor a bar back, widget 1 kept", v.widget, v.cursorAt, at)
 	}
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || !strings.Contains(bar, "↑↓←→ move") {
-		t.Errorf("key bar %q with the cursor on, want ↑↓←→ move and c cursor", bar)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↑↓ move") || !strings.Contains(bar, "←→ cursor") || !strings.Contains(bar, "esc hide cursor") {
+		t.Errorf("key bar %q with the cursor on, want ↑↓ move, ←→ cursor and esc hide cursor: ←→ move the cursor now, not the widgets", bar)
 	}
 	d.key("c")
 	if d.m.view.cursorOn {
@@ -814,12 +819,8 @@ func TestCTogglesTheCursorEverywhere(t *testing.T) {
 			d.key("8")
 			d.key("enter")
 		}
-		want := "c cursor" // where ↑↓ move, ←→ share their item
-		if where == "full size" {
-			want = "←→ cursor" // ↑↓ scroll there
-		}
-		if bar := plain(lastLine(d.view())); !strings.Contains(bar, want) {
-			t.Errorf("%s: key bar %q lacks %q", where, bar, want)
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || strings.Contains(bar, "←→") {
+			t.Errorf("%s: key bar %q, want c cursor and no ←→: they only move a shown cursor (ADR 0020, amended)", where, bar)
 		}
 		d.key("c")
 		if !d.m.view.cursorOn {
@@ -834,11 +835,11 @@ func TestCTogglesTheCursorEverywhere(t *testing.T) {
 		if d.m.view.cursorOn {
 			t.Errorf("%s: c again didn't hide the cursor", where)
 		}
-		d.key("right") // ←→ still show it here, unlike on the grid
-		if !d.m.view.cursorOn {
-			t.Errorf("%s: right didn't show the cursor, as it has since v0.1.0", where)
+		d.key("right")
+		d.key("left")
+		if d.m.view.cursorOn {
+			t.Errorf("%s: ←→ showed the cursor; only c does (ADR 0020, amended)", where)
 		}
-		d.key("c")
 	}
 }
 
@@ -847,10 +848,13 @@ func TestFullSizeBarKeepsTheCursorKey(t *testing.T) {
 		d, _ := openTelemetry(t)
 		d.resize(size[0], size[1])
 		d.key("enter")
-		// As on v0.1.0's screens: ↑↓ scroll here, so ←→ keep their own
-		// item, and c needs none.
+		// ↑↓ scroll here; c shows the cursor, then ←→ move it.
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || strings.Contains(bar, "←→") {
+			t.Errorf("%d×%d full-size key bar %q, want c cursor and no ←→", size[0], size[1], bar)
+		}
+		d.key("c")
 		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ cursor") || strings.Contains(bar, "c cursor") {
-			t.Errorf("%d×%d full-size key bar %q, want ←→ cursor and no c", size[0], size[1], bar)
+			t.Errorf("%d×%d full-size key bar with the cursor %q, want ←→ cursor and no c", size[0], size[1], bar)
 		}
 	}
 }
@@ -872,19 +876,19 @@ func TestGridBarWithoutLoad(t *testing.T) {
 }
 
 func TestHelpSaysWhatArrowsAndCDo(t *testing.T) {
-	// The grid's bar folds ←→ into ↑↓'s item, and full size's has no c:
-	// the help names both either way.
+	// The grid's bar folds ←→ into ↑↓'s item: the help says what they
+	// do. Both say c shows the cursor and ←→ then move it.
 	for _, full := range []bool{false, true} {
 		d, _ := openTelemetry(t)
+		wants := []*regexp.Regexp{regexp.MustCompile(`(^|\s)c\s+cursor; then ←→ move it`)}
 		if full {
 			d.key("enter")
+		} else {
+			wants = append(wants, regexp.MustCompile(`←→\s+cursor; on Metrics, charts`))
 		}
 		d.key("?")
 		v := plain(d.view())
-		for _, want := range []*regexp.Regexp{
-			regexp.MustCompile(`←→\s+cursor`),
-			regexp.MustCompile(`(?m)(^|\s)c\s+cursor(\s|$)`),
-		} {
+		for _, want := range wants {
 			if !want.MatchString(v) {
 				t.Errorf("full size %v: ? help lacks a line matching %v:\n%s", full, want, v)
 			}
