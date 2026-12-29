@@ -55,11 +55,11 @@ type metricsData struct {
 }
 
 // widgetWidth is the narrowest a Metrics widget is drawn, and
-// widgetHeight its lines: its title, 6 plot rows, the axis's 2 and the
-// legend (T4).
+// widgetHeight its lines: its box, the title in its top border, then 6
+// plot rows, the axis's 2 and the legend (T4).
 const (
 	widgetWidth  = 36
-	widgetHeight = widgetChrome + 6
+	widgetHeight = widgetChrome + 6 + 1 // the title's line becomes the borders' 2
 )
 
 // switchPanel shows Telemetry (on) or Load analysis under the chart
@@ -214,13 +214,51 @@ func (m *Model) telemetryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	case key.Matches(msg, m.keys.TabNum):
 		return m.backAtTab(aws.Group(msg.Code - '0')), true
 	case key.Matches(msg, m.keys.Up):
-		v.widget = max(0, v.widget-1)
+		v.widget = m.rowMove(-1)
 		return nil, true
 	case key.Matches(msg, m.keys.Down):
-		v.widget = max(0, min(v.widget+1, len(m.widgets())-1))
+		v.widget = m.rowMove(1)
+		return nil, true
+	case m.onGrid() && (key.Matches(msg, m.keys.Left) || key.Matches(msg, m.keys.Right)):
+		by := 1
+		if key.Matches(msg, m.keys.Left) {
+			by = -1
+		}
+		v.widget = max(0, min(v.widget+by, len(m.widgets())-1))
 		return nil, true
 	}
 	return nil, false
+}
+
+// onGrid reports whether ←→ move between Metrics' widgets: the grid is
+// on screen and the chart's cursor is off, so they'd show it otherwise
+// (T4). c turns it on, and then they move it, as elsewhere.
+func (m *Model) onGrid() bool {
+	v := &m.view
+	return v.telemetry && !v.onEvents && !v.full && !v.cursorOn
+}
+
+// gridCols is how many widgets sit across the Metrics grid: as many as
+// fit at widgetWidth, a space apart, at least one (T4).
+func (m *Model) gridCols() int {
+	return max(1, (m.inner()+1)/(widgetWidth+1))
+}
+
+// rowMove is the widget a row up (by -1) or down (1) from the selected
+// one, in its column, so ↑↓ scroll the grid a row at a time (T4). Down
+// from a row whose next is too short for the column lands on that row's
+// last widget; past the first or last row the selection stays.
+func (m *Model) rowMove(by int) int {
+	w, n, cols := m.view.widget, len(m.widgets()), m.gridCols()
+	switch to := w + by*cols; {
+	case to < 0:
+		return w
+	case to < n:
+		return to
+	case w/cols < (n-1)/cols:
+		return n - 1
+	}
+	return w
 }
 
 // fullKey handles a key while a widget is open full size (T6): esc goes
@@ -305,13 +343,27 @@ type gridLayout struct {
 // frame's only as far as that takes.
 func (m *Model) gridAt(n, notes int) gridLayout {
 	inner := m.inner()
-	g := gridLayout{cols: max(1, (inner+1)/(widgetWidth+1))}
+	g := gridLayout{cols: m.gridCols()}
 	g.width = (inner - (g.cols - 1)) / g.cols
 	g.body = max(1, n-2-notes) // the box's borders
 	g.height = min(widgetHeight, g.body)
 	g.rows = (len(m.widgets()) + g.cols - 1) / g.cols
 	g.top = follow(m.view.gridTop, m.view.widget/g.cols, max(1, g.body/g.height), g.rows)
 	return g
+}
+
+// boxedWidget draws s in a box width by height, as the panels are: its
+// title in the top border, the border lit when s is selected. A box too
+// short for a line inside its borders draws the widget bare.
+func (m *Model) boxedWidget(s widgetSpec, width, height int) []string {
+	const frame = 7 // the top border's cells besides the title
+	if height < 3 || width <= frame {
+		return m.st.drawWidget(s, width, height, m.chartMode(), m.location())
+	}
+	// The title's line becomes the borders' two; the box's padding takes
+	// a cell each side.
+	d := m.st.drawWidget(s, width-4, height-1, m.chartMode(), m.location())
+	return m.st.box(width, height, m.st.widgetTitle(s, width-frame), "", d[1:], s.Selected)
 }
 
 // follow is the first of total items to show in room, scrolled from top
@@ -347,7 +399,7 @@ func (m *Model) telemetryPanel(n int) []string {
 		for k := r * g.cols; k < min(len(specs), (r+1)*g.cols); k++ {
 			s := specs[k]
 			s.Selected = k == v.widget
-			drawn = append(drawn, m.st.drawWidget(s, g.width, g.height, m.chartMode(), m.location()))
+			drawn = append(drawn, m.boxedWidget(s, g.width, g.height))
 		}
 		for line := range min(g.height, g.body-(len(out)-notes)) {
 			parts := make([]string, len(drawn))

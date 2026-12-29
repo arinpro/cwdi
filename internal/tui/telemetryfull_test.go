@@ -22,7 +22,7 @@ func statLine(v string) string {
 
 func TestEnterOpensFullSize(t *testing.T) {
 	d, _ := openTelemetry(t)
-	d.key("down") // Free Memory
+	d.key("right") // Free Memory
 	d.key("enter")
 	if !d.m.view.full {
 		t.Fatal("enter on a widget, want it full size (R3 spec T6)")
@@ -49,7 +49,7 @@ func TestFullSizeFollowsCursor(t *testing.T) {
 
 func TestEscOrderFullThenCursorThenBack(t *testing.T) {
 	d, _ := openTelemetry(t)
-	d.key("left")
+	d.key("c")
 	d.key("enter")
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc grid") {
 		t.Errorf("key bar %q in the full view, want esc grid", bar)
@@ -213,13 +213,13 @@ func TestNarrowKeyBarKeepsMOverEnterInTelemetry(t *testing.T) {
 
 func TestCoarserPeriodNoteInFullView(t *testing.T) {
 	d, _ := openTelemetry(t) // the fake's CloudWatch answers at 5 minutes
-	d.key("down")            // Free Memory, from CloudWatch
+	d.key("right")           // Free Memory, from CloudWatch
 	d.key("enter")
 	if v := plain(d.view()); !strings.Contains(v, "CloudWatch: 5-minute points; it keeps 1-minute data for 15 days") {
 		t.Errorf("Free Memory full size, want the period note (R3 spec T22):\n%s", v)
 	}
 	d.key("esc")
-	d.key("up") // CPU Utilization, Performance Insights alone
+	d.key("left") // CPU Utilization, Performance Insights alone
 	d.key("enter")
 	if v := plain(d.view()); strings.Contains(v, "CloudWatch:") {
 		t.Errorf("a widget with no CloudWatch series says CloudWatch's period:\n%s", v)
@@ -263,7 +263,7 @@ func TestNarrowTerminalGrid(t *testing.T) {
 func TestPIOffFullSize(t *testing.T) {
 	d, _ := openPIOff(t, func(*Config) {})
 	d.key("m")
-	d.key("down") // Free Memory, from CloudWatch
+	d.key("right") // Free Memory, from CloudWatch
 	d.key("enter")
 	if !d.m.view.full || !strings.HasPrefix(statLine(d.view()), "■ FreeableMemory") {
 		t.Errorf("enter on a PI-off instance's widget, want it full size:\n%s", plain(d.view()))

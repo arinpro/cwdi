@@ -355,15 +355,15 @@ func TestClickOnTheChartGutterDoesNothing(t *testing.T) {
 
 func TestChartKeysShowOnlyWithLoadData(t *testing.T) {
 	d := openChart(t)
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ cursor") {
-		t.Errorf("key bar %q with load data, want ←→ cursor", bar)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || !strings.Contains(bar, "↑↓←→ move") {
+		t.Errorf("key bar %q with load data, want ↑↓←→ move and c cursor", bar)
 	}
 	f := fakeWith(viewInst())
 	f.Errs = map[string]error{"Load": errors.New("boom")}
 	e := open(t, f)
 	e.resize(120, 40)
-	if bar := plain(lastLine(e.view())); strings.Contains(bar, "cursor") {
-		t.Errorf("key bar %q with no load data, want no cursor key", bar)
+	if bar := plain(lastLine(e.view())); strings.Contains(bar, "cursor") || strings.Contains(bar, "←→") {
+		t.Errorf("key bar %q with no load data, want no cursor key and no ←→", bar)
 	}
 	e.send(press("left"))
 	if l := legendLine(e); strings.Contains(l, "total") {
@@ -376,7 +376,7 @@ func TestChartKeysShowOnlyWithLoadData(t *testing.T) {
 func TestKeyBarAt120KeepsTheChartKeysAndEsc(t *testing.T) {
 	d := openChart(t)
 	bar := plain(lastLine(d.view()))
-	for _, want := range []string{"←→ cursor", "esc back", "? more"} {
+	for _, want := range []string{"c cursor", "esc back", "? more"} {
 		if !strings.Contains(bar, want) {
 			t.Errorf("120-column key bar %q lacks %q", bar, want)
 		}

@@ -249,8 +249,9 @@ on all of them):
   widgets.
 - [x] **T4** *(Amended 2026-12-29: the grid fills the panel's
   height and shows a scrollbar; one row with empty lines under it read as
-  paging sideways.)* Each widget is a Braille line chart: its title (a `cw` mark
-  when any series comes from CloudWatch), y labels at the top, middle
+  paging sideways.)* Each widget is a Braille line chart in a box, as the
+  panels are, its border lit when it's selected: its title in the top
+  border (a `cw` mark when any series comes from CloudWatch), y labels at the top, middle
   and bottom of its range in the widget's unit, the time axis, and a
   legend with one colour per series; where series share a cell, the one
   later in the legend colours it. Widgets sit as many across as fit
@@ -260,8 +261,14 @@ on all of them):
   When the panel is shorter than one full-height row, widgets shrink to
   fit it, keeping their axis and legend, as now, and that one row is all
   the grid shows. When not every row fits, the panel's right border shows a scrollbar,
-  as the Events list's does; `↑↓` scroll the grid as they move the
-  selection in reading order. The load chart keeps its size.
+  as the Events list's does; `↑↓` move the selection a row, in its
+  column (to the next row's last widget when that row is shorter),
+  scrolling the grid a row at a time, and `←→` move it a widget back or
+  on in reading order. `c` shows the chart's cursor, or hides it as
+  `esc` does, here and on every panel with a load chart; while it
+  shows, `←→` move it, as they do elsewhere with or without it. The key
+  bar shows `↑↓←→ move` and `c cursor`. The load
+  chart keeps its size.
 - [x] **T5** Every widget covers the load chart's window at its period,
   and CloudWatch's at no finer than 60 s. The load chart's cursor shows
   as one highlighted column in every widget, at the same time.

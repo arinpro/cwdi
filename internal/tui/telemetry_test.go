@@ -194,7 +194,7 @@ func TestEscOrderInTelemetry(t *testing.T) {
 	d.typeText("SEL")
 	d.send(press("enter"))
 	d.key("m")
-	d.key("left")
+	d.key("c")
 	d.key("esc")
 	if v := d.m.view; v.cursorOn || !v.telemetry {
 		t.Fatalf("first esc, want the cursor hidden and Telemetry kept; cursor %v, telemetry %v", v.cursorOn, v.telemetry)
@@ -217,26 +217,61 @@ func TestEscOffersBackInTelemetry(t *testing.T) {
 	}
 }
 
-func TestUpDownMoveWidgetInReadingOrder(t *testing.T) {
-	d, _ := openTelemetry(t)
+func TestUpDownMoveWidgetARow(t *testing.T) {
+	d, _ := openTelemetry(t) // 120 columns: 3 across
 	d.key("up")
 	if w := d.m.view.widget; w != 0 {
-		t.Errorf("up on the first widget, widget %d, want 0", w)
+		t.Errorf("up on the first row, widget %d, want 0", w)
 	}
+	d.key("right")
 	d.key("down")
 	d.key("j")
-	if w := d.m.view.widget; w != 2 {
-		t.Errorf("down twice, widget %d, want 2", w)
+	if w := d.m.view.widget; w != 7 {
+		t.Errorf("right, then down twice, widget %d, want 7: the same column two rows down (T4)", w)
 	}
 	d.key("k")
-	if w := d.m.view.widget; w != 1 {
-		t.Errorf("then up, widget %d, want 1", w)
+	if w := d.m.view.widget; w != 4 {
+		t.Errorf("then up, widget %d, want 4", w)
 	}
 	for range 30 {
 		d.key("down")
 	}
+	// 19 widgets: the last row holds only widget 18, in the first
+	// column, so down from column 1 lands on it.
 	if w := d.m.view.widget; w != 18 {
-		t.Errorf("down past the last, widget %d, want 18", w)
+		t.Errorf("down past the last row, widget %d, want 18", w)
+	}
+	d.key("up")
+	if w := d.m.view.widget; w != 15 {
+		t.Errorf("up from the last widget, widget %d, want 15", w)
+	}
+}
+
+func TestLeftRightMoveWidgetInReadingOrder(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("left")
+	if w := d.m.view.widget; w != 0 {
+		t.Errorf("left on the first widget, widget %d, want 0", w)
+	}
+	d.key("right")
+	d.key("right")
+	d.key("right")
+	if w := d.m.view.widget; w != 3 {
+		t.Errorf("right three times, widget %d, want 3: across the row's end (T4)", w)
+	}
+	d.key("left")
+	if w := d.m.view.widget; w != 2 {
+		t.Errorf("then left, widget %d, want 2", w)
+	}
+	for range 30 {
+		d.key("right")
+	}
+	if w := d.m.view.widget; w != 18 {
+		t.Errorf("right past the last, widget %d, want 18", w)
+	}
+	d.resize(224, 40) // room for every key in the bar
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↑↓←→ move") || !strings.Contains(bar, "c cursor") {
+		t.Errorf("grid's key bar %q lacks ↑↓←→ move and c cursor", bar)
 	}
 }
 
@@ -275,7 +310,7 @@ func TestKeyBarOffersTelemetryKeys(t *testing.T) {
 		}
 	}
 	// enter opens a widget full size (T6); tab cycles Metrics and Events (T1).
-	for _, kept := range []string{"↑↓ move", "←→ cursor", "w/W wait", "enter open", "tab tabs"} {
+	for _, kept := range []string{"↑↓←→ move", "c cursor", "w/W wait", "enter open", "tab tabs"} {
 		if !strings.Contains(bar, kept) {
 			t.Errorf("Telemetry key bar %q lacks %q", bar, kept)
 		}
@@ -498,7 +533,7 @@ func TestGridUsesExpandedVolumes(t *testing.T) {
 
 func TestCursorSameColumnInEveryWidget(t *testing.T) {
 	d, _ := openTelemetry(t)
-	d.key("left")
+	d.key("c")
 	d.key("left")
 	at := d.m.view.cursorAt // the load chart's cursor bar
 	b := d.m.view.metrics.bounds
@@ -543,7 +578,7 @@ func TestGridScrollsToSelection(t *testing.T) {
 		t.Fatal("first row not drawn")
 	}
 	for range 12 {
-		d.key("down")
+		d.key("right")
 	}
 	v := plain(d.view())
 	if !strings.Contains(v, "Sessions") || strings.Contains(v, "CPU Utilization") {
@@ -556,10 +591,10 @@ func TestSelectedWidgetTitleInAccent(t *testing.T) {
 	if !strings.Contains(d.view(), d.m.st.accent.Render("CPU Utilization")) {
 		t.Errorf("the selected widget's title isn't in the accent")
 	}
-	d.key("down")
+	d.key("right")
 	v := d.view()
 	if strings.Contains(v, d.m.st.accent.Render("CPU Utilization")) || !strings.Contains(v, d.m.st.accent.Render("Free Memory")) {
-		t.Errorf("after down, want Free Memory's title in the accent and CPU's not")
+		t.Errorf("after right, want Free Memory's title in the accent and CPU's not")
 	}
 }
 
@@ -694,7 +729,7 @@ func TestWidgetAxisOnThePeriodBoundaries(t *testing.T) {
 	d := openConfig(t, f, func(c *Config) { c.Now = func() time.Time { return testNow.Add(7 * time.Second) } })
 	d.resize(120, 40)
 	d.key("m")
-	d.key("left") // the chart's cursor on its newest bar
+	d.key("c") // the chart's cursor on its newest bar
 	cpu := d.m.widgetSpecs(d.m.widgets())[0]
 	k := slices.IndexFunc(cpu.Series, func(s widgetSeries) bool { return s.Label == "os.cpuUtilization.user" })
 	if k < 0 || len(cpu.Series[k].Values) == 0 {
@@ -757,5 +792,65 @@ func TestCursorOutsideTheWidgetAxisIsHidden(t *testing.T) {
 				break
 			}
 		}
+	}
+}
+
+func TestCTogglesTheCursorOnTheGrid(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.resize(224, 40) // room for every key in the bar
+	d.key("right")
+	if v := d.m.view; v.widget != 1 || v.cursorOn {
+		t.Fatalf("right on the grid: widget %d, cursor %v; want widget 1, no cursor (T4)", v.widget, v.cursorOn)
+	}
+	d.key("c")
+	if !d.m.view.cursorOn {
+		t.Fatal("c on the grid didn't show the chart's cursor")
+	}
+	at := d.m.view.cursorAt
+	d.key("left")
+	if v := d.m.view; v.widget != 1 || !v.cursorAt.Before(at) {
+		t.Errorf("left with the cursor on: widget %d, cursor at %v (was %v); want the cursor a bar back, widget 1 kept", v.widget, v.cursorAt, at)
+	}
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || !strings.Contains(bar, "↑↓←→ move") {
+		t.Errorf("key bar %q with the cursor on, want ↑↓←→ move and c cursor", bar)
+	}
+	d.key("c")
+	if d.m.view.cursorOn {
+		t.Fatal("c again didn't hide the cursor")
+	}
+	d.key("right")
+	if v := d.m.view; v.widget != 2 || v.cursorOn {
+		t.Errorf("right after c hid the cursor: widget %d, cursor %v; want widget 2", v.widget, v.cursorOn)
+	}
+}
+
+func TestCTogglesTheCursorEverywhere(t *testing.T) {
+	d := open(t, telemetryFake())
+	d.resize(224, 40)
+	for _, where := range []string{"Load analysis", "Events"} {
+		if where == "Events" {
+			d.key("9")
+		}
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") {
+			t.Errorf("%s: key bar %q lacks c cursor", where, bar)
+		}
+		d.key("c")
+		if !d.m.view.cursorOn {
+			t.Fatalf("%s: c didn't show the cursor", where)
+		}
+		at := d.m.view.cursorAt
+		d.key("left") // as since v0.1.0: nothing sideways to move to here
+		if !d.m.view.cursorAt.Before(at) {
+			t.Errorf("%s: left with the cursor on didn't move it a bar back", where)
+		}
+		d.key("c")
+		if d.m.view.cursorOn {
+			t.Errorf("%s: c again didn't hide the cursor", where)
+		}
+		d.key("right") // ←→ still show it here, unlike on the grid
+		if !d.m.view.cursorOn {
+			t.Errorf("%s: right didn't show the cursor, as it has since v0.1.0", where)
+		}
+		d.key("c")
 	}
 }
