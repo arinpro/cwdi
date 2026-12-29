@@ -129,6 +129,11 @@ type viewState struct {
 	// widget is the selected Metrics widget, in reading order, and
 	// event the selected event, oldest first.
 	widget, event int
+	// gridTop is the first row of widgets the last frame showed, and
+	// eventTop its first event: the next frame scrolls from them only as
+	// far as the selection needs, so a click on a whole row or a shown
+	// event leaves everything where it was (T30).
+	gridTop, eventTop int
 	// full says the selected widget is open full size (R3 spec T6).
 	// fullTop is its first series shown, and fullRoom how many the last
 	// frame had room for, which ↑↓ scroll by, as the SQL detail's room.

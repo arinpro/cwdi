@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
 )
 
@@ -142,5 +145,68 @@ func TestWheelMovesWidgetsAndEvents(t *testing.T) {
 	d.send(wheel(tea.MouseWheelUp))
 	if d.m.view.widget != 1 {
 		t.Errorf("wheel down, down, up on Metrics: widget %d, want 1", d.m.view.widget)
+	}
+}
+
+// manyEvents are n events a second apart, the last a second before now,
+// each note naming its index.
+func manyEvents(n int) aws.Events {
+	var list []aws.Event
+	for k := range n {
+		list = append(list, aws.Event{Time: testNow.Add(time.Duration(k-n) * time.Second), Message: fmt.Sprintf("event #%02d", k)})
+	}
+	return aws.Events{List: list}
+}
+
+func TestClickOnAWholeRowKeepsTheGridStill(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.resize(240, 60) // two whole rows of six, then a cut-off one
+	for range 12 {
+		d.key("down") // widget 12: the third row, the grid one row down
+	}
+	_, top := metricsBody(t, d)
+	before := plain(d.view())
+	d.send(clickAt(widgetX(d, 0), top+2)) // the upper whole row: widget 6
+	if d.m.view.widget != 6 {
+		t.Fatalf("click on the upper whole row: widget %d, want 6", d.m.view.widget)
+	}
+	if lineOf(before, "Vacuum") != lineOf(d.view(), "Vacuum") {
+		t.Errorf("selecting a whole row scrolled the grid; want it still, so a second click opens the same widget")
+	}
+	d.send(clickAt(widgetX(d, 0), top+2))
+	if v := d.m.view; !v.full || v.widget != 6 {
+		t.Errorf("second click in the same place: widget %d, full %v; want 6 open full size (T30)", v.widget, v.full)
+	}
+}
+
+func TestUpWithinTheViewKeepsTheGridStill(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.resize(240, 60)
+	for range 12 {
+		d.key("down")
+	}
+	at := lineOf(d.view(), "Vacuum")
+	d.key("up") // widget 11, a row up, still whole in view
+	if got := lineOf(d.view(), "Vacuum"); got != at {
+		t.Errorf("up within the view moved the grid: Vacuum's title on line %d, was %d", got, at)
+	}
+}
+
+func TestClickOnAnEarlierEventKeepsTheListStill(t *testing.T) {
+	d, _ := openEvents(t, 120, 40, func(f *awstest.Fake) { f.EventsResult = manyEvents(40) })
+	for range 39 {
+		d.key("down")
+	}
+	y := lineOf(d.view(), "event #35")
+	if y < 0 {
+		t.Fatalf("event #35 not on screen:\n%s", plain(d.view()))
+	}
+	d.send(click(y))
+	if d.m.view.event != 35 || lineOf(d.view(), "event #35") != y {
+		t.Fatalf("click on event #35: event %d, now on line %d (was %d); want it selected and the list still", d.m.view.event, lineOf(d.view(), "event #35"), y)
+	}
+	d.send(click(y))
+	if v := d.m.view; !v.cursorOn || v.event != 35 {
+		t.Errorf("second click on event #35: event %d, cursor %v; want the cursor moved to it (T30)", v.event, v.cursorOn)
 	}
 }

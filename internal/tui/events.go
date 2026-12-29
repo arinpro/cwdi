@@ -148,7 +148,8 @@ func (m *Model) telemetryTabs(widgets int) string {
 
 // eventsLayout is the Events tab's layout in a box of n lines: its
 // notes, the room left for events under them, and the first event shown,
-// so the selected one is in view, at the bottom once past the first.
+// so the selected one is in view, the list scrolled from the last
+// frame's only as far as that takes.
 func (m *Model) eventsLayout(n int) (notes []string, room, start int) {
 	v := &m.view
 	w := m.inner()
@@ -186,7 +187,7 @@ func (m *Model) eventsLayout(n int) (notes []string, room, start int) {
 		}
 	}
 	room = max(0, n-2-len(notes)) // the box's borders
-	start = max(0, min(v.event-room+1, len(list)-room))
+	start = follow(v.eventTop, v.event, max(1, room), len(list))
 	return notes, room, start
 }
 
@@ -197,6 +198,7 @@ func (m *Model) eventsPanel(n int, title string) []string {
 	w := m.inner()
 	list := m.shownEvents()
 	notes, room, start := m.eventsLayout(n)
+	v.eventTop = start // where the next frame scrolls from
 	catW := 0
 	for _, ev := range list {
 		catW = max(catW, lipgloss.Width(categories(ev)))

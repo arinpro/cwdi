@@ -301,8 +301,8 @@ type gridLayout struct {
 // gridAt lays Metrics out in a panel of n lines whose first notes body
 // lines are status: as many widgets across as fit at widgetWidth, at
 // least one. Rows fill the body, the last cut off at the border, and the
-// selected widget's row is whole: at the bottom once past the first
-// rows, as the Events list keeps its selection.
+// selected widget's row is whole, the grid scrolled from the last
+// frame's only as far as that takes.
 func (m *Model) gridAt(n, notes int) gridLayout {
 	inner := m.inner()
 	g := gridLayout{cols: max(1, (inner+1)/(widgetWidth+1))}
@@ -310,9 +310,16 @@ func (m *Model) gridAt(n, notes int) gridLayout {
 	g.body = max(1, n-2-notes) // the box's borders
 	g.height = min(widgetHeight, g.body)
 	g.rows = (len(m.widgets()) + g.cols - 1) / g.cols
-	whole := max(1, g.body/g.height)
-	g.top = max(0, m.view.widget/g.cols-whole+1)
+	g.top = follow(m.view.gridTop, m.view.widget/g.cols, max(1, g.body/g.height), g.rows)
 	return g
+}
+
+// follow is the first of total items to show in room, scrolled from top
+// only as far as it takes to show sel: to it above, or to have it last
+// below. A list shorter than before scrolls back as far as it can.
+func follow(top, sel, room, total int) int {
+	top = min(top, total-room, sel)
+	return max(0, top, sel-room+1)
 }
 
 // telemetryPanel draws Telemetry's box in n lines: the tab bar as its
@@ -332,6 +339,7 @@ func (m *Model) telemetryPanel(n int) []string {
 	}
 	notes := len(out)
 	g := m.gridAt(n, notes)
+	v.gridTop = g.top // where the next frame scrolls from, as fullRoom
 	// Rows from the top one until the body's lines run out: the last
 	// shows its top lines, cut off at the border (T4).
 	for r := g.top; r < g.rows && len(out)-notes < g.body; r++ {
