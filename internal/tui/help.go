@@ -29,10 +29,17 @@ func (m *Model) helpGroups() []helpGroup {
 	if k.Cursor.Enabled() && k.Cursor.Help().Key == "" {
 		k.Cursor.SetHelp("c", "cursor")
 	}
+	// The bar's tab says only "tabs"; the help says which, and how ↑
+	// reaches the tab rows (T29).
+	var climb key.Binding
+	if k.Tab.Enabled() && m.screen == screenInstance && !k.tabRow {
+		k.Tab.SetHelp("tab/⇧tab", "next / previous tab")
+		climb = key.NewBinding(key.WithKeys("up"), key.WithHelp("↑ first", "to the tab rows"))
+	}
 	all := []helpGroup{
 		{"Move", []key.Binding{k.Up, k.Top, k.PageUp, k.Open, k.Expand, k.Return, k.Back}},
 		{"Find", []key.Binding{k.Sort, k.Filter}},
-		{"Tabs", []key.Binding{k.Tab, k.TabNum, k.PanelTab}},
+		{"Tabs", []key.Binding{k.Tab, climb, k.TabNum, k.PanelTab}},
 		{"Chart", []key.Binding{k.Left, k.Cursor, k.Wait, k.Slice, k.Scope}},
 		{"Statement", []key.Binding{k.Copy}},
 		{"Time", []key.Binding{k.Window, k.Zone, k.Refresh}},

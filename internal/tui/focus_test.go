@@ -481,3 +481,20 @@ func TestPIOffBarOffersTheTabRows(t *testing.T) {
 		t.Errorf("PI-off top row bar %q, want ↓ rows and tab Telemetry", bar)
 	}
 }
+
+func TestHelpSaysHowToReachTheTabRows(t *testing.T) {
+	d, _ := openTabs(t)
+	d.key("?")
+	v := plain(d.view())
+	for _, want := range []string{`tab/⇧tab +next / previous tab`, `↑ first +to the tab rows`} {
+		if !regexp.MustCompile(want).MatchString(v) {
+			t.Errorf("? help lacks %q (T29):\n%s", want, v)
+		}
+	}
+	d.key("?")
+	d.key("esc")
+	d.key("?")
+	if v := plain(d.view()); strings.Contains(v, "tab rows") {
+		t.Errorf("the list's ? help names the tab rows, which it has none of")
+	}
+}
