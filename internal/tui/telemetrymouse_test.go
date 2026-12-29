@@ -210,3 +210,49 @@ func TestClickOnAnEarlierEventKeepsTheListStill(t *testing.T) {
 		t.Errorf("second click on event #35: event %d, cursor %v; want the cursor moved to it (T30)", v.event, v.cursorOn)
 	}
 }
+
+func TestClickUnderStatusLinesSelectsTheWidgetClicked(t *testing.T) {
+	d := staleTelemetry(t)
+	_, top := metricsBody(t, d)
+	d.send(clickAt(widgetX(d, 1), top+1)) // the first status line
+	if d.m.view.widget != 0 {
+		t.Fatalf("click on a status line: widget %d, want 0", d.m.view.widget)
+	}
+	d.send(clickAt(widgetX(d, 1), top+1+2)) // under both: the first row's titles
+	if d.m.view.widget != 1 {
+		t.Errorf("click on Free Memory's title under 2 status lines: widget %d, want 1 (T30)", d.m.view.widget)
+	}
+}
+
+func TestClickOnTheBottomBorderDoesNothing(t *testing.T) {
+	d, _ := openTelemetry(t)
+	body, top := metricsBody(t, d)
+	d.send(clickAt(widgetX(d, 1), top+1+len(body))) // the box's bottom border
+	if v := d.m.view; v.widget != 0 || v.full {
+		t.Errorf("click on the bottom border: widget %d, full %v; want nothing to change", v.widget, v.full)
+	}
+}
+
+func TestClickUnderTheEventsDoesNothing(t *testing.T) {
+	d, _ := openEvents(t, 120, 40, func(*awstest.Fake) {})
+	y := lineOf(d.view(), "Completed failover")
+	d.send(click(y + 1)) // the blank line under the last event
+	d.send(click(y + 1))
+	if v := d.m.view; v.event != 0 || v.cursorOn {
+		t.Errorf("clicks under the last event: event %d, cursor %v; want nothing to change", v.event, v.cursorOn)
+	}
+}
+
+func TestClickOnAnEventUnderANote(t *testing.T) {
+	d, _ := openEvents(t, 120, 40, func(f *awstest.Fake) {
+		f.EventsResult = someEvents()
+		f.EventsResult.ClusterErr = throttledCW
+	})
+	if lineOf(d.view(), "cluster events: ") < 0 {
+		t.Fatalf("no cluster note on screen:\n%s", plain(d.view()))
+	}
+	d.send(click(lineOf(d.view(), "Completed failover")))
+	if d.m.view.event != 1 {
+		t.Errorf("click on the failover under a note: event %d, want 1 (T30)", d.m.view.event)
+	}
+}

@@ -118,8 +118,8 @@ func (m *Model) click(y int) tea.Cmd {
 // box, or opens it if it's selected already, as enter does (T30): a
 // widget full size, an event's moment under the chart's cursor. A click
 // on a full-size widget, between widgets, on a note or on a border does
-// nothing. It finds the box on the screen render draws, Telemetry's
-// being the last one, and lays it out as telemetryPanel does.
+// nothing. It finds the box on the screen render draws and lays it out
+// as telemetryPanel does.
 func (m *Model) telemetryClick(x, y int) tea.Cmd {
 	v := &m.view
 	if v.full {
@@ -135,9 +135,9 @@ func (m *Model) telemetryClick(x, y int) tea.Cmd {
 			bottom = i
 		}
 	}
-	// With the load chart's box the only one, as a range error leaves
-	// it, there's no Telemetry box to click.
-	if top < 0 || bottom < 0 || strings.Contains(lines[top], "Database load") {
+	// Telemetry's box is the last on screen: the picker and the help,
+	// which draw under or over it, take no clicks.
+	if top < 0 || bottom < 0 {
 		return nil
 	}
 	n, rel := bottom-top+1, y-top-1 // rel: the body line clicked
@@ -161,7 +161,7 @@ func (m *Model) telemetryClick(x, y int) tea.Cmd {
 	g := m.gridAt(n, notes)
 	rel -= notes
 	col, in := (x-2)/(g.width+1), (x-2)%(g.width+1) // past the border and padding
-	k := (g.top+rel/max(1, g.height))*g.cols + col
+	k := (g.top+rel/g.height)*g.cols + col
 	if rel < 0 || rel >= g.body || x < 2 || in >= g.width || col >= g.cols || k >= len(m.widgets()) {
 		return nil
 	}

@@ -213,8 +213,9 @@ metrics, whose titles end in `cw`. Every chart covers the load chart's
 range, so the chart's cursor stands at the same time in each. The
 charts fill the panel in rows, the last cut off at its border, with a
 scrollbar when they don't all fit; the load chart keeps its size. `↑↓`
-select a chart and scroll to it, its row always whole; `←→` and `w` `W` still act on the load
-chart, and the tabs' keys do nothing until you go back. `Esc` hides the
+select a chart and scroll to it, its row always whole; `←→` and `w`
+`W` still act on the load chart, and the tabs' keys do nothing until
+you go back. `Esc` hides the
 cursor, then goes back to the tabs; `1`–`7` go back at that tab.
 
 `Enter` opens the selected chart full size, across the panel. Under

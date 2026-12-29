@@ -46,7 +46,7 @@ func selectedWhole(d *driver, body []string) bool {
 	if at < 0 {
 		return false
 	}
-	g := d.m.gridAt(len(body)+2, 0)
+	g := d.m.gridAt(len(body)+2, len(d.m.telemetryStatus()))
 	if at+g.height > len(body) {
 		return false
 	}
@@ -128,5 +128,49 @@ func TestGridKeepsLoadChartSize(t *testing.T) {
 	d.key("esc")
 	if without := panelLines(d.view(), "Database load"); with != without {
 		t.Errorf("load chart %d lines with Telemetry, %d without: want the same (T4)", with, without)
+	}
+}
+
+// staleTelemetry is openTelemetry's view after a refresh both sources
+// failed over the data they keep: two status lines above the grid (T20).
+func staleTelemetry(t *testing.T) *driver {
+	t.Helper()
+	d, f := openTelemetry(t)
+	f.Errs = map[string]error{"Metrics": throttledCW, "Counters": throttledPI}
+	d.key("r")
+	if n := len(d.m.telemetryStatus()); n != 2 {
+		t.Fatalf("%d status lines after both sources failed, want 2", n)
+	}
+	return d
+}
+
+func TestGridUnderStatusLines(t *testing.T) {
+	// Heights where the status lines change how many rows fit whole.
+	for h := 40; h <= 60; h += 2 {
+		d := staleTelemetry(t)
+		d.resize(120, h)
+		for k := range len(d.m.widgets()) {
+			body, _ := metricsBody(t, d)
+			if !selectedWhole(d, body) {
+				t.Fatalf("120×%d, status lines shown, widget %d selected: its row isn't whole (T4, T20):\n%s", h, k, strings.Join(body, "\n"))
+			}
+			if !strings.Contains(body[0], "CloudWatch: ") {
+				t.Fatalf("120×%d: the grid drew over the status lines:\n%s", h, strings.Join(body, "\n"))
+			}
+			d.key("down")
+		}
+	}
+}
+
+func TestGridWideTerminal(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.resize(240, 60)
+	body, _ := metricsBody(t, d)
+	g := d.m.gridAt(len(body)+2, 0)
+	if g.cols <= 2 || len(body)/g.height < 2 {
+		t.Fatalf("240×60: %d across, %d whole rows; want more than 2 across and 2 rows (T4)", g.cols, len(body)/g.height)
+	}
+	if under := 2 * g.height; under >= len(body) || strings.TrimSpace(strings.Trim(body[under], "│┃")) == "" {
+		t.Errorf("240×60: the line under the whole rows is blank or missing, want the next row cut off (T4):\n%s", strings.Join(body, "\n"))
 	}
 }
