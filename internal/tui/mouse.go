@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
 
@@ -31,6 +32,16 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		} else if msg.Button != tea.MouseWheelDown {
 			return nil
 		}
+		if m.screen == screenInstance {
+			// The wheel moves through the rows, never to the tab rows:
+			// from a tab row it returns focus to the rows first (T30).
+			if m.view.focus != focusRows {
+				m.setFocus(focusRows)
+			}
+			if code == tea.KeyUp && m.atFirst() {
+				return nil
+			}
+		}
 		if m.screen == screenSQL {
 			by := wheelLines
 			if code == tea.KeyUp {
@@ -45,7 +56,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		// The box's side borders aren't part of its rows.
 		if msg.Button == tea.MouseLeft && msg.X > 0 && msg.X < m.width-1 {
 			if m.chartClick(msg.X, msg.Y) {
-				return nil
+				return nil // the cursor moved; focus stays (T30)
+			}
+			if cmd, ok := m.tabClick(msg.X, msg.Y); ok {
+				return cmd
 			}
 			if m.screen == screenInstance && m.view.telemetry {
 				// Never click: Load analysis's table is hidden (T30).
@@ -94,7 +108,8 @@ func (m *Model) click(y int) tea.Cmd {
 	for i, l := range lines {
 		// The marker starts a row, inside the box's border: statement
 		// text can hold a › too.
-		if strings.HasPrefix(strings.TrimLeft(l, " │"), "›") {
+		// The top tab row's › (T29) sits outside any box.
+		if strings.HasPrefix(l, "│") && strings.HasPrefix(strings.TrimLeft(l, " │"), "›") {
 			marker = i
 			break
 		}
@@ -105,6 +120,9 @@ func (m *Model) click(y int) tea.Cmd {
 	if marker < 0 || y < 0 || y >= len(lines) || row < 0 || row >= len(labels) ||
 		!strings.HasPrefix(strings.TrimLeft(lines[y], " │›◆"), labels[row]) { // ◆: the scoped row
 		return nil
+	}
+	if m.screen == screenInstance {
+		m.setFocus(focusRows) // a click on a row (T30)
 	}
 	if row == *cursor {
 		_, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -151,6 +169,7 @@ func (m *Model) telemetryClick(x, y int) tea.Cmd {
 		if rel < len(notes) || rel-len(notes) >= room || k >= len(m.shownEvents()) {
 			return nil
 		}
+		m.setFocus(focusRows) // a click on an event (T30)
 		if k == v.event {
 			return open()
 		}
@@ -165,9 +184,69 @@ func (m *Model) telemetryClick(x, y int) tea.Cmd {
 	if rel < 0 || rel >= g.body || x < 2 || in >= g.width || col >= g.cols || k >= len(m.widgets()) {
 		return nil
 	}
+	m.setFocus(focusRows) // a click on a widget (T30)
 	if k == v.widget {
 		return open()
 	}
 	v.widget = k
 	return nil
+}
+
+// tabClick opens the tab drawn at x, y in either tab row, as tab to it
+// would (T27's calls), and puts focus on the rows (T30). It reports
+// whether y is a tab row: a click there between tabs does nothing. It
+// finds the top row on the screen render draws, by its text, and lays
+// the rows out with the code that draws them.
+func (m *Model) tabClick(x, y int) (tea.Cmd, bool) {
+	v := &m.view
+	if m.screen != screenInstance {
+		return nil, false
+	}
+	lines := strings.Split(ansi.Strip(m.render()), "\n")
+	top := -1
+	for i, l := range lines {
+		if strings.TrimSpace(strings.TrimPrefix(l, "›")) == "Load analysis   Telemetry" {
+			top = i
+			break
+		}
+	}
+	if top < 0 || (y != top && (y != top+1 || !m.hasSub())) {
+		return nil, false
+	}
+	hit := func(spans []tabSpan, from int) (int, bool) {
+		for _, s := range spans {
+			if x >= from+s.from && x < from+s.to {
+				return s.tab, true
+			}
+		}
+		return 0, false
+	}
+	var cmd tea.Cmd
+	switch {
+	case y == top:
+		_, spans := m.topRow()
+		k, ok := hit(spans, 0)
+		if !ok {
+			return nil, true
+		}
+		cmd = m.switchPanel(k == 1)
+	case v.telemetry:
+		_, spans := m.telemetryTabSpans(len(m.widgets()))
+		k, ok := hit(spans, 3) // past "╭─ "
+		if !ok {
+			return nil, true
+		}
+		cmd = m.openTelemetryTab(k == 1)
+	default:
+		_, spans := m.tabBarSpans(m.width - 8) // as tabPanel draws it
+		k, ok := hit(spans, 3)
+		if !ok {
+			return nil, true
+		}
+		if g := aws.Group(k); g != v.tab {
+			cmd = m.switchTab(g)
+		}
+	}
+	m.setFocus(focusRows)
+	return cmd, true
 }

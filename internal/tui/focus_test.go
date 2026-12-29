@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/arinpro/cwdi/internal/aws"
@@ -496,5 +497,148 @@ func TestHelpSaysHowToReachTheTabRows(t *testing.T) {
 	d.key("?")
 	if v := plain(d.view()); strings.Contains(v, "tab rows") {
 		t.Errorf("the list's ? help names the tab rows, which it has none of")
+	}
+}
+
+// tabAt is where name is drawn on the first plain line holding it from
+// line from on: its line and the screen column of its first cell.
+func tabAt(t *testing.T, d *driver, name string, from int) (x, y int) {
+	t.Helper()
+	lines := strings.Split(plain(d.view()), "\n")
+	for i := from; i < len(lines); i++ {
+		if k := strings.Index(lines[i], name); k >= 0 {
+			return len([]rune(lines[i][:k])), i
+		}
+	}
+	t.Fatalf("no %q on screen:\n%s", name, strings.Join(lines, "\n"))
+	return 0, 0
+}
+
+func TestClickOnTopRowTabSwitchesPanels(t *testing.T) {
+	d, f := openTelemetryFromRows(t)
+	d.key("up") // focus anywhere: a click puts it on the rows
+	_, chartEnd, top, _, _ := panelRows(t, d)
+	x, y := tabAt(t, d, "Telemetry", chartEnd+1)
+	if y != top {
+		t.Fatalf("Telemetry found on line %d, want the top row's %d", y, top)
+	}
+	before := calls(f)
+	d.send(clickAt(x+len("Telemetry"), y)) // the pill's last cell
+	d.settleAll()
+	if !d.m.view.telemetry || d.m.view.focus != focusRows {
+		t.Fatalf("click on Telemetry: telemetry %v focus %v, want Telemetry, focus on the rows (T30)", d.m.view.telemetry, d.m.view.focus)
+	}
+	wantCalls(t, "a click on Telemetry, first time", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
+	before = calls(f)
+	x, y = tabAt(t, d, "Load analysis", chartEnd+1)
+	d.send(clickAt(x+len("Load analysis"), y))
+	d.settleAll()
+	if d.m.view.telemetry {
+		t.Errorf("click on Load analysis, want it back (T30)")
+	}
+	wantCalls(t, "a click back to Load analysis, up to date", made(f, before), map[string]int{})
+}
+
+func TestClickOnSubRowTabOpensIt(t *testing.T) {
+	d, f := openTabs(t, aws.GroupHosts)
+	d.key("up")
+	d.key("up")
+	_, _, _, boxTop, _ := panelRows(t, d)
+	x, y := tabAt(t, d, "hosts", boxTop)
+	before := calls(f)
+	d.send(clickAt(x+len("hosts"), y)) // the pill's last cell
+	d.settleAll()
+	if d.m.view.tab != aws.GroupHosts || d.m.view.focus != focusRows {
+		t.Fatalf("click on hosts: tab %v focus %v, want hosts, focus on the rows (T30)", d.m.view.tab, d.m.view.focus)
+	}
+	wantCalls(t, "a click on another tab", made(f, before), map[string]int{"Top": 1})
+
+	d.m.cfg.CloudWatch = telemetryFake()
+	d.key("8")
+	before = calls(f)
+	_, _, _, boxTop, _ = panelRows(t, d)
+	x, y = tabAt(t, d, "Events", boxTop)
+	d.send(clickAt(x+len("Events (0)"), y)) // the pill's last cell
+	d.settleAll()
+	if !d.m.view.onEvents {
+		t.Errorf("click on Events, want the Events tab (T30)")
+	}
+	wantCalls(t, "a click within Telemetry", made(f, before), map[string]int{})
+}
+
+func TestClickOnTheOpenTabOnlyMovesFocus(t *testing.T) {
+	d, f := openTabs(t)
+	d.key("up")
+	d.key("up")
+	_, _, top, _, _ := panelRows(t, d)
+	x, _ := tabAt(t, d, "Load analysis", top)
+	before := calls(f)
+	d.send(clickAt(x, top))
+	d.settleAll()
+	if d.m.view.telemetry || d.m.view.focus != focusRows {
+		t.Errorf("click on the open Load analysis: telemetry %v focus %v, want it kept, focus on the rows", d.m.view.telemetry, d.m.view.focus)
+	}
+	wantCalls(t, "a click on the open tab", made(f, before), map[string]int{})
+}
+
+func TestWheelNeverMovesFocusToTabRows(t *testing.T) {
+	d, _ := openTabs(t)
+	d.send(wheel(tea.MouseWheelUp))
+	if d.m.view.focus != focusRows {
+		t.Errorf("wheel up on the first row: focus %v, want it kept on the rows (T30)", d.m.view.focus)
+	}
+	d.key("up")
+	d.key("up")
+	d.send(wheel(tea.MouseWheelDown))
+	if d.m.view.focus != focusRows || d.m.view.cursor != 1 {
+		t.Errorf("wheel down on the top row: focus %v cursor %d, want the rows, then the next row (T30)", d.m.view.focus, d.m.view.cursor)
+	}
+	d.key("up")
+	d.key("up")
+	d.key("up")
+	d.send(wheel(tea.MouseWheelUp))
+	if d.m.view.focus != focusRows || d.m.view.cursor != 0 {
+		t.Errorf("wheel up on the sub row: focus %v cursor %d, want the rows, nothing more", d.m.view.focus, d.m.view.cursor)
+	}
+}
+
+func TestClickOnRowWithFocusOnTopRowSelectsIt(t *testing.T) {
+	d := open(t, fakeDetail())
+	y := lineOf(d.view(), "UPDATE stock")
+	d.key("up")
+	d.key("up")
+	if d.m.view.focus != focusTop {
+		t.Fatalf("focus %v, want the top row", d.m.view.focus)
+	}
+	d.send(click(y))
+	if l, _ := d.m.lineAt(); !strings.Contains(l.row.Text, "stock") || d.m.view.focus != focusRows {
+		t.Errorf("click on a row with focus on the top row: cursor on %q focus %v, want UPDATE stock, focus on the rows (T30)", l.row.Text, d.m.view.focus)
+	}
+}
+
+func TestClickOnWidgetOrEventPutsFocusOnRows(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("up")
+	_, top := metricsBody(t, d)
+	d.send(clickAt(widgetX(d, 1), top+3))
+	if d.m.view.widget != 1 || d.m.view.focus != focusRows {
+		t.Errorf("click on a widget with focus on the sub row: widget %d focus %v, want 1, focus on the rows (T30)", d.m.view.widget, d.m.view.focus)
+	}
+	e, _ := openEvents(t, 120, 40, func(*awstest.Fake) {})
+	e.key("up")
+	_, y := tabAt(t, e, "failover", 0)
+	e.send(clickAt(30, y))
+	if e.m.view.event != 1 || e.m.view.focus != focusRows {
+		t.Errorf("click on an event with focus on the sub row: event %d focus %v, want 1, focus on the rows (T30)", e.m.view.event, e.m.view.focus)
+	}
+}
+
+func TestClickOnChartKeepsFocus(t *testing.T) {
+	d, _ := openTabs(t)
+	d.key("up")
+	y := lineOf(d.view(), "Database load") + 4
+	d.send(clickAt(40, y))
+	if !d.m.view.cursorOn || d.m.view.focus != focusSub {
+		t.Errorf("click on the chart: cursor %v focus %v, want the cursor shown, focus kept (T30)", d.m.view.cursorOn, d.m.view.focus)
 	}
 }
