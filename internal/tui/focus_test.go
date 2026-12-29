@@ -678,3 +678,14 @@ func TestTabRowBarFitsAt80(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenTabReadsWithoutColour(t *testing.T) {
+	// NO_COLOR drops colours but keeps attributes: the open tab, of a
+	// row with focus or not, must differ from the others by one.
+	st := newStyles(newTheme(true))
+	for name, s := range map[string]lipgloss.Style{"tabPill": st.tabPill, "focusPill": st.focusPill} {
+		if !s.GetBold() || st.dim.GetBold() {
+			t.Errorf("%s bold %v, dim bold %v: without colour the open tab looks like the rest", name, s.GetBold(), st.dim.GetBold())
+		}
+	}
+}

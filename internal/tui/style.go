@@ -20,9 +20,10 @@ type styles struct {
 	// pill is text on an accent fill: cwdi's badge at the header's left,
 	// and a panel's title drawn as a tab, such as Top SQL's.
 	pill lipgloss.Style
-	// tabPill is a tab row's open tab while focus is elsewhere, grey;
-	// focusPill the open tab of the tab row with focus, the accent's fill
-	// underlined (R3 spec T29).
+	// tabPill is a tab row's open tab while focus is elsewhere, grey and
+	// bold, so it reads without colour (NO_COLOR); focusPill the open tab
+	// of the tab row with focus, the accent's fill underlined (R3 spec
+	// T29).
 	tabPill, focusPill lipgloss.Style
 	// edge is a panel's border, and edgeOn the border of the panel with
 	// focus.
@@ -52,7 +53,7 @@ func newStyles(t theme) styles {
 		fill:      lipgloss.NewStyle().Foreground(t.text).Background(t.surface),
 		cursor:    lipgloss.NewStyle().Background(t.cursor),
 		pill:      lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
-		tabPill:   lipgloss.NewStyle().Foreground(t.text).Background(t.selection),
+		tabPill:   lipgloss.NewStyle().Bold(true).Foreground(t.text).Background(t.selection),
 		focusPill: lipgloss.NewStyle().Bold(true).Underline(true).Foreground(t.onAccent).Background(t.accent),
 		edge:      lipgloss.NewStyle().Foreground(t.dim),
 		edgeOn:    lipgloss.NewStyle().Foreground(t.accent),
