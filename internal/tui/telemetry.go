@@ -76,6 +76,9 @@ func (m *Model) switchPanel(on bool) tea.Cmd {
 		return nil
 	}
 	v.telemetry, v.full = on, false
+	if v.focus == focusSub && !m.hasSub() {
+		v.focus = focusTop // PI-off Load analysis has no sub row (T29)
+	}
 	m.syncKeys()
 	if !v.inst.PIEnabled {
 		return m.switchPIOff(on)

@@ -463,7 +463,9 @@ func (m *Model) renderInstance(lines int) string {
 			row, _ := m.topRow()
 			out = append(out, row)
 			out = append(out, m.telemetryPanel(avail-1)...)
-		default:
+		case m.tabRowsLive():
+			// Only while it takes keys: with the range refused it can't
+			// (B6), as the PI-on view's panel isn't drawn then.
 			row, _ := m.topRow()
 			out = append(out, row)
 		}

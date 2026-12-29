@@ -897,3 +897,44 @@ func TestTabRowKeysWaitUntilTheRowsAreLive(t *testing.T) {
 		})
 	}
 }
+
+// Leaving PI-off Telemetry from its sub row with esc lands on Load
+// analysis, which has no sub row: focus goes to the top row, where it
+// is drawn, and ←→ switch the panels, not hidden tabs.
+func TestPIOffEscFromTelemetrysSubRowLandsOnTheTopRow(t *testing.T) {
+	d := openFresh(t, piOffFake(), func(*Config) {})
+	d.resize(120, 40)
+	d.key("right") // Telemetry
+	d.key("down")  // its sub row
+	if d.m.focus() != focusSub {
+		t.Fatalf("focus %v, want Telemetry's sub row", d.m.focus())
+	}
+	d.key("esc")
+	if d.m.view.telemetry || d.m.focus() != focusTop {
+		t.Fatalf("esc from PI-off Telemetry's sub row: telemetry %v focus %v, want Load analysis, focus on the top row", d.m.view.telemetry, d.m.focus())
+	}
+	if !strings.Contains(plain(d.view()), "› DB Load Analysis") {
+		t.Errorf("the top row isn't marked as focused:\n%s", plain(d.view()))
+	}
+	tab := d.m.view.tab
+	d.key("right")
+	if !d.m.view.telemetry || d.m.view.tab != tab {
+		t.Errorf("→ then: telemetry %v tab %v; want Telemetry, the hidden tab unchanged", d.m.view.telemetry, d.m.view.tab)
+	}
+}
+
+// With the range refused, PI-off Load analysis draws no top row and
+// offers no ↑: its tab rows take no keys then, as the PI-on view's
+// aren't drawn (B6).
+func TestPIOffRefusedRangeDrawsNoDeadTopRow(t *testing.T) {
+	d, _ := openPIOff(t, func(*Config) {})
+	d.m.view.rangeErr = errors.New("range refused")
+	d.m.syncKeys()
+	v := plain(d.view())
+	if strings.Contains(v, "DB Load Analysis") {
+		t.Errorf("a top row drawn that takes no keys:\n%s", v)
+	}
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑") {
+		t.Errorf("key bar %q offers ↑, which does nothing here", bar)
+	}
+}

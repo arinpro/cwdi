@@ -419,7 +419,7 @@ func (m *Model) syncKeys() {
 	if piOff {
 		// Between widgets, and up to the top row, the panels' switch;
 		// ↓ only where it has somewhere to go (T29, AC21).
-		set(true, &m.keys.Up)
+		set(piOffTel || m.tabRowsLive(), &m.keys.Up)
 		set(piOffTel || m.focus() != focusRows, &m.keys.Down)
 	}
 	// In the SQL detail the arrows scroll the statement, offered only
