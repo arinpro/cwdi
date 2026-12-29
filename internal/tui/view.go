@@ -487,6 +487,11 @@ func (m *Model) renderInstance(lines int) string {
 		// A fixed share each, so the layout holds still as a refresh
 		// brings more statements or fewer.
 		chartN := chartLines(avail)
+		if v.telemetry && !v.onEvents && !v.full {
+			// Metrics' grid: its borders, its status lines and a bare
+			// widget (a plot row, the axis and the legend).
+			chartN = chartLinesLeaving(avail, 2+len(m.telemetryStatus())+widgetChrome+1)
+		}
 		out = append(out, m.loadPanel(chartN, colours)...)
 		// The top row takes its line from the panel, not the chart
 		// (T29).
@@ -509,6 +514,17 @@ func (m *Model) renderInstance(lines int) string {
 // its minSQLLines whenever both minimums fit, so it needs no clamp.
 func chartLines(avail int) int {
 	return max(minChartLines, avail*chartShare/100)
+}
+
+// chartLinesLeaving is chartLines, less what the panel under the top
+// row needs to reach need lines, down to minChartLines: at 80×24 under
+// a role note and two status lines, the top row's line would otherwise
+// cut Metrics' widgets below their axis and legend (T4, T29). Wherever
+// the panel has room the shares stay as they are.
+func chartLinesLeaving(avail, need int) int {
+	chartN := chartLines(avail)
+	short := need - (avail - chartN - 1) // the top row's line
+	return max(minChartLines, chartN-max(0, short))
 }
 
 // minChartLines is the least the load panel takes, borders included: 5

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -278,5 +279,24 @@ func TestShortWidgetsKeepAxisAndLegend(t *testing.T) {
 	body, _ := metricsBody(t, d)
 	if v := strings.Join(body, "\n"); !strings.Contains(v, "┬") || !strings.Contains(v, "■ ") {
 		t.Errorf("80×24 with status lines: want each widget's axis and legend:\n%s", v)
+	}
+}
+
+// At 80×24 under a role note and two status lines, the top row's line
+// would leave the grid too short for a widget's axis and legend: the
+// load chart gives up the line instead, never below its minimum, and
+// only then (T4, T29).
+func TestGridKeepsItsLegendUnderARoleNoteAndStatusLines(t *testing.T) {
+	d := staleTelemetry(t)
+	d.m.view.inst.Cluster = "c1"
+	d.m.roles.err = errors.New("denied") // "role unknown: denied" takes a line
+	d.resize(80, 24)
+	body, _ := metricsBody(t, d)
+	if v := strings.Join(body, "\n"); !strings.Contains(v, "┬") || !strings.Contains(v, "■ ") {
+		t.Errorf("80×24 under a role note and status lines: want each widget's axis and legend:\n%s", v)
+	}
+	lines, chartEnd, _, _, _ := panelRows(t, d)
+	if chart := chartEnd - lineOf(strings.Join(lines, "\n"), "Database load") + 1; chart < minChartLines {
+		t.Errorf("the load chart has %d lines, under its minimum %d", chart, minChartLines)
 	}
 }
