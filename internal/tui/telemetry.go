@@ -299,8 +299,8 @@ func (m *Model) chartMode() chartMode {
 }
 
 // backAtTab goes back to Load analysis at tab g (T1): D21's tab change
-// when g isn't the open tab, else as m does. A hidden tab's number does
-// nothing (D5).
+// when g isn't the open tab, else as the top row does. A hidden tab's
+// number does nothing (D5).
 func (m *Model) backAtTab(g aws.Group) tea.Cmd {
 	v := &m.view
 	if !slices.Contains(m.offered(), g) {

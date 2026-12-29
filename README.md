@@ -153,8 +153,9 @@ error.
 | Instance | `b`, `B` | Next slice, previous slice |
 | Instance | `Space` | Scope the chart to the row, or clear it |
 | Instance | `+`, `-` | Expand a SQL digest into its statements, collapse it |
-| Instance | `tab`, `shift+tab`, `1`–`7` | Next tab, previous tab, a tab by number |
-| Instance | `m`, `8`, `9` | Telemetry under the chart (`8` its metrics, `9` its events), or back to the tabs |
+| Instance | `tab`, `shift+tab`, `1`–`7` | Next tab, previous tab (of the tab row with focus), a tab by number |
+| Instance | `↑` on the first row, `↓` | Move focus up to the tab rows (the open panel's tabs, then Load analysis and Telemetry), and back down |
+| Instance | `8`, `9` | Telemetry under the chart: its metrics, its events |
 | Instance | `s`, `S` | Sort the tab by the next column, reverse it |
 | Instance | `Esc` | Hide the cursor, clear the filter, clear the scope, or go back |
 | Telemetry | `↑↓←→` | On Metrics, move between charts: a row, or one back or on |

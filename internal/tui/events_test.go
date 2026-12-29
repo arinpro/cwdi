@@ -400,7 +400,7 @@ func TestMReopensTheTabLeft(t *testing.T) {
 	d.togglePanel()
 	d.togglePanel()
 	if !telemetryOn(d) || !d.m.view.onEvents {
-		t.Errorf("m back to Telemetry, want the Events tab it was left on")
+		t.Errorf("back to Telemetry, want the Events tab it was left on")
 	}
 }
 

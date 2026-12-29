@@ -183,7 +183,7 @@ on all of them):
 ## 3. Behaviour and acceptance criteria
 
 ### The panel
-- [ ] **T1** *(Amended by ADR 0021: two visible tab rows replace `m`.)*
+- [x] **T1** *(Amended by ADR 0021: two visible tab rows replace `m`.)*
   The panel under the load chart has two levels, drawn as two tab rows:
   a top row with Load analysis and Telemetry, and the open one's tabs
   beneath it, the open tab of each a pill. Telemetry has two tabs,
@@ -199,11 +199,12 @@ on all of them):
   `s`/`S`, `y`, `g`/`G`) do nothing while Telemetry is on screen;
   `w`/`W` still act on the load chart, which stays on screen. `esc` leaves a full-size widget, then hides the cursor, then
   goes back to Load analysis, never clearing its filter or scope.
-- [ ] **T29** Focus (ADR 0021), on the instance screen's panel only; on
+- [x] **T29** Focus (ADR 0021), on the instance screen's panel only; on
   the instance list and the SQL detail `↑`/`k` keep their meaning. Focus
   starts on the panel's rows: a table's rows, the widget grid or the
-  event list. `↑`/`k` on the first row, the first widget (in reading
-  order) or the first event, or with none, moves it to the sub-tab row,
+  event list. `↑`/`k` on the first row, a widget in the grid's top row
+  (since #81 `↑` moves the grid a row, so from the top row it has
+  nowhere else to go) or the first event, or with none, moves it to the sub-tab row,
   and again to the top row; `↓`/`j` moves it back down a level at a
   time. Where the panel has no sub-tab row (Load analysis with
   Performance Insights off), focus skips it both ways. The focused tab
@@ -226,7 +227,7 @@ on all of them):
   analysis (T27); a range change keeps the panel; both put focus on the
   rows. The top row costs one line: at 80×24 the panel shows one row
   fewer.
-- [ ] **T30** The mouse, as R1b's #24 has it for rows. A click on a tab
+- [x] **T30** The mouse, as R1b's #24 has it for rows. A click on a tab
   in either tab row opens it, as `tab` to it would (T27's calls), and
   puts focus on the rows. A click on a widget selects it, and a click on
   the selected widget opens it full size, as `enter` does; a click on an
@@ -360,7 +361,7 @@ on all of them):
   the counter in the load call.
 
 ### Calls per event
-- [ ] **T27** *(Amended by ADR 0021: the `tab`-row, click and focus
+- [x] **T27** *(Amended by ADR 0021: the `tab`-row, click and focus
   rows are new.)* R2's D21 table gains these rows; every other event makes
   D21's calls, and while Telemetry is on screen the hidden top table
   makes none (no `DescribeDimensionKeys`). Tests count them. "T13's" is
