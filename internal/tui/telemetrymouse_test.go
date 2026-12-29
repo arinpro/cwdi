@@ -147,8 +147,8 @@ func TestWheelMovesWidgetsAndEvents(t *testing.T) {
 	d.send(wheel(tea.MouseWheelDown))
 	d.send(wheel(tea.MouseWheelDown))
 	d.send(wheel(tea.MouseWheelUp))
-	if d.m.view.widget != 1 {
-		t.Errorf("wheel down, down, up on Metrics: widget %d, want 1", d.m.view.widget)
+	if d.m.view.widget != 3 {
+		t.Errorf("wheel down, down, up on Metrics: widget %d, want 3, a row down", d.m.view.widget)
 	}
 }
 
@@ -165,9 +165,8 @@ func manyEvents(n int) aws.Events {
 func TestClickOnAWholeRowKeepsTheGridStill(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.resize(240, 60) // two whole rows of six, then a cut-off one
-	for range 12 {
-		d.key("down") // widget 12: the third row, the grid one row down
-	}
+	d.key("down")
+	d.key("down") // widget 12: the third row, the grid one row down
 	_, top := metricsBody(t, d)
 	before := plain(d.view())
 	d.send(clickAt(widgetX(d, 0), top+2)) // the upper whole row: widget 6
@@ -186,11 +185,10 @@ func TestClickOnAWholeRowKeepsTheGridStill(t *testing.T) {
 func TestUpWithinTheViewKeepsTheGridStill(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.resize(240, 60)
-	for range 12 {
-		d.key("down")
-	}
+	d.key("down")
+	d.key("down") // widget 12
 	at := lineOf(d.view(), "Vacuum")
-	d.key("up") // widget 11, a row up, still whole in view
+	d.key("up") // widget 6, a row up, still whole in view
 	if got := lineOf(d.view(), "Vacuum"); got != at {
 		t.Errorf("up within the view moved the grid: Vacuum's title on line %d, was %d", got, at)
 	}

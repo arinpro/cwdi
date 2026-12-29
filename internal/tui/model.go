@@ -438,7 +438,9 @@ func (m *Model) syncKeys() {
 	set(!onList, &m.keys.Return)
 	set(live || piOffTel, &m.keys.Window)
 	set(live, &m.keys.Sort, &m.keys.SortBack)
-	set(live && m.view.load.have && anyPoint(m.view.load.data.Total), &m.keys.Left, &m.keys.Right, &m.keys.Wait, &m.keys.WaitBack)
+	// c shows or hides the cursor wherever ←→ can move it; the key bar
+	// shows c, the arrows sharing ↑↓'s item (T4).
+	set(live && m.view.load.have && anyPoint(m.view.load.data.Total), &m.keys.Left, &m.keys.Right, &m.keys.Wait, &m.keys.WaitBack, &m.keys.Cursor)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	// Telemetry keeps the chart's keys and the tab numbers, which go back
 	// to Load analysis; the table's keys reach nothing there, so they
@@ -460,6 +462,11 @@ func (m *Model) syncKeys() {
 	if tel := (live || piOffTel) && m.view.telemetry; tel {
 		set(true, &m.keys.Tab, &m.keys.TabBack)
 		set(!m.view.full, &m.keys.Open)
+		// On the grid with the cursor off, ←→ move between widgets, with
+		// load or without (T4); c turns the cursor on for them.
+		if m.onGrid() {
+			set(true, &m.keys.Left, &m.keys.Right)
+		}
 		if m.view.onEvents {
 			set(m.canGoToEvent(), &m.keys.Open)
 			m.keys.Open.SetHelp("enter", "go to event")
@@ -473,6 +480,18 @@ func (m *Model) syncKeys() {
 			set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
 			m.keys.Up.SetHelp("↑↓", "scroll")
 		}
+	}
+	// ←→ share ↑↓'s item where ↑↓ move, and c names the cursor. Where
+	// ↑↓ scroll or are off (a full-size widget), ←→ keep their own
+	// "cursor" item, as since v0.1.0, and c needs none (T4).
+	m.keys.Left.SetHelp("←→", "cursor")
+	m.keys.Cursor.SetHelp("c", "cursor")
+	switch {
+	case m.keys.Up.Enabled() && m.keys.Up.Help().Desc == "move" && m.keys.Left.Enabled():
+		m.keys.Up.SetHelp("↑↓←→", "move")
+		m.keys.Left.SetHelp("", "")
+	case m.keys.Left.Enabled():
+		m.keys.Cursor.SetHelp("", "")
 	}
 	set(onList || live || piOffTel || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)

@@ -207,3 +207,76 @@ func TestUpPastTheTopScrollsTheEventsUp(t *testing.T) {
 		}
 	}
 }
+
+func TestWidgetsDrawInBoxesTitledInTheBorder(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {120, 40}} {
+		d, _ := openTelemetry(t)
+		d.resize(size[0], size[1])
+		body, _ := metricsBody(t, d)
+		if !strings.Contains(body[0], "╭─ CPU Utilization ─") || !strings.Contains(body[0], "╭─ Free Memory cw ─") {
+			t.Errorf("%d×%d: the first row's top line %q, want each widget's box with its title in the border", size[0], size[1], body[0])
+		}
+		g := d.m.gridAt(len(body)+2, 0)
+		if bottom := body[g.height-1]; strings.Count(bottom, "╰") != g.cols {
+			t.Errorf("%d×%d: line %d %q, want %d boxes' bottom borders", size[0], size[1], g.height-1, bottom, g.cols)
+		}
+		if !selectedWhole(d, body) {
+			t.Errorf("%d×%d: the first widget isn't whole in its box:\n%s", size[0], size[1], strings.Join(body, "\n"))
+		}
+		if size[1] >= 40 {
+			// Full height: 6 plot rows between the top border and the axis.
+			rows := 0
+			for _, l := range body[1:] {
+				if strings.Contains(l, "┬") {
+					break
+				}
+				rows++
+			}
+			if rows != 6 {
+				t.Errorf("%d×%d: %d plot rows in a box, want 6 (T4)", size[0], size[1], rows)
+			}
+		}
+	}
+}
+
+func TestSelectedWidgetBorderLit(t *testing.T) {
+	d, _ := openTelemetry(t)
+	lit, dim := d.m.st.edgeOn.Render("╭─ "), d.m.st.edge.Render("╭─ ")
+	first := strings.Split(d.view(), "\n")
+	_, top := metricsBody(t, d)
+	row := first[top+1]
+	if strings.Count(row, lit) != 1 || strings.Index(row, lit) > strings.Index(row, dim) {
+		t.Errorf("first row %q: want one lit border, the first widget's", plain(row))
+	}
+	d.key("right")
+	row = strings.Split(d.view(), "\n")[top+1]
+	if strings.Count(row, lit) != 1 || strings.Index(row, lit) < strings.Index(row, dim) {
+		t.Errorf("after right, row %q: want the second widget's border lit, not the first's", plain(row))
+	}
+}
+
+func TestTinyPanelDrawsWidgetsBare(t *testing.T) {
+	d, _ := openTelemetry(t)
+	s := d.m.widgetSpecs(d.m.widgets())[0]
+	if got := d.m.boxedWidget(s, 36, 2); len(got) != 2 || strings.Contains(plain(strings.Join(got, "")), "╭") {
+		t.Errorf("a 2-line widget %q, want it bare in 2 lines: no room for a box", got)
+	}
+}
+
+func TestShortWidgetsKeepAxisAndLegend(t *testing.T) {
+	d, _ := openTelemetry(t)
+	s := d.m.widgetSpecs(d.m.widgets())[0] // CPU Utilization: points, so a legend
+	for h := 5; h <= widgetHeight; h++ {
+		got := plain(strings.Join(d.m.boxedWidget(s, widgetWidth, h), "\n"))
+		if len(d.m.boxedWidget(s, widgetWidth, h)) != h || !strings.Contains(got, "┬") || !strings.Contains(got, "■ ") {
+			t.Errorf("a %d-line widget, want %d lines with its axis and legend (T4):\n%s", h, h, got)
+		}
+	}
+	// At 80×24 under two status lines, the grid's widgets shrink most.
+	d = staleTelemetry(t)
+	d.resize(80, 24)
+	body, _ := metricsBody(t, d)
+	if v := strings.Join(body, "\n"); !strings.Contains(v, "┬") || !strings.Contains(v, "■ ") {
+		t.Errorf("80×24 with status lines: want each widget's axis and legend:\n%s", v)
+	}
+}

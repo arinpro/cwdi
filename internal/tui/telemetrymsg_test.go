@@ -225,8 +225,8 @@ func TestPIOffOffersTelemetry(t *testing.T) {
 		}
 	}
 	d.key("down")
-	if d.m.view.widget != 1 {
-		t.Errorf("↓ selected widget %d, want 1: Telemetry's arrows move between widgets", d.m.view.widget)
+	if d.m.view.widget != 3 {
+		t.Errorf("↓ selected widget %d, want 3, a row down: Telemetry's arrows move between widgets", d.m.view.widget)
 	}
 	d.key("a")
 	if v := plain(d.view()); !strings.Contains(v, "auto refresh every") {
@@ -318,7 +318,7 @@ func TestPIOffTelemetryKeysOff(t *testing.T) {
 	d, f := openPIOff(t, func(*Config) {})
 	d.key("m")
 	before, view := calls(f), d.view()
-	for _, k := range []string{"left", "right", "w", "W", "1", "2", "space", "s", "/", "+", "y", "g", "G"} {
+	for _, k := range []string{"w", "W", "1", "2", "space", "s", "/", "+", "y", "g", "G"} {
 		d.key(k)
 		if v := d.view(); v != view {
 			t.Errorf("%s changed the PI-off Telemetry view, want it to do nothing:\n%s", k, v)
@@ -326,6 +326,17 @@ func TestPIOffTelemetryKeysOff(t *testing.T) {
 		}
 	}
 	wantCalls(t, "chart and table keys on PI-off Telemetry", made(f, before), map[string]int{})
+	// No chart, no cursor: ←→ only move between widgets (T4), and c
+	// isn't offered.
+	d.key("right")
+	if v := d.m.view; v.widget != 1 || v.cursorOn {
+		t.Errorf("right on PI-off Telemetry: widget %d, cursor %v; want widget 1, no cursor", v.widget, v.cursorOn)
+	}
+	d.key("c")
+	if d.m.view.cursorOn {
+		t.Errorf("c on PI-off Telemetry showed a cursor on no chart")
+	}
+	wantCalls(t, "←→ and c on PI-off Telemetry", made(f, before), map[string]int{})
 	d.key("tab")
 	if !d.m.view.onEvents {
 		t.Errorf("tab on PI-off Telemetry, want its Events tab (T1, T17)")

@@ -53,6 +53,8 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Instance | `m` | Switch the panel under the chart between the tabs and Telemetry (see below) |
 | Instance | `8`, `9` | Open Telemetry's Metrics, or its Events |
 | Telemetry | `tab`, `shift+tab` | Switch between Metrics and Events |
+| Telemetry | `↑↓`, `←→` | On Metrics, move the selected chart a row, or a chart back or on; with the chart's cursor showing, `←→` move it |
+| Instance | `c` | Show or hide the load chart's cursor; on Telemetry's Metrics, `←→` move it only while it shows |
 | Telemetry | `Enter` | On Metrics, open the selected chart full size (see below), and `Esc` goes back to the charts; on Events, move the chart's cursor to the selected event |
 | Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows |
 | Instance | `s`, `S` | Sort the tab by the next column, or reverse the sort: on SQL load, calls/s, rows/s and ms/call, on the others load and name |
@@ -206,14 +208,17 @@ tab. The breadcrumb names the tab and the row the cursor is on.
 brings the tabs back, with their filter and scope as they were; `8`
 opens it on its Metrics tab and `9` on its Events tab, and `tab` or
 `shift+tab` switch between the two; `m` reopens the one you left. Its
-Metrics tab draws the console's default metric charts for the instance's
-engine, in the console's order, as many across as fit at 36 columns
-each: Performance Insights counters, and CloudWatch metrics, whose
-titles end in `cw`. Every chart covers the load chart's range, so the
-chart's cursor stands at the same time in each. The charts fill the
-panel in rows, the last cut off at its border, with a scrollbar when
-they don't all fit; the load chart keeps its size. `↑↓` select a chart
-and scroll to it, its row always whole; `←→` and `w` `W` still act on
+Metrics tab draws the console's default metric charts, each in a box
+titled in its border, for the instance's engine, in the console's order,
+as many across as fit at 36 columns each: Performance Insights counters,
+and CloudWatch metrics, whose titles end in `cw`. Every chart covers the
+load chart's range, so the chart's cursor stands at the same time in
+each. The charts fill the panel in rows, the last cut off at its border,
+with a scrollbar when they don't all fit; the load chart keeps its size.
+`↑↓` move the selection a row, in its column, scrolling the charts a row
+at a time, and `←→` move it a chart back or on; the selected chart's row
+is always whole. `c` shows the load chart's cursor, and while it shows
+`←→` move it, as elsewhere; `c` or `Esc` hide it. `w` `W` still act on
 the load chart, and the tabs' keys do nothing until you go back. `Esc`
 hides the cursor, then goes back to the tabs; `1`–`7` go back at that
 tab.

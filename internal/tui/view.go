@@ -56,6 +56,14 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		// The chart's cursor goes first, then a kept filter (B18).
 		m.view.cursorOn = false
 		m.syncKeys()
+	case key.Matches(msg, m.keys.Cursor):
+		// c: the cursor on its newest bar, or hidden, as esc hides it.
+		if m.view.cursorOn {
+			m.view.cursorOn = false
+			m.syncKeys()
+			break
+		}
+		m.moveCursor(0)
 	case key.Matches(msg, m.keys.Left):
 		m.moveCursor(-1)
 	case key.Matches(msg, m.keys.Right):

@@ -22,11 +22,18 @@ type helpGroup struct {
 // offers; a heading with none is left out.
 func (m *Model) helpGroups() []helpGroup {
 	k := m.keys
+	// The bar folds ←→ into ↑↓'s item; the help says what they do.
+	if k.Left.Enabled() && k.Left.Help().Key == "" {
+		k.Left.SetHelp("←→", "cursor; on Metrics, charts")
+	}
+	if k.Cursor.Enabled() && k.Cursor.Help().Key == "" {
+		k.Cursor.SetHelp("c", "cursor")
+	}
 	all := []helpGroup{
 		{"Move", []key.Binding{k.Up, k.Top, k.PageUp, k.Open, k.Expand, k.Return, k.Back}},
 		{"Find", []key.Binding{k.Sort, k.Filter}},
 		{"Tabs", []key.Binding{k.Tab, k.TabNum, k.Telemetry, k.PanelTab}},
-		{"Chart", []key.Binding{k.Left, k.Wait, k.Slice, k.Scope}},
+		{"Chart", []key.Binding{k.Left, k.Cursor, k.Wait, k.Slice, k.Scope}},
 		{"Statement", []key.Binding{k.Copy}},
 		{"Time", []key.Binding{k.Window, k.Zone, k.Refresh}},
 		{"App", []key.Binding{k.Help, k.Quit}},
