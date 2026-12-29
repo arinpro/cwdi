@@ -103,16 +103,16 @@ func (k keyMap) ShortHelp() []key.Binding {
 // narrowDrops are the bar's keys in the order a narrow terminal drops
 // them, until the rest fits beside "? more": each stays in the ? help.
 // In Telemetry, enter (a widget full size, or to an event) goes early
-// (R3 spec T1, T6). The cursor's key (c, or ←→ while the cursor shows)
-// goes late, after s: with ←→ no longer showing the cursor, c is how
-// anyone finds it, so an 80-column bar keeps it (ADR 0020, amended). On
-// a tab row, ←→ along it go last (T29).
+// (R3 spec T1, T6). With ←→ no longer showing the chart's cursor, an
+// 80-column bar keeps the key that does, c, past s; and while the
+// cursor shows, ←→, which move it, past t (ADR 0020, amended). On a tab
+// row, ←→ along it go last (T29).
 func (k keyMap) narrowDrops(telemetry bool) []key.Binding {
 	switch {
 	case k.tabRow:
 		return []key.Binding{k.Return, k.Up, k.Down, k.Left}
 	case telemetry:
-		return []key.Binding{k.Expand, k.Scope, k.Open, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Cursor, k.Filter, k.Window, k.Up}
+		return []key.Binding{k.Expand, k.Scope, k.Open, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Up}
 	}
-	return []key.Binding{k.Expand, k.Scope, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Sort, k.Cursor, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Expand, k.Scope, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Open, k.Up}
 }

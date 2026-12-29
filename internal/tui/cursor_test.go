@@ -412,8 +412,8 @@ func TestNarrowKeyBarKeepsEscWhileTheCursorIsOn(t *testing.T) {
 	d := openChart(t)
 	d.resize(80, 24)
 	d.send(press("c"))
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc hide cursor") {
-		t.Errorf("80-column key bar %q with the cursor on, want esc hide cursor", bar)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc hide cursor") || !strings.Contains(bar, "←→ cursor") {
+		t.Errorf("80-column key bar %q with the cursor on, want ←→ cursor and esc hide cursor: nothing else says how to move it", bar)
 	}
 }
 
