@@ -151,7 +151,7 @@ func TestWheelMovesWidgetsAndEvents(t *testing.T) {
 // manyEvents are n events a second apart, the last a second before now,
 // each note naming its index.
 func manyEvents(n int) aws.Events {
-	var list []aws.Event
+	list := make([]aws.Event, 0, n)
 	for k := range n {
 		list = append(list, aws.Event{Time: testNow.Add(time.Duration(k-n) * time.Second), Message: fmt.Sprintf("event #%02d", k)})
 	}
