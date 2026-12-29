@@ -642,3 +642,39 @@ func TestClickOnChartKeepsFocus(t *testing.T) {
 		t.Errorf("click on the chart: cursor %v focus %v, want the cursor shown, focus kept (T30)", d.m.view.cursorOn, d.m.view.focus)
 	}
 }
+
+func TestMoreRowKeysOnTabRowReturnToRowsAndAct(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("up")
+	d.key("+")
+	if d.m.view.open == nil || d.m.view.focus != focusRows {
+		t.Errorf("+ on the sub row: expanded %v focus %v, want the digest open, focus on the rows (T29)", d.m.view.open != nil, d.m.view.focus)
+	}
+
+	d = onTopRow(t)
+	d.key("S")
+	if !d.m.sort().up || d.m.view.focus != focusRows {
+		t.Errorf("S on the top row: reversed %v focus %v, want the sort reversed, focus on the rows (T29)", d.m.sort().up, d.m.view.focus)
+	}
+
+	d = onTopRow(t)
+	d.key("esc")
+	d.key("G")
+	d.m.setFocus(focusTop) // ↑ can't climb from the last row; a click on a tab could leave it there
+	d.key("g")
+	if d.m.view.cursor != 0 || d.m.view.focus != focusRows {
+		t.Errorf("g on the top row: cursor %d focus %v, want the first row, focus on the rows (T29)", d.m.view.cursor, d.m.view.focus)
+	}
+}
+
+func TestTabRowBarFitsAt80(t *testing.T) {
+	d, _ := openEvents(t, 80, 24, func(*awstest.Fake) {})
+	d.key("up")
+	d.key("up")
+	bar := plain(lastLine(d.view()))
+	for _, want := range []string{"↓ sub-tabs", "tab Load analysis", "esc back", "q quit"} {
+		if !strings.Contains(bar, want) {
+			t.Errorf("80-column top-row bar %q lacks %q (T29)", bar, want)
+		}
+	}
+}

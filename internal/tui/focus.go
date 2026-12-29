@@ -50,6 +50,13 @@ func (m *Model) setFocus(f focusLevel) {
 	m.syncKeys()
 }
 
+// tabBarWidth is the room the panel's border gives its tab row: the
+// box's width less its corners, title padding and a dash or two.
+func (m *Model) tabBarWidth() int { return m.width - 8 }
+
+// titleOffset is the cells before a box's title: "╭─ " (or "╭› ").
+const titleOffset = 3
+
 // focusKey handles the keys that move focus or act on a tab row, and
 // reports whether it took msg; the rest go on as they would on the
 // rows. On the rows only ↑ at the first row is its: it climbs a level.
@@ -94,7 +101,7 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, true
 	case key.Matches(msg, k.Open), key.Matches(msg, k.Scope), key.Matches(msg, k.Expand),
 		key.Matches(msg, k.Filter), key.Matches(msg, k.Sort), key.Matches(msg, k.SortBack),
-		key.Matches(msg, k.Copy), key.Matches(msg, k.Top), key.Matches(msg, k.Bottom),
+		key.Matches(msg, k.Top), key.Matches(msg, k.Bottom),
 		key.Matches(msg, k.TabNum), key.Matches(msg, k.PanelTab):
 		m.setFocus(focusRows) // then on to the rows' handling
 	}

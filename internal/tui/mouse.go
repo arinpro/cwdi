@@ -203,9 +203,11 @@ func (m *Model) tabClick(x, y int) (tea.Cmd, bool) {
 		return nil, false
 	}
 	lines := strings.Split(ansi.Strip(m.render()), "\n")
+	row, _ := m.topRow()
+	want := ansi.Strip(row)
 	top := -1
 	for i, l := range lines {
-		if strings.TrimSpace(strings.TrimPrefix(l, "›")) == "Load analysis   Telemetry" {
+		if l == want {
 			top = i
 			break
 		}
@@ -232,14 +234,14 @@ func (m *Model) tabClick(x, y int) (tea.Cmd, bool) {
 		cmd = m.switchPanel(k == 1)
 	case v.telemetry:
 		_, spans := m.telemetryTabSpans(len(m.widgets()))
-		k, ok := hit(spans, 3) // past "╭─ "
+		k, ok := hit(spans, titleOffset)
 		if !ok {
 			return nil, true
 		}
 		cmd = m.openTelemetryTab(k == 1)
 	default:
-		_, spans := m.tabBarSpans(m.width - 8) // as tabPanel draws it
-		k, ok := hit(spans, 3)
+		_, spans := m.tabBarSpans(m.tabBarWidth())
+		k, ok := hit(spans, titleOffset)
 		if !ok {
 			return nil, true
 		}

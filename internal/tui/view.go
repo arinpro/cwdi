@@ -655,7 +655,7 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	w := m.inner()
 	// The title is the bar; what the rows are takes the first line
 	// (D3, D5), so a long bar never cuts it.
-	title := m.tabBar(m.width - 8)
+	title := m.tabBar(m.tabBarWidth())
 	box := func(lines []string) []string { return m.panelBox(n, title, lines) }
 	var out []string
 	if status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
