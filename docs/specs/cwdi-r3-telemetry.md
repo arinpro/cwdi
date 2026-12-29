@@ -266,8 +266,9 @@ on all of them):
   scrolling the grid a row at a time, and `←→` move it a widget back or
   on in reading order. `c` shows the chart's cursor, or hides it as
   `esc` does, here and on every panel with a load chart; while it
-  shows, `←→` move it, as they do elsewhere with or without it. The key
-  bar shows `↑↓←→ move` and `c cursor`. The load
+  shows, `←→` move it, as they do elsewhere with or without it. Where `↑↓`
+  move, the key bar shows `↑↓←→ move` and `c cursor`; on a full-size
+  widget it keeps `←→ cursor`. The load
   chart keeps its size.
 - [x] **T5** Every widget covers the load chart's window at its period,
   and CloudWatch's at no finer than 60 s. The load chart's cursor shows

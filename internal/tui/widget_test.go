@@ -36,7 +36,7 @@ func draw(w widgetSpec, width, height int, mode chartMode) []string {
 
 func TestWidgetFitsItsBox(t *testing.T) {
 	for _, mode := range []chartMode{modeBraille, modeBlocks} {
-		for _, size := range [][2]int{{36, 10}, {9, 5}, {3, 5}} {
+		for _, size := range [][2]int{{widgetInner, 10}, {9, 5}, {3, 5}} {
 			lines := draw(testWidget(), size[0], size[1], mode)
 			if len(lines) != size[1] {
 				t.Fatalf("mode %d: %d lines, want %d", mode, len(lines), size[1])
@@ -52,11 +52,11 @@ func TestWidgetFitsItsBox(t *testing.T) {
 
 func TestWidgetTitleMarksCloudWatch(t *testing.T) {
 	w := testWidget()
-	if got := plain(draw(w, 36, 10, modeBraille)[0]); strings.Contains(got, "cw") {
+	if got := plain(draw(w, widgetInner, 10, modeBraille)[0]); strings.Contains(got, "cw") {
 		t.Errorf("title %q, want no cw mark with no CloudWatch series", got)
 	}
 	w.CloudWatch = true
-	if got := plain(draw(w, 36, 10, modeBraille)[0]); !strings.HasPrefix(got, "Read and write IOPS cw") {
+	if got := plain(draw(w, widgetInner, 10, modeBraille)[0]); !strings.HasPrefix(got, "Read and write IOPS cw") {
 		t.Errorf("title %q, want the cw mark after the title", got)
 	}
 }
@@ -75,7 +75,7 @@ func TestWidgetYLabelsInUnit(t *testing.T) {
 	w := testWidget()
 	w.Unit = aws.UnitBytes
 	w.Series = []widgetSeries{{Label: "free", Values: []float64{0, 1024, 2048}}}
-	lines := draw(w, 36, 9, modeBraille)
+	lines := draw(w, widgetInner, 9, modeBraille)
 	// Title, then 5 plot rows: the top, middle and bottom are labelled.
 	for row, want := range map[int]string{1: "2KB", 3: "1KB", 5: "0B"} {
 		if got := plain(lines[row]); !strings.HasPrefix(strings.TrimLeft(got, " "), want+" ") {
@@ -88,7 +88,7 @@ func TestWidgetYLabelsInUnit(t *testing.T) {
 }
 
 func TestWidgetDrawsBraille(t *testing.T) {
-	lines := draw(testWidget(), 36, 10, modeBraille)
+	lines := draw(testWidget(), widgetInner, 10, modeBraille)
 	if !strings.ContainsAny(plain(strings.Join(lines[1:7], "")), "⠁⠂⠄⡀⠈⠐⠠⢀⠉⠒⠤⣀") {
 		t.Errorf("plot = %q, want Braille lines", plain(strings.Join(lines[1:7], "\n")))
 	}
@@ -118,15 +118,15 @@ func tinted(line string) []int {
 func TestWidgetCursorColumnTinted(t *testing.T) {
 	for _, mode := range []chartMode{modeBraille, modeBlocks} {
 		w := testWidget()
-		if lines := draw(w, 36, 10, mode); len(tinted(strings.Join(lines, ""))) != 0 {
+		if lines := draw(w, widgetInner, 10, mode); len(tinted(strings.Join(lines, ""))) != 0 {
 			t.Errorf("mode %d: tinted cells with no cursor", mode)
 		}
 		w.Cursor = 11 // the last point
-		lines := draw(w, 36, 10, mode)
+		lines := draw(w, widgetInner, 10, mode)
 		// Braille draws the last point in the plot's last column; blocks
 		// spaces its bars out, so the last bar is the bottom row's last
 		// cell drawn.
-		want := []int{35}
+		want := []int{widgetInner - 1}
 		if mode == modeBlocks {
 			want = []int{len([]rune(strings.TrimRight(plain(lines[6]), " "))) - 1}
 		}
@@ -139,15 +139,15 @@ func TestWidgetCursorColumnTinted(t *testing.T) {
 	// Mid-plot, Braille's cursor is still a single column.
 	w := testWidget()
 	w.Cursor = 5
-	// The labels are 12, 6 and 0: a gutter of 2 and a space, then 33
-	// plot columns.
-	if got, want := tinted(draw(w, 36, 10, modeBraille)[3]), 3+chart.LayLine(12, 33).Col(5); !slices.Equal(got, []int{want}) {
+	// The labels are 12, 6 and 0: a gutter of 2 and a space, then the
+	// plot's columns.
+	if got, want := tinted(draw(w, widgetInner, 10, modeBraille)[3]), 3+chart.LayLine(12, widgetInner-3).Col(5); !slices.Equal(got, []int{want}) {
 		t.Errorf("tinted at %v mid-plot, want column %d alone", got, want)
 	}
 }
 
 func TestWidgetLegendOneColourPerSeries(t *testing.T) {
-	legend := draw(testWidget(), 36, 10, modeBraille)[9]
+	legend := draw(testWidget(), widgetInner, 10, modeBraille)[9]
 	for k, label := range []string{"read", "write"} {
 		if !strings.Contains(legend, ts.waits[k].Render("■")+" "+label) {
 			t.Errorf("legend %q, want %s in colour %d", plain(legend), label, k)
@@ -156,7 +156,7 @@ func TestWidgetLegendOneColourPerSeries(t *testing.T) {
 }
 
 func TestWidgetBlocksOneOfN(t *testing.T) {
-	lines := draw(testWidget(), 36, 10, modeBlocks)
+	lines := draw(testWidget(), widgetInner, 10, modeBlocks)
 	legend := plain(lines[9])
 	if !strings.Contains(legend, "■ read") || !strings.Contains(legend, "1 of 2") || strings.Contains(legend, "write") {
 		t.Errorf("legend %q, want the first series with 1 of 2", legend)
@@ -170,7 +170,7 @@ func TestWidgetBlocksOneOfN(t *testing.T) {
 	}
 	one := testWidget()
 	one.Series = one.Series[:1]
-	if legend := plain(draw(one, 36, 10, modeBlocks)[9]); strings.Contains(legend, "of") {
+	if legend := plain(draw(one, widgetInner, 10, modeBlocks)[9]); strings.Contains(legend, "of") {
 		t.Errorf("legend %q, want no count for a single series", legend)
 	}
 }
@@ -207,7 +207,7 @@ func TestWidgetSanitisesLabels(t *testing.T) {
 	w := testWidget()
 	w.Title = "IO\x07 by volume"
 	w.Series[0].Label = "nvme1n1\x1b]0;owned\x07"
-	for _, l := range draw(w, 36, 10, modeBraille) {
+	for _, l := range draw(w, widgetInner, 10, modeBraille) {
 		if strings.ContainsAny(plain(l), "\x07\x1b") {
 			t.Errorf("line %q, want no control characters", l)
 		}
@@ -304,12 +304,12 @@ func TestWidgetPlotColoursCellsByOwner(t *testing.T) {
 	// the later series' colour (T4).
 	w := testWidget()
 	w.Series[1].Values = w.Series[0].Values
-	plot := strings.Join(draw(w, 36, 10, modeBraille)[1:7], "")
+	plot := strings.Join(draw(w, widgetInner, 10, modeBraille)[1:7], "")
 	if !strings.Contains(plot, opening(ts.waits[1])) || strings.Contains(plot, opening(ts.waits[0])) {
 		t.Errorf("plot colours, want every shared cell in the second series' colour")
 	}
 	// Crossing lines: each keeps its own colour where it's alone.
-	plot = strings.Join(draw(testWidget(), 36, 10, modeBraille)[1:7], "")
+	plot = strings.Join(draw(testWidget(), widgetInner, 10, modeBraille)[1:7], "")
 	if !strings.Contains(plot, opening(ts.waits[0])) || !strings.Contains(plot, opening(ts.waits[1])) {
 		t.Errorf("plot colours, want both series' colours")
 	}
@@ -324,7 +324,7 @@ func TestWidgetAxisSpansThePoints(t *testing.T) {
 		{modeBraille, 35},
 		{modeBlocks, -1}, // under the last bar: worked out below
 	} {
-		lines := draw(testWidget(), 36, 10, tc.mode)
+		lines := draw(testWidget(), widgetInner, 10, tc.mode)
 		ticks, times := plain(lines[7]), plain(lines[8])
 		if first := strings.IndexRune(ticks, '┬'); first != 3 {
 			t.Errorf("mode %d: first tick at %d, want the plot's first column, 3", tc.mode, first)
@@ -434,7 +434,7 @@ func TestWidgetShortSeriesEndsWhereItsDataDoes(t *testing.T) {
 	w.Points = 12
 	w.Series = []widgetSeries{{Label: "a", Values: []float64{1, 2, 3, 4, 5, 6}}}
 	for _, mode := range []chartMode{modeBraille, modeBlocks} {
-		lines := draw(w, 36, 10, mode)
+		lines := draw(w, widgetInner, 10, mode)
 		right := 0
 		for _, l := range lines[1:7] {
 			// Blocks marks a missing bar · (F5): marks aren't data.
@@ -453,7 +453,7 @@ func TestWidgetShortSeriesEndsWhereItsDataDoes(t *testing.T) {
 func TestWidgetBlocksAllZeroHasAScale(t *testing.T) {
 	w := testWidget()
 	w.Series = []widgetSeries{{Label: "a", Values: []float64{0, 0, 0, 0}}}
-	lines := draw(w, 36, 9, modeBlocks)
+	lines := draw(w, widgetInner, 9, modeBlocks)
 	if top, bot := strings.TrimLeft(plain(lines[1]), " "), strings.TrimLeft(plain(lines[5]), " "); !strings.HasPrefix(top, "1 ") || !strings.HasPrefix(bot, "0 ") {
 		t.Errorf("labels %q and %q, want a scale of 0 to 1", top, bot)
 	}
@@ -462,11 +462,11 @@ func TestWidgetBlocksAllZeroHasAScale(t *testing.T) {
 func TestWidgetAxisWithNoneOrOnePoint(t *testing.T) {
 	w := testWidget()
 	w.Series = []widgetSeries{{Label: "a"}}
-	if times := strings.TrimSpace(plain(draw(w, 36, 10, modeBraille)[8])); !strings.HasPrefix(times, "10:00") || !strings.HasSuffix(times, "11:00") {
+	if times := strings.TrimSpace(plain(draw(w, widgetInner, 10, modeBraille)[8])); !strings.HasPrefix(times, "10:00") || !strings.HasSuffix(times, "11:00") {
 		t.Errorf("times %q with no points, want the window, 10:00 to 11:00", times)
 	}
 	w.Series[0].Values = []float64{3}
-	if times := strings.TrimSpace(plain(draw(w, 36, 10, modeBraille)[8])); times != "10:00" {
+	if times := strings.TrimSpace(plain(draw(w, widgetInner, 10, modeBraille)[8])); times != "10:00" {
 		t.Errorf("times %q with one point, want its time alone", times)
 	}
 }
@@ -548,13 +548,13 @@ func TestWidgetNoteCentredWhenNoPoints(t *testing.T) {
 	w := testWidget()
 	w.Note = "No data in this range"
 	w.Series = []widgetSeries{{Label: "read", Values: []float64{math.NaN(), math.NaN()}, Note: w.Note}}
-	lines := draw(w, 36, 10, modeBraille)
+	lines := draw(w, widgetInner, 10, modeBraille)
 	mid := plain(lines[3]) // the plot's middle row of 6 (lines 1–6)
 	if got := strings.TrimSpace(mid); got != w.Note {
 		t.Fatalf("plot's middle row = %q, want the note alone (T8)", mid)
 	}
-	if lead := len(mid) - len(strings.TrimLeft(mid, " ")); lead != (36-len(w.Note))/2 {
-		t.Errorf("note starts at %d, want %d: centred", lead, (36-len(w.Note))/2)
+	if lead := len(mid) - len(strings.TrimLeft(mid, " ")); lead != (widgetInner-len(w.Note))/2 {
+		t.Errorf("note starts at %d, want %d: centred", lead, (widgetInner-len(w.Note))/2)
 	}
 	for _, l := range lines[1:7] {
 		if strings.ContainsAny(plain(l), "%0123456789") && !strings.Contains(plain(l), w.Note) {
@@ -575,7 +575,7 @@ func TestSeriesNoteOnItsOwnLine(t *testing.T) {
 	// of the series that draw rather than giving way to the note.
 	w := testWidget()
 	w.Series = append(w.Series, widgetSeries{Label: "CommitLatency", Note: "needs cloudwatch:GetMetricData"})
-	lines := draw(w, 36, 10, modeBraille)
+	lines := draw(w, widgetInner, 10, modeBraille)
 	if got := strings.TrimSpace(plain(lines[1])); got != "needs cloudwatch:GetMetricData" {
 		t.Errorf("line under the title = %q, want the series' note (T16)", got)
 	}
@@ -592,8 +592,8 @@ func TestSeriesNoteOnItsOwnLine(t *testing.T) {
 		t.Error("plot has no lines, want the series without a note still drawn")
 	}
 	for i, l := range lines {
-		if n := lipgloss.Width(l); n > 36 {
-			t.Errorf("line %d is %d wide, want at most 36", i, n)
+		if n := lipgloss.Width(l); n > widgetInner {
+			t.Errorf("line %d is %d wide, want at most %d", i, n, widgetInner)
 		}
 	}
 }

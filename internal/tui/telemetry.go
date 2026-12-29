@@ -54,11 +54,14 @@ type metricsData struct {
 	bounds timerange.Bounds
 }
 
-// widgetWidth is the narrowest a Metrics widget is drawn, and
-// widgetHeight its lines: its box, the title in its top border, then 6
-// plot rows, the axis's 2 and the legend (T4).
+// widgetWidth is the narrowest a Metrics widget's box is drawn, and
+// widgetInner the narrowest its content gets inside the box's borders
+// and padding: test new text in a widget at widgetInner. widgetHeight is
+// its lines: the box, the title in its top border, then 6 plot rows, the
+// axis's 2 and the legend (T4).
 const (
 	widgetWidth  = 36
+	widgetInner  = widgetWidth - 4
 	widgetHeight = widgetChrome + 6 + 1 // the title's line becomes the borders' 2
 )
 
@@ -357,7 +360,7 @@ func (m *Model) gridAt(n, notes int) gridLayout {
 // short for a line inside its borders draws the widget bare.
 func (m *Model) boxedWidget(s widgetSpec, width, height int) []string {
 	const frame = 7 // the top border's cells besides the title
-	if height < 3 || width <= frame {
+	if height < 3 {
 		return m.st.drawWidget(s, width, height, m.chartMode(), m.location())
 	}
 	// The title's line becomes the borders' two; the box's padding takes

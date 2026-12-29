@@ -223,6 +223,19 @@ func TestWidgetsDrawInBoxesTitledInTheBorder(t *testing.T) {
 		if !selectedWhole(d, body) {
 			t.Errorf("%d×%d: the first widget isn't whole in its box:\n%s", size[0], size[1], strings.Join(body, "\n"))
 		}
+		if size[1] >= 40 {
+			// Full height: 6 plot rows between the top border and the axis.
+			rows := 0
+			for _, l := range body[1:] {
+				if strings.Contains(l, "┬") {
+					break
+				}
+				rows++
+			}
+			if rows != 6 {
+				t.Errorf("%d×%d: %d plot rows in a box, want 6 (T4)", size[0], size[1], rows)
+			}
+		}
 	}
 }
 

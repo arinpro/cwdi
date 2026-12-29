@@ -93,7 +93,7 @@ func newKeyMap() keyMap {
 // the ? help.
 func (k keyMap) ShortHelp() []key.Binding {
 	return []key.Binding{
-		k.Up, k.Open, k.Cursor, k.Wait, k.Sort, k.Filter, k.Tab, k.Telemetry, k.Slice, k.Scope, k.Expand, k.Window, k.Zone, k.Copy,
+		k.Up, k.Open, k.Left, k.Cursor, k.Wait, k.Sort, k.Filter, k.Tab, k.Telemetry, k.Slice, k.Scope, k.Expand, k.Window, k.Zone, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
@@ -102,12 +102,13 @@ func (k keyMap) ShortHelp() []key.Binding {
 // them, until the rest fits beside "? more": each stays in the ? help.
 // R2's tab goes first, so any terminal shows the v0.1.0 keys it showed
 // before (spec D20); the tab bar over the panel shows the tabs anyway.
-// In Telemetry, enter (a widget full size, or to an event), tab and c
-// go before m, the way back (R3 spec T1, T4, T6): the tab bar shows its
-// tabs.
+// In Telemetry, enter (a widget full size, or to an event) and tab go
+// before m, the way back (R3 spec T1, T6): the tab bar shows its tabs.
+// The cursor's key (c, or ←→ where they have no item of their own) goes
+// late, where ←→ always did.
 func (k keyMap) narrowDrops(telemetry bool) []key.Binding {
 	if telemetry {
-		return []key.Binding{k.Expand, k.Scope, k.Open, k.Tab, k.Cursor, k.Telemetry, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Filter, k.Window, k.Up}
+		return []key.Binding{k.Expand, k.Scope, k.Open, k.Tab, k.Telemetry, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Cursor, k.Sort, k.Filter, k.Window, k.Up}
 	}
-	return []key.Binding{k.Expand, k.Scope, k.Telemetry, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Cursor, k.Sort, k.Filter, k.Window, k.Open, k.Up}
+	return []key.Binding{k.Expand, k.Scope, k.Telemetry, k.Tab, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Left, k.Cursor, k.Sort, k.Filter, k.Window, k.Open, k.Up}
 }

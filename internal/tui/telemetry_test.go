@@ -827,12 +827,16 @@ func TestCTogglesTheCursorOnTheGrid(t *testing.T) {
 func TestCTogglesTheCursorEverywhere(t *testing.T) {
 	d := open(t, telemetryFake())
 	d.resize(224, 40)
-	for _, where := range []string{"Load analysis", "Events"} {
-		if where == "Events" {
+	for _, where := range []string{"Load analysis", "Events", "full size"} {
+		switch where {
+		case "Events":
 			d.key("9")
+		case "full size":
+			d.key("8")
+			d.key("enter")
 		}
-		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") {
-			t.Errorf("%s: key bar %q lacks c cursor", where, bar)
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") && !strings.Contains(bar, "←→ cursor") {
+			t.Errorf("%s: key bar %q names no cursor key", where, bar)
 		}
 		d.key("c")
 		if !d.m.view.cursorOn {
@@ -852,5 +856,59 @@ func TestCTogglesTheCursorEverywhere(t *testing.T) {
 			t.Errorf("%s: right didn't show the cursor, as it has since v0.1.0", where)
 		}
 		d.key("c")
+	}
+}
+
+func TestFullSizeBarKeepsTheCursorKey(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {120, 40}} {
+		d, _ := openTelemetry(t)
+		d.resize(size[0], size[1])
+		d.key("enter")
+		// As on v0.1.0's screens: ↑↓ scroll here, so ←→ keep their own
+		// item, and c needs none.
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ cursor") || strings.Contains(bar, "c cursor") {
+			t.Errorf("%d×%d full-size key bar %q, want ←→ cursor and no c", size[0], size[1], bar)
+		}
+	}
+}
+
+func TestNarrowTelemetryBarDropsMBeforeC(t *testing.T) {
+	d, _ := openTelemetry(t)
+	sawC := false
+	for w := 224; w >= 80; w-- {
+		d.resize(w, 40)
+		bar := plain(lastLine(d.view()))
+		hasC, hasM := strings.Contains(bar, "c cursor"), strings.Contains(bar, "m load analysis")
+		sawC = sawC || hasC
+		if hasM && !hasC {
+			t.Fatalf("at %d columns the grid's bar %q keeps m but dropped c, want m dropped first", w, bar)
+		}
+	}
+	if !sawC {
+		t.Error("the grid's bar never showed c cursor")
+	}
+	d.resize(120, 40)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") {
+		t.Errorf("120-column grid bar %q lacks c cursor: nothing else there says how to show the cursor", bar)
+	}
+}
+
+func TestGridBarWithoutLoad(t *testing.T) {
+	d, _ := openPIOff(t, func(*Config) {})
+	d.key("m")
+	d.resize(224, 40)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↑↓←→ move") || strings.Contains(bar, "c cursor") || strings.Contains(bar, "←→ cursor") {
+		t.Errorf("PI-off grid bar %q, want ↑↓←→ move (they move charts) and no cursor key", bar)
+	}
+}
+
+func TestHelpSaysWhatArrowsAndCDo(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("?")
+	v := plain(d.view())
+	for _, want := range []string{"←→", "cursor; on Metrics, charts", "c", "↑↓←→"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("? help lacks %q:\n%s", want, v)
+		}
 	}
 }

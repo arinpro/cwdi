@@ -481,8 +481,17 @@ func (m *Model) syncKeys() {
 			m.keys.Up.SetHelp("↑↓", "scroll")
 		}
 	}
-	if m.keys.Left.Enabled() && m.keys.Up.Enabled() && m.keys.Up.Help().Desc == "move" {
+	// ←→ share ↑↓'s item where ↑↓ move, and c names the cursor. Where
+	// ↑↓ scroll or are off (a full-size widget), ←→ keep their own
+	// "cursor" item, as since v0.1.0, and c needs none (T4).
+	m.keys.Left.SetHelp("←→", "cursor")
+	m.keys.Cursor.SetHelp("c", "cursor")
+	switch {
+	case m.keys.Up.Enabled() && m.keys.Up.Help().Desc == "move" && m.keys.Left.Enabled():
 		m.keys.Up.SetHelp("↑↓←→", "move")
+		m.keys.Left.SetHelp("", "")
+	case m.keys.Left.Enabled():
+		m.keys.Cursor.SetHelp("", "")
 	}
 	set(onList || live || piOffTel || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)

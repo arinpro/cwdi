@@ -100,5 +100,7 @@ reverses its lower case (`S`, `G`, `W`, `B`).
   hides it, and while it shows, `←→` move it. `c` works on every panel
   with a load chart. Elsewhere `←→` show and move the cursor as they have
   since v0.1.0, since nothing else there moves sideways, so no shipped key
-  changes meaning. The key bar shows `↑↓←→ move` and `c cursor`, and on
-  Telemetry it drops `c` before `m`.
+  changes meaning. Where `↑↓` move, the key bar shows `↑↓←→ move` and
+  `c cursor`; where they scroll or are off (a full-size widget), it keeps
+  `←→ cursor` as before. The cursor's key drops late on narrow bars,
+  where `←→ cursor` always did, so on Telemetry `m` goes first.
