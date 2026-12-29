@@ -255,8 +255,8 @@ func TestNarrowTerminalGrid(t *testing.T) {
 			t.Errorf("line %q wider than the terminal's 80", plain(l))
 		}
 	}
-	if cols, _, width, _ := d.m.gridShape(10); cols != 2 || width < widgetWidth {
-		t.Errorf("grid at 80 columns: %d across, %d wide; want 2 of at least %d (R3 spec T4, T23)", cols, width, widgetWidth)
+	if g := d.m.gridAt(10, 0); g.cols != 2 || g.width < widgetWidth {
+		t.Errorf("grid at 80 columns: %d across, %d wide; want 2 of at least %d (R3 spec T4, T23)", g.cols, g.width, widgetWidth)
 	}
 }
 

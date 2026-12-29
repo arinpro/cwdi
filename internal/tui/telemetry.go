@@ -284,18 +284,35 @@ func (m *Model) widgets() []aws.Widget {
 	return aws.WidgetsFor(m.view.inst.Engine)
 }
 
-// gridShape is how many widgets sit across the Telemetry panel's width
-// and how many rows of them its n lines show (T4): as many as fit at
-// widgetWidth each, a space apart, at least one; the width each takes;
-// and the height, widgetHeight unless the box is shorter, when one row
-// of shorter widgets keeps each one's axis and legend.
-func (m *Model) gridShape(n int) (cols, rows, width, height int) {
+// gridLayout is where Metrics' widgets sit in the Telemetry panel (T4).
+type gridLayout struct {
+	// cols widgets sit across, each width cells, a space apart.
+	cols, width int
+	// height is each widget's lines: widgetHeight, unless the body is
+	// shorter, when one row of shorter widgets keeps each one's axis and
+	// legend.
+	height int
+	// body is the lines the rows have, under the status lines.
+	body int
+	// rows is how many rows the widgets take, and top the first shown.
+	rows, top int
+}
+
+// gridAt lays Metrics out in a panel of n lines whose first notes body
+// lines are status: as many widgets across as fit at widgetWidth, at
+// least one. Rows fill the body, the last cut off at the border, and the
+// selected widget's row is whole: at the bottom once past the first
+// rows, as the Events list keeps its selection.
+func (m *Model) gridAt(n, notes int) gridLayout {
 	inner := m.inner()
-	cols = max(1, (inner+1)/(widgetWidth+1))
-	width = (inner - (cols - 1)) / cols
-	body := max(1, n-2) // the box's borders
-	height = min(widgetHeight, body)
-	return cols, max(1, body/height), width, height
+	g := gridLayout{cols: max(1, (inner+1)/(widgetWidth+1))}
+	g.width = (inner - (g.cols - 1)) / g.cols
+	g.body = max(1, n-2-notes) // the box's borders
+	g.height = min(widgetHeight, g.body)
+	g.rows = (len(m.widgets()) + g.cols - 1) / g.cols
+	whole := max(1, g.body/g.height)
+	g.top = max(0, m.view.widget/g.cols-whole+1)
+	return g
 }
 
 // telemetryPanel draws Telemetry's box in n lines: the tab bar as its
@@ -331,26 +348,29 @@ func (m *Model) telemetryPanel(n int) []string {
 		out = append(out, m.fullWidget(specs[v.widget], n-2-len(out))...)
 		return m.st.box(m.width, n, title, "", out, true)
 	}
-	cols, rows, width, height := m.gridShape(n - len(out))
-	// The selected widget's row shows, at the bottom once past the
-	// first rows, as the tables keep their cursor's row.
-	top := max(0, v.widget/cols-rows+1)
-	for r := top; r < top+rows && r*cols < len(specs); r++ {
-		drawn := make([][]string, 0, cols)
-		for k := r * cols; k < min(len(specs), (r+1)*cols); k++ {
+	notes := len(out)
+	g := m.gridAt(n, notes)
+	// Rows from the top one until the body's lines run out: the last
+	// shows its top lines, cut off at the border (T4).
+	for r := g.top; r < g.rows && len(out)-notes < g.body; r++ {
+		drawn := make([][]string, 0, g.cols)
+		for k := r * g.cols; k < min(len(specs), (r+1)*g.cols); k++ {
 			s := specs[k]
 			s.Selected = k == v.widget
-			drawn = append(drawn, m.st.drawWidget(s, width, height, m.chartMode(), m.location()))
+			drawn = append(drawn, m.st.drawWidget(s, g.width, g.height, m.chartMode(), m.location()))
 		}
-		for line := range height {
+		for line := range min(g.height, g.body-(len(out)-notes)) {
 			parts := make([]string, len(drawn))
 			for c, d := range drawn {
-				parts[c] = pad(d[line], width)
+				parts[c] = pad(d[line], g.width)
 			}
 			out = append(out, strings.Join(parts, " "))
 		}
 	}
-	return m.st.box(m.width, n, title, "", out, true) // the view's keys act here
+	box := m.st.box(m.width, n, title, "", out, true) // the view's keys act here
+	// Counted in lines, not rows, so the thumb moves as the lines do and
+	// shows a cut-off row as part of what's in view.
+	return m.st.scrollbar(box, notes, g.body, g.top*g.height, g.rows*g.height)
 }
 
 // fullWidget draws s full size in the box's width and height lines (T6),
