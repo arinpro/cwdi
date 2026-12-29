@@ -199,7 +199,7 @@ func (m *Model) telemetryClick(x, y int) tea.Cmd {
 // the rows out with the code that draws them.
 func (m *Model) tabClick(x, y int) (tea.Cmd, bool) {
 	v := &m.view
-	if m.screen != screenInstance {
+	if !m.tabRowsLive() {
 		return nil, false
 	}
 	lines := strings.Split(ansi.Strip(m.render()), "\n")

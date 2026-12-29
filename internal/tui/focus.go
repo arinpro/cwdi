@@ -44,6 +44,17 @@ func (m *Model) atFirst() bool {
 	return v.widget < m.gridCols()
 }
 
+// tabRowsLive reports whether the tab rows are on screen and take
+// input: not while the view is looked up, the range is refused (only its
+// error is drawn, B6) or the picker replaces the panel, nor, with
+// Performance Insights on, while the dimensions are still asked for,
+// when the keys wait too (D21).
+func (m *Model) tabRowsLive() bool {
+	v := &m.view
+	return m.screen == screenInstance && v.describeID == noFetch && v.rangeErr == nil && v.picker == nil &&
+		(!v.inst.PIEnabled || v.keep == nil)
+}
+
 // setFocus moves the focus to f and offers the keys that act there.
 func (m *Model) setFocus(f focusLevel) {
 	m.view.focus = f
@@ -67,7 +78,7 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	v := &m.view
 	k := &m.keys
 	if v.focus == focusRows {
-		if key.Matches(msg, k.Up) && m.atFirst() {
+		if key.Matches(msg, k.Up) && m.atFirst() && m.tabRowsLive() {
 			if m.hasSub() {
 				m.setFocus(focusSub)
 			} else {
@@ -211,7 +222,7 @@ func (m *Model) syncTabRowKeys(onView, piOff bool) {
 	k.tabRow = onView && v.focus != focusRows
 	k.Down.SetHelp("", "")
 	k.Tab.SetHelp("tab", "tabs")
-	if piOff && !v.telemetry && v.focus == focusRows {
+	if piOff && !v.telemetry && v.focus == focusRows && m.tabRowsLive() {
 		k.Up.SetHelp("↑", "tabs")
 	}
 	if !k.tabRow {

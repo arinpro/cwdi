@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
@@ -688,4 +689,40 @@ func TestOpenTabReadsWithoutColour(t *testing.T) {
 			t.Errorf("%s bold %v, dim bold %v: without colour the open tab looks like the rest", name, s.GetBold(), st.dim.GetBold())
 		}
 	}
+}
+
+func TestTabClickWaitsForTheDimensions(t *testing.T) {
+	d, f := openTelemetryFromRows(t)
+	d.m.view.keep = &kept{tab: aws.GroupHosts} // as while the dimensions are asked for (D21)
+	d.m.syncKeys()
+	_, chartEnd, _, _, _ := panelRows(t, d)
+	x, y := tabAt(t, d, "Telemetry", chartEnd+1)
+	before := calls(f)
+	d.send(clickAt(x+1, y))
+	d.settleAll()
+	if d.m.view.telemetry {
+		t.Errorf("a click on Telemetry before the dimensions answer opened it; the keys wait, so should clicks (D21)")
+	}
+	wantCalls(t, "a tab click before the dimensions answer", made(f, before), map[string]int{})
+}
+
+func TestUpDoesNotClimbToHiddenTabRows(t *testing.T) {
+	for name, d := range map[string]*driver{"PI on": onRows(t), "PI off": func() *driver { d, _ := openPIOff(t, func(*Config) {}); return d }()} {
+		d.m.view.rangeErr = errors.New("range refused") // B6: only the error is drawn
+		d.m.syncKeys()
+		d.key("up")
+		if d.m.view.focus != focusRows {
+			t.Errorf("%s: ↑ with the range refused moved focus to %v, onto tab rows not on screen", name, d.m.view.focus)
+		}
+		if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑ tabs") {
+			t.Errorf("%s: with the range refused the bar %q offers ↑ to tab rows not on screen", name, bar)
+		}
+	}
+}
+
+// onRows is openTabs' view, focus on its rows.
+func onRows(t *testing.T) *driver {
+	t.Helper()
+	d, _ := openTabs(t)
+	return d
 }
