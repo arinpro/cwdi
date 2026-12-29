@@ -6,6 +6,7 @@
 - Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), T1, T27, T29, T30
 - Amends: [ADR 0020](0020-telemetry-keys.md) (how the panels are switched and shown)
 - Amended: 2026-12-29, before merge, after review: a row key pressed on a tab row returns focus to the rows and acts, instead of doing nothing, so no shipped key sequence changes (chosen by the author)
+- Amended: 2026-12-29, before merge: the tab rows work as the console's, and `tab` is removed; breaking, so the next release is 0.2.0 (chosen by the author; see Amendments)
 
 ## Context
 ADR 0020 gave cwdi the console's two levels: a top level with Load
@@ -111,3 +112,36 @@ SQL to Metrics takes seven presses. D was rejected because it breaks
 - **Watch:** users switching the top level by surprise after pressing
   `↑` too far, which would mean the focus mark isn't clear enough. Also
   watch the key bar's width at 80 columns.
+
+## Amendments
+- 2026-12-29, before merge, chosen by the author: the tab rows work as
+  the console's. Trying the build next to the console, opening an
+  instance there highlights the Top SQL tab and the arrow keys move
+  along the tabs, while in cwdi `←→` showed the chart's cursor wherever
+  they had nothing else to move, so they couldn't move along a tab row.
+  - A view opens with focus on the open panel's tab row, its Top SQL tab
+    highlighted; with Performance Insights off, Load analysis has no tab
+    row, so focus starts on the top row. A range change leaves focus
+    where it is.
+  - On a focused tab row, `←→` (`h l`) open the previous or next tab and
+    stop at the row's ends; on the top row they switch the panels.
+  - `tab` and `shift+tab` are removed: `←→` cover what they did.
+  - `←→` never show the chart's cursor; `c` does (ADR 0020, amended),
+    and while it shows, `←→` move it on the rows or in a full-size
+    widget. On a tab row they always move the tabs: focus decides.
+  - `esc` on a tab row unwinds as on the rows: hide the cursor, clear
+    the filter, clear the scope, leave Telemetry, back to the list. Now
+    that a view opens on a tab row, this keeps shipped `esc` sequences
+    unchanged.
+  - The tabs take the console's names: `Top SQL` to `Top databases`,
+    and `DB Load Analysis` and `Database Telemetry` on the top row.
+    Messages and the breadcrumb keep the short names.
+  - `1`–`9` stay, shown only in `?` help, as shortcuts from anywhere in
+    the view.
+
+  This is breaking. `tab` no longer changes tabs, `←→` no longer show
+  the cursor, and the first `↓` in a view enters its rows instead of
+  selecting the second row. COMPATIBILITY.md makes that a minor bump
+  in 0.x, so the next release is 0.2.0, with these in its notes. The
+  key bar keeps `c cursor` at 80 columns, since `←→` no longer say how
+  to show the cursor.

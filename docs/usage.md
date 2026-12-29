@@ -48,23 +48,22 @@ the nearest of, and `NO_COLOR` turns colour off.
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Pick the time range (see below) |
 | Instance | `a` | Turn auto refresh on, every minute or at `--refresh`'s interval, or off; it lasts for the session, and the first refresh comes an interval later. The key bar pairs it with `r` (`r/a refresh/auto`) |
-| Instance | `tab`, `shift+tab` | Open the next or previous tab of the tab row with focus: on the rows, the open panel's (see below) |
-| Instance | `1`–`7` | Open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing. From Telemetry, back to the tabs at that one |
-| Instance | `8`, `9` | Open Telemetry's Metrics, or its Events |
-| Telemetry | `tab`, `shift+tab` | Switch between Metrics and Events |
+| Instance | `←`/`h`, `→`/`l` | On a tab row, open the previous or next tab of that row; a view opens with focus on its Top SQL tab (see Tabs) |
+| Instance | `1`–`7` | A shortcut from anywhere in the view: open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing. From Telemetry, back to the tabs at that one |
+| Instance | `8`, `9` | A shortcut: open Telemetry's Metrics, or its Events |
 | Telemetry | `↑↓`, `←→` | On Metrics, move the selected chart a row, or a chart back or on; with the chart's cursor showing, `←→` move it |
-| Instance | `c` | Show or hide the load chart's cursor; on Telemetry's Metrics, `←→` move it only while it shows |
+| Instance | `c` | Show or hide the load chart's cursor, on its newest bar; while it shows, `←→` move it |
 | Telemetry | `Enter` | On Metrics, open the selected chart full size (see below), and `Esc` goes back to the charts; on Events, move the chart's cursor to the selected event |
-| Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows; `↑` on the first row moves focus to the tab rows, and `↓` back (see Tabs) |
+| Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows; `↑` on the first row moves focus to the tab rows, and `↓` back down (see Tabs) |
 | Instance | `s`, `S` | Sort the tab by the next column, or reverse the sort: on SQL load, calls/s, rows/s and ms/call, on the others load and name |
 | Instance | `/` | Filter the tab by text in its rows' names; `Esc` clears it, `Enter` keeps it |
 | Instance | `Enter` | On the SQL tab, open the statement's full text; on an expanded digest's statement, that statement's |
 | Instance | `+`, `-` | On the SQL tab, expand the highlighted digest into its statements, or collapse it (see below) |
-| Instance | `←`/`h`, `→`/`l` | Put a cursor on the load chart and move it a bar; a click on the chart puts it on the nearest bar (see below) |
+| Instance | `←`/`h`, `→`/`l` | On the rows or a chart full size, move the load chart's cursor a bar while `c` shows it; a click on the chart puts it on the nearest bar (see below) |
 | Instance | `w`, `W` | Show the next or previous series of the slice alone on the chart (a wait, a user, …), and only the rows with load in it on the open tab; after the last, all again |
 | Instance | `b`, `B` | Split the chart and the rows' bars by the next or previous slice |
 | Instance | `Space` | Scope the chart to the highlighted row; on the scoped row, clear it (see below) |
-| Instance | `Esc` | On a tab row, back to the rows; else hide the chart's cursor; else clear a kept filter; else clear the scope; otherwise back to the list, cancelling the view's calls |
+| Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; else clear the scope; otherwise back to the list, cancelling the view's calls |
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll; the key bar offers `↑↓ scroll` when the statement doesn't fit, and `?` lists the rest |
 | SQL detail | `g`/`Home`, `G`/`End` | First or last line |
 | SQL detail | `y` | Copy the full text (see below) |
@@ -162,7 +161,9 @@ When the chart's legend is too long for the terminal, waits go by their
 event name (`IO:DataFileRead` is `DataFileRead`), then the lightest go,
 counted as `+N`; `other` always stays.
 
-The chart's cursor reads one moment: the legend line becomes its time,
+`c` puts a cursor on the chart's newest bar, and while it shows `←→`
+move it a bar; a click on the chart puts it on the nearest bar, and `c`
+or `Esc` hide it. The cursor reads one moment: the legend line becomes its time,
 each wait with load then, and the total, as the bar's average, so it
 matches the bar, to the second on a chart drawn per second. Waits at
 zero are left out. Without colour (`NO_COLOR`) the bar isn't marked:
@@ -182,9 +183,10 @@ shows the whole statement. A new range shows all waits again.
 
 ## Tabs
 
-The panel under the chart is titled with the instance's tabs, as the
-console's: `SQL · waits · hosts · users · session types · applications
-· databases`, the open one highlighted. cwdi asks Performance Insights
+The panel under the chart is titled with the instance's tabs, named as
+the console's: `Top SQL · Top waits · Top hosts · Top users · Top
+session types · Top applications · Top databases`, the open one
+highlighted. cwdi asks Performance Insights
 once per instance and session which of them the instance has
 (`pi:ListAvailableResourceDimensions`); without that permission it goes
 by the instance's engine and says so once. SQL and waits are always
@@ -204,26 +206,29 @@ returned as many rows as it asks for, and which wait they follow while
 tab. The breadcrumb names the tab and the row the cursor is on.
 
 Two tab rows sit under the chart, as in the console: the top one with
-`Load analysis` and `Telemetry`, and the open panel's tabs beneath it,
-in the panel's border. `↑` on the panel's first row (or with no rows)
-moves focus to the tabs beneath, and again to the top row; `↓` comes
-back a level at a time, and `Esc` straight to the rows. The row with
-focus has a `›` before it and its open tab bright; `tab` and
-`shift+tab` cycle its tabs, and the key bar says where `tab` goes
-(`tab Telemetry`). A key that acts on rows, such as `/`, `s`, `Space`
-or `Enter`, pressed on a tab row returns focus to the rows and acts
-there; every other key works as it does on the rows. With Performance
-Insights off, Load analysis has no tabs, so `↑` goes straight to the
-top row. The top row costs the panel a line.
+`DB Load Analysis` and `Database Telemetry`, and the open panel's tabs
+beneath it, in the panel's border. A view opens with focus on the
+`Top SQL` tab, as the console's page does; `←→` move along the row with
+focus, stopping at its ends, and open each tab as they reach it. `↓`
+goes down a level, to the panel's first row; `↑` on that row (or with
+no rows) goes back up to the tabs, and again to the top row. The row
+with focus has a `›` before it and its open tab bright. A key that acts
+on rows, such as `/`, `s`, `Space` or `Enter`, pressed on a tab row
+returns focus to the rows and acts there; every other key, `Esc`
+included, works as it does on the rows. With Performance Insights off,
+DB Load Analysis has no tabs: a view opens with focus on the top row,
+and `↑` goes straight to it. The top row costs the panel a line. The
+numbers stay as shortcuts that work from anywhere in the view: `1`–`7`
+open a tab, `8` and `9` Telemetry's, and each puts focus on the rows.
 
 ## Telemetry
 
-`Telemetry` in the top tab row (`↑` to it, then `tab`, or a click)
-puts Telemetry under the chart in place of the tabs, and `Load
-analysis` brings the tabs back, with their filter and scope as they
-were; `8` opens it on its Metrics tab and `9` on its Events tab, and
-`tab` or `shift+tab` switch between the two; the top row reopens the
-one you left. Its
+`Database Telemetry` in the top tab row (`↑` to it, then `→`, or a
+click) puts Telemetry under the chart in place of the tabs, and `DB
+Load Analysis` (`←`) brings the tabs back, with their filter and scope
+as they were; `8` opens it on its Metrics tab and `9` on its Events
+tab, and `←→` on its own tab row switch between the two; the top row
+reopens the one you left. Its
 Metrics tab draws the console's default metric charts, each in a box
 titled in its border, for the instance's engine, in the console's order,
 as many across as fit at 36 columns each: Performance Insights counters,
@@ -242,7 +247,7 @@ tab.
 `Enter` opens the selected chart full size, across the panel. Under
 its title each series has a line with its value at the cursor and the
 cursor's time (with the cursor hidden, its latest value), and its
-minimum and maximum over the range; `←→` move the cursor as before,
+minimum and maximum over the range; `c` shows the cursor and `←→` move it as before,
 and `↑↓` scroll the lines when they don't all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. `Esc` goes back to the charts before it hides the
