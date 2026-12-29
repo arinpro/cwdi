@@ -319,10 +319,9 @@ func TestWidgetAxisSpansThePoints(t *testing.T) {
 	// 12 points, one each 5 minutes from 10:00: the last is 10:55's.
 	for _, tc := range []struct {
 		mode chartMode
-		end  int // the column the last time label ends at
 	}{
-		{modeBraille, 35},
-		{modeBlocks, -1}, // under the last bar: worked out below
+		{modeBraille},
+		{modeBlocks},
 	} {
 		lines := draw(testWidget(), widgetInner, 10, tc.mode)
 		ticks, times := plain(lines[7]), plain(lines[8])

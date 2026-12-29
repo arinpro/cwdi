@@ -835,8 +835,12 @@ func TestCTogglesTheCursorEverywhere(t *testing.T) {
 			d.key("8")
 			d.key("enter")
 		}
-		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") && !strings.Contains(bar, "←→ cursor") {
-			t.Errorf("%s: key bar %q names no cursor key", where, bar)
+		want := "c cursor" // where ↑↓ move, ←→ share their item
+		if where == "full size" {
+			want = "←→ cursor" // ↑↓ scroll there
+		}
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, want) {
+			t.Errorf("%s: key bar %q lacks %q", where, bar, want)
 		}
 		d.key("c")
 		if !d.m.view.cursorOn {
@@ -903,12 +907,22 @@ func TestGridBarWithoutLoad(t *testing.T) {
 }
 
 func TestHelpSaysWhatArrowsAndCDo(t *testing.T) {
-	d, _ := openTelemetry(t)
-	d.key("?")
-	v := plain(d.view())
-	for _, want := range []string{"←→", "cursor; on Metrics, charts", "c", "↑↓←→"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("? help lacks %q:\n%s", want, v)
+	// The grid's bar folds ←→ into ↑↓'s item, and full size's has no c:
+	// the help names both either way.
+	for _, full := range []bool{false, true} {
+		d, _ := openTelemetry(t)
+		if full {
+			d.key("enter")
+		}
+		d.key("?")
+		v := plain(d.view())
+		for _, want := range []*regexp.Regexp{
+			regexp.MustCompile(`←→\s+cursor`),
+			regexp.MustCompile(`(?m)(^|\s)c\s+cursor(\s|$)`),
+		} {
+			if !want.MatchString(v) {
+				t.Errorf("full size %v: ? help lacks a line matching %v:\n%s", full, want, v)
+			}
 		}
 	}
 }
