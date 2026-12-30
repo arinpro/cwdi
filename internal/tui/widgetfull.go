@@ -104,39 +104,60 @@ func (w widgetSpec) pointTime(p int, loc *time.Location) string {
 // the last ends saying how many more. sel is the series ↑↓ chose, or -1:
 // its line is drawn on top and the others dim.
 func (s styles) drawFullLines(w widgetSpec, sel int, note string, width, height int, loc *time.Location) []string {
+	lines, _ := s.fullLayout(w, sel, note, width, height, loc)
+	return lines
+}
+
+// legendPlace is where a series' item sits in the full view's legend:
+// its line, counted over every line the items wrap to, shown or not,
+// and the cell its mark starts at.
+type legendPlace struct{ line, col int }
+
+// fullLayout is drawFullLines, with each series' place in its legend,
+// which ↑↓ move between (T6); none under a widget note.
+func (s styles) fullLayout(w widgetSpec, sel int, note string, width, height int, loc *time.Location) ([]string, []legendPlace) {
 	if width <= 0 || height <= 0 {
-		return nil
+		return nil, nil
 	}
 	out := s.fullHead(w, note, width)
 	room := height - len(out) - 2 // the axis's two lines
 	if w.Note != "" {
-		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height)
+		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), nil
 	}
-	legend := s.fullLegend(w, sel, width, room, loc)
+	legend, places := s.fullLegend(w, sel, width, room, loc)
 	n := w.axis()
 	rows, gutter := s.plotRows(w.Series, 0, sel, w, n, width, max(1, room-len(legend)), modeBraille, 0)
 	out = append(out, rows...)
 	out = append(out, s.widgetAxis(w, width, gutter, n, modeBraille, loc)...)
-	return widgetBox(append(out, legend...), width, height)
+	return widgetBox(append(out, legend...), width, height), places
 }
 
 // fullLegend is w's legend in the full view: legendItems wrapped to
 // width, in legendRows of room. When they need more lines, they're
 // wrapped again leaving room for "  +N", the lines from the one with
 // sel's item (or the first) are shown, and the last says how many items
-// are hidden.
-func (s styles) fullLegend(w widgetSpec, sel, width, room int, loc *time.Location) []string {
+// are hidden. places are the series' items', as legendPlace says.
+func (s styles) fullLegend(w widgetSpec, sel, width, room int, loc *time.Location) (out []string, places []legendPlace) {
 	items, at := s.legendItems(w, sel, loc)
-	lines, _ := wrapItems(items, width)
+	lines, lineOf, colOf := wrapItems(items, width)
+	// The series' items are the last: the cursor's time may open them.
+	place := func() []legendPlace {
+		first := len(items) - len(w.Series)
+		ps := make([]legendPlace, len(w.Series))
+		for k := range ps {
+			ps[k] = legendPlace{lineOf[first+k], colOf[first+k]}
+		}
+		return ps
+	}
 	shown := legendRows(room, len(lines))
 	if shown >= len(lines) {
-		return lines
+		return lines, place()
 	}
 	more := fmt.Sprintf("  +%d", len(items))
-	lines, lineOf := wrapItems(items, max(1, width-lipgloss.Width(more)))
+	lines, lineOf, colOf = wrapItems(items, max(1, width-lipgloss.Width(more)))
 	shown = legendRows(room, len(lines))
 	if shown == 0 {
-		return nil
+		return nil, nil // no legend: ↑↓ step a series at a time
 	}
 	first := 0
 	if at >= 0 {
@@ -148,11 +169,11 @@ func (s styles) fullLegend(w widgetSpec, sel, width, room int, loc *time.Locatio
 			hidden++
 		}
 	}
-	out := lines[first : first+shown]
+	out = lines[first : first+shown]
 	if hidden > 0 {
 		out[shown-1] += s.dim.Render(fmt.Sprintf("  +%d", hidden))
 	}
-	return out
+	return out, place()
 }
 
 // legendRows is how many of n legend lines the Braille full view draws
@@ -223,21 +244,47 @@ func lastPoint(values []float64) int {
 
 // wrapItems lays items out on lines of width, two spaces apart, as many
 // to a line as fit, an item wider than a line cut to it, and says which
-// line each went on.
-func wrapItems(items []string, width int) (lines []string, lineOf []int) {
-	lineOf = make([]int, len(items))
+// line each went on and the cell it starts at.
+func wrapItems(items []string, width int) (lines []string, lineOf, colOf []int) {
+	lineOf, colOf = make([]int, len(items)), make([]int, len(items))
 	for i, item := range items {
 		item = truncate(item, width)
 		switch n := len(lines); {
 		case n > 0 && lipgloss.Width(lines[n-1])+2+lipgloss.Width(item) <= width:
+			colOf[i] = lipgloss.Width(lines[n-1]) + 2
 			lines[n-1] += "  " + item
 		default:
 			lines = append(lines, item)
 		}
 		lineOf[i] = len(lines) - 1
 	}
-	return lines, lineOf
+	return lines, lineOf, colOf
 }
+
+// lineMove is the series a line up (by -1) or down (1) from sel in the
+// legend at places: the one on that line whose item starts nearest
+// sel's, the first if two are as near; sel itself when there's no such
+// line, and with none chosen, ↓ the first (T6).
+func lineMove(places []legendPlace, sel, by int) int {
+	if sel < 0 || sel >= len(places) {
+		if by > 0 && len(places) > 0 {
+			return 0
+		}
+		return sel
+	}
+	to, best := sel, -1
+	for k, p := range places {
+		if p.line != places[sel].line+by {
+			continue
+		}
+		if d := abs(p.col - places[sel].col); best < 0 || d < best {
+			to, best = k, d
+		}
+	}
+	return to
+}
+
+func abs(n int) int { return max(n, -n) }
 
 // drawFull draws w full size in blocks (T6, T7): fullHead, then each
 // series from top under its stat line, in equal bands of bars, and the

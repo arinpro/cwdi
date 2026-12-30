@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -311,15 +312,23 @@ func TestFullArrowsSelectASeries(t *testing.T) {
 	if v := d.view(); !strings.Contains(v, lipgloss.NewStyle().Bold(true).Render("os.cpuUtilization.steal.avg")) && !strings.Contains(v, lipgloss.NewStyle().Bold(true).Render("os.cpuUtilization.steal")) {
 		t.Errorf("down, want the first series' name bold in the legend:\n%q", v)
 	}
-	for range 10 {
-		d.key("down")
+	// ↓ goes a legend line at a time, down its first column, not along
+	// the line: that's ←→'s.
+	places := d.m.view.fullPlaces
+	last := places[len(places)-1].line
+	if last == 0 {
+		t.Fatalf("legend on one line at 120 columns, %v: the test needs two", places)
 	}
-	if got := d.m.view.fullSel; got != 6 {
-		t.Errorf("down past the end, selection %d, want the last, 6", got)
+	for line := 1; line <= last+2; line++ {
+		d.key("down")
+		p := places[d.m.view.fullSel]
+		if want := min(line, last); p.line != want || p.col != 0 {
+			t.Fatalf("down %d times from the first series: series %d at %+v, want the first item of line %d", line, d.m.view.fullSel, p, want)
+		}
 	}
 	d.key("up")
-	if got := d.m.view.fullSel; got != 5 {
-		t.Errorf("then up, selection %d, want 5", got)
+	if p := places[d.m.view.fullSel]; p.line != last-1 || p.col != 0 {
+		t.Errorf("then up: series %d at %+v, want the first item of line %d", d.m.view.fullSel, p, last-1)
 	}
 	if !d.m.view.full || d.m.view.widget != 0 {
 		t.Errorf("full %v, widget %d; want the view and widget kept", d.m.view.full, d.m.view.widget)
@@ -559,5 +568,52 @@ func TestWheelUpStopsAtTheFirstSeries(t *testing.T) {
 	d.settleAll()
 	if v := d.m.view; v.fullSel != 0 || d.m.focus() != focusRows || !v.full {
 		t.Errorf("wheel up from the first series: selection %d, focus %v, full %v; want nothing changed", v.fullSel, d.m.focus(), v.full)
+	}
+}
+
+func TestLineMoveGoesToTheNearestItemALineAway(t *testing.T) {
+	// Two lines: a b c at 0, 10, 20; d e at 0, 14.
+	places := []legendPlace{{0, 0}, {0, 10}, {0, 20}, {1, 0}, {1, 14}}
+	for _, tc := range []struct{ sel, by, want int }{
+		{-1, 1, 0},   // none chosen: ↓ the first
+		{-1, -1, -1}, // ↑ climbs instead (atFirst)
+		{0, 1, 3},
+		{1, 1, 4}, // 10 is nearer 14 than 0
+		{2, 1, 4},
+		{4, -1, 1}, // 14 is nearer 10 than 20
+		{3, -1, 0},
+		{3, 1, 3},  // no line below: kept
+		{0, -1, 0}, // no line above: kept
+	} {
+		if got := lineMove(places, tc.sel, tc.by); got != tc.want {
+			t.Errorf("lineMove(%d, %d) = %d, want %d", tc.sel, tc.by, got, tc.want)
+		}
+	}
+}
+
+func TestFullAtFirstOnlyOnTheLegendsFirstLine(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter")
+	d.view()
+	d.key("down")
+	d.key("right") // along the first line
+	if p := d.m.view.fullPlaces[d.m.view.fullSel]; p.line != 0 || !d.m.atFirst() {
+		t.Fatalf("a series on the first line (%+v): atFirst %v, want true", p, d.m.atFirst())
+	}
+	d.key("down")
+	if d.m.atFirst() {
+		t.Errorf("a series on the second line: atFirst true, want false: ↑ goes up a line first")
+	}
+	d.key("up")
+	d.key("up")
+	if d.m.focus() != focusSub {
+		t.Errorf("up from the second line, then again: focus %v, want the tab row", d.m.focus())
+	}
+}
+
+func TestWrapItemsSaysWhereEachStarts(t *testing.T) {
+	lines, lineOf, colOf := wrapItems([]string{"aaaa", "bb", "cccccc", "d"}, 10)
+	if strings.Join(lines, "|") != "aaaa  bb|cccccc  d" || fmt.Sprint(lineOf) != "[0 0 1 1]" || fmt.Sprint(colOf) != "[0 6 0 8]" {
+		t.Errorf("wrapItems = %q, lines %v, cols %v; want aaaa  bb|cccccc  d, [0 0 1 1], [0 6 0 8]", lines, lineOf, colOf)
 	}
 }

@@ -266,9 +266,10 @@ func (m *Model) rowMove(by int) int {
 
 // fullKey handles a key while a widget is open full size (T6): esc
 // leaves a shown cursor to the view's keys, which hide it, then clears
-// a chosen series, then goes back to the grid (T1). In Braille ↑↓ choose a series to draw over the rest, ↓
-// from none the first, stopping at the last (↑ from the first, or with
-// none, climbs to the tab row first: focusKey, atFirst), and once one
+// a chosen series, then goes back to the grid (T1). In Braille ↑↓ choose a series to draw over the rest, a
+// legend line at a time (lineMove), ↓ from none the first, stopping at
+// the last line (↑ from the first line, or with none, climbs to the tab
+// row first: focusKey, atFirst), and once one
 // is chosen ←→ step along the legend too, whose items sit side by side,
 // while the cursor is hidden: once shown, they move it; in blocks ↑↓ scroll its bands,
 // stopping with the last at the bottom. The rest
@@ -300,7 +301,10 @@ func (m *Model) fullKey(msg tea.KeyPressMsg) bool {
 		}
 		switch ws := m.widgets(); {
 		case m.chartMode() == modeBraille:
-			if n := m.fullPick(); n > 0 {
+			switch n := m.fullPick(); {
+			case n > 0 && len(v.fullPlaces) == n:
+				v.fullSel = lineMove(v.fullPlaces, v.fullSel, by)
+			case n > 0: // not drawn yet: a line is a series
 				v.fullSel = max(0, min(v.fullSel+by, n-1))
 			}
 		case m.chartMode() == modeBlocks && v.widget < len(ws):
@@ -509,7 +513,9 @@ func (m *Model) fullWidget(s widgetSpec, height int) []string {
 	}
 	if m.chartMode() == modeBraille {
 		v.fullSel = min(v.fullSel, pickable(s)-1) // a refresh may bring fewer
-		return m.st.drawFullLines(s, v.fullSel, note, m.inner(), height, m.location())
+		lines, places := m.st.fullLayout(s, v.fullSel, note, m.inner(), height, m.location())
+		v.fullPlaces = places // kept as drawn, as fullRoom
+		return lines
 	}
 	lines, shown := m.st.drawFull(s, v.fullTop, note, m.inner(), height, m.location())
 	// Kept as drawn, so after a resize the next ↑ moves at once.

@@ -258,13 +258,13 @@ console; `←→` move the cursor as before. With Performance Insights
 off, no load in the range, or a failed load call, there's no cursor:
 each series carries its latest value instead, as it does while a new
 slice's load is on its way.
-`↑↓`, the mouse wheel or a click on a series' name in the legend
-choose a series: its line is drawn over the others, which dim, and its
+`↑↓` (a legend line at a time, to the name above or below), the mouse
+wheel or a click on a series' name in the legend choose a series: its line is drawn over the others, which dim, and its
 name is bold, as hovering a legend item does in the console; a click on
 the chosen name clears the choice. Once a series is chosen, `←→` move
 the choice along the legend while the cursor is hidden; once `c` shows
-it, they move the cursor. `↑` from the first series, or with none
-chosen, moves focus up to the tab row, as from the top row of charts.
+it, they move the cursor. `↑` from the legend's first line, or with
+none chosen, moves focus up to the tab row, as from the top row of charts.
 The legend shows the chosen series even when not all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. On a chart full size, `Esc` first hides the cursor,

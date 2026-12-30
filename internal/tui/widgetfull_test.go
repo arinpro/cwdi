@@ -380,3 +380,12 @@ func TestPickableNoneUnderAWidgetNote(t *testing.T) {
 		t.Errorf("pickable under a widget note = %d, want 0: the note stands in for every series", got)
 	}
 }
+
+func TestFullLayoutPlacesSeriesAfterTheCursorsTime(t *testing.T) {
+	w := testWidget()
+	w.Cursor = 3 // the legend opens "at 10:15  "
+	_, places := ts.fullLayout(w, -1, "", 80, 16, time.UTC)
+	if len(places) != 2 || places[0] != (legendPlace{0, 10}) {
+		t.Errorf("places %v with the cursor's time first, want read's item at line 0, cell 10", places)
+	}
+}
