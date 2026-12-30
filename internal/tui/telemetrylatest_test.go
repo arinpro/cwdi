@@ -2,6 +2,7 @@ package tui
 
 import (
 	"math"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -18,8 +19,11 @@ func noLoad(f *awstest.Fake) {
 	f.LoadResult = aws.Load{Total: nan, BySlice: []aws.Series{{Name: "CPU", Points: nan}}, Other: nan}
 }
 
+// latestValue is Free Memory's legend with its latest value.
+var latestValue = regexp.MustCompile(`^■ FreeableMemory \d`)
+
 // Where there's no load chart for a cursor, PI off, no load in the
-// window or a failed load call, the full view's stat lines read each
+// window or a failed load call, the full view's legend reads each
 // series' latest point, as c isn't offered to choose one (T6).
 func TestFullViewWithoutLoadShowsTheLatest(t *testing.T) {
 	for name, open := range map[string]func(*testing.T) *driver{
@@ -41,8 +45,8 @@ func TestFullViewWithoutLoadShowsTheLatest(t *testing.T) {
 			d := open(t)
 			d.key("right") // Free Memory, from CloudWatch
 			d.key("enter")
-			if got := statLine(d.view()); !strings.HasPrefix(got, "■ FreeableMemory  at ") || !strings.Contains(got, "  min ") {
-				t.Errorf("full view, stat line %q, want the latest value, min and max", got)
+			if got := legendText(d.view()); !latestValue.MatchString(got) {
+				t.Errorf("full view, legend %q, want FreeableMemory's latest value", got)
 			}
 			if bar := plain(lastLine(d.view())); strings.Contains(bar, "cursor") {
 				t.Errorf("key bar %q offers a cursor without a load chart", bar)
@@ -57,8 +61,8 @@ func TestFullViewWithoutLoadFitsAt80x24(t *testing.T) {
 	d.togglePanel()
 	d.key("right")
 	d.key("enter")
-	if got := statLine(d.view()); !strings.Contains(got, "  at ") {
-		t.Fatalf("80×24, stat line %q, want the latest value:\n%s", got, plain(d.view()))
+	if got := legendText(d.view()); !latestValue.MatchString(got) {
+		t.Fatalf("80×24, legend %q, want the latest value:\n%s", got, plain(d.view()))
 	}
 	for _, l := range strings.Split(d.view(), "\n") {
 		if w := lipgloss.Width(l); w > 80 {
@@ -94,15 +98,15 @@ func TestSliceChangeShowsTheLatestUntilTheLoadComes(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("right") // Free Memory, from CloudWatch
 	d.key("enter")
-	if got := statLine(d.view()); got != "" {
-		t.Fatalf("set-up: with load, stat line %q, want names only", got)
+	if got := legendText(d.view()); got != "■ FreeableMemory" {
+		t.Fatalf("set-up: with load, legend %q, want the name alone", got)
 	}
 	d.send(press("b")) // the next slice; its load call not yet answered
-	if got := statLine(d.view()); !strings.HasPrefix(got, "■ FreeableMemory  at ") || d.m.keys.Cursor.Enabled() {
-		t.Errorf("load on its way: stat line %q, c offered %v; want the latest value and no c", got, d.m.keys.Cursor.Enabled())
+	if got := legendText(d.view()); !latestValue.MatchString(got) || d.m.keys.Cursor.Enabled() {
+		t.Errorf("load on its way: legend %q, c offered %v; want the latest value and no c", got, d.m.keys.Cursor.Enabled())
 	}
 	d.settleAll()
-	if got := statLine(d.view()); got != "" || !d.m.keys.Cursor.Enabled() {
-		t.Errorf("load drawn: stat line %q, c offered %v; want names only and c", got, d.m.keys.Cursor.Enabled())
+	if got := legendText(d.view()); got != "■ FreeableMemory" || !d.m.keys.Cursor.Enabled() {
+		t.Errorf("load drawn: legend %q, c offered %v; want names only and c", got, d.m.keys.Cursor.Enabled())
 	}
 }

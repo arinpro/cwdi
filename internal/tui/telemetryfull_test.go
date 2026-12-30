@@ -2,6 +2,7 @@ package tui
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +12,7 @@ import (
 )
 
 // statLine is the first line of v that heads a series with its stats in
-// the full view, or "".
+// the blocks full view, or "".
 func statLine(v string) string {
 	for _, l := range strings.Split(plain(v), "\n") {
 		if strings.Contains(l, "  min ") && strings.Contains(l, "  max ") {
@@ -19,6 +20,33 @@ func statLine(v string) string {
 		}
 	}
 	return ""
+}
+
+// screenLegend are the screen rows of the Braille full view's legend:
+// those under the time axis's labels, inside the panel, and its lines.
+func screenLegend(v string) (rows []int, lines []string) {
+	all := strings.Split(plain(v), "\n")
+	axis := -1
+	for y, l := range all {
+		if strings.Contains(l, "┬") {
+			axis = y
+		}
+	}
+	for y := axis + 2; axis >= 0 && y < len(all); y++ {
+		l := strings.TrimRight(strings.TrimLeft(all[y], "│ "), "│┃ ")
+		if !strings.HasPrefix(l, "■ ") && !strings.HasPrefix(l, "□ ") && !strings.HasPrefix(l, "at ") {
+			break
+		}
+		rows, lines = append(rows, y), append(lines, l)
+	}
+	return rows, lines
+}
+
+// legendText is the Braille full view's legend in v, its lines joined by
+// two spaces, as its items are.
+func legendText(v string) string {
+	_, lines := screenLegend(v)
+	return strings.Join(lines, "  ")
 }
 
 func TestEnterOpensFullSize(t *testing.T) {
@@ -29,12 +57,12 @@ func TestEnterOpensFullSize(t *testing.T) {
 		t.Fatal("enter on a widget, want it full size (R3 spec T6)")
 	}
 	v := d.view()
-	if got := statLine(v); got != "" || !strings.Contains(plain(v), "■ FreeableMemory") {
-		t.Errorf("stat line %q with the cursor hidden, want FreeableMemory named, with no value, min or max (R3 spec T6):\n%s", got, plain(v))
+	if got := legendText(v); got != "■ FreeableMemory" {
+		t.Errorf("legend %q with the cursor hidden, want FreeableMemory named alone (R3 spec T6):\n%s", got, plain(v))
 	}
 	d.key("c")
-	if got := statLine(d.view()); !strings.HasPrefix(got, "■ FreeableMemory  at ") || !strings.Contains(got, "max 2.79GB") {
-		t.Errorf("stat line %q after c, want FreeableMemory's value at the cursor, min and max", got)
+	if got := legendText(d.view()); !regexp.MustCompile(`^at \d\d:\d\d  ■ FreeableMemory \d`).MatchString(got) || strings.Contains(got, "min") {
+		t.Errorf("legend %q after c, want the cursor's time and FreeableMemory's value there, no min or max, as the console's tooltip", got)
 	}
 	if strings.Contains(plain(v), "CPU Utilization") {
 		t.Errorf("the grid's other widgets still drawn in the full view:\n%s", plain(v))
@@ -46,10 +74,10 @@ func TestFullSizeFollowsCursor(t *testing.T) {
 	d.key("right") // Free Memory: its one series has data
 	d.key("enter")
 	d.key("c")
-	first := statLine(d.view())
+	first := legendText(d.view())
 	d.key("left")
-	if second := statLine(d.view()); first == "" || second == first {
-		t.Errorf("stat line %q after one more step left, want the cursor's new time and value, not %q", second, first)
+	if second := legendText(d.view()); !strings.HasPrefix(first, "at ") || second == first {
+		t.Errorf("legend %q after one more step left, want the cursor's new time and value, not %q", second, first)
 	}
 }
 
@@ -161,6 +189,9 @@ func TestBlocksFullViewScrolls(t *testing.T) {
 	if top, want := d.m.view.fullTop, 7-d.m.view.fullRoom; top != want {
 		t.Errorf("down past the end, top %d, want %d: the last series at the bottom", top, want)
 	}
+	if d.m.view.fullSel != -1 {
+		t.Errorf("blocks: selection %d, want none: ↑↓ scroll its bands", d.m.view.fullSel)
+	}
 	d.key("up")
 	if top, want := d.m.view.fullTop, 6-d.m.view.fullRoom; top != want {
 		t.Errorf("then up, top %d, want %d: one step back at once", top, want)
@@ -172,31 +203,17 @@ func TestFullStatsFitAt80x24WithTheCursor(t *testing.T) {
 	d.resize(80, 24) // the smallest cwdi draws
 	d.key("right")   // Free Memory: its one series has data
 	d.key("enter")
-	if got := statLine(d.view()); got != "" {
-		t.Errorf("80×24 with the cursor hidden, stat line %q, want none (R3 spec T6)", got)
+	if got := legendText(d.view()); got != "■ FreeableMemory" {
+		t.Errorf("80×24 with the cursor hidden, legend %q, want the name alone (R3 spec T6)", got)
 	}
 	d.key("c")
-	got := statLine(d.view())
-	if !strings.Contains(got, "  at ") {
-		t.Fatalf("80×24 after c, stat line %q, want a value at the cursor, min and max:\n%s", got, plain(d.view()))
+	if got := legendText(d.view()); !strings.HasPrefix(got, "at ") {
+		t.Fatalf("80×24 after c, legend %q, want the cursor's time and value:\n%s", got, plain(d.view()))
 	}
 	for _, l := range strings.Split(d.view(), "\n") {
 		if w := lipgloss.Width(l); w > 80 {
 			t.Errorf("line %q is %d wide at 80 columns", plain(l), w)
 		}
-	}
-}
-
-func TestBrailleFullViewArrowsDoNothingWhenAllFit(t *testing.T) {
-	d, _ := openTelemetry(t)
-	d.resize(120, 64) // tall enough that the list, a third, holds CPU's 7
-	d.key("enter")
-	if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑↓") {
-		t.Errorf("key bar %q offers ↑↓ with every stat line shown", bar)
-	}
-	d.key("down")
-	if v := d.m.view; v.widget != 0 || v.fullTop != 0 || !v.full {
-		t.Errorf("down in the Braille full view: widget %d, top %d, full %v; want nothing changed", v.widget, v.fullTop, v.full)
 	}
 }
 
@@ -212,43 +229,131 @@ func screenThumbRows(v string) []int {
 	return rows
 }
 
-// screenListRows are the screen rows of the full view's series list.
-func screenListRows(v string) []int {
-	var rows []int
-	for y, l := range strings.Split(plain(v), "\n") {
-		if strings.HasPrefix(strings.TrimLeft(l, "│ "), "■ os.") || strings.HasPrefix(strings.TrimLeft(l, "│ "), "□ os.") {
-			rows = append(rows, y)
-		}
-	}
-	return rows
-}
+// cpuNames are the fixture's CPU series, as its legend names them.
+var cpuNames = regexp.MustCompile(`[■□] os\.cpuUtilization\.\w+`)
 
-func TestBrailleFullViewScrollsStats(t *testing.T) {
+func TestFullLegendFitsAt80x24(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.resize(80, 24) // the smallest cwdi draws
 	d.key("enter")   // CPU Utilization, 7 series
 	v := d.view()
-	list, thumb := screenListRows(v), screenThumbRows(v)
-	if len(list) == 0 || len(list) >= 7 || !strings.Contains(plain(v), "↑↓ scroll") || regexp.MustCompile(`↑↓ \d+ more`).MatchString(plain(v)) {
-		t.Fatalf("80×24 full view, want some of the 7 series listed, ↑↓ scroll offered, no line saying how many more:\n%s", plain(v))
+	rows, lines := screenLegend(v)
+	all := strings.Split(plain(v), "\n")
+	// The load chart above leaves the legend a line: the items that fit,
+	// then how many more.
+	text := strings.Join(lines, "  ")
+	more := regexp.MustCompile(`  \+(\d+)$`).FindStringSubmatch(text)
+	if len(rows) == 0 || more == nil || len(cpuNames.FindAllString(text, -1))+atoi(t, more[1]) != 7 {
+		t.Fatalf("80×24 legend %q, want the series that fit and how many more, 7 in all (R3 spec T6):\n%s", lines, plain(v))
 	}
-	if len(thumb) == 0 || thumb[0] != list[0] || thumb[len(thumb)-1] > list[len(list)-1] {
-		t.Errorf("thumb on rows %v, want it beside the list's rows %v, from the first", thumb, list)
+	title := -1
+	for y, l := range all {
+		if strings.Contains(l, "│ CPU Utilization") {
+			title = y
+		}
 	}
-	for range 10 {
-		d.key("down")
+	if plot := rows[0] - 2 - (title + 1); title < 0 || plot < minFullPlot {
+		t.Errorf("%d plot rows between the title and the axis, want at least %d:\n%s", plot, minFullPlot, plain(v))
 	}
-	v = d.view()
-	if p := plain(v); !strings.Contains(p, "■ os.cpuUtilization.nice") && !strings.Contains(p, "□ os.cpuUtilization.nice") {
-		t.Errorf("scrolled down, want the last series named (R3 spec T6):\n%s", p)
+	if thumb := screenThumbRows(v); len(thumb) != 0 {
+		t.Errorf("a thumb on rows %v: the legend doesn't scroll", thumb)
 	}
-	if list, thumb := screenListRows(v), screenThumbRows(v); len(thumb) == 0 || thumb[len(thumb)-1] != list[len(list)-1] {
-		t.Errorf("at the end, thumb on rows %v, want it to reach the list's last row %d", thumb, list[len(list)-1])
+	d.key("up") // the last series, hidden until chosen
+	if got := legendText(d.view()); !strings.Contains(got, "os.cpuUtilization.nice") {
+		t.Errorf("80×24, the last series selected, legend %q, want it shown", got)
 	}
 	for _, l := range strings.Split(v, "\n") {
 		if w := lipgloss.Width(l); w > 80 {
 			t.Errorf("line %q is %d wide at 80 columns", plain(l), w)
 		}
+	}
+}
+
+func TestFullLegendSideBySideAt120(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter") // CPU Utilization, at 120×40
+	_, lines := screenLegend(d.view())
+	if len(lines) == 0 || len(cpuNames.FindAllString(lines[0], -1)) < 3 {
+		t.Errorf("legend %q at 120 columns, want several items on its first line", lines)
+	}
+}
+
+func TestFullArrowsSelectASeries(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter") // CPU Utilization, 7 series
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↑↓ series") {
+		t.Errorf("key bar %q, want ↑↓ series (R3 spec T6)", bar)
+	}
+	if d.m.view.fullSel != -1 {
+		t.Errorf("on opening, selection %d, want none", d.m.view.fullSel)
+	}
+	d.key("down")
+	if got := d.m.view.fullSel; got != 0 {
+		t.Errorf("down, selection %d, want the first series", got)
+	}
+	if v := d.view(); !strings.Contains(v, lipgloss.NewStyle().Bold(true).Render("os.cpuUtilization.steal.avg")) && !strings.Contains(v, lipgloss.NewStyle().Bold(true).Render("os.cpuUtilization.steal")) {
+		t.Errorf("down, want the first series' name bold in the legend:\n%q", v)
+	}
+	for range 10 {
+		d.key("down")
+	}
+	if got := d.m.view.fullSel; got != 6 {
+		t.Errorf("down past the end, selection %d, want the last, 6", got)
+	}
+	d.key("up")
+	if got := d.m.view.fullSel; got != 5 {
+		t.Errorf("then up, selection %d, want 5", got)
+	}
+	if !d.m.view.full || d.m.view.widget != 0 {
+		t.Errorf("full %v, widget %d; want the view and widget kept", d.m.view.full, d.m.view.widget)
+	}
+}
+
+func TestFullUpFromNoneSelectsTheLast(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter")
+	d.key("up")
+	if got := d.m.view.fullSel; got != 6 {
+		t.Errorf("up with none selected, selection %d, want the last, 6", got)
+	}
+}
+
+func TestFullEscClearsTheSelectionFirst(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter")
+	d.key("down")
+	d.key("esc")
+	if !d.m.view.full || d.m.view.fullSel != -1 {
+		t.Errorf("esc with a series selected: full %v, selection %d; want the selection cleared, the view kept", d.m.view.full, d.m.view.fullSel)
+	}
+	d.key("esc")
+	if d.m.view.full {
+		t.Error("a second esc, want the grid")
+	}
+	d.key("enter")
+	if d.m.view.fullSel != -1 {
+		t.Errorf("opened again, selection %d, want none", d.m.view.fullSel)
+	}
+}
+
+func TestWheelStepsTheSelection(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter") // CPU Utilization, 7 series
+	d.view()
+	d.send(wheel(tea.MouseWheelDown))
+	d.settleAll()
+	if d.m.view.fullSel != 0 || !d.m.view.full {
+		t.Errorf("wheel down: selection %d, full %v; want the first series selected, the view kept", d.m.view.fullSel, d.m.view.full)
+	}
+}
+
+func TestFullSelectionKeptInRange(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter")
+	d.m.view.fullSel = 99 // as if a refresh brought fewer series
+	d.view()
+	if got := d.m.view.fullSel; got != 6 {
+		t.Errorf("selection %d past CPU's 7 series, want it clamped to 6", got)
 	}
 }
 
@@ -259,50 +364,6 @@ func TestFullNoteWidgetHasNoThumb(t *testing.T) {
 	d.key("enter") // CPU Utilization: PI is off, a note stands in for its series
 	if thumb := screenThumbRows(d.view()); len(thumb) != 0 {
 		t.Errorf("a note widget full size, a thumb on rows %v: there's no list to scroll", thumb)
-	}
-}
-
-func TestWheelScrollsTheFullViewsList(t *testing.T) {
-	d, _ := openTelemetry(t)
-	d.resize(80, 24)
-	d.key("enter") // CPU Utilization, 7 series: not all listed
-	d.view()
-	d.send(wheel(tea.MouseWheelDown))
-	d.settleAll()
-	if d.m.view.fullTop != 1 || !d.m.view.full {
-		t.Errorf("wheel down: list top %d, full %v; want the list scrolled by one, the view kept", d.m.view.fullTop, d.m.view.full)
-	}
-}
-
-func TestFullViewListsEverySeriesWhenThereIsRoom(t *testing.T) {
-	d, _ := openTelemetry(t)
-	d.resize(120, 64) // the list, a third of the room, holds 7
-	d.key("enter")    // CPU Utilization, 7 series
-	v := d.view()
-	if list := screenListRows(v); len(list) != 7 {
-		t.Errorf("120×64: %d series listed, want all 7:\n%s", len(list), plain(v))
-	}
-	if thumb := screenThumbRows(v); len(thumb) != 0 {
-		t.Errorf("120×64: a thumb on rows %v, want none, as every series shows", thumb)
-	}
-}
-
-func TestFullViewScrollKeptInRangeOnResize(t *testing.T) {
-	d, _ := openTelemetry(t)
-	d.resize(80, 24)
-	d.key("enter") // CPU Utilization, 7 series
-	d.view()
-	for range 10 {
-		d.key("down")
-	}
-	d.resize(80, 30) // more stats fit, not all
-	d.view()
-	if top, want := d.m.view.fullTop, 7-d.m.view.fullRoom; d.m.view.fullRoom >= 7 || top != want {
-		t.Fatalf("after growing, top %d (room %d), want %d: the last series at the bottom", top, d.m.view.fullRoom, want)
-	}
-	d.key("up")
-	if top, want := d.m.view.fullTop, 6-d.m.view.fullRoom; top != want {
-		t.Errorf("then up, top %d, want %d: the first press moves", top, want)
 	}
 }
 
@@ -372,4 +433,13 @@ func TestPIOffFullSize(t *testing.T) {
 	if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑↓") {
 		t.Errorf("key bar %q offers ↑↓ on a widget that shows only its note: nothing scrolls", bar)
 	}
+}
+
+func atoi(t *testing.T, s string) int {
+	t.Helper()
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

@@ -98,40 +98,145 @@ func (w widgetSpec) pointTime(p int, loc *time.Location) string {
 
 // drawFullLines draws w full size in Braille (T6), as the console lays
 // out a chart: fullHead, the plot of every series and the time axis,
-// then the list of series under them, a stat line each, ending at the
-// bottom. The list takes listRows of the room; when not every series
-// fits, the lines from top are shown, with top clamped so the last
-// fits, and the panel's scrollbar marks where they are. shown is how
-// many stat lines were drawn, or every series when a widget note stands
-// in for them, which the model scrolls by, as in blocks.
-func (s styles) drawFullLines(w widgetSpec, top int, note string, width, height int, loc *time.Location) (lines []string, shown int) {
+// then the legend under them, ending at the bottom. The legend's items
+// sit side by side, wrapped to width; it takes legendRows of the room,
+// and when its lines don't all fit, those with sel's item are shown and
+// the last ends saying how many more. sel is the series ↑↓ chose, or -1:
+// its line is drawn on top and the others dim.
+func (s styles) drawFullLines(w widgetSpec, sel int, note string, width, height int, loc *time.Location) []string {
 	if width <= 0 || height <= 0 {
-		return nil, 0
+		return nil
 	}
 	out := s.fullHead(w, note, width)
 	room := height - len(out) - 2 // the axis's two lines
 	if w.Note != "" {
-		// Every series is the note's: none is hidden to scroll to.
-		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), len(w.Series)
+		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height)
 	}
-	shown = listRows(room, len(w.Series))
-	top = max(0, min(top, len(w.Series)-shown))
+	legend := s.fullLegend(w, sel, width, room, loc)
 	n := w.axis()
-	rows, gutter := s.plotRows(w.Series, 0, w, n, width, max(1, room-shown), modeBraille, 0)
+	rows, gutter := s.plotRows(w.Series, 0, sel, w, n, width, max(1, room-len(legend)), modeBraille, 0)
 	out = append(out, rows...)
 	out = append(out, s.widgetAxis(w, width, gutter, n, modeBraille, loc)...)
-	for i := top; i < top+shown; i++ {
-		out = append(out, s.seriesStat(w, i, loc))
-	}
-	return widgetBox(out, width, height), shown
+	return widgetBox(append(out, legend...), width, height)
 }
 
-// listRows is how many of n series the Braille full view lists in room
-// lines beside its plot: a third of the room, as the console gives its
-// chart the most, but at least 2 while the plot keeps minFullPlot rows,
-// and down to 1 while it keeps a row, so a series is always named.
-func listRows(room, n int) int {
+// fullLegend is w's legend in the full view: legendItems wrapped to
+// width, in legendRows of room. When they need more lines, they're
+// wrapped again leaving room for "  +N", the lines from the one with
+// sel's item (or the first) are shown, and the last says how many items
+// are hidden.
+func (s styles) fullLegend(w widgetSpec, sel, width, room int, loc *time.Location) []string {
+	items, at := s.legendItems(w, sel, loc)
+	lines, lineOf := wrapItems(items, width)
+	shown := legendRows(room, len(lines))
+	if shown >= len(lines) {
+		return lines
+	}
+	more := fmt.Sprintf("  +%d", len(items))
+	lines, lineOf = wrapItems(items, max(1, width-lipgloss.Width(more)))
+	shown = legendRows(room, len(lines))
+	if shown == 0 {
+		return nil
+	}
+	first := 0
+	if at >= 0 {
+		first = max(0, min(lineOf[at]-shown+1, len(lines)-shown))
+	}
+	hidden := 0
+	for _, l := range lineOf {
+		if l < first || l >= first+shown {
+			hidden++
+		}
+	}
+	out := lines[first : first+shown]
+	if hidden > 0 {
+		out[shown-1] += s.dim.Render(fmt.Sprintf("  +%d", hidden))
+	}
+	return out
+}
+
+// legendRows is how many of n legend lines the Braille full view draws
+// in room lines beside its plot: a third of the room, as the console
+// gives its chart the most, but at least 2 while the plot keeps
+// minFullPlot rows, and down to 1 while it keeps a row, so the legend
+// always shows.
+func legendRows(room, n int) int {
 	return max(min(n, max(room/3, 2), room-minFullPlot), min(n, 1, room-1), 0)
+}
+
+// legendItems are w's legend items and the index of
+// sel's (-1 for none). An item is a series' mark and label: in its
+// colour, or dim while another is selected, and the selected's label
+// bold. With the cursor shown, the items open with its time and each
+// carries its value there, as the console's tooltip; where there's no
+// cursor to show (w.Latest), the latest value with data. There's no
+// minimum or maximum, as the console shows none. A series with a note
+// says it, and one with no point says no data; the label and note may
+// be names AWS gave, so they're sanitised (T18).
+func (s styles) legendItems(w widgetSpec, sel int, loc *time.Location) (items []string, at int) {
+	at = -1
+	if w.Cursor >= 0 {
+		items = append(items, s.dim.Render("at "+w.pointTime(w.Cursor, loc)))
+	}
+	for k, se := range w.Series {
+		label := sanitize.String(se.Label)
+		if k == sel {
+			label, at = lipgloss.NewStyle().Bold(true).Render(label), len(items)
+		}
+		var item string
+		switch latest := lastPoint(se.Values); {
+		case se.Note != "":
+			item = s.dim.Render("□") + " " + label + " " + s.dim.Render(sanitize.String(se.Note))
+		default:
+			mark := s.waits[k%len(s.waits)].Render("■")
+			if sel >= 0 && k != sel {
+				mark = s.dim.Render("■")
+			}
+			item = mark + " " + label
+			switch {
+			case latest < 0:
+				item += " " + s.dim.Render("no data")
+			case w.Cursor >= 0:
+				value := "–" // the cursor is on a missing point
+				if w.Cursor < len(se.Values) && !math.IsNaN(se.Values[w.Cursor]) {
+					value = formatUnit(se.Values[w.Cursor], w.Unit)
+				}
+				item += " " + value
+			case w.Latest:
+				item += " " + formatUnit(se.Values[latest], w.Unit)
+			}
+		}
+		items = append(items, item)
+	}
+	return items, at
+}
+
+// lastPoint is the index of values' last point with data, or -1.
+func lastPoint(values []float64) int {
+	for i := len(values) - 1; i >= 0; i-- {
+		if !math.IsNaN(values[i]) {
+			return i
+		}
+	}
+	return -1
+}
+
+// wrapItems lays items out on lines of width, two spaces apart, as many
+// to a line as fit, an item wider than a line cut to it, and says which
+// line each went on.
+func wrapItems(items []string, width int) (lines []string, lineOf []int) {
+	lineOf = make([]int, len(items))
+	for i, item := range items {
+		item = truncate(item, width)
+		switch n := len(lines); {
+		case n > 0 && lipgloss.Width(lines[n-1])+2+lipgloss.Width(item) <= width:
+			lines[n-1] += "  " + item
+		default:
+			lines = append(lines, item)
+		}
+		lineOf[i] = len(lines) - 1
+	}
+	return lines, lineOf
 }
 
 // drawFull draws w full size in blocks (T6, T7): fullHead, then each
@@ -170,14 +275,14 @@ func (s styles) drawFull(w widgetSpec, top int, note string, width, height int, 
 		for grew := true; grew; {
 			grew = false
 			for k := top; k < top+fit; k++ {
-				if _, g := s.plotRows(w.Series[k:k+1], k, w, n, width, band-1, modeBlocks, gutter); g > gutter {
+				if _, g := s.plotRows(w.Series[k:k+1], k, -1, w, n, width, band-1, modeBlocks, gutter); g > gutter {
 					gutter, grew = g, true
 				}
 			}
 		}
 		for k := top; k < top+fit; k++ {
 			out = append(out, s.seriesStat(w, k, loc))
-			rows, _ := s.plotRows(w.Series[k:k+1], k, w, n, width, band-1, modeBlocks, gutter)
+			rows, _ := s.plotRows(w.Series[k:k+1], k, -1, w, n, width, band-1, modeBlocks, gutter)
 			out = append(out, rows...)
 		}
 	}

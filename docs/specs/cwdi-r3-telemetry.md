@@ -298,12 +298,19 @@ on all of them):
   value at the cursor, its minimum and its maximum for the window.
   Where there's no load chart for the cursor (PI off, no load in the
   window, or a failed load call), each shows its latest value, minimum
-  and maximum instead. *(Amended 2026-12-30, as the console lays its
-  charts out:)* in Braille the series are listed under the plot and its
-  time axis, the list taking a third of the room, and scroll with `↑↓`
-  and the wheel when they don't all fit, a scrollbar marking where;
-  `--charts blocks` keeps each series' line above its own band. Esc
-  goes back to the grid.
+  and maximum instead. *(Amended 2026-12-30, as the console lays out
+  and highlights its charts:)* in Braille the series are a legend under
+  the plot and its time axis, named side by side and wrapped, taking up
+  to a third of the room; when they need more lines, those with the
+  chosen series show and the last says `+N`. While the cursor shows,
+  the legend opens with its time and each series carries its value
+  there, as the console's tooltip; where there's no cursor, its latest
+  value; there's no minimum or maximum, as the console shows neither.
+  `↑↓` (and the wheel) choose a series, whose line is drawn over the
+  others, which dim, as hovering a legend item does in the console; Esc
+  clears the choice first. `--charts blocks` keeps each series' line,
+  with its value, minimum and maximum, above its own band, and `↑↓`
+  scroll the bands. Esc goes back to the grid.
 - [x] **T7** With `--charts blocks`, each widget draws without Braille: a
   single-series widget as filled bars, a multi-series one as its first
   series' bars with `1 of N` in the legend; its full-size view shows

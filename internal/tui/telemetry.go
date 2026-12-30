@@ -206,7 +206,7 @@ func (m *Model) telemetryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	switch {
 	case key.Matches(msg, m.keys.Open):
 		if len(m.widgets()) > 0 {
-			v.full, v.fullTop = true, 0
+			v.full, v.fullTop, v.fullSel = true, 0, -1
 			m.syncKeys()
 		}
 		return nil, true
@@ -264,30 +264,62 @@ func (m *Model) rowMove(by int) int {
 	return w
 }
 
-// fullKey handles a key while a widget is open full size (T6): esc goes
-// back to the grid first, before the cursor (T1); ↑↓ scroll its series'
-// stats (bands in blocks), stopping with the last at the bottom. The
-// rest go on to the view's keys; it reports whether it took msg. None
-// makes a call.
+// fullKey handles a key while a widget is open full size (T6): esc
+// clears a chosen series, then goes back to the grid, both before the
+// cursor (T1). In Braille ↑↓ choose a series to draw over the rest, ↓
+// from none the first and ↑ the last, stopping at the ends; in blocks
+// they scroll its bands, stopping with the last at the bottom. The rest
+// go on to the view's keys; it reports whether it took msg. None makes
+// a call.
 func (m *Model) fullKey(msg tea.KeyPressMsg) bool {
 	v := &m.view
 	switch {
+	case key.Matches(msg, m.keys.Return) && v.fullSel >= 0:
+		v.fullSel = -1
+		return true
 	case key.Matches(msg, m.keys.Return):
 		v.full = false
 		m.syncKeys()
 		return true
 	case key.Matches(msg, m.keys.Up), key.Matches(msg, m.keys.Down):
-		if ws := m.widgets(); v.widget < len(ws) {
-			by := 1
-			if key.Matches(msg, m.keys.Up) {
-				by = -1
+		by := 1
+		if key.Matches(msg, m.keys.Up) {
+			by = -1
+		}
+		switch ws := m.widgets(); {
+		case m.chartMode() == modeBraille:
+			if n := m.fullPick(); n > 0 {
+				if v.fullSel < 0 && by < 0 {
+					v.fullSel = n
+				}
+				v.fullSel = max(0, min(v.fullSel+by, n-1))
 			}
+		case m.chartMode() == modeBlocks && v.widget < len(ws):
 			last := len(ws[v.widget].Series) - max(1, v.fullRoom)
 			v.fullTop = max(0, min(v.fullTop+by, last))
 		}
 		return true
 	}
 	return false
+}
+
+// fullPick is how many series ↑↓ choose from in the Braille full view:
+// the open widget's, as its spec has them now (T6).
+func (m *Model) fullPick() int {
+	specs := m.widgetSpecs(m.widgets())
+	if v := m.view; v.widget < len(specs) {
+		return pickable(specs[v.widget])
+	}
+	return 0
+}
+
+// pickable is how many of s's series can be chosen: none under a widget
+// note, which stands in for every series.
+func pickable(s widgetSpec) int {
+	if s.Note != "" {
+		return 0
+	}
+	return len(s.Series)
 }
 
 // chartMode is how Telemetry's widgets are drawn: --charts (T7).
@@ -395,14 +427,7 @@ func (m *Model) telemetryPanel(n int) []string {
 	if v.full && v.widget < len(specs) { // Expand keeps the table's count
 		s, height := specs[v.widget], n-2-len(out)
 		out = append(out, m.fullWidget(s, height)...)
-		box := m.panelBox(n, title, out)
-		if m.chartMode() == modeBlocks {
-			return box // each band names its series; a line says how many more
-		}
-		// Braille lists the series at the bottom: the thumb marks where
-		// in the list its lines are, as the console's legend scrolls. A
-		// widget note shows every series, so it draws none.
-		return m.st.scrollbar(box, len(out)-v.fullRoom, v.fullRoom, v.fullTop, len(s.Series))
+		return m.panelBox(n, title, out)
 	}
 	notes := len(out)
 	g := m.gridAt(n, notes)
@@ -456,19 +481,20 @@ func (m *Model) telemetryStatus() []string {
 }
 
 // fullWidget draws s full size in the box's width and height lines (T6),
-// with CloudWatch's period note when s has a CloudWatch series (T22). It
-// keeps how many series had room, which ↑↓ scroll by.
+// with CloudWatch's period note when s has a CloudWatch series (T22). In
+// blocks it keeps how many series had room, which ↑↓ scroll by; in
+// Braille how many they choose from, the choice kept to them.
 func (m *Model) fullWidget(s widgetSpec, height int) []string {
 	v := &m.view
 	note := ""
 	if s.CloudWatch && v.cw.have {
 		note = cwPeriodNote(v.metrics.bounds.Period, v.cw.data.Period)
 	}
-	draw := m.st.drawFullLines
-	if m.chartMode() == modeBlocks {
-		draw = m.st.drawFull
+	if m.chartMode() == modeBraille {
+		v.fullSel = min(v.fullSel, pickable(s)-1) // a refresh may bring fewer
+		return m.st.drawFullLines(s, v.fullSel, note, m.inner(), height, m.location())
 	}
-	lines, shown := draw(s, v.fullTop, note, m.inner(), height, m.location())
+	lines, shown := m.st.drawFull(s, v.fullTop, note, m.inner(), height, m.location())
 	// Kept as drawn, so after a resize the next ↑ moves at once.
 	v.fullRoom, v.fullTop = shown, max(0, min(v.fullTop, len(s.Series)-max(1, shown))) // as fullKey's
 	return lines

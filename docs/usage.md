@@ -51,7 +51,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Instance | `←`/`h`, `→`/`l` | On a tab row, open the previous or next tab of that row; a view opens with focus on its Top SQL tab (see Tabs) |
 | Instance | `1`–`7` | A shortcut from anywhere in the view: open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing. From Telemetry, back to the tabs at that one |
 | Instance | `8`, `9` | A shortcut: open Telemetry's Metrics, or its Events |
-| Telemetry | `↑↓`, `←→` | On Metrics, move the selected chart a row, or a chart back or on; with the chart's cursor showing, `←→` move it |
+| Telemetry | `↑↓`, `←→` | On Metrics, move the selected chart a row, or a chart back or on; with the chart's cursor showing, `←→` move it. With a chart full size, `↑↓` choose a series to highlight (with `--charts blocks`, scroll its bands) |
 | Instance | `c` | Show or hide the load chart's cursor, on its newest bar; while it shows, `←→` move it |
 | Telemetry | `Enter` | On Metrics, open the selected chart full size (see below), and `Esc` goes back to the charts; on Events, move the chart's cursor to the selected event |
 | Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows; `↑` on the first row moves focus to the tab rows, and `↓` back down (see Tabs) |
@@ -248,16 +248,19 @@ Each chart draws a dim line at its y-axis labels, under the data, as
 the console's charts do.
 
 `Enter` opens the selected chart full size, across the panel. Under
-the chart and its time axis each series has a line with its name (with
-`--charts blocks`, above its own chart). Once `c` shows the
-cursor, the line adds the series' value at the cursor, the cursor's
-time, and its minimum and maximum over the range, as hovering does in
-the console; `←→` move the cursor as before. With Performance
-Insights off, no load in the range, or a failed load call, there's no
-cursor: the line shows the series' latest value, minimum and maximum
-instead, as it does while a new slice's load is on its way.
-`↑↓` and the mouse wheel scroll the lines when they don't all fit,
-with a scrollbar on the panel's right edge showing where you are.
+the chart and its time axis, a legend names its series side by side,
+wrapping onto more lines when needed, up to a third of the panel; when
+there are more than fit, it ends with how many more, such as `+5`.
+Once `c` shows the cursor, the legend opens with the cursor's time and
+each series carries its value there, as hovering a chart does in the
+console; `←→` move the cursor as before. With Performance Insights
+off, no load in the range, or a failed load call, there's no cursor:
+each series carries its latest value instead, as it does while a new
+slice's load is on its way.
+`↑↓` and the mouse wheel choose a series: its line is drawn over the
+others, which dim, and its name is bold, as hovering a legend item does
+in the console. The legend shows the chosen series even when not all
+fit. `Esc` clears the choice first.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. `Esc` goes back to the charts before it hides the
 cursor; the top row and `1`–`7` leave Telemetry, which opens on the charts
@@ -265,7 +268,8 @@ next time.
 
 With `--charts blocks`, a chart with more than one series draws its
 first as bars and says `1 of N` in its legend; full size, every series
-gets its own row of bars, which `↑↓` scroll.
+gets its own row of bars under a line with its name (and, with the
+cursor, its value, minimum and maximum), which `↑↓` scroll.
 
 CloudWatch keeps 1-minute data for 15 days, 5-minute data for 63 days
 and hourly data after that. For a range reaching further back, cwdi asks

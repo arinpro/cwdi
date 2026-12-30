@@ -18,7 +18,7 @@ func plotCells(row string, gutter int) []rune {
 func TestPlotRowsDrawGridLinesAtTheLabels(t *testing.T) {
 	w := testWidget()
 	w.Series = w.Series[:1] // 1 to 12: the top row has data only at its end
-	rows, gutter := ts.plotRows(w.Series, 0, w, w.axis(), 40, 6, modeBraille, 0)
+	rows, gutter := ts.plotRows(w.Series, 0, -1, w, w.axis(), 40, 6, modeBraille, 0)
 	labelled := map[int]bool{0: true, (len(rows) - 1) / 2: true, len(rows) - 1: true}
 	// The line is dim: in the border's colour, so it doesn't compete with
 	// the data. A run of it opens with that colour's sequence.
@@ -41,7 +41,7 @@ func TestPlotRowsDrawGridLinesAtTheLabels(t *testing.T) {
 func TestBlockRowsDrawGridLinesAroundTheBars(t *testing.T) {
 	w := testWidget()
 	w.Series = []widgetSeries{{Label: "read", Values: []float64{1, 1, nan, 1, 12, 1}}}
-	rows, gutter := ts.plotRows(w.Series, 0, w, w.axis(), 30, 4, modeBlocks, 0)
+	rows, gutter := ts.plotRows(w.Series, 0, -1, w, w.axis(), 30, 4, modeBlocks, 0)
 	top, bottom := plotCells(rows[0], gutter), plotCells(rows[len(rows)-1], gutter)
 	if !strings.ContainsRune(string(top), '─') || !strings.ContainsRune(string(top), '█') {
 		t.Errorf("top row %q: want the tall bar's block and a grid line beside it", string(top))

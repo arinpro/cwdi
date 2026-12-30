@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"math"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -111,26 +113,6 @@ func TestFullHeadSaysCoarserPeriod(t *testing.T) {
 	}
 }
 
-func TestFullLinesBraille(t *testing.T) {
-	w := testWidget()
-	w.Cursor = 3
-	lines, _ := ts.drawFullLines(w, 0, "", 80, 16, time.UTC)
-	if len(lines) != 16 {
-		t.Fatalf("%d lines, want 16", len(lines))
-	}
-	// The title, the plot on lines 1-11, the axis on 12-13, the list on
-	// 14-15.
-	if !strings.ContainsFunc(plain(strings.Join(lines[1:12], "")), isBraille) {
-		t.Errorf("no Braille in the plot:\n%s", plain(strings.Join(lines, "\n")))
-	}
-	if !strings.Contains(plain(lines[12]), "┬") {
-		t.Errorf("line 12 %q, want the axis's ticks", plain(lines[12]))
-	}
-	if plain(lines[14]) != "■ read  at 10:15 4  min 1  max 12" || plain(lines[15]) != "■ write  at 10:15 9  min 1  max 12" {
-		t.Errorf("lines 14-15 %q, %q, want each series' value at the cursor, min and max", plain(lines[14]), plain(lines[15]))
-	}
-}
-
 func TestFullBlocksHeadingsCarryStats(t *testing.T) {
 	w := testWidget()
 	w.Cursor = 11
@@ -142,9 +124,9 @@ func TestFullBlocksHeadingsCarryStats(t *testing.T) {
 
 func TestFullHeadingsNameSeriesOnlyWithoutCursor(t *testing.T) {
 	w := testWidget()
-	braille, _ := ts.drawFullLines(w, 0, "", 80, 16, time.UTC)
-	if plain(braille[14]) != "■ read" || plain(braille[15]) != "■ write" {
-		t.Errorf("Braille lines 14-15 %q, %q with the cursor hidden, want the names alone (R3 spec T6)", plain(braille[14]), plain(braille[15]))
+	braille := ts.drawFullLines(w, -1, "", 80, 16, time.UTC)
+	if got := plain(braille[15]); got != "■ read  ■ write" {
+		t.Errorf("Braille legend %q with the cursor hidden, want the names alone (R3 spec T6)", got)
 	}
 	blocks, _ := ts.drawFull(w, 0, "", 60, 20, time.UTC)
 	if v := plain(strings.Join(blocks, "\n")); !strings.Contains(v, "■ read") || strings.Contains(v, "min ") || strings.Contains(v, "at 10:") {
@@ -181,89 +163,220 @@ func TestDrawFullScrolls(t *testing.T) {
 
 func isBraille(r rune) bool { return r > 0x2800 && r <= 0x28ff }
 
-// As the console's, the full view's series are listed under the plot
-// and its time axis (R3 spec T6).
-func TestFullLinesListTheSeriesUnderTheAxis(t *testing.T) {
-	w := testWidget()
-	lines, shown := ts.drawFullLines(w, 0, "", 60, 16, time.UTC)
-	axis, first := -1, -1
-	for i, l := range lines {
-		p := plain(l)
-		if axis < 0 && strings.Contains(p, "┬") {
-			axis = i
-		}
-		if first < 0 && strings.HasPrefix(p, "■ ") {
-			first = i
-		}
-	}
-	if shown != 2 || axis < 0 || first != axis+2 {
-		t.Errorf("shown %d, axis on line %d, first series on line %d; want both series listed right after the axis's 2 lines:\n%s", shown, axis, first, plain(strings.Join(lines, "\n")))
-	}
-	if !strings.ContainsFunc(plain(strings.Join(lines[1:axis], "")), isBraille) {
-		t.Errorf("want the plot between the title and the axis:\n%s", plain(strings.Join(lines, "\n")))
-	}
-	if last := plain(lines[len(lines)-1]); !strings.HasPrefix(last, "■ write") {
-		t.Errorf("last line %q, want the list to end at the bottom, with write", last)
-	}
-}
-
-func TestFullLinesKeepThePlotWithManySeries(t *testing.T) {
-	w := testWidget()
-	w.Cursor = 1 // stat lines with their values
-	for _, l := range []string{"c", "d", "e", "f"} {
-		w.Series = append(w.Series, widgetSeries{Label: l, Values: []float64{1, 2}})
-	}
-	// 10 lines: the title, the axis's 2, and 7 for the plot and the list,
-	// which takes a third, 2 lines; no line says how many more, as the
-	// panel's scrollbar does.
-	lines, shown := ts.drawFullLines(w, 0, "", 60, 10, time.UTC)
-	if shown != 2 || !strings.HasPrefix(plain(lines[8]), "■ read ") || !strings.HasPrefix(plain(lines[9]), "■ write ") {
-		t.Errorf("shown %d, lines 8-9 %q, %q; want 2: read's and write's stats", shown, plain(lines[8]), plain(lines[9]))
-	}
-	if !strings.ContainsFunc(plain(strings.Join(lines[1:6], "")), isBraille) || !strings.Contains(plain(lines[6]), "┬") {
-		t.Errorf("want the plot on lines 1-5 and the axis on 6:\n%s", plain(strings.Join(lines, "\n")))
-	}
-	if v := plain(strings.Join(lines, "\n")); strings.Contains(v, "more") {
-		t.Errorf("want no line saying how many more:\n%s", v)
-	}
-	// Scrolled past the end: the last 2, f at the bottom.
-	lines, _ = ts.drawFullLines(w, 9, "", 60, 10, time.UTC)
-	if !strings.HasPrefix(plain(lines[8]), "■ e ") || !strings.HasPrefix(plain(lines[9]), "■ f ") {
-		t.Errorf("top past the end, stat lines %q, %q, want e and f", plain(lines[8]), plain(lines[9]))
-	}
-}
-
-func TestFullLinesListAtLeastTwoWhileThePlotKeepsItsRows(t *testing.T) {
-	w := testWidget()
-	w.Series = append(w.Series, widgetSeries{Label: "c", Values: []float64{1, 2}})
-	// 8 lines: the title, the axis's 2, and 5 for the plot and the list:
-	// a third would be 1, but 2 fit while the plot keeps minFullPlot.
-	if _, shown := ts.drawFullLines(w, 0, "", 60, 8, time.UTC); shown != 2 {
-		t.Errorf("shown %d in 5 lines of room, want 2", shown)
-	}
-}
-
-func TestFullLinesTinyRoomStillNamesSeries(t *testing.T) {
-	w := testWidget()
-	w.Title = "A title long enough to wrap onto lines"
-	// 6 lines at width 60: the title, the period note, the axis's 2,
-	// leaving 2: one for the plot and one for a series.
-	lines, shown := ts.drawFullLines(w, 0, "a period note", 60, 6, time.UTC)
-	if got := plain(lines[5]); shown != 1 || !strings.HasPrefix(got, "■ read") {
-		t.Errorf("shown %d, line 5 %q; want read named\n%s", shown, got, plain(strings.Join(lines, "\n")))
-	}
-	if !strings.Contains(plain(lines[3]), "┬") {
-		t.Errorf("line 3 %q, want the axis kept", plain(lines[3]))
-	}
-}
-
 func TestFullNoteHidesNoSeries(t *testing.T) {
 	w := testWidget()
 	w.Note = piOffNote
 	if _, shown := ts.drawFull(w, 0, "", 60, 20, time.UTC); shown != 2 {
 		t.Errorf("blocks: shown %d for a widget its note stands in for, want 2: none hidden, nothing to scroll", shown)
 	}
-	if _, shown := ts.drawFullLines(w, 0, "", 60, 20, time.UTC); shown != 2 {
-		t.Errorf("Braille: shown %d for a widget its note stands in for, want 2", shown)
+	if v := plain(strings.Join(ts.drawFullLines(w, -1, "", 60, 20, time.UTC), "\n")); !strings.Contains(v, "Performance Insights") || strings.Contains(v, "■ ") {
+		t.Errorf("Braille: a widget its note stands in for, want the note and no legend:\n%s", v)
+	}
+}
+
+// fullLines are w's full-size Braille lines, plain.
+func fullLines(w widgetSpec, sel, width, height int) []string {
+	lines := ts.drawFullLines(w, sel, "", width, height, time.UTC)
+	for i, l := range lines {
+		lines[i] = plain(l)
+	}
+	return lines
+}
+
+// axisLine is the index of the line with the time axis's ticks, or -1.
+func axisLine(lines []string) int {
+	for i, l := range lines {
+		if strings.Contains(l, "┬") {
+			return i
+		}
+	}
+	return -1
+}
+
+// manySeries is testWidget with series c to the given letter added.
+func manySeries(last rune) widgetSpec {
+	w := testWidget()
+	for l := 'c'; l <= last; l++ {
+		w.Series = append(w.Series, widgetSeries{Label: "series-" + string(l), Values: []float64{1, 2}})
+	}
+	return w
+}
+
+// As the console's, the full view's legend sits under the plot and its
+// time axis, its items side by side (R3 spec T6).
+func TestFullLegendFlowsUnderTheAxis(t *testing.T) {
+	lines := fullLines(testWidget(), -1, 80, 16)
+	if len(lines) != 16 {
+		t.Fatalf("%d lines, want 16", len(lines))
+	}
+	axis := axisLine(lines)
+	if axis != 13 || lines[15] != "■ read  ■ write" {
+		t.Errorf("axis on line %d, last line %q; want the axis on 13-14 and the legend, both names on one line, on 15:\n%s", axis, lines[15], strings.Join(lines, "\n"))
+	}
+	if !strings.ContainsFunc(strings.Join(lines[1:axis], ""), isBraille) {
+		t.Errorf("want the plot between the title and the axis:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+// The cursor's values are the console's tooltip: its time, then each
+// series' value there; no minimum or maximum, as the console shows none.
+func TestFullLegendValuesAtTheCursor(t *testing.T) {
+	w := testWidget()
+	w.Cursor = 3
+	lines := fullLines(w, -1, 80, 16)
+	if got, want := lines[15], "at 10:15  ■ read 4  ■ write 9"; got != want {
+		t.Errorf("legend %q with the cursor, want %q", got, want)
+	}
+	w.Cursor = 1
+	w.Series[0].Values[1] = math.NaN()
+	if got := fullLines(w, -1, 80, 16)[15]; !strings.Contains(got, "■ read –") {
+		t.Errorf("legend %q with the cursor on read's missing point, want –", got)
+	}
+}
+
+func TestFullLegendLatestWithoutALoadChart(t *testing.T) {
+	w := testWidget()
+	w.Latest = true
+	w.Series[0].Values[11] = math.NaN()
+	if got, want := fullLines(w, -1, 80, 16)[15], "■ read 11  ■ write 1"; got != want {
+		t.Errorf("legend %q without a load chart, want %q: each series' latest point with data", got, want)
+	}
+}
+
+func TestFullLegendNotesAndNoData(t *testing.T) {
+	w := testWidget()
+	w.Series[0].Note = cwDeniedNote
+	w.Series[1].Values = []float64{math.NaN()}
+	if got := fullLines(w, -1, 200, 16)[15]; !strings.HasPrefix(got, "□ read "+cwDeniedNote) || !strings.HasSuffix(got, "■ write no data") {
+		t.Errorf("legend %q, want read's note and write's no data", got)
+	}
+}
+
+func TestFullLegendWrapsAtTheWidth(t *testing.T) {
+	w := manySeries('g')
+	lines := fullLines(w, -1, widgetInner, 24)
+	axis := axisLine(lines)
+	legend := lines[axis+2:]
+	if axis-1 < minFullPlot || len(legend) < 2 {
+		t.Fatalf("axis on line %d, legend %q; want the plot's %d rows and the legend wrapped:\n%s", axis, legend, minFullPlot, strings.Join(lines, "\n"))
+	}
+	var names []string
+	for _, l := range legend {
+		if lipgloss.Width(l) > widgetInner {
+			t.Errorf("legend line %q is wider than %d", l, widgetInner)
+		}
+		for _, item := range strings.Split(l, "  ") {
+			names = append(names, strings.TrimPrefix(item, "■ "))
+		}
+	}
+	if got, want := strings.Join(names, " "), "read write series-c series-d series-e series-f series-g"; got != want {
+		t.Errorf("legend items %q, want every series whole, in order: %q", got, want)
+	}
+}
+
+func TestFullLegendTakesAThirdAndSaysHowManyMore(t *testing.T) {
+	w := manySeries('z')
+	lines := fullLines(w, -1, 30, 16) // room 13: the legend gets 4 lines
+	axis := axisLine(lines)
+	if got := len(lines) - axis - 2; got != 4 {
+		t.Errorf("%d legend lines in 13 of room, want a third, 4:\n%s", got, strings.Join(lines, "\n"))
+	}
+	if last := lines[len(lines)-1]; !regexp.MustCompile(`  \+\d+$`).MatchString(last) || lipgloss.Width(last) > 30 {
+		t.Errorf("last line %q, want it to end with how many more, within 30", last)
+	}
+	if v := strings.Join(lines, "\n"); strings.Contains(v, "series-z") {
+		t.Errorf("with no series selected, want the legend from its start:\n%s", v)
+	}
+	// Selecting the last brings it into view.
+	if v := strings.Join(fullLines(w, len(w.Series)-1, 30, 16), "\n"); !strings.Contains(v, "series-z") {
+		t.Errorf("series-z selected, want its item shown:\n%s", v)
+	}
+}
+
+func TestFullLegendTinyRoomKeepsALine(t *testing.T) {
+	w := testWidget()
+	w.Title = "A title long enough to wrap onto lines"
+	// 6 lines at width 60: the title, the period note, the axis's 2,
+	// leaving 2: one for the plot and one for the legend.
+	lines := ts.drawFullLines(w, -1, "a period note", 60, 6, time.UTC)
+	if got := plain(lines[5]); got != "■ read  ■ write" || !strings.Contains(plain(lines[3]), "┬") {
+		t.Errorf("line 5 %q, line 3 %q; want the legend and the axis kept", got, plain(lines[3]))
+	}
+}
+
+// openSeq is the escape sequence st opens a run of text with.
+func openSeq(st lipgloss.Style) string {
+	seq, _ := strings.CutSuffix(st.Render("x"), "x\x1b[m")
+	return seq
+}
+
+func TestFullLegendMarksTheSelected(t *testing.T) {
+	w := testWidget()
+	legend := ts.drawFullLines(w, 1, "", 80, 16, time.UTC)[15]
+	if !strings.Contains(legend, ts.dim.Render("■")+" read") {
+		t.Errorf("legend %q with write selected, want read's mark dim", legend)
+	}
+	if !strings.Contains(legend, ts.waits[1].Render("■")+" "+lipgloss.NewStyle().Bold(true).Render("write")) {
+		t.Errorf("legend %q with write selected, want its mark in its colour and its name bold", legend)
+	}
+}
+
+// Selecting a series draws it on top in its colour and every other
+// line dim, as the console's hover over a legend item does (T6).
+func TestPlotRowsSelectionDrawsItOnTopAndDimsTheRest(t *testing.T) {
+	w := testWidget()
+	w.Series[1].Values = w.Series[0].Values // the lines are one: every cell shared
+	plot := func(sel int) string {
+		rows, _ := ts.plotRows(w.Series, 0, sel, w, w.axis(), 40, 6, modeBraille, 0)
+		return strings.Join(rows, "\n")
+	}
+	read, write, dim := openSeq(ts.waits[0]), openSeq(ts.waits[1]), openSeq(ts.dim)
+	if all := plot(-1); strings.Contains(all, read) || !strings.Contains(all, write) {
+		t.Fatalf("no selection: want write's colour alone, as the last drawn owns a shared cell:\n%q", all)
+	}
+	if sel := plot(0); !strings.Contains(sel, read) || strings.Contains(sel, write) {
+		t.Errorf("read selected: want it drawn over write, in its colour:\n%q", sel)
+	}
+	w.Series[1].Values = []float64{12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}
+	dimLine := regexp.MustCompile(regexp.QuoteMeta(dim) + `[\x{2801}-\x{28ff}]`)
+	if all := plot(-1); dimLine.MatchString(all) {
+		t.Errorf("no selection: want no line dim:\n%q", all)
+	}
+	if sel := plot(0); !strings.Contains(sel, read) || strings.Contains(sel, write) || !dimLine.MatchString(sel) {
+		t.Errorf("read selected: want write's line dim, read's in its colour:\n%q", sel)
+	}
+}
+
+// lettered is a widget of series a to the given letter, each item
+// "■ series-a" 10 cells wide, so 3 fill a line of 34.
+func lettered(last rune) widgetSpec {
+	w := testWidget()
+	w.Series = nil
+	for l := 'a'; l <= last; l++ {
+		w.Series = append(w.Series, widgetSeries{Label: "series-" + string(l), Values: []float64{1, 2}})
+	}
+	return w
+}
+
+func TestFullLegendLeavesRoomToSayHowManyMore(t *testing.T) {
+	w := lettered('z')
+	w.Series[25].Label = strings.Repeat("long", 20) // wider than a line
+	for _, sel := range []int{-1, 25} {
+		lines := fullLines(w, sel, 34, 16)
+		last := lines[len(lines)-1]
+		if !regexp.MustCompile(`  \+\d+$`).MatchString(last) {
+			t.Errorf("selection %d: last line %q, want it to end with how many more, the lines wrapped short of 34 to leave it room:\n%s", sel, last, strings.Join(lines, "\n"))
+		}
+	}
+}
+
+func TestPickableNoneUnderAWidgetNote(t *testing.T) {
+	w := testWidget()
+	if got := pickable(w); got != 2 {
+		t.Errorf("pickable = %d, want its 2 series", got)
+	}
+	w.Note = piOffNote
+	if got := pickable(w); got != 0 {
+		t.Errorf("pickable under a widget note = %d, want 0: the note stands in for every series", got)
 	}
 }

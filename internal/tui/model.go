@@ -472,13 +472,19 @@ func (m *Model) syncKeys() {
 			m.keys.Open.SetHelp("enter", "go to event")
 		}
 		if v := &m.view; v.full {
-			// Offered while some series' stats don't fit (T6). Some always
+			// In Braille, offered while there are series to choose between
+			// (T6); in blocks, while some bands don't fit. Some always
 			// show: at 80×24, cwdi's smallest, the head is the title (the
 			// engine table's fit one line) and at most the period note,
-			// which leaves 4 lines, and drawFullLines keeps a stat from 2.
+			// which leaves 4 lines, and drawFull keeps a band from 2.
 			ws := m.widgets()
-			set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
-			m.keys.Up.SetHelp("↑↓", "scroll")
+			if m.chartMode() == modeBraille {
+				set(m.fullPick() > 1, &m.keys.Up, &m.keys.Down)
+				m.keys.Up.SetHelp("↑↓", "series")
+			} else {
+				set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
+				m.keys.Up.SetHelp("↑↓", "scroll")
+			}
 		}
 	}
 	// On the grid ←→ move between widgets, sharing ↑↓'s item; while the
