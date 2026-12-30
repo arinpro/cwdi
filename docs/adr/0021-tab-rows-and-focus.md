@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-29
+- Amended: 2026-12-30, before merge, after trying it: the focused row's open tab is not underlined, as the underline looked out of place; the `›` marks focus without colour (chosen by the author)
 - Deciders: @arinpro
 - Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), T1, T27, T29, T30
 - Amends: [ADR 0020](0020-telemetry-keys.md) (how the panels are switched and shown)
@@ -82,8 +83,7 @@ Option A.
   of a table, the widget grid or the event list moves up a level.
 - `tab`/`shift+tab` cycle the tabs of the focused row. With focus on the
   rows, they cycle the sub-tabs, as before.
-- The focused row's open tab is drawn bright and underlined, with a `›`
-  before it. The other row's open tab is grey, and the table's `›` dims.
+- The focused row's open tab is drawn bright, with a `›` before it. The other row's open tab is grey, and the table's `›` dims.
 - While a tab row has focus, `↓` moves focus down one level and `esc`
   returns it to the rows. Keys that act on rows (scope, expand, filter,
   sort, copy, first and last row, `enter` to open) first return focus to

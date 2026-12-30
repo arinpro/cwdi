@@ -832,6 +832,14 @@ func TestOpenTabReadsWithoutColour(t *testing.T) {
 	}
 }
 
+func TestFocusedTabIsNotUnderlined(t *testing.T) {
+	// The author's call on trying it (ADR 0021, amended): the fill marks
+	// the focused row's open tab, and the row's › marks it without colour.
+	if st := newStyles(newTheme(false)); st.focusPill.GetUnderline() {
+		t.Error("the focused row's open tab is underlined")
+	}
+}
+
 func TestTabClickWaitsForTheDimensions(t *testing.T) {
 	d, f := openTelemetryFresh(t)
 	d.m.view.keep = &kept{tab: aws.GroupHosts} // as while the dimensions are asked for (D21)

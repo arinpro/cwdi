@@ -212,7 +212,7 @@ on all of them):
   and again to the top row; `↓`/`j` moves it back down a level at a
   time. Where the panel has no sub-tab row (Load analysis with
   Performance Insights off), focus skips it both ways. The focused tab
-  row's open tab is drawn bright and underlined, with a `›` at the start of the row; the
+  row's open tab is drawn bright, with a `›` at the start of the row; the
   other row's open tab is grey, and the table's `›` dims. In a full-size
   widget `↑↓` scroll its series, as now; focus can't leave it until `esc`
   closes it. While a tab row has focus:

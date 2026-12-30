@@ -22,8 +22,8 @@ type styles struct {
 	pill lipgloss.Style
 	// tabPill is a tab row's open tab while focus is elsewhere, grey and
 	// bold, so it reads without colour (NO_COLOR); focusPill the open tab
-	// of the tab row with focus, the accent's fill underlined (R3 spec
-	// T29).
+	// of the tab row with focus, on the accent's fill. Without colour the
+	// two look alike: the row's › says which has focus (R3 spec T29).
 	tabPill, focusPill lipgloss.Style
 	// edge is a panel's border, and edgeOn the border of the panel with
 	// focus.
@@ -54,7 +54,7 @@ func newStyles(t theme) styles {
 		cursor:    lipgloss.NewStyle().Background(t.cursor),
 		pill:      lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
 		tabPill:   lipgloss.NewStyle().Bold(true).Foreground(t.text).Background(t.selection),
-		focusPill: lipgloss.NewStyle().Bold(true).Underline(true).Foreground(t.onAccent).Background(t.accent),
+		focusPill: lipgloss.NewStyle().Bold(true).Foreground(t.onAccent).Background(t.accent),
 		edge:      lipgloss.NewStyle().Foreground(t.dim),
 		edgeOn:    lipgloss.NewStyle().Foreground(t.accent),
 		thumb:     lipgloss.NewStyle().Foreground(t.text),
