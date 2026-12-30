@@ -1018,16 +1018,9 @@ func (m *Model) crumb() string {
 		// doesn't move it.
 		path += sep + m.st.accent.Render(fmt.Sprintf("SQL %d of %d", m.detail.k, m.detail.n))
 	}
-	// The open tab and the cursor's row in it (spec §4), the first part
-	// to give way: the tab bar shows the tab too.
-	var place string
-	if m.screen == screenInstance && m.view.top.have {
-		name := tabInfos[m.view.tab].name
-		if rows := m.rows(); len(rows) > 0 {
-			name += fmt.Sprintf(" %d of %d", min(m.digestNumber(), len(rows)), len(rows))
-		}
-		place = sep + m.st.accent.Render(name) // the tab, even with no rows
-	}
+	// No tab or row on the instance screen: the tab rows name the open
+	// tab and the table marks its row, and on Telemetry a table's place
+	// would name what isn't on screen.
 	dot := m.st.dim.Render(" · ")
 	engine := strings.TrimSpace(sanitize.String(i.Engine) + " " + sanitize.String(i.EngineVersion))
 	var rest []string
@@ -1042,7 +1035,7 @@ func (m *Model) crumb() string {
 	if s := sanitize.String(i.Status); s != "" {
 		status = m.st.status(s).Render("●") + " " + m.st.status(s).Render(s)
 	}
-	join := func(withPlace, withPrefix, withClass bool) string {
+	join := func(withPrefix, withClass bool) string {
 		parts := slices.Clone(rest)
 		if withClass && class != "" {
 			parts = append(parts, class)
@@ -1054,20 +1047,17 @@ func (m *Model) crumb() string {
 		if withPrefix {
 			lead = prefix + path
 		}
-		if withPlace {
-			lead += place
-		}
 		return " " + strings.Join(append([]string{lead}, parts...), dot)
 	}
-	// The tab's place gives way first, then the class, then the
-	// "instances /" prefix: the role and the status say more, and the
-	// role stays after the longest identifier at 80 columns (R1b B13).
-	for _, fit := range [][2]bool{{true, true}, {false, true}, {false, false}} {
-		if line := join(fit[0], true, fit[1]); m.width <= 0 || lipgloss.Width(line) <= m.width {
+	// The class gives way first, then the "instances /" prefix: the role
+	// and the status say more, and the role stays after the longest
+	// identifier at 80 columns (R1b B13).
+	for _, fit := range [][2]bool{{true, true}, {true, false}} {
+		if line := join(fit[0], fit[1]); m.width <= 0 || lipgloss.Width(line) <= m.width {
 			return line
 		}
 	}
-	return truncate(join(false, false, false), m.width)
+	return truncate(join(false, false), m.width)
 }
 
 // rangeText is a fixed range as the header shows it, in the selected zone:

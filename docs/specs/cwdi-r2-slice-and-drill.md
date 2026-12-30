@@ -287,7 +287,9 @@ ahead of the time keys; `1`–`7` appear only in `?`. Narrowing drops
 **Screen:** the chart's title is `Database load · by <slice>`, with the
 scope line under it when scoped. The panel under the chart is titled with
 the tab bar. The breadcrumb names the tab and row (`instances / db-1 /
-users 2 of 5`).
+users 2 of 5`). *(Amended 2026-12-30: no longer: R3's tab rows name the
+open tab and the table marks its row, and on Telemetry the place named
+a table not on screen. The SQL detail keeps its own `SQL 2 of 5`.)*
 
 **`internal/aws`:** `Load` takes the slice (a dimension group) and an
 optional scope (one dimension = value) and returns that slice's series.

@@ -204,7 +204,7 @@ panel's first line says what the rows are, `top 25` when the call
 returned as many rows as it asks for, and which wait they follow while
 `w` shows one. When the terminal is narrow, the bar shortens the names
 (`SQL · wait · host · user · sess · app · db`), then shows only the open
-tab. The breadcrumb names the tab and the row the cursor is on.
+tab.
 
 Two tab rows sit under the chart, as in the console: the top one with
 `DB Load Analysis` and `Database Telemetry`, and the open panel's tabs

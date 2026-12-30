@@ -384,12 +384,19 @@ func TestEnterIsOfferedOnlyOnTheSQLTab(t *testing.T) {
 	}
 }
 
-func TestBreadcrumbNamesTabAndRow(t *testing.T) {
+// The instance screen's breadcrumb names no tab or row: the tab rows
+// name the open tab and the table marks its row, and on Telemetry a
+// table's place would name what isn't on screen.
+func TestBreadcrumbNamesNoTabOrRow(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupHosts)
 	d.key("3")
 	d.key("down")
-	if l := line(plain(d.view()), "instances /"); !strings.Contains(l, "instances / db-1 / hosts 2 of 2") {
-		t.Errorf("breadcrumb %q, want instances / db-1 / hosts 2 of 2", l)
+	if l := line(plain(d.view()), "instances /"); !strings.HasPrefix(strings.TrimSpace(l), "instances / db-1 · ") || strings.Contains(l, "of 2") {
+		t.Errorf("breadcrumb %q on hosts' second row, want instances / db-1 then the engine, no tab or row", l)
+	}
+	d.key("8") // Telemetry's Metrics
+	if l := line(plain(d.view()), "instances /"); strings.Contains(l, "SQL") || strings.Contains(l, "hosts") {
+		t.Errorf("breadcrumb %q on Telemetry, want no table's place", l)
 	}
 }
 
@@ -502,15 +509,6 @@ func TestCursorStaysOnItsRowAmongSharedNames(t *testing.T) {
 	d.key("r")
 	if r := d.m.rows()[d.m.view.cursor]; r.SupportID != "H-2" {
 		t.Errorf("after a refresh the cursor is on %s, want H-2 kept (F7)", r.SupportID)
-	}
-}
-
-func TestBreadcrumbNamesAnEmptyTab(t *testing.T) {
-	d, f := openTabs(t, aws.GroupHosts)
-	f.TopByTab[aws.GroupHosts] = aws.Top{}
-	d.key("3")
-	if l := line(plain(d.view()), "instances /"); !strings.Contains(l, "instances / db-1 / hosts") {
-		t.Errorf("breadcrumb %q, want the empty tab named", l)
 	}
 }
 
@@ -673,15 +671,15 @@ func TestHelpListsTheTabNumbers(t *testing.T) {
 	}
 }
 
-func TestBreadcrumbDropsTheTabsPlaceBeforeTheClass(t *testing.T) {
+func TestBreadcrumbKeepsTheClassAt80(t *testing.T) {
 	i := viewInst()
-	// A short identifier: at 80 columns the class fits once the tab's
-	// place has gone, and not with it.
+	// A short identifier: at 80 columns the class fits, as no tab's
+	// place takes its room.
 	i.ID, i.Class, i.EngineVersion, i.ReplicaOf = "db-1x", "db.r6g.16xlarge", "18.3", "db-primary"
 	d := open(t, fakeWith(i))
 	d.resize(80, 24)
 	l := line(plain(d.view()), "instances /")
 	if strings.Contains(l, "SQL 1 of 2") || !strings.Contains(l, "16xlarge") {
-		t.Errorf("breadcrumb %q, want the tab's place dropped and the class kept (spec §4, R1b B13)", l)
+		t.Errorf("breadcrumb %q, want no tab's place and the class kept (R1b B13)", l)
 	}
 }
