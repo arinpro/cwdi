@@ -173,7 +173,8 @@ func (m *Model) moveCursor(by int) {
 // title and its tick line, and starts with the y-axis's label or blanks.
 func (m *Model) chartClick(x, y int) bool {
 	v := &m.view
-	if m.screen != screenInstance || !v.inst.PIEnabled || !m.loadDrawn() {
+	onChart := m.screen == screenInstance || m.screen == screenSQL && m.detail.chart != nil
+	if !onChart || !v.inst.PIEnabled || !m.loadDrawn() {
 		return false
 	}
 	lines := strings.Split(ansi.Strip(m.render()), "\n")

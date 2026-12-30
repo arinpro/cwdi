@@ -463,7 +463,7 @@ func TestKeyBarAt224FitsEveryKeyInEachState(t *testing.T) {
 			d.typeText("SEL")
 			d.send(press("enter"))
 		}
-		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "b/B slice") || !strings.Contains(bar, "space scope") || !strings.Contains(bar, "+/- expand") || !strings.Contains(bar, "? help") {
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "z local/UTC") || !strings.Contains(bar, "b/B slice") || !strings.Contains(bar, "enter open") || !strings.Contains(bar, "+/- expand") || !strings.Contains(bar, "? help") {
 			t.Errorf("%s: key bar %q, want every key", state, bar)
 		}
 	}

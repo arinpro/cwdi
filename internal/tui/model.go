@@ -434,11 +434,11 @@ func (m *Model) syncKeys() {
 			m.keys.Up.SetHelp("↑↓", "scroll")
 		}
 	}
-	// enter opens a statement's detail: only the SQL tab has one.
-	set(onList || (live && m.view.tab == aws.GroupSQL), &m.keys.Open)
-	set(live, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
+	// enter opens a statement's detail on the SQL tab, and on the others
+	// scopes the chart to the row (D9, amended).
 	l, ok := m.lineAt()
-	set(live && ok && scopable(l), &m.keys.Scope)
+	set(onList || (live && (m.view.tab == aws.GroupSQL || ok && scopable(l))), &m.keys.Open)
+	set(live, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
 	set(live && ok && (expandable(&m.view, l) || collapsible(&m.view, l)), &m.keys.Expand)
 	m.keys.Wait.SetHelp("w/W", sliceInfos[m.view.slice].short) // w follows the slice's series (D3)
 	set(!onList, &m.keys.Return)
@@ -447,7 +447,9 @@ func (m *Model) syncKeys() {
 	// c shows or hides the cursor wherever there's load to put it on,
 	// and only while it shows do ←→ move it: they never show it (ADR
 	// 0020 and 0021, amended). On a tab row ←→ move the tabs instead.
-	hasLoad := live && m.loadDrawn()
+	// Over a digest's detail the chart is that digest's (D9, amended).
+	detailChart := onSQL && m.detail.chart != nil
+	hasLoad := (live || detailChart) && m.loadDrawn()
 	set(hasLoad, &m.keys.Wait, &m.keys.WaitBack, &m.keys.Cursor)
 	set(hasLoad && m.view.cursorOn, &m.keys.Left, &m.keys.Right)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
@@ -457,12 +459,18 @@ func (m *Model) syncKeys() {
 	set(live || piOff, &m.keys.PanelTab)
 	if tel := live && m.view.telemetry; tel {
 		set(false, &m.keys.Top, &m.keys.Bottom, &m.keys.Open, &m.keys.Filter, &m.keys.Sort, &m.keys.SortBack,
-			&m.keys.Scope, &m.keys.Expand)
+			&m.keys.Expand)
 	}
 	// enter opens the selected widget full size; there, ↑↓ scroll its
 	// series (R3 spec T6, T7). On Events, ↑↓ move between events and
 	// enter moves the chart's cursor to one, while there's a chart (T11).
 	m.keys.Open.SetHelp("enter", "open")
+	if live && m.view.tab != aws.GroupSQL {
+		m.keys.Open.SetHelp("enter", "scope")
+		if s := m.view.scope; ok && s != nil && rowKey(s.row) == rowKey(l.row) {
+			m.keys.Open.SetHelp("enter", "unscope")
+		}
+	}
 	if tel := (live || piOffTel) && m.view.telemetry; tel {
 		set(!m.view.full, &m.keys.Open)
 		// On the grid with the cursor off, ←→ move between widgets, with
@@ -512,7 +520,9 @@ func (m *Model) syncKeys() {
 	case m.keys.Left.Enabled():
 		m.keys.Cursor.SetHelp("", "")
 	}
-	set(onList || live || piOffTel || (onSQL && !m.detail.have), &m.keys.Refresh)
+	// Over a detail, r asks again for what's missing: its text, or its
+	// chart after a failure.
+	set(onList || live || piOffTel || (onSQL && (!m.detail.have || detailChart && m.chartFailed())), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
 	// a rides on r's item, as S does on s's: one refresh item, so a reads
 	// as the refresh it is (B20).
@@ -584,7 +594,14 @@ func (m *Model) render() string {
 			foot = m.keyBar()
 		}
 	case screenSQL:
-		body = m.renderDetail(lines)
+		if m.detail.chart != nil {
+			// The digest's chart on top, as the instance's, its detail
+			// below; drawn once, as drawing the detail fits its scroll.
+			chartN := detailChartLines(lines)
+			body = strings.Join(m.loadPanel(chartN, m.st.waitColours(&m.view)), "\n") + "\n" + m.renderDetail(lines-chartN)
+		} else {
+			body = m.renderDetail(lines)
+		}
 		// Drawing the detail fits its text to the pane, which says
 		// whether ↑↓ has anything to scroll: the bar, one line however
 		// it narrows, is drawn again to say so.

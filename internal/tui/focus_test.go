@@ -314,7 +314,6 @@ func TestRowKeysOnTabRowReturnToRowsAndAct(t *testing.T) {
 	}{
 		{"/", func(d *driver) bool { return d.m.view.filtering }},
 		{"s", func(d *driver) bool { return d.m.sort().by == sortCalls }},
-		{"space", func(d *driver) bool { return d.m.view.scope != nil }},
 		{"enter", func(d *driver) bool { return d.m.screen == screenSQL }},
 		{"G", func(d *driver) bool { return d.m.view.cursor == len(d.m.lines())-1 }},
 		{"2", func(d *driver) bool { return d.m.view.tab == aws.GroupWaits }},

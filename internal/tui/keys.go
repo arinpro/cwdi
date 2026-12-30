@@ -34,8 +34,6 @@ type keyMap struct {
 	TabNum key.Binding
 	// Slice and SliceBack step the chart's slice (spec D1).
 	Slice, SliceBack key.Binding
-	// Scope narrows the chart to the highlighted row, or clears it (D9).
-	Scope key.Binding
 	// Expand opens the highlighted digest into its statements (+), or
 	// closes it (-) (D13).
 	Expand key.Binding
@@ -82,7 +80,6 @@ func newKeyMap() keyMap {
 		TabNum:    key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6", "7"), key.WithHelp("1–7", "a tab"), key.WithDisabled()),
 		Slice:     key.NewBinding(key.WithKeys("b"), key.WithHelp("b/B", "slice"), key.WithDisabled()),
 		SliceBack: key.NewBinding(key.WithKeys("B"), key.WithDisabled()),
-		Scope:     key.NewBinding(key.WithKeys("space"), key.WithHelp("space", "scope"), key.WithDisabled()),
 		Expand:    key.NewBinding(key.WithKeys("+", "-"), key.WithHelp("+/-", "expand"), key.WithDisabled()),
 		PanelTab:  key.NewBinding(key.WithKeys("8", "9"), key.WithHelp("8/9", "metrics/events"), key.WithDisabled()),
 		Cursor:    key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "cursor"), key.WithDisabled()),
@@ -98,7 +95,7 @@ func (k keyMap) ShortHelp() []key.Binding {
 		return []key.Binding{k.Left, k.Up, k.Down, k.Cursor, k.Return, k.Help, k.Quit}
 	}
 	return []key.Binding{
-		k.Up, k.Open, k.Left, k.Cursor, k.Wait, k.Sort, k.Filter, k.Slice, k.Scope, k.Expand, k.Window, k.Zone, k.Copy,
+		k.Up, k.Open, k.Left, k.Cursor, k.Wait, k.Sort, k.Filter, k.Slice, k.Expand, k.Window, k.Zone, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
 }
@@ -111,11 +108,16 @@ func (k keyMap) ShortHelp() []key.Binding {
 // cursor shows, ←→, which move it, past t (ADR 0020, amended). On a tab
 // row, c goes first and ←→ along it last (T29).
 func (k keyMap) narrowDrops(telemetry bool) []key.Binding {
+	// Scoping, enter on a tab other than Top SQL's, drops where space,
+	// which scoped until 0.2.0, did: second (D9, amended).
+	if d := k.Open.Help().Desc; !telemetry && !k.tabRow && (d == "scope" || d == "unscope") {
+		return []key.Binding{k.Expand, k.Open, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Up}
+	}
 	switch {
 	case k.tabRow:
 		return []key.Binding{k.Cursor, k.Return, k.Up, k.Down, k.Left}
 	case telemetry:
-		return []key.Binding{k.Expand, k.Scope, k.Open, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Up}
+		return []key.Binding{k.Expand, k.Open, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Up}
 	}
-	return []key.Binding{k.Expand, k.Scope, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Open, k.Up}
+	return []key.Binding{k.Expand, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Open, k.Up}
 }

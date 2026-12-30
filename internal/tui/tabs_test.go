@@ -369,18 +369,23 @@ func TestWaitFollowsOnAnyTab(t *testing.T) {
 	}
 }
 
-func TestEnterIsOfferedOnlyOnTheSQLTab(t *testing.T) {
+// enter opens a statement on the SQL tab, and on the others scopes the
+// chart to the row, staying on the instance (D9, amended).
+func TestEnterOpensOnTheSQLTabAndScopesOnTheOthers(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupHosts)
-	if !d.m.keys.Open.Enabled() {
-		t.Error("enter isn't offered on the SQL tab")
+	if h := d.m.keys.Open.Help().Desc; !d.m.keys.Open.Enabled() || h != "open" {
+		t.Errorf("enter on the SQL tab: offered %v as %q, want open", d.m.keys.Open.Enabled(), h)
 	}
 	d.key("3")
-	if d.m.keys.Open.Enabled() {
-		t.Error("enter is offered on the hosts tab, where it does nothing")
+	if h := d.m.keys.Open.Help().Desc; !d.m.keys.Open.Enabled() || h != "scope" {
+		t.Errorf("enter on the hosts tab: offered %v as %q, want scope", d.m.keys.Open.Enabled(), h)
 	}
 	d.key("enter")
-	if d.m.screen != screenInstance {
-		t.Errorf("enter on a host opened screen %v", d.m.screen)
+	if d.m.screen != screenInstance || d.m.view.scope == nil {
+		t.Errorf("enter on a host: screen %v, scope %v; want the instance, scoped", d.m.screen, d.m.view.scope)
+	}
+	if h := d.m.keys.Open.Help().Desc; h != "unscope" {
+		t.Errorf("enter on the scoped host offered as %q, want unscope", h)
 	}
 }
 

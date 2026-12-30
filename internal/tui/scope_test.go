@@ -13,11 +13,11 @@ import (
 // scopeLine is the chart's scope line, or "".
 func scopeLine(d *driver) string { return line(plain(d.view()), "scope: ") }
 
-func TestSpaceScopesTheChartToTheRow(t *testing.T) {
+func TestEnterScopesTheChartToTheRow(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
 	d.key("4") // users: app
 	loads, tops := f.Calls("Load"), f.Calls("Top")
-	d.key("space")
+	d.key("enter")
 	if l := scopeLine(d); !strings.Contains(l, "scope: user app · U-APP") {
 		t.Errorf("scope line %q, want the user and its support id (D9)", l)
 	}
@@ -31,56 +31,64 @@ func TestSpaceScopesTheChartToTheRow(t *testing.T) {
 
 func TestScopedRowsStayTheInstances(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
-	d.key("space") // the first statement
+	d.key("4")
+	d.key("enter") // app
 	d.key("r")
-	if s := f.LastTopQuery(); s.Tab != aws.GroupSQL || len(d.m.rows()) != 2 {
+	if s := f.LastTopQuery(); s.Tab != aws.GroupUsers || len(d.m.rows()) != 1 {
 		t.Errorf("tab query %+v with %d rows, want the instance's rows (D11)", s, len(d.m.rows()))
 	}
-	if q := f.LastLoadQuery().Scope; q.Group != aws.GroupSQL || q.Key != "s1" {
-		t.Errorf("refresh's chart scope %+v, want SQL/s1 kept (D10)", q)
+	if q := f.LastLoadQuery().Scope; q.Group != aws.GroupUsers || q.Key != "app" {
+		t.Errorf("refresh's chart scope %+v, want users/app kept (D10)", q)
 	}
 }
 
-func TestSpaceOnTheScopedRowClearsIt(t *testing.T) {
+func TestEnterOnTheScopedRowClearsIt(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
-	d.key("space")
+	d.key("4")
+	d.key("enter")
 	loads := f.Calls("Load")
-	d.key("space")
+	d.key("enter")
 	if l := scopeLine(d); l != "" || f.LastLoadQuery().Scope != (aws.Scope{}) || f.Calls("Load")-loads != 1 {
-		t.Errorf("after a second space: line %q, scope %+v, %d chart calls; want none, none, 1", l, f.LastLoadQuery().Scope, f.Calls("Load")-loads)
+		t.Errorf("after a second enter: line %q, scope %+v, %d chart calls; want none, none, 1", l, f.LastLoadQuery().Scope, f.Calls("Load")-loads)
 	}
 }
 
-func TestSpaceOnAnotherRowMovesIt(t *testing.T) {
-	d, f := openSlices(t, aws.GroupUsers)
-	d.key("space")
+func TestEnterOnAnotherRowMovesIt(t *testing.T) {
+	d, f := openSlices(t, aws.GroupHosts)
+	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{
+		{ID: "web-1", Text: "web-1", Total: 2},
+		{ID: "web-2", Text: "web-2", Total: 1},
+	}}
+	d.key("3")
+	d.key("enter")
 	d.key("j")
-	d.key("space")
-	if q := f.LastLoadQuery().Scope; q.Key != "s2" {
-		t.Errorf("scope moved to %q, want s2", q.Key)
+	d.key("enter")
+	if q := f.LastLoadQuery().Scope; q.Key != "web-2" {
+		t.Errorf("scope moved to %q, want web-2", q.Key)
 	}
-	if l := scopeLine(d); !strings.Contains(l, "UPDATE stock") {
-		t.Errorf("scope line %q, want s2's statement", l)
+	if l := scopeLine(d); !strings.Contains(l, "host web-2") {
+		t.Errorf("scope line %q, want web-2", l)
 	}
 }
 
-func TestSpaceIsNotOfferedOnARowWithNoID(t *testing.T) {
+func TestEnterIsNotOfferedOnARowWithNoID(t *testing.T) {
 	d, f := openSlices(t, aws.GroupHosts)
 	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{{ID: "", Text: "", Total: 1}}}
 	d.key("3")
 	loads := f.Calls("Load")
-	d.key("space")
+	d.key("enter")
 	d.m.toggleScope() // even if reached without the key
 	d.settleAll()
-	if d.m.keys.Scope.Enabled() || f.Calls("Load") != loads || scopeLine(d) != "" {
-		t.Errorf("space on a row with no name: offered %v, %d calls; want neither (ErrInvalidScope)", d.m.keys.Scope.Enabled(), f.Calls("Load")-loads)
+	if d.m.keys.Open.Enabled() || f.Calls("Load") != loads || scopeLine(d) != "" {
+		t.Errorf("enter on a row with no name: offered %v, %d calls; want neither (ErrInvalidScope)", d.m.keys.Open.Enabled(), f.Calls("Load")-loads)
 	}
 }
 
 func TestScopeKeepsWaitWhileItsSeriesRemains(t *testing.T) {
 	d, _ := openSlices(t, aws.GroupUsers)
 	d.key("w") // CPU
-	d.key("space")
+	d.key("4")
+	d.key("enter")
 	if d.m.view.only != "CPU" {
 		t.Errorf("following %q after scoping, want CPU kept: the scoped chart has it", d.m.view.only)
 	}
@@ -90,7 +98,8 @@ func TestScopeClearsWaitWhenItsSeriesGoes(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
 	d.key("w") // CPU
 	f.LoadResult = aws.Load{Total: pts(1, 1, 1, 1), BySlice: []aws.Series{{Name: "IO:DataFileRead", Points: pts(1, 1, 1, 1)}}, Other: pts(0, 0, 0, 0)}
-	d.key("space")
+	d.key("4")
+	d.key("enter")
 	if d.m.view.only != "" {
 		t.Errorf("following %q, want all: the scoped chart has no CPU", d.m.view.only)
 	}
@@ -98,22 +107,24 @@ func TestScopeClearsWaitWhenItsSeriesGoes(t *testing.T) {
 
 func TestScopeSurvivesSliceChangesAndRefreshes(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
-	d.key("space")
+	d.key("4")
+	d.key("enter")
 	d.key("b")
-	if q := f.LastLoadQuery(); q.Scope.Key != "s1" || q.Slice != aws.GroupSQL {
-		t.Errorf("slice change's chart %+v, want SQL slice scoped to s1 (D10)", q)
+	if q := f.LastLoadQuery(); q.Scope.Key != "app" || q.Slice != aws.GroupSQL {
+		t.Errorf("slice change's chart %+v, want SQL slice scoped to app (D10)", q)
 	}
 	d.key("r")
-	if q := f.LastLoadQuery(); q.Scope.Key != "s1" || scopeLine(d) == "" {
-		t.Errorf("refresh's chart scope %+v, line %q; want s1 kept (D10)", q.Scope, scopeLine(d))
+	if q := f.LastLoadQuery(); q.Scope.Key != "app" || scopeLine(d) == "" {
+		t.Errorf("refresh's chart scope %+v, line %q; want app kept (D10)", q.Scope, scopeLine(d))
 	}
 }
 
 func TestTabChangeClearsScopeWithOneMoreChartCall(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
-	d.key("space")
+	d.key("4")
+	d.key("enter")
 	loads, tops := f.Calls("Load"), f.Calls("Top")
-	d.stepTab("right")
+	d.stepTab("left")
 	if scopeLine(d) != "" || f.LastLoadQuery().Scope != (aws.Scope{}) {
 		t.Errorf("tab change kept the scope (D10)")
 	}
@@ -121,7 +132,7 @@ func TestTabChangeClearsScopeWithOneMoreChartCall(t *testing.T) {
 		t.Errorf("tab change made %d chart and %d tab calls, want 1 and 1 (D21)", n, m)
 	}
 	loads = f.Calls("Load")
-	d.stepTab("right")
+	d.stepTab("left")
 	if n := f.Calls("Load") - loads; n != 0 {
 		t.Errorf("an unscoped tab change made %d chart calls, want none", n)
 	}
@@ -129,7 +140,8 @@ func TestTabChangeClearsScopeWithOneMoreChartCall(t *testing.T) {
 
 func TestRangeChangeClearsScope(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
-	d.key("space")
+	d.key("4")
+	d.key("enter")
 	pick(d, 30*time.Minute)
 	d.settleAll()
 	if scopeLine(d) != "" || f.LastLoadQuery().Scope != (aws.Scope{}) {
@@ -138,16 +150,21 @@ func TestRangeChangeClearsScope(t *testing.T) {
 }
 
 func TestScopedRowGoneAfterARefreshKeepsTheLine(t *testing.T) {
-	d, f := openSlices(t, aws.GroupUsers)
+	d, f := openSlices(t, aws.GroupHosts)
+	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{
+		{ID: "web-1", Text: "web-1", Total: 2},
+		{ID: "web-2", Text: "web-2", Total: 1},
+	}}
+	d.key("3")
 	d.key("j")
-	d.key("space") // s2
-	f.TopResult.Rows = f.TopResult.Rows[:1]
+	d.key("enter") // web-2
+	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: f.TopByTab[aws.GroupHosts].Rows[:1]}
 	d.key("r")
-	if l := scopeLine(d); !strings.Contains(l, "UPDATE stock") || !strings.Contains(l, "not in this range's top 25") {
-		t.Errorf("scope line %q, want s2 kept and said to be gone from the rows (D12)", l)
+	if l := scopeLine(d); !strings.Contains(l, "web-2") || !strings.Contains(l, "not in this range's top 25") {
+		t.Errorf("scope line %q, want web-2 kept and said to be gone from the rows (D12)", l)
 	}
-	if f.LastLoadQuery().Scope.Key != "s2" {
-		t.Errorf("chart scope %+v, want s2 kept (D12)", f.LastLoadQuery().Scope)
+	if f.LastLoadQuery().Scope.Key != "web-2" {
+		t.Errorf("chart scope %+v, want web-2 kept (D12)", f.LastLoadQuery().Scope)
 	}
 }
 
@@ -159,7 +176,7 @@ func TestHostsScopeBySupportID(t *testing.T) {
 	}}
 	d.key("3")
 	d.key("j")
-	d.key("space")
+	d.key("enter")
 	if q := f.LastLoadQuery().Scope; q.SupportID != "H-2" {
 		t.Errorf("scope %+v, want the second Unknown's id H-2 (F7)", q)
 	}
@@ -174,9 +191,9 @@ func TestHostsScopeBySupportID(t *testing.T) {
 		t.Errorf("the scoped row isn't marked once the cursor leaves it")
 	}
 	d.key("k")
-	d.key("space") // the other Unknown: moves, not clears
+	d.key("enter") // the other Unknown: moves, not clears
 	if q := f.LastLoadQuery().Scope; q.SupportID != "H-1" {
-		t.Errorf("space on the other Unknown gave scope %+v, want H-1: a shared name isn't the same row", q)
+		t.Errorf("enter on the other Unknown gave scope %+v, want H-1: a shared name isn't the same row", q)
 	}
 }
 
@@ -184,7 +201,7 @@ func TestScopeLineSanitisesTheName(t *testing.T) {
 	d, f := openSlices(t, aws.GroupHosts)
 	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{{ID: "evil\x1b]52;c;aGk=\x07", Text: "evil\x1b]52;c;aGk=\x07", Total: 1}}}
 	d.key("3")
-	d.key("space")
+	d.key("enter")
 	if v := d.view(); strings.Contains(v, "\x1b]52") || !strings.Contains(scopeLine(d), `evil\x1b]52`) {
 		t.Errorf("a host's escape reached the screen, or the line doesn't show it escaped (F8)")
 	}
@@ -192,9 +209,10 @@ func TestScopeLineSanitisesTheName(t *testing.T) {
 
 func TestEscClearsCursorThenFilterThenScopeThenLeaves(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
-	d.key("space")
+	d.key("4")
+	d.key("enter")
 	d.key("/")
-	d.key("S")
+	d.key("a")
 	d.key("enter")
 	d.key("c")
 	labels := []string{}
@@ -228,17 +246,26 @@ func TestEscClearsCursorThenFilterThenScopeThenLeaves(t *testing.T) {
 func TestKeyBarAt224FitsEveryKeyWhileScoped(t *testing.T) {
 	d, _ := openSlices(t, aws.GroupUsers)
 	d.resize(224, 40)
-	d.key("space")
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc unscope") || !strings.Contains(bar, "space scope") || !strings.Contains(bar, "+/- expand") || !strings.Contains(bar, "? help") {
+	d.key("4")
+	d.key("enter")
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc unscope") || !strings.Contains(bar, "enter unscope") || !strings.Contains(bar, "b/B slice") || !strings.Contains(bar, "? help") {
 		t.Errorf("scoped key bar %q, want every key", bar)
 	}
 }
 
-func TestHelpListsSpace(t *testing.T) {
-	d, _ := openSlices(t, aws.GroupUsers)
+// space no longer scopes: enter does, on a row of any tab but Top
+// SQL's, whose enter opens the statement with its own chart.
+func TestSpaceDoesNothing(t *testing.T) {
+	d, f := openSlices(t, aws.GroupUsers)
+	d.key("4")
+	loads := f.Calls("Load")
+	d.key("space")
+	if d.m.view.scope != nil || f.Calls("Load") != loads {
+		t.Errorf("space scoped the chart")
+	}
 	d.key("?")
-	if !strings.Contains(plain(d.view()), "space") {
-		t.Errorf("? help lacks space")
+	if strings.Contains(plain(d.view()), "space") {
+		t.Errorf("? help still lists space")
 	}
 }
 
@@ -311,11 +338,11 @@ func TestAnotherInstanceClearsScopeWaitFilterCursors(t *testing.T) {
 	f := twoViews([]aws.Group{aws.GroupUsers}, aws.GroupUsers)
 	d := open(t, f)
 	d.resize(140, 40)
-	d.key("j")
-	d.key("space")
+	d.key("4")
+	d.key("enter")
 	d.key("w")
 	d.key("/")
-	d.key("S")
+	d.key("a")
 	d.key("enter")
 	d.key("c")
 	openSecond(d)
@@ -394,37 +421,38 @@ func TestSpaceWorksWhenTheRowsAnswerAfterTheChart(t *testing.T) {
 	d, f := openSlices(t, aws.GroupHosts)
 	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{{ID: "", Total: 2}, {ID: "10.0.0.9", Text: "10.0.0.9", Total: 1}}}
 	d.key("3")
-	if d.m.keys.Scope.Enabled() {
-		t.Fatalf("space offered on a row with no name")
+	if d.m.keys.Open.Enabled() {
+		t.Fatalf("enter offered on a row with no name")
 	}
 	d.key("j") // a named row
-	if !d.m.keys.Scope.Enabled() {
-		t.Errorf("space not offered on a named row after j")
+	if !d.m.keys.Open.Enabled() {
+		t.Errorf("enter not offered on a named row after j")
 	}
-	d.key("space")
+	d.key("enter")
 	if f.LastLoadQuery().Scope.Key != "10.0.0.9" {
-		t.Errorf("space on 10.0.0.9 scoped %+v", f.LastLoadQuery().Scope)
+		t.Errorf("enter on 10.0.0.9 scoped %+v", f.LastLoadQuery().Scope)
 	}
 }
 
 func TestSpaceOfferedOnceTheRowsArrive(t *testing.T) {
 	d, f := openSlices(t, aws.GroupHosts)
 	f.TopByTab[aws.GroupHosts] = aws.Top{}
-	d.key("3") // no rows: space is off
+	d.key("3") // no rows: enter is off
 	f.TopByTab[aws.GroupHosts] = hostsTop()
 	d.key("r")
-	if !d.m.keys.Scope.Enabled() {
-		t.Errorf("space not offered once the rows arrived")
+	if !d.m.keys.Open.Enabled() {
+		t.Errorf("enter not offered once the rows arrived")
 	}
 }
 
 func TestScopedRefusalDoesNotRemoveTheSlice(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
+	d.key("4")
 	f.Block = make(chan struct{})
 	d.send(press("b")) // by SQL, probing
 	waitFor(t, func() bool { return f.Calls("Load") == 2 })
 	f.LoadErrs = map[aws.Group]error{aws.GroupSQL: rejected} // the scope's refusal, say
-	d.send(press("space"))
+	d.send(press("enter"))
 	waitFor(t, func() bool { return f.Cancelled() >= 1 })
 	close(f.Block)
 	d.settleAll()
@@ -435,7 +463,7 @@ func TestScopedRefusalDoesNotRemoveTheSlice(t *testing.T) {
 	f.LoadErrs = nil
 	d.key("r")
 	f.LoadErrs = map[aws.Group]error{aws.GroupUsers: rejected}
-	d.key("space") // scoped again
+	d.key("enter") // scoped again
 	d.key("b")     // by user, while scoped
 	if d.m.view.slice != aws.GroupUsers || len(d.m.slices()) != 3 {
 		t.Errorf("slice %v, offered %v; want users kept: the slice changed while scoped", d.m.view.slice, d.m.slices())
@@ -512,8 +540,9 @@ func TestScopeChangeAsksNoVCPUCount(t *testing.T) {
 	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
 	d := open(t, f)
 	d.resize(140, 40)
+	d.key("4")
 	lookups := f.Calls("ForClass")
-	d.key("space")
+	d.key("enter")
 	if f.LastLoadQuery().WithVCPUs || f.Calls("ForClass") != lookups {
 		t.Errorf("a scope change asked for the vCPU count again (D4)")
 	}
@@ -527,14 +556,15 @@ func TestScopeBeforeTheFirstChartKeepsAskingTheVCPUCount(t *testing.T) {
 	d := open(t, f)
 	d.resize(140, 40)
 	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
+	d.key("4")
 	f.Block = make(chan struct{})
 	d.send(press("r"))
 	waitFor(t, func() bool { return f.Calls("Load") == 2 })
-	d.send(press("space")) // cancels the call that asked
+	d.send(press("enter")) // cancels the call that asked
 	close(f.Block)
 	d.settleAll()
 	if d.m.view.vcpus != 2 {
-		t.Errorf("vCPUs %d after space before the chart answered, want 2", d.m.view.vcpus)
+		t.Errorf("vCPUs %d after enter before the chart answered, want 2", d.m.view.vcpus)
 	}
 }
 
@@ -575,38 +605,29 @@ func TestAnotherInstanceWithoutTheSliceOpensByWaits(t *testing.T) {
 	}
 }
 
-func TestNarrowKeyBarDropsSpaceFirst(t *testing.T) {
-	d, _ := openSlices(t, aws.GroupUsers)
-	for w := 194; w > 150; w-- {
-		d.resize(w, 40)
-		bar := plain(lastLine(d.view()))
-		if strings.Contains(bar, "space scope") {
-			continue
-		}
-		if !strings.Contains(bar, "b/B slice") {
-			t.Errorf("at %d columns the bar %q lost b/B with space, or before it", w, bar)
-		}
-		return
-	}
-	t.Errorf("space scope never dropped")
-}
-
 func TestScopeLineFitsTheWidth(t *testing.T) {
 	d, f := openSlices(t, aws.GroupHosts)
 	long := strings.Repeat("h", 300)
 	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{{ID: long, Text: long, Total: 1}}}
 	d.resize(100, 30)
 	d.key("3")
-	d.key("space")
+	d.key("enter")
 	if l := scopeLine(d); !strings.Contains(l, "h…") || len([]rune(l)) > 100 {
 		t.Errorf("scope line %d cells at 100 columns, want it cut with …", len([]rune(l)))
 	}
 }
 
-func TestClickOnTheScopedRowSelectsThenOpensIt(t *testing.T) {
-	d, _ := openSlices(t, aws.GroupUsers)
+// A click on a row selects it, and a second click on it is enter: on
+// the scoped row, it clears the scope.
+func TestClickOnTheScopedRowSelectsThenClearsIt(t *testing.T) {
+	d, f := openSlices(t, aws.GroupHosts)
+	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{
+		{ID: "web-1", Text: "web-1", Total: 2},
+		{ID: "web-2", Text: "web-2", Total: 1},
+	}}
+	d.key("3")
 	d.key("j")
-	d.key("space") // s2, marked ◆
+	d.key("enter") // web-2, marked ◆
 	d.key("k")
 	y := lineOf(d.view(), "◆ ") // the row, not the scope line naming it
 	d.send(click(y))
@@ -615,8 +636,8 @@ func TestClickOnTheScopedRowSelectsThenOpensIt(t *testing.T) {
 	}
 	d.send(click(y))
 	d.settleAll()
-	if d.m.screen != screenSQL {
-		t.Errorf("a click on the selected scoped row didn't open it")
+	if d.m.view.scope != nil || f.LastLoadQuery().Scope != (aws.Scope{}) {
+		t.Errorf("a click on the selected scoped row didn't clear the scope")
 	}
 }
 
@@ -683,5 +704,17 @@ func TestKeptTabRefusedAfterTheChartAnsweredIsRemoved(t *testing.T) {
 	d.settleAll()
 	if slices.Contains(d.m.offered(), aws.GroupHosts) {
 		t.Errorf("offered %v, want hosts removed: db-2's own chart answered (D17)", d.m.offered())
+	}
+}
+
+// enter's scope drops from a narrow bar where space's did, second, so
+// at 80 columns a scoped tab keeps c, w's place and s as before.
+func TestNarrowBarDropsEnterScopeFirst(t *testing.T) {
+	d, _ := openSlices(t, aws.GroupUsers)
+	d.resize(80, 40)
+	d.key("4")
+	d.key("enter")
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "enter unscope") || !strings.Contains(bar, "c cursor") || !strings.Contains(bar, "s/S sort") {
+		t.Errorf("80-column scoped bar %q, want c and s kept, enter dropped", bar)
 	}
 }

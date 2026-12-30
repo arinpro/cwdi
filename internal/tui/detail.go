@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -79,6 +80,22 @@ type detailState struct {
 	// scroll is the first line shown, and room how many the last frame
 	// had space for, which the scroll keys page by.
 	scroll, room int
+	// chart is the instance's chart as enter on a digest left it, while
+	// the detail shows the chart scoped to that digest; nil for a
+	// statement's detail, which has no chart (D9, D12, amended).
+	chart *savedChart
+}
+
+// savedChart is what the detail's chart changes of the instance's: esc
+// puts it back, so the instance is as it was left, with no call. The
+// instance had no scope: Top SQL's rows set none, and a tab change
+// clears another tab's (D10).
+type savedChart struct {
+	load     panel[aws.Load]
+	only     string
+	cursorOn bool
+	cursorAt time.Time
+	cursor   int
 }
 
 // Results of the detail's calls, delivered inside fetchDoneMsg.
@@ -101,10 +118,52 @@ type (
 
 // openDetail shows row's statement: from memory when this session has it,
 // otherwise with at most an ExampleSQL and a SQLText call (AC9, AC12).
+// Over it, the load chart is scoped to the digest: one more call
+// (D9, amended).
 func (m *Model) openDetail(row aws.Row) tea.Cmd {
 	m.newDetail(row)
+	v := &m.view
+	m.detail.chart = &savedChart{
+		load: v.load,
+		only: v.only, cursorOn: v.cursorOn, cursorAt: v.cursorAt, cursor: v.cursor,
+	}
+	v.only, v.cursorOn = "", false
 	m.setScreen(screenSQL)
-	return m.loadDetail()
+	return tea.Batch(m.loadDetail(), m.setScope(&scoped{tab: aws.GroupSQL, row: row}))
+}
+
+// leaveDetail goes back to the instance, cancelling the detail's calls
+// and any copy (AC17), with the instance's chart as it was left. A
+// chart call the detail's cancelled is asked again.
+func (m *Model) leaveDetail() tea.Cmd {
+	d := &m.detail
+	m.finish(d.id)
+	m.finish(d.copyID)
+	d.id, d.copyID = noFetch, noFetch
+	m.setScreen(screenInstance)
+	s := d.chart
+	if s == nil {
+		return nil
+	}
+	d.chart = nil
+	v := &m.view
+	m.finish(v.load.id) // the detail's chart, if still asked
+	// The vCPU question isn't the chart's alone: the detail's call
+	// carried it on, so it stays as that call left it (D4).
+	v.scope, v.load = nil, s.load
+	v.only, v.cursorOn, v.cursorAt, v.cursor = s.only, s.cursorOn, s.cursorAt, s.cursor
+	var cmd tea.Cmd
+	if s.load.id != noFetch {
+		cmd = m.restartChart()
+	}
+	m.syncKeys()
+	return cmd
+}
+
+// chartFailed says the load chart's last call failed: r asks again. A
+// retry starts the chart afresh (restartChart), so none is in flight.
+func (m *Model) chartFailed() bool {
+	return m.view.load.err != nil
 }
 
 // newDetail sets the detail up for row, a digest, starting no call.
@@ -354,14 +413,14 @@ func (m *Model) detailKey(msg tea.KeyPressMsg) tea.Cmd {
 	page := max(1, d.room)
 	switch {
 	case key.Matches(msg, m.keys.Return):
-		// Back to the view, cancelling the detail's call and any copy
-		// (AC17); the view kept its data and cursor.
-		m.finish(d.id)
-		m.finish(d.copyID)
-		d.id, d.copyID = noFetch, noFetch
-		m.setScreen(screenInstance)
+		return m.leaveDetail()
 	case key.Matches(msg, m.keys.Refresh):
-		return m.loadDetail()
+		cmd := m.loadDetail()
+		if d.chart != nil && m.chartFailed() {
+			cmd = tea.Batch(cmd, m.restartChart())
+		}
+		return cmd
+	case d.chart != nil && m.chartKey(msg):
 	case key.Matches(msg, m.keys.Up):
 		d.scrollBy(-1)
 	case key.Matches(msg, m.keys.Down):

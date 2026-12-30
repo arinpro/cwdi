@@ -86,7 +86,7 @@ func (m *Model) scopeText() string {
 	return text
 }
 
-// scopable says whether space can scope the chart to l: a row with a
+// scopable says whether enter can scope the chart to l: a row with a
 // name (AWS refuses an empty filter, aws.ErrInvalidScope), not a
 // digest's statement or a note (spec D12).
 func scopable(l tabLine) bool { return !l.child && l.note == "" && l.row.ID != "" }
