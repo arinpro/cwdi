@@ -294,7 +294,9 @@ func (s styles) widgetAxis(w widgetSpec, width, gutter, n int, mode chartMode, l
 }
 
 // widgetLegend names the series drawn in their colours, narrowed to fit
-// as the load chart's legend is; in blocks, the first with 1 of N.
+// as the load chart's legend is, except that when not even the first
+// name fits beside the count it is cut with … rather than dropped (T4);
+// in blocks, the first with 1 of N.
 func (s styles) widgetLegend(w widgetSpec, width int, mode chartMode) string {
 	labels := make([]string, len(w.Series))
 	for k, se := range w.Series {
