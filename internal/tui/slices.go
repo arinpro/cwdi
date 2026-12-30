@@ -32,7 +32,13 @@ type labelSet struct {
 // names repeat, as two digests' first words can; a repeated label takes
 // " (2)", " (3)", … in the order the keys come, the chart's first.
 func labelsOf(v *viewState) labelSet {
-	sql := v.slice == aws.GroupSQL
+	return labelsFor(&v.chartState, v.top.data, v.open)
+}
+
+// labelsFor is labelsOf for chart c, with the rows top and the expanded
+// digest open, either empty for a chart that has no rows.
+func labelsFor(c *chartState, top aws.Top, open *expansion) labelSet {
+	sql := c.slice == aws.GroupSQL
 	byKey := map[string]string{}
 	taken := map[string]int{"other": 1}
 	var set labelSet
@@ -55,10 +61,10 @@ func labelsOf(v *viewState) labelSet {
 		set.order = append(set.order, l)
 		return l
 	}
-	for _, s := range v.load.data.BySlice {
+	for _, s := range c.load.data.BySlice {
 		set.series = append(set.series, label(s.Key, s.Name))
 	}
-	t := v.top.data
+	t := top
 	for k, name := range t.Partitions {
 		key := ""
 		if k < len(t.PartitionKeys) {
@@ -66,10 +72,10 @@ func labelsOf(v *viewState) labelSet {
 		}
 		set.parts = append(set.parts, label(key, name))
 	}
-	if v.open != nil {
+	if open != nil {
 		// The statements' splits take the rows' labels, by key, so their
 		// bars match the chart's colours.
-		t := v.open.stmts.data
+		t := open.stmts.data
 		for k, name := range t.Partitions {
 			key := ""
 			if k < len(t.PartitionKeys) {

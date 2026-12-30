@@ -174,7 +174,7 @@ func New(c Config) *Model {
 		list:    listState{id: noListing},
 		rng:     c.Range,
 		utc:     c.UTC,
-		view: viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch,
+		view: viewState{describeID: noFetch, chartState: chartState{load: panel[aws.Load]{id: noFetch}, slice: aws.GroupWaits}, top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, dimsID: noFetch, vcpuID: noFetch,
 			cw: panel[aws.Metrics]{id: noFetch}, pi: panel[piResult]{id: noFetch}, ev: panel[aws.Events]{id: noFetch}},
 		detail: detailState{id: noFetch, copyID: noFetch},
 		roles:  rolesState{id: noFetch},

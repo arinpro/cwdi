@@ -610,7 +610,7 @@ func spread(start, end time.Time, n int) []aws.Point {
 func checkTicksByTime(t *testing.T, d *driver) {
 	t.Helper()
 	g := d.m.chartGeometry()
-	ticks, labels := d.m.xAxis(g)
+	ticks, labels := d.m.xAxis(&d.m.view.chartState, g)
 	tr, lr := []rune(ticks), []rune(labels)
 	var at []int
 	for x, r := range tr {
