@@ -220,7 +220,7 @@ on all of them):
   widget `↑↓` choose its series (in blocks, scroll its bands); *(amended
   2026-12-30, after trying it)* `↑` from its legend's first line, or with none
   chosen (in blocks, with its bands at the top), moves focus to the
-  sub-tab row, as from the grid's top row, the widget staying open until
+  sub-tab row, as from the grid's top row, clearing the chosen series, the widget staying open until
   a tab is opened or `esc` closes it. While a tab row has focus:
   - `←→`/`h l` open the row's previous or next tab, stopping at its
     ends, even while the chart's cursor shows: focus decides what they

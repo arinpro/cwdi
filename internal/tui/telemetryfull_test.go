@@ -336,7 +336,8 @@ func TestFullArrowsSelectASeries(t *testing.T) {
 }
 
 // As from the grid's top row, ↑ from a full-size widget's first series,
-// or with none chosen, moves focus to the tab row; ↓ comes back (T29).
+// or with none chosen, moves focus to the tab row, clearing the choice;
+// ↓ comes back (T29).
 func TestFullUpFromTheFirstSeriesFocusesTheTabRow(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter") // CPU Utilization
@@ -355,8 +356,8 @@ func TestFullUpFromTheFirstSeriesFocusesTheTabRow(t *testing.T) {
 		t.Fatalf("down twice, up: selection %d, focus %v; want the first series, focus kept", got, d.m.focus())
 	}
 	d.key("up")
-	if v := d.m.view; d.m.focus() != focusSub || v.fullSel != 0 || !v.full {
-		t.Errorf("up from the first series: focus %v, selection %d, full %v; want the tab row, the choice and chart kept", d.m.focus(), v.fullSel, v.full)
+	if v := d.m.view; d.m.focus() != focusSub || v.fullSel != -1 || !v.full {
+		t.Errorf("up from the first series: focus %v, selection %d, full %v; want the tab row, the choice cleared as the console's hover ends, the chart kept", d.m.focus(), v.fullSel, v.full)
 	}
 	d.key("right") // Events, from the tab row
 	if v := d.m.view; v.full || !v.onEvents {

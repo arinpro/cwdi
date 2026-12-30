@@ -110,6 +110,9 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	k := &m.keys
 	if m.focus() == focusRows {
 		if key.Matches(msg, k.Up) && m.atFirst() && m.tabRowsLive() {
+			// A full-size widget's chosen series is a hover, as the
+			// console's: it ends as focus leaves the legend (T6).
+			m.view.fullSel = -1
 			if m.hasSub() {
 				m.setFocus(focusSub)
 			} else {
