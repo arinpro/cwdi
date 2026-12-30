@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
 )
@@ -790,40 +792,80 @@ func TestClickALoadLegendNameKeepsTheCursorOnARow(t *testing.T) {
 	}
 }
 
-func TestLoadItemIndexReadsEventNames(t *testing.T) {
-	labels := []string{"Timeout:PgSleep", "CPU", "IO:WalSync", "Lock:transactionid", "LWLock:LockManager", "other"}
-	for item, want := range map[string]int{
-		"WalSync": 2, "WalSync 0.50": 2, "PgSleep": 0, "CPU 1.00": 1, "other": 5, "Wal…": 2, "Lo…": 4, "Lock": -1,
-	} {
-		if got := loadItemIndex(item, labels, true); got != want {
-			t.Errorf("events: loadItemIndex(%q) = %d, want %d", item, got, want)
+// Each span sits where its name is drawn, measured as drawn: event
+// names, two waits that share an event (kept whole), a wide name and a
+// readout's time and total, none of which a guess from the text gets
+// right.
+func TestLegendSpansSitOnTheirNames(t *testing.T) {
+	s := newStyles(newTheme(true))
+	labels := []string{"Lock:tuple", "LWLock:tuple", "IO:WalSync", "数据库", "other"}
+	colours := s.coloursFor(labels[:4])
+	check := func(name, line string, spans []legendSpan) {
+		t.Helper()
+		plainLine := plain(line)
+		if len(spans) != len(labels) {
+			t.Fatalf("%s: %d spans for %q, want %d", name, len(spans), plainLine, len(labels))
+		}
+		for _, sp := range spans {
+			// The cells from..to hold the mark, then the name as drawn:
+			// whole, or the part after its last ":".
+			cells := []rune{}
+			for _, r := range plainLine {
+				cells = append(cells, r)
+				if lipgloss.Width(string(r)) == 2 {
+					cells = append(cells, 0) // a wide rune's second cell
+				}
+			}
+			got := strings.ReplaceAll(string(cells[sp.from:min(sp.to, len(cells))]), "\x00", "")
+			short := sp.label[strings.LastIndex(sp.label, ":")+1:]
+			if !strings.HasPrefix(got, "■ "+sp.label) && !strings.HasPrefix(got, "■ "+short) {
+				t.Errorf("%s: span %d–%d for %q holds %q in %q", name, sp.from, sp.to, sp.label, got, plainLine)
+			}
 		}
 	}
-	for item, want := range map[string]int{"IO:WalSync": 2, "Lock…": 3, "WalSync": -1} {
-		if got := loadItemIndex(item, labels, false); got != want {
-			t.Errorf("full: loadItemIndex(%q) = %d, want %d", item, got, want)
-		}
+	line, spans := s.legend(labels, colours, 60, "", true) // too narrow for the full names
+	if !strings.Contains(plain(line), "■ WalSync") || !strings.Contains(plain(line), "■ Lock:tuple") {
+		t.Fatalf("legend %q, want event names with the twins kept whole", plain(line))
+	}
+	check("legend", line, spans)
+	r := reading{values: []float64{0.4, 0.3, 0.2, 0.1, 0.05}, total: 1.05}
+	line, spans = s.readout("21:45", labels, r, colours, 200, true, true)
+	check("readout", line, spans)
+}
+
+// With one wait shown alone and the cursor on, the readout names it
+// alone; a click on it shows them all again.
+func TestClickTheReadoutOfAWaitAloneShowsAll(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("c")
+	x, y := loadLegendAt(t, d, "CPU")
+	d.send(clickAt(x+2, y))
+	if d.m.view.only != "CPU" {
+		t.Fatalf("click on CPU in the readout: alone %q, want CPU", d.m.view.only)
+	}
+	x, y = loadLegendAt(t, d, "CPU")
+	d.send(clickAt(x+2, y))
+	if d.m.view.only != "" {
+		t.Errorf("click on CPU alone in the readout: alone %q, want all again", d.m.view.only)
 	}
 }
 
-func TestDrawnAsEvents(t *testing.T) {
-	for line, want := range map[string]bool{
-		"│ ■ CPU  ■ IO:DataFileRead  +2 │":                  false,
-		"│ ■ CPU  ■ DataFileRead  ■ Lo…  +2 │":              true,
-		"│ 21:45  ■ CPU 0.10  ■ WalSync 0.02  total 0.12 │": true,
-		"│ 21:45  ■ CPU 0.10  ■ IO:WalSync 0.02 │":          false,
-	} {
-		if got := drawnAsEvents(line); got != want {
-			t.Errorf("drawnAsEvents(%q) = %v, want %v", line, got, want)
-		}
+// A legend line naming no series, as a slice with no data's, takes no
+// click: the last frame's names are gone with their line.
+func TestClickOnALegendWithoutNamesDoesNothing(t *testing.T) {
+	d, f := openSlices(t, aws.GroupUsers)
+	f.LoadBySlice[aws.GroupUsers] = aws.Load{Total: pts(1, 1, 1, 1), Other: pts(1, 1, 1, 1)}
+	_, y := loadLegendAt(t, d, "CPU") // waits' legend, drawn first
+	d.key("b")
+	d.key("b") // users: "■ no user data"
+	x, y2 := loadLegendAt(t, d, "no user data")
+	if y2 != y {
+		t.Fatalf("the legend moved from line %d to %d", y, y2)
 	}
-}
-
-// A label that is whole wins over a longer one it starts, as a digest's
-// repeated name's twin " (2)" does.
-func TestItemIndexPrefersTheWholeLabel(t *testing.T) {
-	labels := []string{"SELECT a…", "SELECT a… (2)"}
-	if k := itemIndex("SELECT a…", labels); k != 0 {
-		t.Errorf("itemIndex of a whole label = %d, want 0", k)
+	for at := x; at < x+8; at++ {
+		d.send(clickAt(at, y))
+	}
+	if d.m.view.only != "" {
+		t.Errorf("click on \"no user data\": alone %q, want nothing", d.m.view.only)
 	}
 }

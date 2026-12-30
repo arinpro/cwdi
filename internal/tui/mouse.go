@@ -224,12 +224,28 @@ func (m *Model) legendClick(lines []string, x, y int) bool {
 			break
 		}
 	}
-	if axis < 0 { // blocks draws its axis under its bands
+	line := []rune(lines[y])
+	if axis < 0 || x >= len(line) { // blocks draws its axis under its bands
 		return false
 	}
-	item, ok := legendItem(lines[y], x)
-	if !ok {
+	starts := func(i int) bool {
+		return i+1 < len(line) && (line[i] == '■' || line[i] == '□') && line[i+1] == ' ' &&
+			(i == 2 || i >= 2 && string(line[i-2:i]) == "  ")
+	}
+	from := x
+	for from >= 0 && !starts(from) {
+		from--
+	}
+	if from < 0 {
 		return false
+	}
+	to := from + 1
+	for to < len(line) && !starts(to) && !strings.HasPrefix(string(line[to:]), "  +") {
+		to++
+	}
+	item := strings.TrimRight(string(line[from+2:to]), " │┃")
+	if x >= from+2+len([]rune(item)) {
+		return false // the gap after it
 	}
 	switch pick := itemSeries(item, specs[v.widget].Series); {
 	case pick < 0:
@@ -242,133 +258,20 @@ func (m *Model) legendClick(lines []string, x, y int) bool {
 	return true
 }
 
-// legendItem is the text of the legend item drawn at x on line, after
-// its mark: an item runs from its mark (■ or □, after the border's
-// padding or two spaces) to the next item's, or a "+N". It reports false
-// for a click before the first, in the gap after one, or past the line.
-func legendItem(line string, x int) (string, bool) {
-	l := []rune(line)
-	if x < 0 || x >= len(l) {
-		return "", false
-	}
-	starts := func(i int) bool {
-		return i+1 < len(l) && (l[i] == '■' || l[i] == '□') && l[i+1] == ' ' &&
-			(i == 2 || i >= 2 && string(l[i-2:i]) == "  ")
-	}
-	from := x
-	for from >= 0 && !starts(from) {
-		from--
-	}
-	if from < 0 {
-		return "", false
-	}
-	to := from + 1
-	// A load readout ends with its total, which names no series.
-	for to < len(l) && !starts(to) && !strings.HasPrefix(string(l[to:]), "  +") && !strings.HasPrefix(string(l[to:]), "  total ") {
-		to++
-	}
-	item := strings.TrimRight(string(l[from+2:to]), " │┃")
-	return item, x < from+2+len([]rune(item)) // not the gap after it
-}
-
-// itemSeries is the series a legend item names, by itemIndex over their
-// labels as the legend draws them.
+// itemSeries is the series a legend item names, after its mark: the one
+// whose label it is, or starts with before a space and its value, or
+// which starts with it when it's cut with …; the longest label, so "Read
+// IOPS 3" is Read IOPS's, not Read's. -1 for none.
 func itemSeries(item string, series []widgetSeries) int {
-	labels := make([]string, len(series))
-	for k, se := range series {
-		labels[k] = sanitize.String(se.Label)
-	}
-	return itemIndex(item, labels)
-}
-
-// itemIndex is the label a legend item names, after its mark: the one it
-// is, or starts with before a space and its value, or which starts with
-// it when it's cut with …; the longest, so "Read IOPS 3" is Read IOPS's,
-// not Read's. -1 for none.
-func itemIndex(item string, labels []string) int {
-	if k := slices.Index(labels, item); k >= 0 {
-		return k // whole: never a longer label it starts
-	}
 	pick, best := -1, -1
 	cut, cutOff := strings.CutSuffix(item, "…")
-	for k, label := range labels {
+	for k, se := range series {
+		label := sanitize.String(se.Label)
 		if (item == label || strings.HasPrefix(item, label+" ") || cutOff && strings.HasPrefix(label, cut)) && len(label) > best {
 			pick, best = k, len(label)
 		}
 	}
 	return pick
-}
-
-// loadItemIndex is the series a load legend item names, among the
-// labels in the form the legend drew them: full, or for waits by their
-// event (eventNames) when full names don't fit. A cut name matches
-// only within that form, so "Lo…" is LockManager's, not
-// Lock:transactionid's. -1 for none.
-func loadItemIndex(item string, labels []string, events bool) int {
-	if events {
-		return itemIndex(item, eventNames(labels))
-	}
-	return itemIndex(item, labels)
-}
-
-// drawnAsEvents says whether a load legend line names waits by their
-// event: no item names a wait type before a colon, as a full name does.
-func drawnAsEvents(line string) bool {
-	for _, part := range strings.Split(line, "■ ")[1:] {
-		name, _, _ := strings.Cut(part, " ")
-		if strings.Contains(name, ":") {
-			return false
-		}
-	}
-	return true
-}
-
-// loadLegendClick shows alone the series whose name is clicked in the
-// load chart's legend, under its time axis, or all again when it's shown
-// alone already, as w steps to it (D3) and the console's legend toggles.
-// The legend may name waits by their event (eventNames); with the cursor
-// shown it is the readout, each name with its value. It reports whether
-// the click was on a name.
-func (m *Model) loadLegendClick(x, y int) bool {
-	v := &m.view
-	if !m.keys.Wait.Enabled() { // as w: only where it's offered
-		return false
-	}
-	lines := strings.Split(ansi.Strip(m.render()), "\n")
-	// The chart's tick line, then its times, then the legend.
-	axis := -1
-	for i, l := range lines {
-		if strings.Contains(l, "Database load") {
-			for j := i + 1; j < len(lines) && !strings.HasPrefix(lines[j], "╰"); j++ {
-				if strings.Contains(lines[j], "┬") {
-					axis = j
-					break
-				}
-			}
-			break
-		}
-	}
-	if axis < 0 || y != axis+2 {
-		return false
-	}
-	item, ok := legendItem(lines[y], x)
-	if !ok {
-		return false
-	}
-	_, labels := seriesOf(v)
-	k := loadItemIndex(item, labels, v.slice == aws.GroupWaits && drawnAsEvents(lines[y]))
-	if k < 0 {
-		return false
-	}
-	// The rows change, as w's: the cursor stays on its statement if listed.
-	id := m.cursorRow()
-	if v.only == labels[k] {
-		v.only = ""
-	} else {
-		v.only = labels[k]
-	}
-	m.keepCursorOn(id)
-	return true
 }
 
 // tabClick opens the tab drawn at x, y in either tab row, as tab to it
@@ -430,4 +333,46 @@ func (m *Model) tabClick(x, y int) (tea.Cmd, bool) {
 	}
 	m.setFocus(focusRows)
 	return cmd, true
+}
+
+// loadLegendClick shows alone the series whose name is clicked in the
+// load chart's legend, or in the cursor's readout there, or all again
+// when it's shown alone already: as w steps to it (D3), and as the
+// console's legend toggles. It reports whether the click was on a name.
+// The legend is the line two under the chart's tick line, and the names
+// are where the frame drew them (legendAt).
+func (m *Model) loadLegendClick(x, y int) bool {
+	v := &m.view
+	if !m.keys.Wait.Enabled() { // as w: only where it's offered
+		return false
+	}
+	lines := strings.Split(ansi.Strip(m.render()), "\n") // and legendAt with it
+	axis := -1
+	for i, l := range lines {
+		if strings.Contains(l, "Database load") {
+			for j := i + 1; j < len(lines) && axis < 0; j++ {
+				if strings.Contains(lines[j], "┬") {
+					axis = j
+				}
+			}
+			break
+		}
+	}
+	if axis < 0 || y != axis+2 {
+		return false
+	}
+	col := x - 2 // the box's border and padding
+	k := slices.IndexFunc(v.legendAt, func(s legendSpan) bool { return col >= s.from && col < s.to })
+	if k < 0 {
+		return false
+	}
+	// The rows change, as w's: the cursor stays on its statement if listed.
+	id := m.cursorRow()
+	if label := v.legendAt[k].label; v.only == label {
+		v.only = ""
+	} else {
+		v.only = label
+	}
+	m.keepCursorOn(id)
+	return true
 }

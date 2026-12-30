@@ -570,6 +570,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 	if status != "" {
 		out = append(out, status)
 	}
+	v.legendAt = nil // until a legend with names is drawn
 	if !p.have {
 		return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
 	}
@@ -611,12 +612,14 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		out = append(out, noLoadText) // F5: gaps, not a flat zero line (FB5)
 	case cursor >= 0:
 		when := g.read(cursor).at.In(m.location()).Format(g.readoutLayout(m.location()))
-		out = append(out, m.st.readout(when, labels, g.read(cursor), colours, w, v.only == "", v.slice == aws.GroupWaits))
+		line, spans := m.st.readout(when, labels, g.read(cursor), colours, w, v.only == "", v.slice == aws.GroupWaits)
+		out, v.legendAt = append(out, line), spans
 	case len(p.data.BySlice) == 0 && v.slice != aws.GroupWaits:
 		// The slice names no series: only other, which is all of it (F1).
 		out = append(out, m.st.other.Render("■")+" no "+by+" data")
 	default:
-		out = append(out, m.st.legend(g.all, colours, w, v.only, v.slice == aws.GroupWaits))
+		line, spans := m.st.legend(g.all, colours, w, v.only, v.slice == aws.GroupWaits)
+		out, v.legendAt = append(out, line), spans
 	}
 	return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
 }
@@ -1049,27 +1052,56 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 // unless two would share one; when even those don't fit, the lightest
 // waits go, "other" stays, and +N counts what went. labels are the
 // waits, heaviest first, then "other"; colours are keyed by full name.
-func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string, events bool) string {
+func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string, events bool) (string, []legendSpan) {
+	var spans []legendSpan
 	draw := func(names []string, keep []int, dropped int) string {
-		items := make([]string, 0, len(keep)+1)
+		var items itemLine
 		for _, k := range keep {
 			if only != "" && labels[k] != only {
 				// One wait shown alone: the others recede (B19).
-				items = append(items, s.edge.Render("■ "+names[k]))
+				items.add(s.edge.Render("■ "+names[k]), labels[k])
 				continue
 			}
-			items = append(items, colours[labels[k]].Render("■")+" "+names[k])
+			items.add(colours[labels[k]].Render("■")+" "+names[k], labels[k])
 		}
 		if dropped > 0 {
-			items = append(items, s.dim.Render(fmt.Sprintf("+%d", dropped)))
+			items.add(s.dim.Render(fmt.Sprintf("+%d", dropped)), "")
 		}
-		return strings.Join(items, "  ")
+		spans = items.spans
+		return strings.Join(items.items, "  ")
 	}
 	all := make([]int, len(labels))
 	for k := range all {
 		all[k] = k
 	}
-	return narrow(labels, all, only, draw, width, events)
+	return narrow(labels, all, only, draw, width, events), spans
+}
+
+// legendSpan is where a legend or readout line drew a series' name, its
+// mark included: columns from, up to to, from the line's start.
+type legendSpan struct {
+	from, to int
+	label    string
+}
+
+// itemLine gathers a legend line's items, joined by two spaces, and the
+// columns of those that name a series (a label; "" for +n, a time or a
+// total), measured as drawn, so wide characters count twice.
+type itemLine struct {
+	items []string
+	spans []legendSpan
+	col   int
+}
+
+func (l *itemLine) add(item, label string) {
+	if len(l.items) > 0 {
+		l.col += 2
+	}
+	w := lipgloss.Width(item)
+	if label != "" {
+		l.spans = append(l.spans, legendSpan{from: l.col, to: l.col + w, label: label})
+	}
+	l.items, l.col = append(l.items, item), l.col+w
 }
 
 // eventNames is each label's part after its last ":", the label itself

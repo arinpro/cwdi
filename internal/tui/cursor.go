@@ -217,10 +217,10 @@ func (m *Model) chartClick(x, y int) bool {
 // Bands at zero are left out, so those with load fit. It narrows as the
 // legend does, to the event names and then by dropping waits from the
 // end for a "+n", keeping other and the total.
-func (s styles) readout(when string, labels []string, r reading, colours map[string]lipgloss.Style, width int, withTotal, events bool) string {
+func (s styles) readout(when string, labels []string, r reading, colours map[string]lipgloss.Style, width int, withTotal, events bool) (string, []legendSpan) {
 	head := s.accent.Render(when)
 	if r.gap {
-		return head + "  " + s.dim.Render("no data")
+		return head + "  " + s.dim.Render("no data"), nil
 	}
 	var shown []int
 	for k, v := range r.values {
@@ -231,20 +231,23 @@ func (s styles) readout(when string, labels []string, r reading, colours map[str
 		}
 	}
 	tail := s.dim.Render("total ") + loadText(r.total)
+	var spans []legendSpan
 	draw := func(names []string, keep []int, dropped int) string {
-		items := []string{head}
+		var items itemLine
+		items.add(head, "")
 		for _, k := range keep {
-			items = append(items, colours[labels[k]].Render("■")+" "+names[k]+" "+loadText(r.values[k]))
+			items.add(colours[labels[k]].Render("■")+" "+names[k]+" "+loadText(r.values[k]), labels[k])
 		}
 		if dropped > 0 {
-			items = append(items, s.dim.Render(fmt.Sprintf("+%d", dropped)))
+			items.add(s.dim.Render(fmt.Sprintf("+%d", dropped)), "")
 		}
 		if withTotal {
-			items = append(items, tail)
+			items.add(tail, "")
 		}
-		return strings.Join(items, "  ")
+		spans = items.spans
+		return strings.Join(items.items, "  ")
 	}
-	return narrow(labels, shown, "", draw, width, events)
+	return narrow(labels, shown, "", draw, width, events), spans
 }
 
 // stepWait shows the next wait alone, in the legend's order with other
