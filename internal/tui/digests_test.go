@@ -180,14 +180,14 @@ func TestAnotherInstanceOpensCollapsed(t *testing.T) {
 	}
 }
 
-func TestScopeAndWaitKeepTheDigestOpen(t *testing.T) {
+func TestDetailAndWaitKeepTheDigestOpen(t *testing.T) {
 	d, f := openDigests(t)
 	d.key("+")
-	d.key("enter") // the digest, with its chart scoped
+	d.key("enter") // the digest's detail
 	d.key("esc")
 	d.key("w")
 	if d.m.view.open == nil || f.Calls("Statements") != 1 {
-		t.Errorf("scope and w: open %v, %d Statements calls; want kept, no call (D21)", d.m.view.open, f.Calls("Statements"))
+		t.Errorf("the detail and w: open %v, %d Statements calls; want kept, no call (D21)", d.m.view.open, f.Calls("Statements"))
 	}
 }
 
@@ -277,15 +277,26 @@ func TestChildTextIsSanitisedOnOneLine(t *testing.T) {
 
 // A statement can't scope the chart (D12): enter on one opens its text
 // alone, with no chart and no chart call.
-func TestEnterOnAChildScopesNothing(t *testing.T) {
-	d, f := openDigests(t)
-	d.key("+")
-	d.key("j")
-	loads := f.Calls("Load")
-	d.key("enter")
-	d.settleAll()
-	if d.m.screen != screenSQL || d.m.view.scope != nil || f.Calls("Load") != loads || strings.Contains(plain(d.view()), "Database load") {
-		t.Errorf("enter on a statement: screen %v, scope %v, %d chart calls; want its text alone (D12)", d.m.screen, d.m.view.scope, f.Calls("Load")-loads)
+// On Top SQL enter opens the detail, a digest's or a statement's, and
+// scopes nothing: no chart call, and esc finds the instance unscoped
+// (D9, amended).
+func TestEnterOnTheSQLTabScopesNothing(t *testing.T) {
+	for _, keys := range [][]string{{}, {"+", "j"}} {
+		d, f := openDigests(t)
+		for _, k := range keys {
+			d.key(k)
+		}
+		loads := f.Calls("Load")
+		d.key("enter")
+		d.settleAll()
+		if d.m.screen != screenSQL || d.m.view.scope != nil || f.Calls("Load") != loads || strings.Contains(plain(d.view()), "Database load") {
+			t.Errorf("enter after %q: screen %v, scope %v, %d chart calls; want the text alone", keys, d.m.screen, d.m.view.scope, f.Calls("Load")-loads)
+		}
+		d.key("esc")
+		d.settleAll()
+		if d.m.view.scope != nil || f.Calls("Load") != loads {
+			t.Errorf("esc after %q: scope %v, %d chart calls; want none", keys, d.m.view.scope, f.Calls("Load")-loads)
+		}
 	}
 }
 

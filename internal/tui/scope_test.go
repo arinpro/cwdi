@@ -758,3 +758,20 @@ func TestTelemetryOverAnotherTabOffersEnterOpen(t *testing.T) {
 		t.Errorf("? help over Telemetry offers enter scope")
 	}
 }
+
+// enter offers to unscope only on the scoped row; on another, to scope.
+func TestEnterNamesScopeOrUnscopeByTheRow(t *testing.T) {
+	d, f := openSlices(t, aws.GroupHosts)
+	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{
+		{ID: "web-1", Text: "web-1", Total: 2},
+		{ID: "web-2", Text: "web-2", Total: 1},
+	}}
+	d.key("3")
+	d.key("enter")
+	d.key("j")
+	if h := d.m.keys.Open.Help().Desc; h != "scope" {
+		t.Errorf("enter on an unscoped row, another scoped: %q, want scope", h)
+	}
+}
+
+// A click on the detail's plot puts the cursor there, as on the

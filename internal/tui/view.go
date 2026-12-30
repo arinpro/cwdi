@@ -57,7 +57,26 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		// The chart's cursor goes first, then a kept filter (B18).
 		m.view.cursorOn = false
 		m.syncKeys()
-	case m.chartKey(msg):
+	case key.Matches(msg, m.keys.Cursor):
+		// c: the cursor on its newest bar, or hidden, as esc hides it.
+		if m.view.cursorOn {
+			m.view.cursorOn = false
+			m.syncKeys()
+			break
+		}
+		m.moveCursor(0)
+	case key.Matches(msg, m.keys.Left): // offered only while c shows the cursor
+		m.moveCursor(-1)
+	case key.Matches(msg, m.keys.Right):
+		m.moveCursor(1)
+	case key.Matches(msg, m.keys.Wait), key.Matches(msg, m.keys.WaitBack):
+		// The rows change: the cursor stays on its statement if listed.
+		id, by := m.cursorRow(), 1
+		if key.Matches(msg, m.keys.WaitBack) {
+			by = -1
+		}
+		m.stepWait(by)
+		m.keepCursorOn(id)
 	case key.Matches(msg, m.keys.Return) && m.view.filter != "":
 		// A kept filter goes first; the next Esc leaves.
 		m.view.filter, m.view.cursor = "", 0
@@ -138,38 +157,6 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.openDetail(m.whole(l.row))
 	}
 	return nil
-}
-
-// chartKey handles the load chart's keys, on the instance and over a
-// statement's detail: c shows or hides the cursor, ←→ move it while it
-// shows, and w/W step the series shown alone. It reports whether msg
-// was one of them.
-func (m *Model) chartKey(msg tea.KeyPressMsg) bool {
-	switch {
-	case key.Matches(msg, m.keys.Cursor):
-		// c: the cursor on its newest bar, or hidden, as esc hides it.
-		if m.view.cursorOn {
-			m.view.cursorOn = false
-			m.syncKeys()
-			break
-		}
-		m.moveCursor(0)
-	case key.Matches(msg, m.keys.Left): // offered only while c shows the cursor
-		m.moveCursor(-1)
-	case key.Matches(msg, m.keys.Right):
-		m.moveCursor(1)
-	case key.Matches(msg, m.keys.Wait), key.Matches(msg, m.keys.WaitBack):
-		// The rows change: the cursor stays on its statement if listed.
-		id, by := m.cursorRow(), 1
-		if key.Matches(msg, m.keys.WaitBack) {
-			by = -1
-		}
-		m.stepWait(by)
-		m.keepCursorOn(id)
-	default:
-		return false
-	}
-	return true
 }
 
 // sortColumn is a top-SQL column the rows can be sorted by.
@@ -544,17 +531,6 @@ func chartLinesLeaving(avail, need int) int {
 // chart rows (the y-axis's 3 labels need 3), the 2 time-axis lines and
 // the legend.
 const minChartLines = 2 + 5 + 3
-
-// detailChartLines is the chart's share of a digest's detail: less
-// than the instance's, as the statement's text needs the room, but never
-// under minChartLines.
-func detailChartLines(avail int) int {
-	return max(minChartLines, avail*detailChartShare/100)
-}
-
-// detailChartShare is the percentage of the lines a digest's detail
-// gives its chart.
-const detailChartShare = 40
 
 // chartShare is the percentage of the lines under the breadcrumb the
 // chart takes, at least minChartLines; top SQL takes the rest, at least

@@ -142,7 +142,7 @@ error.
 | Any | `q`, `Ctrl-C` | Quit (in a filter or the picker, only `Ctrl-C`) |
 | List, instance | `↑↓` or `jk`, `g` `G` | Move, first, last |
 | List, instance | `/` | Filter |
-| List, instance | `Enter` | Open; on Top SQL, a statement under its own load chart; on the other tabs, scope the chart to the row, or clear it |
+| List, instance | `Enter` | Open; on the tabs other than Top SQL, scope the chart to the row, or clear it |
 | List, instance | `z` | Local time or UTC |
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Time range |

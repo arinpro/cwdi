@@ -57,7 +57,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows; `↑` on the first row moves focus to the tab rows, and `↓` back down (see Tabs) |
 | Instance | `s`, `S` | Sort the tab by the next column, or reverse the sort: on SQL load, calls/s, rows/s and ms/call, on the others load and name |
 | Instance | `/` | Filter the tab by text in its rows' names; `Esc` clears it, `Enter` keeps it |
-| Instance | `Enter` | On the SQL tab, open the statement's full text under its own load chart; on an expanded digest's statement, that statement's text. On the other tabs, scope the chart to the row; on the scoped row, clear it (see below) |
+| Instance | `Enter` | On the SQL tab, open the statement's full text; on an expanded digest's statement, that statement's. On the other tabs, scope the chart to the row; on the scoped row, clear it (see below) |
 | Instance | `+`, `-` | On the SQL tab, expand the highlighted digest into its statements, or collapse it (see below) |
 | Instance | `←`/`h`, `→`/`l` | On the rows or a chart full size, move the load chart's cursor a bar while `c` shows it; a click on the chart puts it on the nearest bar (see below) |
 | Instance | `w`, `W` | Show the next or previous series of the slice alone on the chart (a wait, a user, …), and only the rows with load in it on the open tab; after the last, all again. A click on a name in the chart's legend, or in the cursor's readout, shows it alone, and again shows all |
@@ -85,7 +85,8 @@ confirms what happened instead.
 The mouse works too: the wheel moves through rows or scrolls the detail,
 but never up into the tab rows; a click selects a row, and a click on
 the selected row acts on it as `Enter` does: opens it on Top SQL, and
-scopes the chart to it, or clears the scope, on the other tabs. A click on a tab in either tab row opens
+scopes the chart to it, or clears the scope, on the other tabs. A
+click on a tab in either tab row opens
 it. In
 Telemetry, a click selects a chart or an event, and a click on the
 selected one opens the chart full size or moves the cursor to the
@@ -358,12 +359,8 @@ The scope stays over slice changes and refreshes. If a refresh no
 longer lists the row, the line says it's not in the range's top 25 and
 the chart still shows its load. Changing tab or range clears it.
 
-On the SQL tab, `Enter` on a statement opens its detail under the chart
-scoped to it: the statement's own load, by the slice, with the chart's
-cursor and `w`/`W`. `Esc` goes back to the instance unscoped, with one
-call for its chart, and the wait shown alone, the cursor and the
-highlighted row as you left them. A statement under an
-expanded digest has no chart of its own: AWS can't scope to one.
+On the SQL tab, `Enter` opens the statement's detail instead, so a
+statement doesn't scope the chart.
 
 Opening another instance keeps the tab and slice when that instance has
 them, and otherwise opens SQL by waits; the scope, `w`, the filter and

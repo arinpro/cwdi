@@ -168,20 +168,14 @@ Against the same instance with the AWS CLI:
   chart's title reads `scope: user report_ro`, and the chart shows only
   that row's load, still sliced by the current slice. `space` on the
   scoped row, or `esc`, clears it; `space` on another row of the same tab
-  moves it there. *(Amended 2026-12-30, after trying it, as the console
-  scopes from the row it opens:)* `enter` scopes, and `space` does
-  nothing. On the SQL tab, `enter` on a digest opens its detail under
-  the chart scoped to that digest, its cursor and `w`/`W` working there
-  too; `esc` goes back to the instance unscoped, as `esc` on a scoped
-  row does (one chart call), with the wait shown alone, the cursor and
-  the highlighted row as they were left. On the
-  other tabs `enter` scopes as `space` did. A digest's statement opens
-  its text alone, with no chart.
+  moves it there. *(Amended 2026-12-30, after trying it, as a row has
+  one action, as in the console:)* `enter` scopes, and `space` does
+  nothing. On the tabs other than SQL, `enter` scopes as `space` did.
+  On the SQL tab `enter` opens the statement's detail as before, so its
+  rows no longer scope the chart; a statement's own load chart is to
+  come on its detail screen, as the console shows it there.
 - [x] **D10** The scope survives slice changes and refreshes. A tab
   change, a range change or opening another instance clears it.
-  *(Amended 2026-12-30:)* A digest's scope lasts while its detail is
-  open; `r` there asks again for the chart after a failure, as for the
-  text.
 - [x] **D11** While scoped, the chart's calls carry the scope as their
   filter. The open tab is not filtered: its rows stay the whole
   instance's, as in the console.
@@ -288,7 +282,7 @@ Against the same instance with the AWS CLI:
 |---|---|---|
 | `b` / `B` | next / previous slice | Performance Insights on (a failed slice must not trap the chart) |
 | `tab` / `shift+tab`, `1`–`7` | next / previous tab, jump to a tab | not in a filter or the picker |
-| `enter` (`space` until 0.2.0) | scope to the highlighted row, or clear; on the SQL tab, open the digest under its scoped chart (D9, amended) | a named row (not a child statement) is highlighted |
+| `enter` (`space` until 0.2.0) | scope to the highlighted row, or clear (D9, amended) | a named row on a tab other than SQL is highlighted |
 | `+` / `-` | expand / collapse a digest | SQL tab; a digest (`+`), or an expanded digest or its child (`-`), highlighted |
 | `w` / `W` | one series of the current slice | as B19 |
 | `esc` | hides the chart cursor, then clears the filter, then the scope, then goes back | as now (B18), plus the scope step before going back |

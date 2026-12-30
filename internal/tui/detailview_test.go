@@ -38,7 +38,6 @@ func TestDetailShowsLoadByWait(t *testing.T) {
 func TestDetailLabelsItsRows(t *testing.T) {
 	d := openDetail(t, fakeDetail(), func(*Config) {})
 	p := plain(d.view())
-	_, p, _ = strings.Cut(p, "SQL detail") // the detail's box, under its chart
 	for _, want := range []string{"LOAD", "WAITS", "CALLS/S", "── statement with values"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("detail lacks %q:\n%s", want, p)
@@ -61,16 +60,12 @@ func TestDetailHighlightsTheStatement(t *testing.T) {
 	d := openDetail(t, f, func(*Config) {})
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	v := d.view()
-	_, v, _ = strings.Cut(v, "SQL detail") // the detail's box, under its chart's scope line
 	st := d.m.st
 	if !strings.Contains(rawLine(v, "SELECT * FROM orders"), st.kw.Render("SELECT")) {
 		t.Errorf("digest %q, want SELECT highlighted", rawLine(v, "SELECT * FROM orders"))
 	}
 	// The string wraps over the box's width: its second piece is still a
-	// string, and FROM after it a keyword. Under the chart at 80×24 the
-	// text has two lines; a page down shows the rest.
-	d.send(press("pgdown"))
-	v = d.view()
+	// string, and FROM after it a keyword.
 	if !hasPieceStartingWith(v, opening(st.str)+"xxxx") {
 		t.Errorf("wrapped string lost its colour:\n%q", v)
 	}

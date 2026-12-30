@@ -447,9 +447,7 @@ func (m *Model) syncKeys() {
 	// c shows or hides the cursor wherever there's load to put it on,
 	// and only while it shows do ←→ move it: they never show it (ADR
 	// 0020 and 0021, amended). On a tab row ←→ move the tabs instead.
-	// Over a digest's detail the chart is that digest's (D9, amended).
-	detailChart := onSQL && m.detail.chart != nil
-	hasLoad := (live || detailChart) && m.loadDrawn()
+	hasLoad := live && m.loadDrawn()
 	set(hasLoad, &m.keys.Wait, &m.keys.WaitBack, &m.keys.Cursor)
 	set(hasLoad && m.view.cursorOn, &m.keys.Left, &m.keys.Right)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
@@ -520,9 +518,7 @@ func (m *Model) syncKeys() {
 	case m.keys.Left.Enabled():
 		m.keys.Cursor.SetHelp("", "")
 	}
-	// Over a detail, r asks again for what's missing: its text, or its
-	// chart after a failure.
-	set(onList || live || piOffTel || (onSQL && (!m.detail.have || detailChart && m.chartFailed())), &m.keys.Refresh)
+	set(onList || live || piOffTel || (onSQL && !m.detail.have), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
 	// a rides on r's item, as S does on s's: one refresh item, so a reads
 	// as the refresh it is (B20).
@@ -594,14 +590,7 @@ func (m *Model) render() string {
 			foot = m.keyBar()
 		}
 	case screenSQL:
-		if m.detail.chart != nil {
-			// The digest's chart on top, as the instance's, its detail
-			// below; drawn once, as drawing the detail fits its scroll.
-			chartN := detailChartLines(lines)
-			body = strings.Join(m.loadPanel(chartN, m.detailColours()), "\n") + "\n" + m.renderDetail(lines-chartN)
-		} else {
-			body = m.renderDetail(lines)
-		}
+		body = m.renderDetail(lines)
 		// Drawing the detail fits its text to the pane, which says
 		// whether ↑↓ has anything to scroll: the bar, one line however
 		// it narrows, is drawn again to say so.

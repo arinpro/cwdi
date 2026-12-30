@@ -283,7 +283,7 @@ func TestDetailScrollsLongText(t *testing.T) {
 	if hasLine(d.view(), "line_1") {
 		t.Error("↓ didn't scroll past line 1")
 	}
-	for range 60 { // pages of the room under the chart and the detail's groups
+	for range 20 { // pages of the room under the detail's groups
 		d.send(press("pgdown"))
 	}
 	if !hasLine(d.view(), "line_200") {
@@ -304,7 +304,7 @@ func TestDetailScrollsLongText(t *testing.T) {
 	if hasLine(d.view(), "line_200") {
 		t.Error("page up after ↓ past the end didn't move: the scroll ran past the last line")
 	}
-	for range 60 {
+	for range 20 {
 		d.send(press("pgup"))
 	}
 	if !hasLine(d.view(), "line_1") {
@@ -333,24 +333,15 @@ func TestHugeTextDrawsOnlyWhatFits(t *testing.T) {
 	// F11: a frame costs the lines in view. One that rewraps the text,
 	// or draws every line and trims after, allocates megabytes; so does
 	// rewrapping on a size message that doesn't change the width.
-	// The chart over the digest's detail costs the same whatever the
-	// statement's length, so a short statement's frame is the baseline.
-	g := fakeDetail()
-	g.SQLTexts["q1"] = aws.SQLText{Text: "SELECT 1;", Status: "AVAILABLE"}
-	short := openDetail(t, g, func(*Config) {})
-	frame := func(d *driver) uint64 {
-		var before, after runtime.MemStats
-		runtime.ReadMemStats(&before)
-		for range 10 {
-			d.send(tea.WindowSizeMsg{Width: 100, Height: 30})
-			_ = d.m.render()
-		}
-		runtime.ReadMemStats(&after)
-		return (after.TotalAlloc - before.TotalAlloc) / 10
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for range 10 {
+		d.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+		_ = d.m.render()
 	}
-	base := frame(short)
-	if per := frame(d); per > base+uint64(len(text)/50) {
-		t.Errorf("a frame allocates %d bytes for a %d-byte statement, %d for a short one: it touches the whole text", per, len(text), base)
+	runtime.ReadMemStats(&after)
+	if per := (after.TotalAlloc - before.TotalAlloc) / 10; per > uint64(len(text)/50) {
+		t.Errorf("a frame allocates %d bytes for a %d-byte statement: it touches the whole text", per, len(text))
 	}
 }
 
@@ -374,12 +365,11 @@ func TestEscFromDetailCancelsItsCalls(t *testing.T) {
 		t.Fatalf("Esc went to %v, want the instance view", d.m.screen)
 	}
 	d.quiet()
-	if c := f.Cancelled(); c != 2 {
-		t.Errorf("Cancelled() = %d, want the example lookup and the digest's chart cancelled (AC17)", c)
+	if c := f.Cancelled(); c != 1 {
+		t.Errorf("Cancelled() = %d, want the example lookup cancelled (AC17)", c)
 	}
-	// Left in flight: only the instance's chart, unscoped again.
-	if _, ok := d.m.fetches[d.m.view.load.id]; len(d.m.fetches) != 1 || !ok {
-		t.Errorf("%d calls still in flight after Esc, want the unscoped chart's alone", len(d.m.fetches))
+	if len(d.m.fetches) != 0 {
+		t.Errorf("%d calls still in flight after Esc", len(d.m.fetches))
 	}
 }
 
