@@ -203,6 +203,9 @@ func (s styles) plotRows(series []widgetSeries, first int, w widgetSpec, n, widt
 	for k := range styles {
 		styles[k] = s.waits[(first+k)%len(s.waits)]
 	}
+	for _, r := range []int{0, midRow, len(lines) - 1} {
+		lines[r] = gridLine(lines[r], owners[r])
+	}
 	rows = make([]string, len(lines))
 	for r, l := range lines {
 		label := ""
@@ -371,4 +374,18 @@ func number(v float64) string {
 		s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
 	}
 	return s
+}
+
+// gridLine draws a grid line in a plot row at a y label, as the
+// console's charts do (R3 spec T5): each blank cell becomes ─, owned by
+// chart.Grid, and a cell with data or a gap's · keeps it, so the data
+// draws over the line.
+func gridLine(line string, owners []int) string {
+	cells := []rune(line)
+	for x, c := range cells {
+		if c == ' ' {
+			cells[x], owners[x] = '─', chart.Grid
+		}
+	}
+	return string(cells)
 }

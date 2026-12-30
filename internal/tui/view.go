@@ -1025,6 +1025,8 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 			st = s.line
 		case o == chart.Gap:
 			st = s.dim
+		case o == chart.Grid:
+			st = s.edge
 		default:
 			plainRun = true
 		}

@@ -128,7 +128,7 @@ func TestWidgetCursorColumnTinted(t *testing.T) {
 		// cell drawn.
 		want := []int{widgetInner - 1}
 		if mode == modeBlocks {
-			want = []int{len([]rune(strings.TrimRight(plain(lines[6]), " "))) - 1}
+			want = []int{len([]rune(strings.TrimRight(plain(lines[6]), " ─"))) - 1} // a grid line isn't a bar
 		}
 		for row := 1; row <= 6; row++ {
 			if got := tinted(lines[row]); !slices.Equal(got, want) {
@@ -336,7 +336,7 @@ func TestWidgetAxisSpansThePoints(t *testing.T) {
 		}
 		if tc.mode == modeBlocks {
 			// The last tick sits under the last bar.
-			bar := len([]rune(strings.TrimRight(plain(lines[6]), " "))) - 1
+			bar := len([]rune(strings.TrimRight(plain(lines[6]), " ─"))) - 1 // a grid line isn't a bar
 			if last := len([]rune(ticks[:strings.LastIndex(ticks, "┬")])); last != bar {
 				t.Errorf("last tick at %d, want it under the last bar, %d", last, bar)
 			}
@@ -436,8 +436,9 @@ func TestWidgetShortSeriesEndsWhereItsDataDoes(t *testing.T) {
 		lines := draw(w, widgetInner, 10, mode)
 		right := 0
 		for _, l := range lines[1:7] {
-			// Blocks marks a missing bar · (F5): marks aren't data.
-			right = max(right, len([]rune(strings.TrimRight(plain(l), " ·"))))
+			// Blocks marks a missing bar · (F5), and a label row's empty
+			// cells carry a grid line: neither is data.
+			right = max(right, len([]rune(strings.TrimRight(plain(l), " ·─"))))
 		}
 		// The plot is columns 2 to 35; its data ends half way.
 		if right > 2+34/2+2 {
