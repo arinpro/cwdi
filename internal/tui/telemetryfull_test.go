@@ -28,8 +28,12 @@ func TestEnterOpensFullSize(t *testing.T) {
 		t.Fatal("enter on a widget, want it full size (R3 spec T6)")
 	}
 	v := d.view()
-	if got := statLine(v); !strings.HasPrefix(got, "■ FreeableMemory  at ") || !strings.Contains(got, "max 2.79GB") {
-		t.Errorf("stat line %q, want FreeableMemory's latest value, min and max", got)
+	if got := statLine(v); got != "" || !strings.Contains(plain(v), "■ FreeableMemory") {
+		t.Errorf("stat line %q with the cursor hidden, want FreeableMemory named, with no value, min or max (R3 spec T6):\n%s", got, plain(v))
+	}
+	d.key("c")
+	if got := statLine(d.view()); !strings.HasPrefix(got, "■ FreeableMemory  at ") || !strings.Contains(got, "max 2.79GB") {
+		t.Errorf("stat line %q after c, want FreeableMemory's value at the cursor, min and max", got)
 	}
 	if strings.Contains(plain(v), "CPU Utilization") {
 		t.Errorf("the grid's other widgets still drawn in the full view:\n%s", plain(v))
@@ -130,8 +134,12 @@ func TestBlocksModeFromConfig(t *testing.T) {
 		t.Errorf("--charts blocks grid, want CPU Utilization's 1 of 7 and no Braille (R3 spec T7):\n%s", v)
 	}
 	d.key("enter")
-	if v := plain(d.view()); !strings.Contains(v, "■ os.cpuUtilization.user  at ") || !strings.Contains(v, "■ os.cpuUtilization.steal  no data") {
-		t.Errorf("blocks full view lacks a band per series with its stats heading:\n%s", v)
+	if v := plain(d.view()); !strings.Contains(v, "■ os.cpuUtilization.user") || strings.Contains(v, "user  at ") || !strings.Contains(v, "■ os.cpuUtilization.steal  no data") {
+		t.Errorf("blocks full view with the cursor hidden, want a band per series named, without values:\n%s", v)
+	}
+	d.key("c")
+	if v := plain(d.view()); !strings.Contains(v, "■ os.cpuUtilization.user  at ") {
+		t.Errorf("blocks full view after c lacks user's stats heading:\n%s", v)
 	}
 }
 
@@ -151,6 +159,26 @@ func TestBlocksFullViewScrolls(t *testing.T) {
 	d.key("up")
 	if top, want := d.m.view.fullTop, 6-d.m.view.fullRoom; top != want {
 		t.Errorf("then up, top %d, want %d: one step back at once", top, want)
+	}
+}
+
+func TestFullStatsFitAt80x24WithTheCursor(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.resize(80, 24) // the smallest cwdi draws
+	d.key("right")   // Free Memory: its one series has data
+	d.key("enter")
+	if got := statLine(d.view()); got != "" {
+		t.Errorf("80×24 with the cursor hidden, stat line %q, want none (R3 spec T6)", got)
+	}
+	d.key("c")
+	got := statLine(d.view())
+	if !strings.Contains(got, "  at ") {
+		t.Fatalf("80×24 after c, stat line %q, want a value at the cursor, min and max:\n%s", got, plain(d.view()))
+	}
+	for _, l := range strings.Split(d.view(), "\n") {
+		if w := lipgloss.Width(l); w > 80 {
+			t.Errorf("line %q is %d wide at 80 columns", plain(l), w)
+		}
 	}
 }
 
@@ -254,7 +282,7 @@ func TestPIOffFullSize(t *testing.T) {
 	d.togglePanel()
 	d.key("right") // Free Memory, from CloudWatch
 	d.key("enter")
-	if !d.m.view.full || !strings.HasPrefix(statLine(d.view()), "■ FreeableMemory") {
+	if !d.m.view.full || !strings.Contains(plain(d.view()), "■ FreeableMemory") {
 		t.Errorf("enter on a PI-off instance's widget, want it full size:\n%s", plain(d.view()))
 	}
 	d.key("esc")
