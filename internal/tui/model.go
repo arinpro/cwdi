@@ -228,7 +228,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case fetchDoneMsg:
 		m.finish(msg.id)
 		cmd := m.viewResult(msg.id, msg.result)
-		m.dropStrandedCursor()
+		m.dropStrandedCursor() // Update then brings the keys up to date
 		return m, cmd
 	case refreshTickMsg:
 		return m, m.autoRefresh(msg)

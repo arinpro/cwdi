@@ -170,14 +170,16 @@ func TestShownCursorClampsToTheWidgetsAxis(t *testing.T) {
 // nothing else can move it without load (R3 spec T6).
 func TestLeavingFullHidesACursorWithoutLoad(t *testing.T) {
 	exits := map[string]func(d *driver){
-		"9 to Events":        func(d *driver) { d.key("9") },
-		"→ on the sub row":   func(d *driver) { d.m.view.focus = focusSub; d.key("right") },
+		"9 to Events": func(d *driver) { d.key("9") },
+		// From the full view the tab rows are reached by a click: ↑↓ scroll
+		// its series there.
+		"a click on Events":  func(d *driver) { clickText(d, "Events (") },
 		"1 to Load analysis": func(d *driver) { d.key("1") }, // its own tab: switchPanel
 		// Another tab: backAtTab's own path. Not settled, so its fetch's
 		// results can't hide the cursor first.
-		"2 to Load analysis": func(d *driver) { d.send(press("2")) },
-		"← on the top row":   func(d *driver) { d.m.view.focus = focusTop; d.key("left") },
-		"esc to the grid":    func(d *driver) { d.key("esc") },
+		"2 to Load analysis":          func(d *driver) { d.send(press("2")) },
+		"a click on DB Load Analysis": func(d *driver) { clickText(d, "DB Load Analysis") },
+		"esc to the grid":             func(d *driver) { d.key("esc") },
 	}
 	opens := map[string]func(*testing.T) *driver{
 		"PI off": func(t *testing.T) *driver { return piOffFullSize(t, 120, 40) },
@@ -234,7 +236,7 @@ func TestRefreshThatEmptiesTheWidgetHidesItsCursor(t *testing.T) {
 			d.send(press("r"))
 			d.settleAll()
 			if d.m.widgetCursor() {
-				t.Skipf("the refresh left Free Memory something to read:\n%s", plain(d.view()))
+				t.Fatalf("set-up: the refresh left Free Memory something to read:\n%s", plain(d.view()))
 			}
 			if d.m.view.cursorOn {
 				t.Errorf("cursor still on with nothing to read or move:\n%s", plain(d.view()))
@@ -246,5 +248,85 @@ func TestRefreshThatEmptiesTheWidgetHidesItsCursor(t *testing.T) {
 				t.Errorf("back on the grid, → stayed on widget %d", before)
 			}
 		})
+	}
+}
+
+// clickText clicks the first cell of text's first appearance on screen,
+// and settles what that starts.
+func clickText(d *driver, text string) {
+	d.t.Helper()
+	for y, l := range strings.Split(plain(d.view()), "\n") {
+		if before, _, ok := strings.Cut(l, text); ok {
+			d.send(clickAt(lipgloss.Width(before), y))
+			d.settleAll()
+			return
+		}
+	}
+	d.t.Fatalf("no %q on screen:\n%s", text, plain(d.view()))
+}
+
+// A failed load call is no load chart to follow: the full view's c
+// walks the widget, so its values can still be read (T6).
+func TestFailedLoadLetsCWalkTheWidget(t *testing.T) {
+	d, _ := openTelemetryWith(t, func(f *awstest.Fake) { f.Errs = map[string]error{"Load": throttledPI} })
+	openFullFreeMemory(d)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") {
+		t.Errorf("full view after a failed load, key bar %q, want c cursor", bar)
+	}
+	d.key("c")
+	if got := statLine(d.view()); !strings.HasPrefix(got, "■ FreeableMemory  at ") {
+		t.Errorf("after c, stat line %q, want FreeableMemory's value, min and max", got)
+	}
+}
+
+// A slice change whose load call fails leaves the chart's cursor
+// nothing to stand on: it goes, as a load with no points hides it, and
+// the grid keeps ←→ between widgets.
+func TestFailedSliceLoadHidesTheCursor(t *testing.T) {
+	d, f := openSlices(t, aws.GroupUsers)
+	d.key("c")
+	if !d.m.view.cursorOn {
+		t.Fatal("c: want the cursor on")
+	}
+	f.Errs = map[string]error{"Load": throttledPI}
+	d.key("b")
+	if d.m.view.cursorOn {
+		t.Errorf("the slice's load failed, cursor still on:\n%s", plain(d.view()))
+	}
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "hide cursor") {
+		t.Errorf("key bar %q, want no cursor to hide", bar)
+	}
+	d.key("8")
+	before := d.m.view.widget
+	d.key("right")
+	if d.m.view.widget == before {
+		t.Errorf("on Metrics' grid, → stayed on widget %d", before)
+	}
+}
+
+// A full view opened before its widget's data offers c once the data
+// comes: Update brings the keys up to date after every message (T6).
+func TestFullViewOffersCOnceItsDataComes(t *testing.T) {
+	f := piOffFake()
+	d := openConfig(t, f, func(*Config) {})
+	d.resize(120, 40)
+	f.Block, f.BlockOnly = make(chan struct{}), map[string]bool{"Metrics": true}
+	for d.m.view.focus != focusTop {
+		d.send(press("up"))
+	}
+	d.send(press("right")) // Telemetry, its CloudWatch call held
+	waitFor(t, func() bool { return f.Calls("Metrics") == 1 })
+	for d.m.view.focus != focusRows {
+		d.send(press("down"))
+	}
+	d.send(press("right")) // Free Memory, its data held
+	d.send(press("enter"))
+	if !d.m.view.full || d.m.keys.Cursor.Enabled() {
+		t.Fatalf("set-up: full %v, c offered %v; want the full view open before its data, without c", d.m.view.full, d.m.keys.Cursor.Enabled())
+	}
+	close(f.Block)
+	d.settleAll()
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") {
+		t.Errorf("Free Memory's data came, key bar %q, want c cursor", bar)
 	}
 }

@@ -175,12 +175,14 @@ func (m *Model) loadDrawn() bool {
 	return v.load.have && anyPoint(v.load.data.Total)
 }
 
-// noLoad reports that there's known to be no load chart to follow: PI
-// is off, or the load answered with no points. Load still coming isn't
-// this, so a cursor on the chart waits for it.
+// noLoad reports that there's no load chart for the cursor to follow:
+// PI is off, or no load call is in flight and nothing is drawn, whether
+// the load wasn't asked for, failed or answered with no points. A load
+// call in flight isn't this, so a cursor on the chart waits for it, as
+// a slice change keeps it (D21).
 func (m *Model) noLoad() bool {
 	v := &m.view
-	return !v.inst.PIEnabled || (v.load.have && !anyPoint(v.load.data.Total))
+	return !v.inst.PIEnabled || (v.load.id == noFetch && !m.loadDrawn())
 }
 
 // widgetCursor reports whether the chart's cursor walks the open
@@ -205,7 +207,8 @@ func (m *Model) widgetCursorSpec() (widgetSpec, bool) {
 
 // closeFull closes the full-size widget, by esc, a tab or the top row.
 // A cursor that walked its points goes with it: without load nothing
-// else can move it (R3 spec T6).
+// else can move it (R3 spec T6). One left on while load was in flight
+// goes, if that load brings nothing, with dropStrandedCursor.
 func (m *Model) closeFull() {
 	v := &m.view
 	if v.full && m.noLoad() {
@@ -216,12 +219,11 @@ func (m *Model) closeFull() {
 
 // dropStrandedCursor hides the chart's cursor when a result has left it
 // nothing to stand on: no load, and no full-size widget with a point to
-// walk, as when a refresh brings neither or CloudWatch denies the open
-// widget's series.
+// walk, as when a refresh brings neither, a load call fails, or
+// CloudWatch denies the open widget's series.
 func (m *Model) dropStrandedCursor() {
 	if m.view.cursorOn && m.noLoad() && !m.widgetCursor() {
 		m.view.cursorOn = false
-		m.syncKeys()
 	}
 }
 
