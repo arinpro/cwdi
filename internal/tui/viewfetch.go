@@ -107,6 +107,11 @@ type viewState struct {
 	// only is the wait the chart shows alone, by its label, or "" for
 	// all of them (B19): a name, so a refresh keeps it.
 	only string
+	// legendAt is where the last frame drew each series' name in the load
+	// chart's legend or readout, which a click reads (D3): drawing knows
+	// each name's columns, so a click needs no guess at cut, shortened
+	// or wide names.
+	legendAt []legendSpan
 	// telemetry says Telemetry is the panel under the chart, not Load
 	// analysis (R3 spec T1).
 	telemetry bool

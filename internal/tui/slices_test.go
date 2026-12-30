@@ -362,7 +362,8 @@ func TestRefreshAfterASliceChangeIsNotItsFirstAnswer(t *testing.T) {
 func TestNarrowLegendKeepsAHostsWholeName(t *testing.T) {
 	labels := []string{"fe80::1", "10.0.0.7:5432", "other"}
 	s := newStyles(newTheme(true))
-	got := plain(s.legend(labels, s.coloursFor(labels[:2]), 30, "", false))
+	line, _ := s.legend(labels, s.coloursFor(labels[:2]), 30, "", false)
+	got := plain(line)
 	if !strings.Contains(got, "fe80::1") {
 		t.Errorf("narrow host legend %q, want names whole, not cut after a colon", got)
 	}
@@ -474,7 +475,8 @@ func TestNarrowReadoutKeepsAHostsWholeName(t *testing.T) {
 	labels := []string{"fe80::1", "10.0.0.7:5432", "other"}
 	s := newStyles(newTheme(true))
 	r := reading{values: []float64{1, 1, 1}, total: 3}
-	got := plain(s.readout("12:00", labels, r, s.coloursFor(labels[:2]), 45, false, false))
+	line, _ := s.readout("12:00", labels, r, s.coloursFor(labels[:2]), 45, false, false)
+	got := plain(line)
 	if !strings.Contains(got, "fe80::1") {
 		t.Errorf("narrow host readout %q, want names whole, not cut after a colon", got)
 	}

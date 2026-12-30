@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -59,6 +60,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 				// The cursor shows and takes ←→, so focus goes to the
 				// rows: a tab row keeping it would step its tabs (T30).
 				m.setFocus(focusRows)
+				return nil
+			}
+			if m.loadLegendClick(msg.X, msg.Y) {
 				return nil
 			}
 			if cmd, ok := m.tabClick(msg.X, msg.Y); ok {
@@ -329,4 +333,46 @@ func (m *Model) tabClick(x, y int) (tea.Cmd, bool) {
 	}
 	m.setFocus(focusRows)
 	return cmd, true
+}
+
+// loadLegendClick shows alone the series whose name is clicked in the
+// load chart's legend, or in the cursor's readout there, or all again
+// when it's shown alone already: as w steps to it (D3), and as the
+// console's legend toggles. It reports whether the click was on a name.
+// The legend is the line two under the chart's tick line, and the names
+// are where the frame drew them (legendAt).
+func (m *Model) loadLegendClick(x, y int) bool {
+	v := &m.view
+	if !m.keys.Wait.Enabled() { // as w: only where it's offered
+		return false
+	}
+	lines := strings.Split(ansi.Strip(m.render()), "\n") // and legendAt with it
+	axis := -1
+	for i, l := range lines {
+		if strings.Contains(l, "Database load") {
+			for j := i + 1; j < len(lines) && axis < 0; j++ {
+				if strings.Contains(lines[j], "┬") {
+					axis = j
+				}
+			}
+			break
+		}
+	}
+	if axis < 0 || y != axis+2 {
+		return false
+	}
+	col := x - 2 // the box's border and padding
+	k := slices.IndexFunc(v.legendAt, func(s legendSpan) bool { return col >= s.from && col < s.to })
+	if k < 0 {
+		return false
+	}
+	// The rows change, as w's: the cursor stays on its statement if listed.
+	id := m.cursorRow()
+	if label := v.legendAt[k].label; v.only == label {
+		v.only = ""
+	} else {
+		v.only = label
+	}
+	m.keepCursorOn(id)
+	return true
 }
