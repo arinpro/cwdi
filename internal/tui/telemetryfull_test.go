@@ -46,9 +46,6 @@ func TestEnterOpensFullSize(t *testing.T) {
 		t.Fatal("enter on a widget, want it full size (R3 spec T6)")
 	}
 	v := d.view()
-	if bar := plain(lastLine(v)); strings.Contains(bar, "←→") {
-		t.Errorf("key bar %q on a one-series chart, want no ←→: there's no series to choose between", bar)
-	}
 	if got := legendText(v); got != "■ FreeableMemory" {
 		t.Errorf("legend %q with the cursor hidden, want FreeableMemory named alone (R3 spec T6):\n%s", got, plain(v))
 	}
@@ -100,7 +97,7 @@ func TestEscOrderCursorThenFullThenBack(t *testing.T) {
 func TestEscOrderCursorThenSeriesThenGrid(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter") // CPU Utilization
-	d.key("right")
+	d.key("down")
 	d.key("c")
 	d.key("esc")
 	if v := d.m.view; !v.full || v.cursorOn || v.fullSel != 0 {
@@ -275,7 +272,7 @@ func TestFullLegendFitsAt80x24(t *testing.T) {
 	if thumb := screenThumbRows(v); len(thumb) != 0 {
 		t.Errorf("a thumb on rows %v: the legend doesn't scroll", thumb)
 	}
-	d.key("left") // the last series, hidden until chosen
+	d.key("up") // the last series, hidden until chosen
 	if got := legendText(d.view()); !strings.Contains(got, "os.cpuUtilization.nice") {
 		t.Errorf("80×24, the last series selected, legend %q, want it shown", got)
 	}
@@ -295,50 +292,50 @@ func TestFullLegendSideBySideAt120(t *testing.T) {
 	}
 }
 
-func TestFullSideArrowsSelectASeries(t *testing.T) {
+func TestFullArrowsSelectASeries(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter") // CPU Utilization, 7 series
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ series") {
-		t.Errorf("key bar %q, want ←→ series (R3 spec T6)", bar)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↑↓ series") {
+		t.Errorf("key bar %q, want ↑↓ series (R3 spec T6)", bar)
 	}
 	if d.m.view.fullSel != -1 {
 		t.Errorf("on opening, selection %d, want none", d.m.view.fullSel)
 	}
-	d.key("right")
+	d.key("down")
 	if got := d.m.view.fullSel; got != 0 {
-		t.Errorf("right, selection %d, want the first series", got)
+		t.Errorf("down, selection %d, want the first series", got)
 	}
 	if v := d.view(); !strings.Contains(v, lipgloss.NewStyle().Bold(true).Render("os.cpuUtilization.steal.avg")) && !strings.Contains(v, lipgloss.NewStyle().Bold(true).Render("os.cpuUtilization.steal")) {
-		t.Errorf("right, want the first series' name bold in the legend:\n%q", v)
+		t.Errorf("down, want the first series' name bold in the legend:\n%q", v)
 	}
 	for range 10 {
-		d.key("right")
+		d.key("down")
 	}
 	if got := d.m.view.fullSel; got != 6 {
-		t.Errorf("right past the end, selection %d, want the last, 6", got)
+		t.Errorf("down past the end, selection %d, want the last, 6", got)
 	}
-	d.key("left")
+	d.key("up")
 	if got := d.m.view.fullSel; got != 5 {
-		t.Errorf("then left, selection %d, want 5", got)
+		t.Errorf("then up, selection %d, want 5", got)
 	}
 	if !d.m.view.full || d.m.view.widget != 0 {
 		t.Errorf("full %v, widget %d; want the view and widget kept", d.m.view.full, d.m.view.widget)
 	}
 }
 
-func TestFullLeftFromNoneSelectsTheLast(t *testing.T) {
+func TestFullUpFromNoneSelectsTheLast(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter")
-	d.key("left")
+	d.key("up")
 	if got := d.m.view.fullSel; got != 6 {
-		t.Errorf("left with none selected, selection %d, want the last, 6", got)
+		t.Errorf("up with none selected, selection %d, want the last, 6", got)
 	}
 }
 
 func TestFullEscClearsTheSelectionFirst(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter")
-	d.key("right")
+	d.key("down")
 	d.key("esc")
 	if !d.m.view.full || d.m.view.fullSel != -1 {
 		t.Errorf("esc with a series selected: full %v, selection %d; want the selection cleared, the view kept", d.m.view.full, d.m.view.fullSel)
@@ -353,32 +350,14 @@ func TestFullEscClearsTheSelectionFirst(t *testing.T) {
 	}
 }
 
-func TestFullUpDownAndWheelChooseNothing(t *testing.T) {
+func TestWheelStepsTheSelection(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter") // CPU Utilization, 7 series
-	if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑↓") {
-		t.Errorf("key bar %q, want no ↑↓: ←→ choose a series (R3 spec T6)", bar)
-	}
-	d.key("down")
-	d.key("up")
+	d.view()
 	d.send(wheel(tea.MouseWheelDown))
 	d.settleAll()
-	if v := d.m.view; v.fullSel != -1 || !v.full || v.widget != 0 {
-		t.Errorf("↑↓ and the wheel: selection %d, full %v, widget %d; want nothing changed", v.fullSel, v.full, v.widget)
-	}
-}
-
-func TestFullSideArrowsMoveTheCursorOnceShown(t *testing.T) {
-	d, _ := openTelemetry(t)
-	d.key("enter")
-	d.key("c")
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ cursor") {
-		t.Errorf("key bar %q with the cursor shown, want ←→ cursor", bar)
-	}
-	at := d.m.view.cursorAt
-	d.key("left")
-	if v := d.m.view; v.fullSel != -1 || !v.cursorAt.Before(at) {
-		t.Errorf("left with the cursor shown: selection %d, cursor %v (was %v); want the cursor moved back, no series chosen", v.fullSel, v.cursorAt, at)
+	if d.m.view.fullSel != 0 || !d.m.view.full {
+		t.Errorf("wheel down: selection %d, full %v; want the first series selected, the view kept", d.m.view.fullSel, d.m.view.full)
 	}
 }
 
@@ -477,4 +456,64 @@ func atoi(t *testing.T, s string) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// Once a series is chosen, ←→ step the choice along the legend, whose
+// items sit side by side; with none chosen they keep their meaning: the
+// cursor's, once c shows it (R3 spec T6).
+func TestFullSideArrowsStepAChosenSeries(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter") // CPU Utilization, 7 series
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "←→") {
+		t.Errorf("key bar %q with none chosen and the cursor hidden, want no ←→", bar)
+	}
+	d.key("right")
+	if got := d.m.view.fullSel; got != -1 {
+		t.Errorf("right with none chosen, selection %d, want none", got)
+	}
+	d.key("down")
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ series") {
+		t.Errorf("key bar %q with a series chosen, want ←→ series", bar)
+	}
+	d.key("right")
+	d.key("right")
+	if got := d.m.view.fullSel; got != 2 {
+		t.Errorf("down then right twice, selection %d, want 2", got)
+	}
+	d.key("left")
+	if got := d.m.view.fullSel; got != 1 {
+		t.Errorf("then left, selection %d, want 1", got)
+	}
+	for range 10 {
+		d.key("right")
+	}
+	if got := d.m.view.fullSel; got != 6 {
+		t.Errorf("right past the end, selection %d, want the last, 6", got)
+	}
+}
+
+func TestFullSideArrowsStepTheChoiceOverTheCursor(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter")
+	d.key("c")
+	at := d.m.view.cursorAt
+	d.key("left")
+	if v := d.m.view; v.fullSel != -1 || !v.cursorAt.Before(at) {
+		t.Fatalf("left with the cursor and none chosen: selection %d; want the cursor moved back", v.fullSel)
+	}
+	d.key("down")
+	at = d.m.view.cursorAt
+	d.key("right")
+	if v := d.m.view; v.fullSel != 1 || !v.cursorAt.Equal(at) {
+		t.Errorf("right with a series chosen and the cursor shown: selection %d, cursor moved %v; want the choice stepped, the cursor kept", v.fullSel, !v.cursorAt.Equal(at))
+	}
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ series") || strings.Contains(bar, "c cursor") || !strings.Contains(bar, "esc hide cursor") {
+		t.Errorf("key bar %q, want ←→ series and esc hide cursor, no c cursor as the cursor shows", bar)
+	}
+	d.key("esc") // the cursor
+	d.key("esc") // the choice
+	d.key("left")
+	if v := d.m.view; v.fullSel != -1 || !v.full {
+		t.Errorf("left after both cleared: selection %d, full %v; want nothing chosen", v.fullSel, v.full)
+	}
 }

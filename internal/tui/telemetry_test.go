@@ -819,14 +819,8 @@ func TestCTogglesTheCursorEverywhere(t *testing.T) {
 			d.key("8")
 			d.key("enter")
 		}
-		// ←→ move nothing before c, but in the full view, where they
-		// choose a series, as on the grid they move between widgets (T6).
-		want := ""
-		if where == "full size" {
-			want = "←→ series"
-		}
-		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || strings.Contains(bar, "←→ cursor") || want != "" && !strings.Contains(bar, want) || want == "" && strings.Contains(bar, "←→") {
-			t.Errorf("%s: key bar %q, want c cursor and no ←→ cursor, which only move a shown cursor (ADR 0020, amended); %q", where, bar, want)
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || strings.Contains(bar, "←→") {
+			t.Errorf("%s: key bar %q, want c cursor and no ←→: they only move a shown cursor (ADR 0020, amended)", where, bar)
 		}
 		d.key("c")
 		if !d.m.view.cursorOn {
@@ -854,9 +848,9 @@ func TestFullSizeBarKeepsTheCursorKey(t *testing.T) {
 		d, _ := openTelemetry(t)
 		d.resize(size[0], size[1])
 		d.key("enter")
-		// ←→ choose a series here; c shows the cursor, then ←→ move it.
-		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || !strings.Contains(bar, "←→ series") {
-			t.Errorf("%d×%d full-size key bar %q, want c cursor and ←→ series", size[0], size[1], bar)
+		// ↑↓ scroll here; c shows the cursor, then ←→ move it.
+		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || strings.Contains(bar, "←→") {
+			t.Errorf("%d×%d full-size key bar %q, want c cursor and no ←→", size[0], size[1], bar)
 		}
 		d.key("c")
 		if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ cursor") || strings.Contains(bar, "c cursor") {

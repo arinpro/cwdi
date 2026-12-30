@@ -266,11 +266,11 @@ func (m *Model) rowMove(by int) int {
 
 // fullKey handles a key while a widget is open full size (T6): esc
 // leaves a shown cursor to the view's keys, which hide it, then clears
-// a chosen series, then goes back to the grid (T1). In Braille, while
-// the cursor is hidden, ←→ choose a series to draw over the rest, →
-// from none the first and ← the last, stopping at the ends, as they
-// move between widgets on the grid; once it shows they move it. In
-// blocks ↑↓ scroll its bands, stopping with the last at the bottom. The rest
+// a chosen series, then goes back to the grid (T1). In Braille ↑↓ choose a series to draw over the rest, ↓
+// from none the first and ↑ the last, stopping at the ends, and once one
+// is chosen ←→ step along the legend too, whose items sit side by side,
+// before they'd move the cursor; in blocks ↑↓ scroll its bands,
+// stopping with the last at the bottom. The rest
 // go on to the view's keys; it reports whether it took msg. None makes
 // a call.
 func (m *Model) fullKey(msg tea.KeyPressMsg) bool {
@@ -285,39 +285,40 @@ func (m *Model) fullKey(msg tea.KeyPressMsg) bool {
 		v.full = false
 		m.syncKeys()
 		return true
-	case m.fullChoosing() && (key.Matches(msg, m.keys.Left) || key.Matches(msg, m.keys.Right)):
-		if n := m.fullPick(); n > 0 {
-			by := 1
-			if key.Matches(msg, m.keys.Left) {
-				by = -1
-				if v.fullSel < 0 {
-					v.fullSel = n
-				}
-			}
-			v.fullSel = max(0, min(v.fullSel+by, n-1))
+	case m.fullStepping() && (key.Matches(msg, m.keys.Left) || key.Matches(msg, m.keys.Right)):
+		by := 1
+		if key.Matches(msg, m.keys.Left) {
+			by = -1
 		}
+		v.fullSel = max(0, min(v.fullSel+by, m.fullPick()-1))
 		return true
 	case key.Matches(msg, m.keys.Up), key.Matches(msg, m.keys.Down):
-		if ws := m.widgets(); m.chartMode() == modeBlocks && v.widget < len(ws) {
-			by := 1
-			if key.Matches(msg, m.keys.Up) {
-				by = -1
+		by := 1
+		if key.Matches(msg, m.keys.Up) {
+			by = -1
+		}
+		switch ws := m.widgets(); {
+		case m.chartMode() == modeBraille:
+			if n := m.fullPick(); n > 0 {
+				if v.fullSel < 0 && by < 0 {
+					v.fullSel = n
+				}
+				v.fullSel = max(0, min(v.fullSel+by, n-1))
 			}
+		case m.chartMode() == modeBlocks && v.widget < len(ws):
 			last := len(ws[v.widget].Series) - max(1, v.fullRoom)
 			v.fullTop = max(0, min(v.fullTop+by, last))
 		}
-		return true // in Braille, nothing: the grid's widgets stay behind
+		return true
 	}
 	return false
 }
 
-// fullChoosing reports whether ←→ choose a series: a widget is open
-// full size and the cursor is hidden, as on the grid they move between
-// widgets until c shows it (T6, T4). syncKeys offers them in Braille
-// only: blocks has no legend to choose from.
-func (m *Model) fullChoosing() bool {
+// fullStepping reports whether ←→ step the chosen series: one is
+// chosen in the full view, which only Braille's ↑↓ and clicks do (T6).
+func (m *Model) fullStepping() bool {
 	v := &m.view
-	return v.telemetry && !v.onEvents && v.full && !v.cursorOn
+	return v.telemetry && !v.onEvents && v.full && v.fullSel >= 0
 }
 
 // fullPick is how many series ↑↓ choose from in the Braille full view:

@@ -217,8 +217,8 @@ on all of them):
   Performance Insights off), focus skips it both ways. The focused tab
   row's open tab is drawn bright, with a `›` at the start of the row; the
   other row's open tab is grey, and the table's `›` dims. In a full-size
-  widget `↑↓` scroll its series, as now (in Braille `←→` choose one
-  instead, T6); focus can't leave it until `esc` closes it. While a tab row has focus:
+  widget `↑↓` scroll its series, as now; focus can't leave it until `esc`
+  closes it. While a tab row has focus:
   - `←→`/`h l` open the row's previous or next tab, stopping at its
     ends, even while the chart's cursor shows: focus decides what they
     move.
@@ -309,11 +309,11 @@ on all of them):
   the legend opens with its time and each series carries its value
   there, as the console's tooltip; where there's no cursor, its latest
   value; there's no minimum or maximum, as the console shows neither.
-  `←→` while the cursor is hidden, as they move between widgets on the
-  grid (once `c` shows it they move it), or a click on a legend item
-  (T30), choose a series, whose line is drawn over the others, which dim, as hovering a
-  legend item does in the console; a click on the chosen item clears
-  the choice, and so does Esc (T1). `--charts blocks` keeps each series' line,
+  `↑↓` (and the wheel), or a click on a legend item (T30), choose a
+  series, whose line is drawn over the others, which dim, as hovering a
+  legend item does in the console; once one is chosen, `←→` step the
+  choice along the legend, even while the cursor shows; a click on the
+  chosen item clears the choice, and so does Esc (T1). `--charts blocks` keeps each series' line,
   with its value, minimum and maximum, above its own band, and `↑↓`
   scroll the bands. Esc goes back to the grid.
 - [x] **T7** With `--charts blocks`, each widget draws without Braille: a

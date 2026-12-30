@@ -51,7 +51,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Instance | `←`/`h`, `→`/`l` | On a tab row, open the previous or next tab of that row; a view opens with focus on its Top SQL tab (see Tabs) |
 | Instance | `1`–`7` | A shortcut from anywhere in the view: open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing. From Telemetry, back to the tabs at that one |
 | Instance | `8`, `9` | A shortcut: open Telemetry's Metrics, or its Events |
-| Telemetry | `↑↓`, `←→` | On Metrics, move the selected chart a row, or a chart back or on; with the chart's cursor showing, `←→` move it. With a chart full size, `←→` choose a series to highlight until `c` shows the cursor (with `--charts blocks`, `↑↓` scroll its bands) |
+| Telemetry | `↑↓`, `←→` | On Metrics, move the selected chart a row, or a chart back or on; with the chart's cursor showing, `←→` move it. With a chart full size, `↑↓` choose a series to highlight and then `←→` move along the legend (with `--charts blocks`, `↑↓` scroll its bands) |
 | Instance | `c` | Show or hide the load chart's cursor, on its newest bar; while it shows, `←→` move it |
 | Telemetry | `Enter` | On Metrics, open the selected chart full size (see below), and `Esc` goes back to the charts; on Events, move the chart's cursor to the selected event |
 | Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows; `↑` on the first row moves focus to the tab rows, and `↓` back down (see Tabs) |
@@ -258,11 +258,13 @@ console; `←→` move the cursor as before. With Performance Insights
 off, no load in the range, or a failed load call, there's no cursor:
 each series carries its latest value instead, as it does while a new
 slice's load is on its way.
-While the cursor is hidden, `←→` or a click on a series' name in the
-legend choose a series (once `c` shows the cursor, `←→` move it): its line is drawn over the others, which dim, and its
+`↑↓`, the mouse wheel or a click on a series' name in the legend
+choose a series: its line is drawn over the others, which dim, and its
 name is bold, as hovering a legend item does in the console; a click on
-the chosen name clears the choice. The legend shows the chosen series
-even when not all fit.
+the chosen name clears the choice. Once a series is chosen, `←→` move
+the choice along the legend (even with the cursor shown; `Esc` clears
+the choice to give them back to the cursor). The legend shows the
+chosen series even when not all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. On a chart full size, `Esc` first hides the cursor,
 then clears a chosen series, then goes back to the charts; the top row and `1`–`7` leave Telemetry, which opens on the charts

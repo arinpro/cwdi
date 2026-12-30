@@ -475,17 +475,17 @@ func (m *Model) syncKeys() {
 			m.keys.Open.SetHelp("enter", "go to event")
 		}
 		if v := &m.view; v.full {
-			// In Braille ←→ are offered while there are series to choose
-			// between and the cursor is hidden (T6); in blocks ↑↓, while
-			// some bands don't fit. Some always
+			// In Braille, offered while there are series to choose between
+			// (T6); in blocks, while some bands don't fit. Some always
 			// show: at 80×24, cwdi's smallest, the head is the title (the
 			// engine table's fit one line) and at most the period note,
 			// which leaves 4 lines, and drawFull keeps a band from 2.
 			ws := m.widgets()
 			if m.chartMode() == modeBraille {
-				set(false, &m.keys.Up, &m.keys.Down)
-				if m.fullChoosing() {
-					set(m.fullPick() > 1, &m.keys.Left, &m.keys.Right)
+				set(m.fullPick() > 1, &m.keys.Up, &m.keys.Down)
+				m.keys.Up.SetHelp("↑↓", "series")
+				if m.fullStepping() {
+					set(true, &m.keys.Left, &m.keys.Right)
 				}
 			} else {
 				set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
@@ -502,8 +502,11 @@ func (m *Model) syncKeys() {
 	case m.onGrid() && m.keys.Up.Enabled() && m.keys.Up.Help().Desc == "move":
 		m.keys.Up.SetHelp("↑↓←→", "move")
 		m.keys.Left.SetHelp("", "")
-	case m.fullChoosing() && m.keys.Left.Enabled():
-		m.keys.Left.SetHelp("←→", "series") // c still shows the cursor
+	case m.fullStepping():
+		m.keys.Left.SetHelp("←→", "series")
+		if m.view.cursorOn {
+			m.keys.Cursor.SetHelp("", "") // c hides it, esc says so
+		}
 	case m.keys.Left.Enabled():
 		m.keys.Cursor.SetHelp("", "")
 	}
