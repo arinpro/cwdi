@@ -303,7 +303,7 @@ func TestKeyBarOffersTelemetryKeys(t *testing.T) {
 	d.resize(224, 40)
 	d.togglePanel()
 	bar := plain(lastLine(d.view()))
-	for _, gone := range []string{"/ filter", "s/S sort", "space scope"} {
+	for _, gone := range []string{"/ filter", "s/S sort", "enter scope", "space"} {
 		if strings.Contains(bar, gone) {
 			t.Errorf("Telemetry key bar %q offers %q, which does nothing there", bar, gone)
 		}

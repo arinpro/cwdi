@@ -434,11 +434,11 @@ func (m *Model) syncKeys() {
 			m.keys.Up.SetHelp("↑↓", "scroll")
 		}
 	}
-	// enter opens a statement's detail: only the SQL tab has one.
-	set(onList || (live && m.view.tab == aws.GroupSQL), &m.keys.Open)
-	set(live, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
+	// enter opens a statement's detail on the SQL tab, and on the others
+	// scopes the chart to the row (D9, amended).
 	l, ok := m.lineAt()
-	set(live && ok && scopable(l), &m.keys.Scope)
+	set(onList || (live && (m.view.tab == aws.GroupSQL || ok && scopable(l))), &m.keys.Open)
+	set(live, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
 	set(live && ok && (expandable(&m.view, l) || collapsible(&m.view, l)), &m.keys.Expand)
 	m.keys.Wait.SetHelp("w/W", sliceInfos[m.view.slice].short) // w follows the slice's series (D3)
 	set(!onList, &m.keys.Return)
@@ -457,12 +457,19 @@ func (m *Model) syncKeys() {
 	set(live || piOff, &m.keys.PanelTab)
 	if tel := live && m.view.telemetry; tel {
 		set(false, &m.keys.Top, &m.keys.Bottom, &m.keys.Open, &m.keys.Filter, &m.keys.Sort, &m.keys.SortBack,
-			&m.keys.Scope, &m.keys.Expand)
+			&m.keys.Expand)
 	}
 	// enter opens the selected widget full size; there, ↑↓ scroll its
 	// series (R3 spec T6, T7). On Events, ↑↓ move between events and
 	// enter moves the chart's cursor to one, while there's a chart (T11).
 	m.keys.Open.SetHelp("enter", "open")
+	m.keys.scopes = live && m.view.tab != aws.GroupSQL && !m.view.telemetry // there enter opens a widget
+	if m.keys.scopes {
+		m.keys.Open.SetHelp("enter", "scope")
+		if s := m.view.scope; ok && s != nil && rowKey(s.row) == rowKey(l.row) {
+			m.keys.Open.SetHelp("enter", "unscope")
+		}
+	}
 	if tel := (live || piOffTel) && m.view.telemetry; tel {
 		set(!m.view.full, &m.keys.Open)
 		// On the grid with the cursor off, ←→ move between widgets, with

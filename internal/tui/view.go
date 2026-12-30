@@ -116,8 +116,6 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 			s.by, s.up = sortLoad, false
 		}
 		m.view.cursor = 0
-	case key.Matches(msg, m.keys.Scope):
-		return m.toggleScope()
 	case key.Matches(msg, m.keys.Expand):
 		if msg.String() == "-" {
 			if l, ok := m.lineAt(); ok && collapsible(&m.view, l) {
@@ -146,9 +144,11 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.view.cursor = 0
 	case key.Matches(msg, m.keys.Bottom):
 		m.view.cursor = max(0, len(m.lines())-1)
+	case key.Matches(msg, m.keys.Open) && m.view.tab != aws.GroupSQL:
+		return m.toggleScope() // D9, amended: enter scopes
 	case key.Matches(msg, m.keys.Open):
 		l, ok := m.lineAt()
-		if m.view.tab != aws.GroupSQL || !m.view.top.have || !ok || l.note != "" {
+		if !m.view.top.have || !ok || l.note != "" {
 			return nil
 		}
 		if l.child {

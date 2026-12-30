@@ -180,13 +180,14 @@ func TestAnotherInstanceOpensCollapsed(t *testing.T) {
 	}
 }
 
-func TestScopeAndWaitKeepTheDigestOpen(t *testing.T) {
+func TestDetailAndWaitKeepTheDigestOpen(t *testing.T) {
 	d, f := openDigests(t)
 	d.key("+")
-	d.key("space")
+	d.key("enter") // the digest's detail
+	d.key("esc")
 	d.key("w")
 	if d.m.view.open == nil || f.Calls("Statements") != 1 {
-		t.Errorf("scope and w: open %v, %d Statements calls; want kept, no call (D21)", d.m.view.open, f.Calls("Statements"))
+		t.Errorf("the detail and w: open %v, %d Statements calls; want kept, no call (D21)", d.m.view.open, f.Calls("Statements"))
 	}
 }
 
@@ -242,8 +243,9 @@ func TestEmptyDigestSaysNoStatementsCaptured(t *testing.T) {
 		t.Errorf("an empty digest doesn't say so, or collapsed (F10)")
 	}
 	d.key("j")
-	if d.m.keys.Scope.Enabled() {
-		t.Errorf("space offered on the note")
+	d.key("enter")
+	if d.m.screen != screenInstance || d.m.view.scope != nil {
+		t.Errorf("enter on the note opened or scoped something")
 	}
 }
 
@@ -273,14 +275,26 @@ func TestChildTextIsSanitisedOnOneLine(t *testing.T) {
 	}
 }
 
-func TestSpaceIsNotOfferedOnAChild(t *testing.T) {
-	d, f := openDigests(t)
-	d.key("+")
-	d.key("j")
-	loads := f.Calls("Load")
-	d.key("space")
-	if d.m.keys.Scope.Enabled() || d.m.view.scope != nil || f.Calls("Load") != loads {
-		t.Errorf("space on a statement scoped the chart (D12)")
+// On Top SQL enter opens the detail, a digest's or a statement's, and
+// scopes nothing: no chart call, and esc finds the instance unscoped
+// (D9, amended).
+func TestEnterOnTheSQLTabScopesNothing(t *testing.T) {
+	for _, keys := range [][]string{{}, {"+", "j"}} {
+		d, f := openDigests(t)
+		for _, k := range keys {
+			d.key(k)
+		}
+		loads := f.Calls("Load")
+		d.key("enter")
+		d.settleAll()
+		if d.m.screen != screenSQL || d.m.view.scope != nil || f.Calls("Load") != loads || strings.Contains(plain(d.view()), "Database load") {
+			t.Errorf("enter after %q: screen %v, scope %v, %d chart calls; want the text alone", keys, d.m.screen, d.m.view.scope, f.Calls("Load")-loads)
+		}
+		d.key("esc")
+		d.settleAll()
+		if d.m.view.scope != nil || f.Calls("Load") != loads {
+			t.Errorf("esc after %q: scope %v, %d chart calls; want none", keys, d.m.view.scope, f.Calls("Load")-loads)
+		}
 	}
 }
 
@@ -333,8 +347,8 @@ func TestNarrowKeyBarDropsPlusMinusFirst(t *testing.T) {
 		if strings.Contains(bar, "+/- expand") {
 			continue
 		}
-		if !strings.Contains(bar, "space scope") || !strings.Contains(bar, "b/B slice") {
-			t.Errorf("at %d columns the bar %q lost space or b with +/-, or before it", w, bar)
+		if !strings.Contains(bar, "b/B slice") {
+			t.Errorf("at %d columns the bar %q lost b with +/-, or before it", w, bar)
 		}
 		return
 	}

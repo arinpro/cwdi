@@ -34,8 +34,8 @@ cwdi --instance db-1 --window 30m
   application and database, each sorted and filtered on its own.
 - **Digests:** expand a SQL row into the literal statements that ran,
   each with its load, and read any one in full.
-- **Scope:** narrow the chart to one statement, user, host or other row,
-  as the console does.
+- **Scope:** narrow the chart to one user, host or other row, as the
+  console does.
 - **Slices:** split the chart, and every tab's bars, by wait, SQL, user,
   host, database, application or session type.
 - **SQL inspection:** the full statement with its values, highlighted,
@@ -142,7 +142,7 @@ error.
 | Any | `q`, `Ctrl-C` | Quit (in a filter or the picker, only `Ctrl-C`) |
 | List, instance | `↑↓` or `jk`, `g` `G` | Move, first, last |
 | List, instance | `/` | Filter |
-| List, instance | `Enter` | Open |
+| List, instance | `Enter` | Open; on the tabs other than Top SQL, scope the chart to the row, or clear it |
 | List, instance | `z` | Local time or UTC |
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Time range |
@@ -151,7 +151,6 @@ error.
 | Instance | `←→` or `hl` | Move the chart cursor, once `c` shows it |
 | Instance | `w`, `W` | One series of the slice on its own: next, previous |
 | Instance | `b`, `B` | Next slice, previous slice |
-| Instance | `Space` | Scope the chart to the row, or clear it |
 | Instance | `+`, `-` | Expand a SQL digest into its statements, collapse it |
 | Instance | `←→` or `hl` on a tab row | Previous tab, next tab; while the chart cursor shows, they move it instead. A view opens on its Top SQL tab |
 | Instance | `↓` from a tab row, `↑` on the first row | Move focus down to the rows, and back up to the tab rows (the open panel's tabs, then DB Load Analysis and Database Telemetry) |

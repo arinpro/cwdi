@@ -314,7 +314,6 @@ func TestRowKeysOnTabRowReturnToRowsAndAct(t *testing.T) {
 	}{
 		{"/", func(d *driver) bool { return d.m.view.filtering }},
 		{"s", func(d *driver) bool { return d.m.sort().by == sortCalls }},
-		{"space", func(d *driver) bool { return d.m.view.scope != nil }},
 		{"enter", func(d *driver) bool { return d.m.screen == screenSQL }},
 		{"G", func(d *driver) bool { return d.m.view.cursor == len(d.m.lines())-1 }},
 		{"2", func(d *driver) bool { return d.m.view.tab == aws.GroupWaits }},
@@ -592,6 +591,29 @@ func TestKeyBarOnTabRowsSaysWhereKeysGo(t *testing.T) {
 func TestTabRowBarDropsArrowsLast(t *testing.T) {
 	d, _ := openTabsFresh(t)
 	d.key("up")
+	tabRowDropsArrowsLast(t, d)
+}
+
+// On a tab row over the rows of a tab that scopes, the bar is a tab
+// row's still, not the scoping rows' (T29; D9, amended).
+func TestTabRowBarOverAScopingTabDropsArrowsLast(t *testing.T) {
+	d := onTopRow(t)
+	d.key("down") // the Load analysis tab row
+	d.key("3")    // hosts
+	d.key("up")
+	if !d.m.keys.scopes || !d.m.keys.tabRow {
+		t.Fatalf("scopes %v, tab row %v; want a tab row over a scoping tab", d.m.keys.scopes, d.m.keys.tabRow)
+	}
+	tabRowDropsArrowsLast(t, d)
+	for room := 80; room > 10; room-- { // and c goes first, as on any tab row
+		if bar := plain(d.m.shortKeys(room)); !strings.Contains(bar, "esc back") && strings.Contains(bar, "c cursor") {
+			t.Errorf("in %d cells the bar %q dropped esc before c; want c first (T29)", room, bar)
+		}
+	}
+}
+
+func tabRowDropsArrowsLast(t *testing.T, d *driver) {
+	t.Helper()
 	for room := 80; room > 10; room-- {
 		bar := plain(d.m.shortKeys(room))
 		if strings.Contains(bar, "←→ tabs") {
@@ -991,5 +1013,21 @@ func TestNoTabRowLooksFocusedUntilTheRowsAreLive(t *testing.T) {
 				t.Errorf("%d accented border lines, want %d as with focus on the rows: the panel's, and the selected widget's", got, want)
 			}
 		})
+	}
+}
+
+// On another tab's tab row, enter returns focus to the rows and scopes,
+// as space did before 0.2.0 (T29).
+func TestEnterOnATabRowScopesTheRow(t *testing.T) {
+	d := onTopRow(t)
+	d.key("down") // the Load analysis tab row
+	d.key("3")    // hosts
+	d.key("up")   // back to the tab row
+	if d.m.view.focus == focusRows {
+		t.Fatalf("focus stayed on the rows")
+	}
+	d.key("enter")
+	if d.m.view.focus != focusRows || d.m.view.scope == nil {
+		t.Errorf("enter on the hosts tab row: focus %v, scope %v; want the rows, scoped", d.m.view.focus, d.m.view.scope)
 	}
 }

@@ -198,7 +198,7 @@ on all of them):
   `1`–`7` return to Load analysis at that tab (ADR 0020); a hidden tab's
   number does nothing, as in ADR 0018. There is no `m` key. `↑↓`/`j k` move
   between widget rows or between events; `c` shows the chart cursor and
-  `←→` move it while it shows (ADR 0020, amended). Load analysis's table keys (`space`, `+`/`-`, `/`,
+  `←→` move it while it shows (ADR 0020, amended). Load analysis's table keys (`+`/`-`, `/`,
   `s`/`S`, `y`, `g`/`G`) do nothing while Telemetry is on screen;
   `w`/`W` still act on the load chart, which stays on screen. `esc` *(amended 2026-12-30, after trying it: the cursor
   first, as the grid's)* hides the cursor, then clears a full-size
@@ -228,7 +228,7 @@ on all of them):
     the row keys below do: a shown cursor decides, not focus.
   - Keys that act on the rows first return focus to the rows, then act
     as they would there, so what shipped keeps working after an
-    overshooting `↑`: `space`, `+`/`-`, `/`, `s`/`S`, `g`/`G`
+    overshooting `↑`: `+`/`-`, `/`, `s`/`S`, `g`/`G`
     (`Home`/`End`), and `enter` opening the selected row or widget
     (`y` acts only in the SQL detail, which has no tab rows).
   - Every other key works as it does on the rows: `esc` (hide the

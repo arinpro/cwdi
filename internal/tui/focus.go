@@ -146,7 +146,7 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 			by = -1
 		}
 		return m.stepRow(by), true
-	case key.Matches(msg, k.Open), key.Matches(msg, k.Scope), key.Matches(msg, k.Expand),
+	case key.Matches(msg, k.Open), key.Matches(msg, k.Expand),
 		key.Matches(msg, k.Filter), key.Matches(msg, k.Sort), key.Matches(msg, k.SortBack),
 		key.Matches(msg, k.Top), key.Matches(msg, k.Bottom),
 		key.Matches(msg, k.TabNum), key.Matches(msg, k.PanelTab),
