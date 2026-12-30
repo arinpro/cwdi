@@ -682,3 +682,31 @@ func TestChartClickGivesTheCursorTheSideArrows(t *testing.T) {
 		}
 	}
 }
+
+// c on a tab row shows the cursor and, as a click on the chart does,
+// moves focus to the rows, so ←→ move it; c hiding it leaves focus
+// (ADR 0021 amended).
+func TestCOnATabRowGivesTheCursorTheSideArrows(t *testing.T) {
+	d, _ := openTelemetry(t)
+	for d.m.focus() == focusRows {
+		d.key("up")
+	}
+	d.key("c")
+	if !d.m.view.cursorOn || d.m.focus() != focusRows {
+		t.Fatalf("c on a tab row: cursor %v, focus %v; want the cursor shown, focus on the rows", d.m.view.cursorOn, d.m.focus())
+	}
+	at := d.m.view.cursorAt
+	d.key("left") // c puts it on the newest bar
+	if v := d.m.view; !v.cursorAt.Before(at) || v.onEvents || v.telemetry != true {
+		t.Errorf("left after c: cursor moved back %v, events %v; want the cursor moved, Metrics kept", v.cursorAt.Before(at), v.onEvents)
+	}
+	d.key("up")
+	for d.m.focus() == focusRows {
+		d.key("up")
+	}
+	f := d.m.focus()
+	d.key("c")
+	if d.m.view.cursorOn || d.m.focus() != f {
+		t.Errorf("c on a tab row with the cursor shown: cursor %v, focus %v; want it hidden, focus kept on %v", d.m.view.cursorOn, d.m.focus(), f)
+	}
+}

@@ -144,7 +144,8 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	case key.Matches(msg, k.Open), key.Matches(msg, k.Scope), key.Matches(msg, k.Expand),
 		key.Matches(msg, k.Filter), key.Matches(msg, k.Sort), key.Matches(msg, k.SortBack),
 		key.Matches(msg, k.Top), key.Matches(msg, k.Bottom),
-		key.Matches(msg, k.TabNum), key.Matches(msg, k.PanelTab):
+		key.Matches(msg, k.TabNum), key.Matches(msg, k.PanelTab),
+		key.Matches(msg, k.Cursor) && !m.view.cursorOn: // the cursor takes ←→, as a click on the chart
 		m.setFocus(focusRows) // then on to the rows' handling
 	}
 	return nil, false

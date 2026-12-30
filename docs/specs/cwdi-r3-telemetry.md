@@ -259,7 +259,8 @@ on all of them):
   it first returns focus to the rows. A click on the load chart moves
   its cursor *(amended 2026-12-30, after trying it: it left focus on a
   tab row, so the next `→` stepped its tabs, not the cursor)* and puts
-  focus on the rows, so `←→` move the cursor. A click in Telemetry never acts on Load
+  focus on the rows, so `←→` move the cursor; so does `c` showing it
+  from a tab row. A click in Telemetry never acts on Load
   analysis's hidden table. While the help, the range picker or a filter
   being typed is open, the mouse does nothing, as now.
 - [x] **T2** Until Telemetry first opens on an instance, cwdi makes no

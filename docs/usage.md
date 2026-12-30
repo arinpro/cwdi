@@ -164,7 +164,8 @@ counted as `+N`; `other` always stays.
 
 `c` puts a cursor on the chart's newest bar, and while it shows `←→`
 move it a bar; a click on the chart puts it on the nearest bar, and
-moves focus to the rows so `←→` move it, and `c` or `Esc` hide it. The cursor reads one moment: the legend line becomes its time,
+moves focus to the rows so `←→` move it, as `c` does from a tab row,
+and `c` or `Esc` hide it. The cursor reads one moment: the legend line becomes its time,
 each wait with load then, and the total, as the bar's average, so it
 matches the bar, to the second on a chart drawn per second. Waits at
 zero are left out. Without colour (`NO_COLOR`) the bar isn't marked:

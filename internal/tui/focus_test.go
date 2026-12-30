@@ -222,6 +222,7 @@ func TestTabKeyIsGone(t *testing.T) {
 func TestEscOnTabRowUnwindsAsOnRows(t *testing.T) {
 	d, _ := openTabsFresh(t)
 	d.key("c")
+	d.key("up") // c took focus to the rows; back to the sub row
 	d.key("esc")
 	if d.m.view.cursorOn || d.m.screen != screenInstance || d.m.view.focus != focusSub {
 		t.Fatalf("esc on the sub row with the cursor: cursor %v screen %v focus %v; want it hidden, nothing else (T29)", d.m.view.cursorOn, d.m.screen, d.m.view.focus)
@@ -335,6 +336,7 @@ func TestRowKeysOnTabRowReturnToRowsAndAct(t *testing.T) {
 func TestArrowsOnTabRowMoveTabsEvenWithTheCursor(t *testing.T) {
 	d, _ := openTabsFresh(t, aws.GroupHosts)
 	d.key("c")
+	d.key("up") // c took focus to the rows; back to the sub row
 	at := d.m.view.cursorAt
 	d.key("right")
 	if d.m.view.tab != aws.GroupWaits || !d.m.view.cursorOn || !d.m.view.cursorAt.Equal(at) {
