@@ -46,11 +46,14 @@ func (s styles) fullHead(w widgetSpec, note string, width int) []string {
 }
 
 // seriesStat is series k of w as the full view heads it (T6): its
-// colour and label, then its value at the cursor's point (or, with the
-// cursor hidden, at its latest point with data), at that point's time,
-// and its minimum and maximum over the window, in w's unit. A series
-// with a note says it instead, and one with no point says no data.
-// The label and note may be names AWS gave, so they're sanitised (T18).
+// colour and label, then, while the cursor shows, its value at the
+// cursor's point, at that point's time, and its minimum and maximum
+// over the window, in w's unit. With the cursor hidden no point is
+// chosen, so the label stands alone, as the console's legend does
+// before a hover; but where there's no cursor to show (w.Latest), the
+// latest point with data stands in for it. A series with a note says
+// it instead, and one with no point says no data. The label and note
+// may be names AWS gave, so they're sanitised (T18).
 func (s styles) seriesStat(w widgetSpec, k int, loc *time.Location) string {
 	se := w.Series[k]
 	label := sanitize.String(se.Label)
@@ -67,8 +70,11 @@ func (s styles) seriesStat(w widgetSpec, k int, loc *time.Location) string {
 	if at < 0 {
 		return head + s.dim.Render("no data")
 	}
-	if w.Cursor >= 0 {
+	switch {
+	case w.Cursor >= 0:
 		at = w.Cursor
+	case !w.Latest:
+		return strings.TrimSuffix(head, "  ")
 	}
 	value := "–" // the cursor is on a missing point
 	if at < len(se.Values) && !math.IsNaN(se.Values[at]) {

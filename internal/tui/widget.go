@@ -53,6 +53,10 @@ type widgetSpec struct {
 	Points int
 	// Cursor is the point the load chart's cursor is on, or -1 (T5).
 	Cursor int
+	// Latest says there's no load chart to put a cursor on, so with the
+	// cursor hidden the full view's stat lines read each series' latest
+	// point rather than naming it alone (T6).
+	Latest bool
 	// Selected draws the title in the accent: the grid's selection (T4).
 	Selected bool
 	// Note, when set, is drawn centred in the plot in place of the

@@ -101,7 +101,7 @@ func (m *Model) eventsKey(msg tea.KeyPressMsg) bool {
 // Insights off there's no load, so no chart.
 func (m *Model) canGoToEvent() bool {
 	v := &m.view
-	return v.load.have && anyPoint(v.load.data.Total) && v.event < len(m.shownEvents())
+	return m.loadDrawn() && v.event < len(m.shownEvents())
 }
 
 // cursorToEvent moves the load chart's cursor to the bar holding the

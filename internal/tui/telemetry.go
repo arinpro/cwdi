@@ -500,16 +500,20 @@ func periodName(d time.Duration) string {
 
 // widgetSpecs are ws drawn over the load chart's window: every series on
 // pointAxis's period-aligned axis, with the chart's cursor at the same
-// point in each (T5), or none while its time is off that axis, as when
-// a refresh has answered for Telemetry but not yet for the chart.
+// point in each (T5). A time off that axis, as when a refresh has
+// answered for Telemetry but not yet for the chart, is clamped to its
+// nearer end, as the chart clamps it to a bar, so a shown cursor always
+// has a point to read values at (T6). Without a load chart there's no
+// cursor to show, so each is marked Latest.
 func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 	v := &m.view
 	b := pointAxis(v.metrics.bounds)
 	n := periods(b)
 	cursor := -1
-	if v.cursorOn && b.Period > 0 && !v.cursorAt.Before(b.Start) && v.cursorAt.Before(b.End) {
-		cursor = int(v.cursorAt.Sub(b.Start) / b.Period)
+	if v.cursorOn && b.Period > 0 && n > 0 {
+		cursor = max(0, min(n-1, int(v.cursorAt.Sub(b.Start)/b.Period)))
 	}
+	latest := !m.loadDrawn()
 	cw := map[aws.CWMetric][]aws.Point{}
 	for _, s := range v.cw.data.Series {
 		cw[s.Metric] = s.Points
@@ -523,7 +527,7 @@ func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 	}
 	specs := make([]widgetSpec, len(ws))
 	for i, w := range ws {
-		spec := widgetSpec{Title: w.Title, Unit: w.Unit, Start: b.Start, End: b.End, Points: n, Cursor: cursor}
+		spec := widgetSpec{Title: w.Title, Unit: w.Unit, Start: b.Start, End: b.End, Points: n, Cursor: cursor, Latest: latest}
 		drawn := false
 		for _, s := range w.Series {
 			if strings.Contains(s.Name, "<") {

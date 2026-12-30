@@ -93,8 +93,9 @@ on all of them):
    a multi-series one as its first series' bars, the legend saying
    `1 of N`, with every series in its own row in the full-size view.
 5. **One chart in full.** Enter on a chart opens it full size, in the
-   load chart's columns, with each series' value at the cursor, its
-   minimum and its maximum.
+   load chart's columns, each series named; while the cursor shows,
+   with its value at the cursor, its minimum and its maximum, and
+   without a load chart for a cursor, at its latest point.
 6. **Events, as the console lists them.** The Events tab lists the RDS
    events in the load chart's window, the instance's and, for an Aurora
    member, its cluster's (a failover is a cluster event): time,
@@ -288,9 +289,14 @@ on all of them):
 - [x] **T5** Every widget covers the load chart's window at its period,
   and CloudWatch's at no finer than 60 s. The load chart's cursor shows
   as one highlighted column in every widget, at the same time.
-- [x] **T6** Enter on a widget opens it full size in the load chart's
-  columns, with each series' value at the cursor, its minimum and its
-  maximum for the window; Esc goes back to the grid.
+- [x] **T6** *(Amended 2026-12-30: with the cursor hidden, no values,
+  as the console shows none before a hover, unless no cursor can be
+  shown.)* Enter on a widget opens it full size in the load chart's
+  columns, each series named; while the cursor shows, each with its
+  value at the cursor, its minimum and its maximum for the window.
+  Where there's no load chart for the cursor (PI off, no load in the
+  window, or a failed load call), each shows its latest value, minimum
+  and maximum instead. Esc goes back to the grid.
 - [x] **T7** With `--charts blocks`, each widget draws without Braille: a
   single-series widget as filled bars, a multi-series one as its first
   series' bars with `1 of N` in the legend; its full-size view shows

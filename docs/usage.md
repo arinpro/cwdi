@@ -245,10 +245,14 @@ hides the cursor, then goes back to the tabs; `1`–`7` go back at that
 tab.
 
 `Enter` opens the selected chart full size, across the panel. Under
-its title each series has a line with its value at the cursor and the
-cursor's time (with the cursor hidden, its latest value), and its
-minimum and maximum over the range; `c` shows the cursor and `←→` move it as before,
-and `↑↓` scroll the lines when they don't all fit.
+its title each series has a line with its name. Once `c` shows the
+cursor, the line adds the series' value at the cursor, the cursor's
+time, and its minimum and maximum over the range, as hovering does in
+the console; `←→` move the cursor as before. With Performance
+Insights off, no load in the range, or a failed load call, there's no
+cursor: the line shows the series' latest value, minimum and maximum
+instead, as it does while a new slice's load is on its way.
+`↑↓` scroll the lines when they don't all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. `Esc` goes back to the charts before it hides the
 cursor; the top row and `1`–`7` leave Telemetry, which opens on the charts

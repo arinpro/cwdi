@@ -19,11 +19,20 @@ func TestSeriesStatAtCursorMinMax(t *testing.T) {
 	}
 }
 
-func TestSeriesStatLatestWhenCursorHidden(t *testing.T) {
-	w := testWidget()
+func TestSeriesStatNamesOnlyWhenCursorHidden(t *testing.T) {
+	w := testWidget() // the cursor hidden
+	w.Series[0].Values = []float64{1, 2, 3, nan, nan}
+	if got, want := plain(ts.seriesStat(w, 0, time.UTC)), "■ read"; got != want {
+		t.Errorf("seriesStat with the cursor hidden = %q, want %q: no point is chosen, so no value, min or max, as the console shows none before a hover (R3 spec T6)", got, want)
+	}
+}
+
+func TestSeriesStatLatestWithoutALoadChart(t *testing.T) {
+	w := testWidget() // the cursor hidden
+	w.Latest = true   // and none to show: no load chart
 	w.Series[0].Values = []float64{1, 2, 3, nan, nan}
 	if got, want := plain(ts.seriesStat(w, 0, time.UTC)), "■ read  at 10:10 3  min 1  max 3"; got != want {
-		t.Errorf("seriesStat with the cursor hidden = %q, want %q: the latest point with data, at its own time", got, want)
+		t.Errorf("seriesStat without a load chart = %q, want %q: its latest point, as no cursor can choose one (R3 spec T6)", got, want)
 	}
 }
 
@@ -122,9 +131,22 @@ func TestFullLinesBraille(t *testing.T) {
 
 func TestFullBlocksHeadingsCarryStats(t *testing.T) {
 	w := testWidget()
+	w.Cursor = 11
 	lines, _ := ts.drawFull(w, 0, "", 60, 20, time.UTC)
 	if !strings.Contains(plain(strings.Join(lines, "\n")), "■ read  at 10:55 12  min 1  max 12") {
 		t.Errorf("blocks full view lacks read's stats heading:\n%s", plain(strings.Join(lines, "\n")))
+	}
+}
+
+func TestFullHeadingsNameSeriesOnlyWithoutCursor(t *testing.T) {
+	w := testWidget()
+	braille, _ := ts.drawFullLines(w, 0, "", 80, 16, time.UTC)
+	if plain(braille[1]) != "■ read" || plain(braille[2]) != "■ write" {
+		t.Errorf("Braille lines 1-2 %q, %q with the cursor hidden, want the names alone (R3 spec T6)", plain(braille[1]), plain(braille[2]))
+	}
+	blocks, _ := ts.drawFull(w, 0, "", 60, 20, time.UTC)
+	if v := plain(strings.Join(blocks, "\n")); !strings.Contains(v, "■ read") || strings.Contains(v, "min ") || strings.Contains(v, "at 10:") {
+		t.Errorf("blocks full view with the cursor hidden, want headings without values:\n%s", v)
 	}
 }
 
@@ -159,6 +181,7 @@ func isBraille(r rune) bool { return r > 0x2800 && r <= 0x28ff }
 
 func TestFullLinesKeepThePlotWithManySeries(t *testing.T) {
 	w := testWidget()
+	w.Cursor = 1 // stat lines with their values
 	for _, l := range []string{"c", "d", "e", "f"} {
 		w.Series = append(w.Series, widgetSeries{Label: l, Values: []float64{1, 2}})
 	}

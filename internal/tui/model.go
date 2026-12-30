@@ -444,7 +444,7 @@ func (m *Model) syncKeys() {
 	// c shows or hides the cursor wherever there's load to put it on,
 	// and only while it shows do ←→ move it: they never show it (ADR
 	// 0020 and 0021, amended). On a tab row ←→ move the tabs instead.
-	hasLoad := live && m.view.load.have && anyPoint(m.view.load.data.Total)
+	hasLoad := live && m.loadDrawn()
 	set(hasLoad, &m.keys.Wait, &m.keys.WaitBack, &m.keys.Cursor)
 	set(hasLoad && m.view.cursorOn, &m.keys.Left, &m.keys.Right)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
