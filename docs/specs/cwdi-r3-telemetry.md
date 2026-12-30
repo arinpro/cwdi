@@ -223,8 +223,9 @@ on all of them):
   sub-tab row, as from the grid's top row, clearing the chosen series, the widget staying open until
   a tab is opened or `esc` closes it. While a tab row has focus:
   - `←→`/`h l` open the row's previous or next tab, stopping at its
-    ends, even while the chart's cursor shows: focus decides what they
-    move.
+    ends. *(Amended 2026-12-30, after trying it:)* while the chart's
+    cursor shows they move it instead, returning focus to the rows, as
+    the row keys below do: a shown cursor decides, not focus.
   - Keys that act on the rows first return focus to the rows, then act
     as they would there, so what shipped keeps working after an
     overshooting `↑`: `space`, `+`/`-`, `/`, `s`/`S`, `g`/`G`
@@ -260,7 +261,8 @@ on all of them):
   its cursor *(amended 2026-12-30, after trying it: it left focus on a
   tab row, so the next `→` stepped its tabs, not the cursor)* and puts
   focus on the rows, so `←→` move the cursor; so does `c` showing it
-  from a tab row. A click in Telemetry never acts on Load
+  from a tab row, and while it shows `←→` on a tab row move it, focus
+  going to the rows. A click in Telemetry never acts on Load
   analysis's hidden table. While the help, the range picker or a filter
   being typed is open, the mouse does nothing, as now.
 - [x] **T2** Until Telemetry first opens on an instance, cwdi makes no

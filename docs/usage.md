@@ -48,7 +48,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Pick the time range (see below) |
 | Instance | `a` | Turn auto refresh on, every minute or at `--refresh`'s interval, or off; it lasts for the session, and the first refresh comes an interval later. The key bar pairs it with `r` (`r/a refresh/auto`) |
-| Instance | `←`/`h`, `→`/`l` | On a tab row, open the previous or next tab of that row; a view opens with focus on its Top SQL tab (see Tabs) |
+| Instance | `←`/`h`, `→`/`l` | On a tab row, open the previous or next tab of that row, unless the chart's cursor shows, which they move instead; a view opens with focus on its Top SQL tab (see Tabs) |
 | Instance | `1`–`7` | A shortcut from anywhere in the view: open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing. From Telemetry, back to the tabs at that one |
 | Instance | `8`, `9` | A shortcut: open Telemetry's Metrics, or its Events |
 | Telemetry | `↑↓`, `←→` | On Metrics, move the selected chart a row, or a chart back or on; with the chart's cursor showing, `←→` move it. With a chart full size, `↑↓` choose a series to highlight and then `←→` move along the legend (with `--charts blocks`, `↑↓` scroll its bands) |

@@ -149,6 +149,8 @@ SQL to Metrics takes seven presses. D was rejected because it breaks
   click on the load chart moves focus to the rows. It showed the cursor
   but left focus on a tab row, so the next `→` stepped the tabs instead
   of moving the cursor the click had just put there. `c` showing the
-  cursor from a tab row does the same; `c` hiding it leaves focus, and
-  on a tab row `←→` still move the tabs.
+  cursor from a tab row does the same; `c` hiding it leaves focus. And
+  while the cursor shows, `←→` move it from a tab row too, returning
+  focus to the rows as other row keys do; hidden, they move the tabs.
+  This reverses "focus decides" above: a shown cursor decides.
   The breadcrumb no longer names the tab (or its row): the tab rows do.
