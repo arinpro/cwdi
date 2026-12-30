@@ -50,8 +50,9 @@ func (s styles) fullHead(w widgetSpec, note string, width int) []string {
 // cursor's point, at that point's time, and its minimum and maximum
 // over the window, in w's unit. With the cursor hidden no point is
 // chosen, so the label stands alone, as the console's legend does
-// before a hover. A series with a note says it instead, and one with
-// no point says no data. The label and note may be names AWS gave, so
+// before a hover; but where there's no cursor to show (w.Latest), the
+// latest point with data stands in for it. A series with a note says
+// it instead, and one with no point says no data. The label and note may be names AWS gave, so
 // they're sanitised (T18).
 func (s styles) seriesStat(w widgetSpec, k int, loc *time.Location) string {
 	se := w.Series[k]
@@ -69,10 +70,12 @@ func (s styles) seriesStat(w widgetSpec, k int, loc *time.Location) string {
 	if at < 0 {
 		return head + s.dim.Render("no data")
 	}
-	if w.Cursor < 0 {
+	switch {
+	case w.Cursor >= 0:
+		at = w.Cursor
+	case !w.Latest:
 		return strings.TrimSuffix(head, "  ")
 	}
-	at = w.Cursor
 	value := "–" // the cursor is on a missing point
 	if at < len(se.Values) && !math.IsNaN(se.Values[at]) {
 		value = formatUnit(se.Values[at], w.Unit)
@@ -103,21 +106,14 @@ func (w widgetSpec) pointTime(p int, loc *time.Location) string {
 // every series when a widget note stands in for them, which the model
 // scrolls by, as in blocks.
 func (s styles) drawFullLines(w widgetSpec, top int, note string, width, height int, loc *time.Location) (lines []string, shown int) {
-	lines, shown, _ = s.fullLines(w, top, note, width, height, loc)
-	return lines, shown
-}
-
-// fullLines is drawFullLines, with the plot's width in cells, or 0 when
-// none is drawn: what ←→ step a widget's own cursor by (T6).
-func (s styles) fullLines(w widgetSpec, top int, note string, width, height int, loc *time.Location) (lines []string, shown, cols int) {
 	if width <= 0 || height <= 0 {
-		return nil, 0, 0
+		return nil, 0
 	}
 	out := s.fullHead(w, note, width)
 	room := height - len(out) - 2 // the axis's two lines
 	if w.Note != "" {
 		// Every series is the note's: none is hidden to scroll to.
-		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), len(w.Series), 0
+		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), len(w.Series)
 	}
 	// The lines for stats: what minFullPlot leaves, but at least 2 (a
 	// stat and how many more) while the plot keeps a row, so no series
@@ -140,12 +136,8 @@ func (s styles) fullLines(w widgetSpec, top int, note string, width, height int,
 	rows, gutter := s.plotRows(w.Series, 0, w, n, width, max(1, room-k), modeBraille, 0)
 	out = append(out, rows...)
 	out = append(out, s.widgetAxis(w, width, gutter, n, modeBraille, loc)...)
-	return widgetBox(out, width, height), shown, plotWidth(width, gutter)
+	return widgetBox(out, width, height), shown
 }
-
-// plotWidth is a plot's width in cells beside a gutter, as plotRows
-// lays it out.
-func plotWidth(width, gutter int) int { return max(1, width-gutter-1) }
 
 // drawFull draws w full size in blocks (T6, T7): fullHead, then each
 // series from top under its stat line, in equal bands of bars, and the
@@ -157,21 +149,14 @@ func plotWidth(width, gutter int) int { return max(1, width-gutter-1) }
 // drawn, or every series when a widget note stands in for them, which
 // the model scrolls by, as the SQL detail keeps its room.
 func (s styles) drawFull(w widgetSpec, top int, note string, width, height int, loc *time.Location) (lines []string, shown int) {
-	lines, shown, _ = s.fullBlocks(w, top, note, width, height, loc)
-	return lines, shown
-}
-
-// fullBlocks is drawFull, with the plot's width in cells, or 0 when
-// none is drawn, as fullLines.
-func (s styles) fullBlocks(w widgetSpec, top int, note string, width, height int, loc *time.Location) (lines []string, shown, cols int) {
 	if width <= 0 || height <= 0 {
-		return nil, 0, 0
+		return nil, 0
 	}
 	out := s.fullHead(w, note, width)
 	room := height - len(out) - 2 // the axis's two lines
 	if w.Note != "" {
 		// Every series is the note's: none is hidden to scroll to.
-		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), len(w.Series), 0
+		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), len(w.Series)
 	}
 	fit := min(len(w.Series), max(0, room/2))
 	if fit < len(w.Series) {
@@ -212,8 +197,5 @@ func (s styles) fullBlocks(w widgetSpec, top int, note string, width, height int
 		out = append(out, s.dim.Render(fmt.Sprintf("↑↓ %d more", more)))
 	}
 	out = append(out, s.widgetAxis(w, width, gutter, n, modeBlocks, loc)...)
-	if fit == 0 {
-		return widgetBox(out, width, height), fit, 0
-	}
-	return widgetBox(out, width, height), fit, plotWidth(width, gutter)
+	return widgetBox(out, width, height), fit
 }

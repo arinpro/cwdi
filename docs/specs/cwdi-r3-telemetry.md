@@ -86,16 +86,16 @@ on all of them):
    character cell holds a 2×4 grid of dots, so a chart 27 columns by
    5 rows has 54×20 points, and several series can overlay. A cell has
    one colour, so where series share a cell, the one later in the
-   legend colours it; exact values come from the full-size view's
-   cursor (goal 5). The load chart's cursor shows as a column in every
-   chart.
+   legend colours it; exact values come from the full-size view (goal
+   5). The load chart's cursor shows as a column in every chart.
 4. **A fallback for fonts without Braille.** A setting draws each chart
    with block characters instead: a single-series widget as filled bars;
    a multi-series one as its first series' bars, the legend saying
    `1 of N`, with every series in its own row in the full-size view.
 5. **One chart in full.** Enter on a chart opens it full size, in the
    load chart's columns, each series named; while the cursor shows,
-   with its value at the cursor, its minimum and its maximum.
+   with its value at the cursor, its minimum and its maximum, and
+   without a load chart for a cursor, at its latest point.
 6. **Events, as the console lists them.** The Events tab lists the RDS
    events in the load chart's window, the instance's and, for an Aurora
    member, its cluster's (a failover is a cluster event): time,
@@ -290,15 +290,13 @@ on all of them):
   and CloudWatch's at no finer than 60 s. The load chart's cursor shows
   as one highlighted column in every widget, at the same time.
 - [x] **T6** *(Amended 2026-12-30: with the cursor hidden, no values,
-  as the console shows none before a hover; without a load chart, `c`
-  walks the widget's own points.)* Enter on a widget opens it full size
-  in the load chart's columns, each series named; while the cursor
-  shows, each with its value at the cursor, its minimum and its maximum
-  for the window. Where there's no load chart to follow (PI off, or no
-  load in the window, or a failed load call), `c` shows the cursor on
-  the widget's newest point with a value and `←→` step a drawn column,
-  in whole points of the widget's own; leaving the full view hides it.
-  Esc goes back to the grid.
+  as the console shows none before a hover, unless no cursor can be
+  shown.)* Enter on a widget opens it full size in the load chart's
+  columns, each series named; while the cursor shows, each with its
+  value at the cursor, its minimum and its maximum for the window.
+  Where there's no load chart for the cursor (PI off, no load in the
+  window, or a failed load call), each shows its latest value, minimum
+  and maximum instead. Esc goes back to the grid.
 - [x] **T7** With `--charts blocks`, each widget draws without Braille: a
   single-series widget as filled bars, a multi-series one as its first
   series' bars with `1 of N` in the legend; its full-size view shows

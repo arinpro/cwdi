@@ -248,12 +248,9 @@ tab.
 its title each series has a line with its name. Once `c` shows the
 cursor, the line adds the series' value at the cursor, the cursor's
 time, and its minimum and maximum over the range, as hovering does in
-the console; `←→` move the cursor as before. With Performance Insights
-off, or no load in the range, there's no load chart for the cursor to
-follow: `c` then starts it on the chart's newest point with a value,
-`←→` step one drawn column, and never less than one of the metric's
-own points (a minute, for CloudWatch's finest), and leaving the full
-view hides it.
+the console; `←→` move the cursor as before. With Performance
+Insights off, or no load in the range, there's no cursor: the line
+shows the series' latest value, minimum and maximum instead.
 `↑↓` scroll the lines when they don't all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. `Esc` goes back to the charts before it hides the

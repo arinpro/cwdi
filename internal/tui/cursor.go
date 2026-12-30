@@ -10,7 +10,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/arinpro/cwdi/internal/timerange"
 	"github.com/arinpro/cwdi/internal/tui/chart"
 )
 
@@ -151,12 +150,10 @@ func (g chartGeom) read(k int) reading {
 }
 
 // moveCursor moves the chart's cursor by one bar, or shows it on the
-// newest bar (B18). Without load to read, it moves through the full-size
-// widget's own points instead, when one is open (R3 spec T6).
+// newest bar (B18). It does nothing without load to read.
 func (m *Model) moveCursor(by int) {
 	v := &m.view
-	if !m.loadDrawn() {
-		m.moveWidgetCursor(by)
+	if !v.load.have || !anyPoint(v.load.data.Total) {
 		return
 	}
 	g := m.chartGeometry()
@@ -167,149 +164,6 @@ func (m *Model) moveCursor(by int) {
 		v.cursorAt = g.barTime(min(last, max(0, g.bar(v.cursorAt)+by)))
 	}
 	m.syncKeys()
-}
-
-// loadDrawn reports whether the load chart has points for the cursor to
-// stand on; with PI off it never has load.
-func (m *Model) loadDrawn() bool {
-	v := &m.view
-	return v.load.have && anyPoint(v.load.data.Total)
-}
-
-// noLoad reports that there's no load chart for the cursor to follow:
-// PI is off, or nothing is drawn and no first answer is coming, whether
-// the load wasn't asked for, failed or answered with no points. A
-// refresh in flight over an answer with no points is still no load. A
-// first answer in flight, as after a slice or scope change, isn't, so
-// a cursor on the chart waits for it (D21).
-func (m *Model) noLoad() bool {
-	v := &m.view
-	return !v.inst.PIEnabled || (!m.loadDrawn() && (v.load.id == noFetch || v.load.have))
-}
-
-// widgetCursor reports whether the chart's cursor walks the open
-// full-size widget's own points: no load chart to follow, as with PI
-// off or no load in the window, and a widget with a point to show
-// (R3 spec T6). Its time stays cursorAt, so the widget maps it as it
-// maps a load bar's.
-func (m *Model) widgetCursor() bool {
-	_, ok := m.widgetCursorSpec()
-	return ok
-}
-
-// widgetCursorSpec is the open widget when widgetCursor holds.
-func (m *Model) widgetCursorSpec() (widgetSpec, bool) {
-	v := &m.view
-	if m.screen != screenInstance || !v.telemetry || v.onEvents || !v.full || !m.noLoad() {
-		return widgetSpec{}, false
-	}
-	s, ok := m.openSpec()
-	return s, ok && newestPoint(s) >= 0 // a widget with a note has none
-}
-
-// closeFull closes the full-size widget, by esc, a tab or the top row.
-// A cursor that walked its points goes with it: without load nothing
-// else can move it (R3 spec T6). One left on while load was in flight
-// goes, if that load brings nothing, with dropStrandedCursor.
-func (m *Model) closeFull() {
-	v := &m.view
-	if v.full && m.noLoad() {
-		v.cursorOn = false
-	}
-	v.full = false
-}
-
-// dropStrandedCursor hides the chart's cursor when a result has left it
-// nothing to stand on: no load, and no full-size widget with a point to
-// walk, as when a refresh brings neither, a load call fails, or
-// CloudWatch denies the open widget's series.
-func (m *Model) dropStrandedCursor() {
-	if m.view.cursorOn && m.noLoad() && !m.widgetCursor() {
-		m.view.cursorOn = false
-	}
-}
-
-// openSpec is the widget open full size, as it's drawn.
-func (m *Model) openSpec() (widgetSpec, bool) {
-	specs := m.widgetSpecs(m.widgets())
-	if m.view.widget >= len(specs) {
-		return widgetSpec{}, false
-	}
-	return specs[m.view.widget], true
-}
-
-// newestPoint is the last point of s that any series has a value at,
-// or -1: where c first shows a widget's cursor, as the stat lines once
-// read the latest value.
-func newestPoint(s widgetSpec) int {
-	at := -1
-	for _, se := range s.Series {
-		for i := len(se.Values) - 1; i > at; i-- {
-			if !math.IsNaN(se.Values[i]) {
-				at = i
-				break
-			}
-		}
-	}
-	return at
-}
-
-// moveWidgetCursor is moveCursor without load: it shows the cursor on
-// the open widget's newest point with a value, or moves it by points,
-// stopping at the axis's ends.
-func (m *Model) moveWidgetCursor(by int) {
-	s, ok := m.widgetCursorSpec()
-	if !ok {
-		return
-	}
-	v := &m.view
-	b := pointAxis(v.metrics.bounds)
-	step, own := m.widgetStep(s, b)
-	at := newestPoint(s)
-	if v.cursorOn {
-		at = s.Cursor + by*step
-	}
-	at = max(0, min(s.Points-1, at))
-	// On the start of one of the widget's own points, so the time read
-	// out is the point's, as the console's.
-	t := b.Start.Add(b.Period * time.Duration(at)).Truncate(own)
-	if t.Before(b.Start) {
-		t = b.Start
-	}
-	v.cursorOn, v.cursorAt = true, t
-	m.syncKeys()
-}
-
-// widgetStep is how far ←→ move a widget's cursor without load, in axis
-// points: a drawn column's worth, as the load chart's cursor moves a
-// bar, in whole points of the widget's own, which may be coarser than
-// the axis's (CloudWatch's minute on a seconds axis), so every press
-// moves the highlight and reads a new point. own is that period, whose
-// boundaries its points start on, as AWS aligns them.
-func (m *Model) widgetStep(s widgetSpec, b timerange.Bounds) (step int, own time.Duration) {
-	v := &m.view
-	own = b.Period
-	if s.CloudWatch && v.cw.data.Period > b.Period {
-		own = v.cw.data.Period
-	}
-	per := max(1, int(own/b.Period))
-	col := 1
-	if v.fullCols > 0 {
-		if m.chartMode() == modeBlocks {
-			lo, hi := chart.Lay(s.Points, v.fullCols).Points(0) // a bar
-			col = hi - lo
-		} else {
-			col = (s.Points + v.fullCols - 1) / v.fullCols // a cell
-		}
-	}
-	return wholePoints(col, per), own
-}
-
-// wholePoints is the least whole number of source points, each per
-// axis points, that covers col axis points, col at least 1, so a step
-// ← takes back with → once each lands on its point's start.
-func wholePoints(col, per int) int {
-	return per * ((col + per - 1) / per)
 }
 
 // chartClick puts the cursor on the bar under a click at x, y, or the
@@ -468,4 +322,10 @@ func (g chartGeom) readoutLayout(loc *time.Location) string {
 		layout += ":05"
 	}
 	return layout
+}
+
+// loadDrawn reports that the load chart has points to draw, and so bars
+// for the cursor to stand on. Its data is empty until a first answer.
+func (m *Model) loadDrawn() bool {
+	return anyPoint(m.view.load.data.Total)
 }

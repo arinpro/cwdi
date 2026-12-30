@@ -75,8 +75,7 @@ func (m *Model) switchPanel(on bool) tea.Cmd {
 	if v.telemetry == on {
 		return nil
 	}
-	m.closeFull()
-	v.telemetry = on
+	v.telemetry, v.full = on, false
 	if v.focus == focusSub && !m.hasSub() {
 		v.focus = focusTop // PI-off Load analysis has no sub row (T29)
 	}
@@ -274,7 +273,7 @@ func (m *Model) fullKey(msg tea.KeyPressMsg) bool {
 	v := &m.view
 	switch {
 	case key.Matches(msg, m.keys.Return):
-		m.closeFull()
+		v.full = false
 		m.syncKeys()
 		return true
 	case key.Matches(msg, m.keys.Up), key.Matches(msg, m.keys.Down):
@@ -312,8 +311,7 @@ func (m *Model) backAtTab(g aws.Group) tea.Cmd {
 	}
 	// The tab's own call covers the range, so the rows left behind
 	// aren't fetched as well.
-	m.closeFull()
-	v.telemetry, v.topStale = false, false
+	v.telemetry, v.topStale, v.full = false, false, false
 	return m.switchTab(g)
 }
 
@@ -458,15 +456,13 @@ func (m *Model) fullWidget(s widgetSpec, height int) []string {
 	if s.CloudWatch && v.cw.have {
 		note = cwPeriodNote(v.metrics.bounds.Period, v.cw.data.Period)
 	}
-	draw := m.st.fullLines
+	draw := m.st.drawFullLines
 	if m.chartMode() == modeBlocks {
-		draw = m.st.fullBlocks
+		draw = m.st.drawFull
 	}
-	lines, shown, cols := draw(s, v.fullTop, note, m.inner(), height, m.location())
-	// Kept as drawn, so after a resize the next ↑ moves at once, and ←→
-	// step a drawn column.
+	lines, shown := draw(s, v.fullTop, note, m.inner(), height, m.location())
+	// Kept as drawn, so after a resize the next ↑ moves at once.
 	v.fullRoom, v.fullTop = shown, max(0, min(v.fullTop, len(s.Series)-max(1, shown))) // as fullKey's
-	v.fullCols = cols
 	return lines
 }
 
@@ -507,7 +503,8 @@ func periodName(d time.Duration) string {
 // point in each (T5). A time off that axis, as when a refresh has
 // answered for Telemetry but not yet for the chart, is clamped to its
 // nearer end, as the chart clamps it to a bar, so a shown cursor always
-// has a point to read values at (T6).
+// has a point to read values at (T6). Without a load chart there's no
+// cursor to show, so each is marked Latest.
 func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 	v := &m.view
 	b := pointAxis(v.metrics.bounds)
@@ -516,6 +513,7 @@ func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 	if v.cursorOn && b.Period > 0 && n > 0 {
 		cursor = max(0, min(n-1, int(v.cursorAt.Sub(b.Start)/b.Period)))
 	}
+	latest := !m.loadDrawn()
 	cw := map[aws.CWMetric][]aws.Point{}
 	for _, s := range v.cw.data.Series {
 		cw[s.Metric] = s.Points
@@ -529,7 +527,7 @@ func (m *Model) widgetSpecs(ws []aws.Widget) []widgetSpec {
 	}
 	specs := make([]widgetSpec, len(ws))
 	for i, w := range ws {
-		spec := widgetSpec{Title: w.Title, Unit: w.Unit, Start: b.Start, End: b.End, Points: n, Cursor: cursor}
+		spec := widgetSpec{Title: w.Title, Unit: w.Unit, Start: b.Start, End: b.End, Points: n, Cursor: cursor, Latest: latest}
 		drawn := false
 		for _, s := range w.Series {
 			if strings.Contains(s.Name, "<") {

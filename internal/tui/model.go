@@ -227,9 +227,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 	case fetchDoneMsg:
 		m.finish(msg.id)
-		cmd := m.viewResult(msg.id, msg.result)
-		m.dropStrandedCursor() // Update then brings the keys up to date
-		return m, cmd
+		return m, m.viewResult(msg.id, msg.result)
 	case refreshTickMsg:
 		return m, m.autoRefresh(msg)
 	case tea.PasteMsg:
@@ -444,14 +442,11 @@ func (m *Model) syncKeys() {
 	set(live || piOffTel, &m.keys.Window)
 	set(live, &m.keys.Sort, &m.keys.SortBack)
 	// c shows or hides the cursor wherever there's load to put it on,
-	// or, without load, in a full-size widget with points (R3 spec T6),
 	// and only while it shows do ←→ move it: they never show it (ADR
 	// 0020 and 0021, amended). On a tab row ←→ move the tabs instead.
 	hasLoad := live && m.loadDrawn()
-	cursor := hasLoad || (onView && m.widgetCursor())
-	set(hasLoad, &m.keys.Wait, &m.keys.WaitBack)
-	set(cursor, &m.keys.Cursor)
-	set(cursor && m.view.cursorOn, &m.keys.Left, &m.keys.Right)
+	set(hasLoad, &m.keys.Wait, &m.keys.WaitBack, &m.keys.Cursor)
+	set(hasLoad && m.view.cursorOn, &m.keys.Left, &m.keys.Right)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	// Telemetry keeps the chart's keys and the tab numbers, which go back
 	// to Load analysis; the table's keys reach nothing there, so they

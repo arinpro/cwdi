@@ -21,8 +21,18 @@ func TestSeriesStatAtCursorMinMax(t *testing.T) {
 
 func TestSeriesStatNamesOnlyWhenCursorHidden(t *testing.T) {
 	w := testWidget() // the cursor hidden
+	w.Series[0].Values = []float64{1, 2, 3, nan, nan}
 	if got, want := plain(ts.seriesStat(w, 0, time.UTC)), "■ read"; got != want {
 		t.Errorf("seriesStat with the cursor hidden = %q, want %q: no point is chosen, so no value, min or max, as the console shows none before a hover (R3 spec T6)", got, want)
+	}
+}
+
+func TestSeriesStatLatestWithoutALoadChart(t *testing.T) {
+	w := testWidget() // the cursor hidden
+	w.Latest = true   // and none to show: no load chart
+	w.Series[0].Values = []float64{1, 2, 3, nan, nan}
+	if got, want := plain(ts.seriesStat(w, 0, time.UTC)), "■ read  at 10:10 3  min 1  max 3"; got != want {
+		t.Errorf("seriesStat without a load chart = %q, want %q: its latest point, as no cursor can choose one (R3 spec T6)", got, want)
 	}
 }
 
@@ -137,20 +147,6 @@ func TestFullHeadingsNameSeriesOnlyWithoutCursor(t *testing.T) {
 	blocks, _ := ts.drawFull(w, 0, "", 60, 20, time.UTC)
 	if v := plain(strings.Join(blocks, "\n")); !strings.Contains(v, "■ read") || strings.Contains(v, "min ") || strings.Contains(v, "at 10:") {
 		t.Errorf("blocks full view with the cursor hidden, want headings without values:\n%s", v)
-	}
-}
-
-func TestNewestPointSkipsMissingPoints(t *testing.T) {
-	w := testWidget()
-	w.Series[0].Values = []float64{nan, 4, 5, nan, nan, nan}
-	w.Series[1].Values = []float64{1, 2, nan, nan, nan} // older: it mustn't win
-	if got := newestPoint(w); got != 2 {
-		t.Errorf("newestPoint = %d, want 2: the last point any series has a value at", got)
-	}
-	w.Series[1].Values = []float64{nan}
-	w.Series[0].Values = nil
-	if got := newestPoint(w); got != -1 {
-		t.Errorf("newestPoint with no value = %d, want -1", got)
 	}
 }
 

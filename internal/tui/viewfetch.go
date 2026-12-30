@@ -139,11 +139,9 @@ type viewState struct {
 	gridTop, eventTop int
 	// full says the selected widget is open full size (R3 spec T6).
 	// fullTop is its first series shown, and fullRoom how many the last
-	// frame had room for, which ↑↓ scroll by, as the SQL detail's room;
-	// fullCols is its plot's width in cells, which a cursor without load
-	// steps by.
-	full                        bool
-	fullTop, fullRoom, fullCols int
+	// frame had room for, which ↑↓ scroll by, as the SQL detail's room.
+	full              bool
+	fullTop, fullRoom int
 }
 
 // Results of the view's calls, delivered inside fetchDoneMsg.
@@ -396,12 +394,11 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			v.only = ""
 			m.keepCursorOn(id)
 		}
-		if !anyPoint(v.load.data.Total) && v.only != "" {
-			// Nothing drawn: w/W are off, so a wait kept alone would have
-			// no way back. The cursor goes with dropStrandedCursor, unless
-			// it walks a full-size widget's points (T6).
+		if !anyPoint(v.load.data.Total) && (v.cursorOn || v.only != "") {
+			// Nothing drawn: the cursor has nowhere to stand, and w/W are
+			// off, so a wait kept alone would have no way back.
 			id := m.cursorRow()
-			v.only = ""
+			v.cursorOn, v.only = false, ""
 			m.keepCursorOn(id)
 		}
 		m.syncKeys() // the chart's keys need its data
