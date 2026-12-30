@@ -400,14 +400,17 @@ func (m *Model) syncKeys() {
 		m.keys.Back.SetHelp("", "")
 	}
 	set(onList || live, &m.keys.Filter)
-	// Esc hides the chart's cursor first, then clears a kept filter,
-	// before it leaves the view.
+	// Esc hides the chart's cursor first, then clears a full-size chart's
+	// chosen series or a kept filter, before it leaves the chart or the
+	// view.
 	m.keys.Return.SetHelp("esc", "back")
 	switch {
-	case onView && m.view.full:
-		m.keys.Return.SetHelp("esc", "grid")
 	case onView && m.view.cursorOn:
 		m.keys.Return.SetHelp("esc", "hide cursor")
+	case onView && m.view.full && m.view.fullSel >= 0:
+		m.keys.Return.SetHelp("esc", "clear")
+	case onView && m.view.full:
+		m.keys.Return.SetHelp("esc", "grid")
 	case onView && m.view.telemetry:
 		// Back to Load analysis, its filter and scope kept (T1).
 	case onView && m.view.filter != "":

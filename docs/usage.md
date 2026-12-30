@@ -89,7 +89,8 @@ the selected row opens it. A click on a tab in either tab row opens
 it. In
 Telemetry, a click selects a chart or an event, and a click on the
 selected one opens the chart full size or moves the cursor to the
-event, as `Enter` does. A box with more rows than it shows, such as a
+event, as `Enter` does; on a chart full size, a click on a series' name
+in the legend highlights its line. A box with more rows than it shows, such as a
 long top SQL, list, statement or Telemetry's charts, has a scrollbar in
 its right border. To select text on screen while cwdi
 has the mouse, hold `Shift` (`Option` in iTerm2 and Terminal.app).
@@ -257,13 +258,14 @@ console; `←→` move the cursor as before. With Performance Insights
 off, no load in the range, or a failed load call, there's no cursor:
 each series carries its latest value instead, as it does while a new
 slice's load is on its way.
-`↑↓` and the mouse wheel choose a series: its line is drawn over the
-others, which dim, and its name is bold, as hovering a legend item does
-in the console. The legend shows the chosen series even when not all
-fit. `Esc` clears the choice first.
+`↑↓`, the mouse wheel or a click on a series' name in the legend
+choose a series: its line is drawn over the others, which dim, and its
+name is bold, as hovering a legend item does in the console; a click on
+the chosen name clears the choice. The legend shows the chosen series
+even when not all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
-is shown whole. `Esc` goes back to the charts before it hides the
-cursor; the top row and `1`–`7` leave Telemetry, which opens on the charts
+is shown whole. On a chart full size, `Esc` first hides the cursor,
+then clears a chosen series, then goes back to the charts; the top row and `1`–`7` leave Telemetry, which opens on the charts
 next time.
 
 With `--charts blocks`, a chart with more than one series draws its

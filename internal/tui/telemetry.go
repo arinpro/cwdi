@@ -265,8 +265,8 @@ func (m *Model) rowMove(by int) int {
 }
 
 // fullKey handles a key while a widget is open full size (T6): esc
-// clears a chosen series, then goes back to the grid, both before the
-// cursor (T1). In Braille ↑↓ choose a series to draw over the rest, ↓
+// leaves a shown cursor to the view's keys, which hide it, then clears
+// a chosen series, then goes back to the grid (T1). In Braille ↑↓ choose a series to draw over the rest, ↓
 // from none the first and ↑ the last, stopping at the ends; in blocks
 // they scroll its bands, stopping with the last at the bottom. The rest
 // go on to the view's keys; it reports whether it took msg. None makes
@@ -274,6 +274,8 @@ func (m *Model) rowMove(by int) int {
 func (m *Model) fullKey(msg tea.KeyPressMsg) bool {
 	v := &m.view
 	switch {
+	case key.Matches(msg, m.keys.Return) && v.cursorOn:
+		return false
 	case key.Matches(msg, m.keys.Return) && v.fullSel >= 0:
 		v.fullSel = -1
 		return true

@@ -70,24 +70,49 @@ func TestFullSizeFollowsCursor(t *testing.T) {
 	}
 }
 
-func TestEscOrderFullThenCursorThenBack(t *testing.T) {
+func TestEscOrderCursorThenFullThenBack(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("c")
 	d.key("enter")
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc hide cursor") {
+		t.Errorf("key bar %q in the full view with the cursor, want esc hide cursor", bar)
+	}
+	d.key("esc")
+	if v := d.m.view; !v.full || v.cursorOn {
+		t.Fatalf("first esc: full %v, cursor %v; want the cursor hidden, the chart kept full size (R3 spec T1)", v.full, v.cursorOn)
+	}
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc grid") {
-		t.Errorf("key bar %q in the full view, want esc grid", bar)
+		t.Errorf("key bar %q, want esc grid", bar)
 	}
 	d.key("esc")
-	if v := d.m.view; v.full || !v.cursorOn || !v.telemetry {
-		t.Fatalf("first esc: full %v, cursor %v, telemetry %v; want the grid, the cursor kept (R3 spec T1)", v.full, v.cursorOn, v.telemetry)
-	}
-	d.key("esc")
-	if v := d.m.view; v.cursorOn || !v.telemetry {
-		t.Fatalf("second esc: cursor %v, telemetry %v; want the cursor hidden", v.cursorOn, v.telemetry)
+	if v := d.m.view; v.full || !v.telemetry {
+		t.Fatalf("second esc: full %v, telemetry %v; want the grid", v.full, v.telemetry)
 	}
 	d.key("esc")
 	if d.m.view.telemetry {
 		t.Error("third esc, want Load analysis")
+	}
+}
+
+func TestEscOrderCursorThenSeriesThenGrid(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter") // CPU Utilization
+	d.key("down")
+	d.key("c")
+	d.key("esc")
+	if v := d.m.view; !v.full || v.cursorOn || v.fullSel != 0 {
+		t.Fatalf("first esc: full %v, cursor %v, selection %d; want only the cursor hidden", v.full, v.cursorOn, v.fullSel)
+	}
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc clear") {
+		t.Errorf("key bar %q with a series chosen, want esc clear", bar)
+	}
+	d.key("esc")
+	if v := d.m.view; !v.full || v.fullSel != -1 {
+		t.Fatalf("second esc: full %v, selection %d; want the choice cleared, the chart kept", v.full, v.fullSel)
+	}
+	d.key("esc")
+	if d.m.view.full {
+		t.Error("third esc, want the grid")
 	}
 }
 

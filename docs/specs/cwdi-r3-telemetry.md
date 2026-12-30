@@ -200,7 +200,9 @@ on all of them):
   between widget rows or between events; `c` shows the chart cursor and
   `←→` move it while it shows (ADR 0020, amended). Load analysis's table keys (`space`, `+`/`-`, `/`,
   `s`/`S`, `y`, `g`/`G`) do nothing while Telemetry is on screen;
-  `w`/`W` still act on the load chart, which stays on screen. `esc` leaves a full-size widget, then hides the cursor, then
+  `w`/`W` still act on the load chart, which stays on screen. `esc` *(amended 2026-12-30, after trying it: the cursor
+  first, as the grid's)* hides the cursor, then clears a full-size
+  widget's chosen series (T6), then leaves the full-size widget, then
   goes back to Load analysis, never clearing its filter or scope.
 - [x] **T29** Focus (ADR 0021, amended), on the instance screen's panel
   only; on the instance list and the SQL detail `↑`/`k` keep their
@@ -247,7 +249,8 @@ on all of them):
   puts focus on the rows. A click on a widget selects it, and a click on
   the selected widget opens it full size, as `enter` does; a click on an
   event selects it, and a click on the selected event moves the cursor
-  to it. Any click on a widget, an event or a row also puts focus on the
+  to it. On a full-size widget, a click on a legend item chooses its
+  series (T6). Any click on a widget, an event or a row also puts focus on the
   rows. The wheel moves through rows, widgets or events as `↑↓` do, but
   never moves focus to or between tab rows: while a tab row has focus,
   it first returns focus to the rows. A click on the load chart moves
@@ -306,9 +309,10 @@ on all of them):
   the legend opens with its time and each series carries its value
   there, as the console's tooltip; where there's no cursor, its latest
   value; there's no minimum or maximum, as the console shows neither.
-  `↑↓` (and the wheel) choose a series, whose line is drawn over the
-  others, which dim, as hovering a legend item does in the console; Esc
-  clears the choice first. `--charts blocks` keeps each series' line,
+  `↑↓` (and the wheel), or a click on a legend item (T30), choose a
+  series, whose line is drawn over the others, which dim, as hovering a
+  legend item does in the console; a click on the chosen item clears
+  the choice, and so does Esc (T1). `--charts blocks` keeps each series' line,
   with its value, minimum and maximum, above its own band, and `↑↓`
   scroll the bands. Esc goes back to the grid.
 - [x] **T7** With `--charts blocks`, each widget draws without Braille: a
