@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,19 +33,21 @@ func TestEnterOnADigestOpensItsDetailUnderAScopedChart(t *testing.T) {
 	}
 }
 
-// esc goes back to the instance as it was left: unscoped, its chart
-// as it was drawn, with no call.
-func TestEscFromTheDetailRestoresTheChartWithNoCall(t *testing.T) {
+// esc goes back to the instance unscoped, as esc on a scoped row does:
+// one chart call, and once it answers the instance is as it was left.
+func TestEscFromTheDetailUnscopesWithOneCall(t *testing.T) {
 	d, f := openDigests(t)
 	before := plain(d.view())
+	instance := f.LoadResult
 	f.LoadResult = aws.Load{Total: pts(1, 1, 1, 1), BySlice: []aws.Series{{Name: "CPU", Points: pts(1, 1, 1, 1)}}} // the digest's own
 	d.key("enter")
 	d.settleAll()
+	f.LoadResult = instance
 	loads := f.Calls("Load")
 	d.key("esc")
 	d.settleAll()
-	if d.m.screen != screenInstance || d.m.view.scope != nil || f.Calls("Load") != loads {
-		t.Errorf("esc: screen %v, scope %v, %d chart calls; want the instance unscoped, no call", d.m.screen, d.m.view.scope, f.Calls("Load")-loads)
+	if d.m.screen != screenInstance || d.m.view.scope != nil || f.Calls("Load")-loads != 1 || f.LastLoadQuery().Scope != (aws.Scope{}) {
+		t.Errorf("esc: screen %v, scope %v, %d chart calls scoped %+v; want the instance unscoped, 1 unscoped call", d.m.screen, d.m.view.scope, f.Calls("Load")-loads, f.LastLoadQuery().Scope)
 	}
 	if after := plain(d.view()); after != before {
 		t.Errorf("the instance after esc differs from before enter:\n%s\n---\n%s", before, after)
@@ -203,8 +207,12 @@ func TestDetailChartFailureThenR(t *testing.T) {
 	if v := plain(d.view()); !strings.Contains(v, "Database load") || !strings.Contains(v, "SQL detail") || d.m.view.load.err == nil {
 		t.Fatalf("a failed chart: err %v\n%s", d.m.view.load.err, v)
 	}
-	if bar := plain(lastLine(d.view())); strings.Contains(bar, "c cursor") {
-		t.Errorf("bar %q offers the cursor with no chart", bar)
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "c cursor") || strings.Contains(bar, "w/W") {
+		t.Errorf("bar %q offers the chart's keys with no chart", bar)
+	}
+	// The chart's box, above the detail's, says why, as the load chart does.
+	if chartBox, _, _ := strings.Cut(plain(d.view()), "SQL detail"); !strings.Contains(chartBox, errorText(rejected)[:10]) {
+		t.Errorf("the chart's box doesn't say why it failed:\n%s", plain(d.view()))
 	}
 	f.Errs = nil
 	loads := f.Calls("Load")
@@ -262,5 +270,94 @@ func TestDetailWithChartFitsAt80x24(t *testing.T) {
 		if w := len([]rune(l)); w > 80 {
 			t.Errorf("a line %d wide at 80: %q", w, l)
 		}
+	}
+}
+
+// While the digest's chart is first asked, its box is drawn empty with
+// the scope line, and the bar offers none of the chart's keys.
+func TestDetailChartInFlightOffersNoChartKeys(t *testing.T) {
+	d, f := openDigests(t)
+	f.Block = make(chan struct{})
+	f.BlockOnly = map[string]bool{"Load": true}
+	d.send(press("enter"))
+	waitFor(t, func() bool { return f.Calls("Load") == 2 })
+	v := plain(d.view())
+	bar := plain(lastLine(d.view()))
+	if !strings.Contains(v, "scope: statement") || !strings.Contains(v, "SQL detail") || strings.Contains(bar, "c cursor") || strings.Contains(bar, "w/W") {
+		t.Errorf("chart in flight: bar %q\n%s", bar, v)
+	}
+	close(f.Block)
+	d.settleAll()
+}
+
+// A digest with no load in the range says so in its chart's box, and
+// the bar offers none of the chart's keys.
+func TestDetailChartWithNoLoadSaysSo(t *testing.T) {
+	d, f := openDigests(t)
+	nan := pts(math.NaN(), math.NaN(), math.NaN(), math.NaN())
+	f.LoadResult = aws.Load{Total: nan, Other: nan}
+	d.key("enter")
+	d.settleAll()
+	bar := plain(lastLine(d.view()))
+	if v := plain(d.view()); !strings.Contains(v, noLoadText) || strings.Contains(bar, "c cursor") || strings.Contains(bar, "w/W") {
+		t.Errorf("no load: bar %q\n%s", bar, v)
+	}
+}
+
+// A wait keeps one colour on the screen: the digest's chart takes the
+// detail's LOAD bar's order, the instance's, though the digest lists
+// its waits in another.
+func TestDetailChartColoursMatchTheLoadBar(t *testing.T) {
+	d, f := openDigests(t)
+	l := f.LoadResult
+	l.BySlice = []aws.Series{l.BySlice[1], l.BySlice[0]} // the digest's order: IO first
+	f.LoadResult = l
+	d.key("enter")
+	d.settleAll()
+	st := d.m.st
+	want := st.coloursFor(d.m.detail.palette)["IO:DataFileRead"].Render("■") + " IO:DataFileRead"
+	if d.m.detail.palette[0] == "IO:DataFileRead" {
+		t.Fatalf("the instance lists IO first too: palette %q", d.m.detail.palette)
+	}
+	if chartBox, _, _ := strings.Cut(d.view(), "SQL detail"); !strings.Contains(chartBox, want) {
+		t.Errorf("the chart's IO mark isn't the LOAD bar's colour")
+	}
+}
+
+// r on a statement's detail, which has no chart, never asks for the
+// instance's chart behind it, even when that one failed.
+func TestRefreshOnAStatementsDetailAsksNoChart(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("+")
+	f.Errs = map[string]error{"Load": rejected}
+	d.key("r") // the instance's chart fails
+	d.settleAll()
+	d.key("j")
+	d.key("enter") // the statement: text alone
+	d.settleAll()
+	loads := f.Calls("Load")
+	d.key("r")
+	d.settleAll()
+	if n := f.Calls("Load") - loads; n != 0 {
+		t.Errorf("r on a statement's detail made %d chart calls, want none", n)
+	}
+}
+
+// A wait the digest has and the instance hasn't takes the next colour
+// after the LOAD bar's, not "other"'s grey.
+func TestDetailChartGivesADigestsOwnWaitAColour(t *testing.T) {
+	d, f := openDigests(t)
+	l := f.LoadResult
+	l.BySlice = append(slices.Clone(l.BySlice), aws.Series{Name: "Lock:tuple", Points: pts(1, 1, 1, 1)})
+	f.LoadResult = l
+	d.key("enter")
+	d.settleAll()
+	n := len(d.m.detail.palette)
+	if slices.Contains(d.m.detail.palette, "Lock:tuple") {
+		t.Fatalf("the instance has Lock:tuple too: palette %q", d.m.detail.palette)
+	}
+	want := d.m.st.waits[n%len(d.m.st.waits)].Render("■") + " Lock:tuple"
+	if chartBox, _, _ := strings.Cut(d.view(), "SQL detail"); !strings.Contains(chartBox, want) {
+		t.Errorf("Lock:tuple isn't drawn in the wait colour after the LOAD bar's")
 	}
 }

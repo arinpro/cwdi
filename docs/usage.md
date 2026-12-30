@@ -84,7 +84,8 @@ confirms what happened instead.
 
 The mouse works too: the wheel moves through rows or scrolls the detail,
 but never up into the tab rows; a click selects a row, and a click on
-the selected row opens it. A click on a tab in either tab row opens
+the selected row acts on it as `Enter` does: opens it on Top SQL, and
+scopes the chart to it, or clears the scope, on the other tabs. A click on a tab in either tab row opens
 it. In
 Telemetry, a click selects a chart or an event, and a click on the
 selected one opens the chart full size or moves the cursor to the
@@ -359,8 +360,9 @@ the chart still shows its load. Changing tab or range clears it.
 
 On the SQL tab, `Enter` on a statement opens its detail under the chart
 scoped to it: the statement's own load, by the slice, with the chart's
-cursor and `w`/`W`. `Esc` goes back to the instance as you left it,
-unscoped, without asking for its chart again. A statement under an
+cursor and `w`/`W`. `Esc` goes back to the instance unscoped, with one
+call for its chart, and the wait shown alone, the cursor and the
+highlighted row as you left them. A statement under an
 expanded digest has no chart of its own: AWS can't scope to one.
 
 Opening another instance keeps the tab and slice when that instance has

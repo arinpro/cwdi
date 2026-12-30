@@ -377,8 +377,9 @@ func TestEscFromDetailCancelsItsCalls(t *testing.T) {
 	if c := f.Cancelled(); c != 2 {
 		t.Errorf("Cancelled() = %d, want the example lookup and the digest's chart cancelled (AC17)", c)
 	}
-	if len(d.m.fetches) != 0 {
-		t.Errorf("%d calls still in flight after Esc", len(d.m.fetches))
+	// Left in flight: only the instance's chart, unscoped again.
+	if _, ok := d.m.fetches[d.m.view.load.id]; len(d.m.fetches) != 1 || !ok {
+		t.Errorf("%d calls still in flight after Esc, want the unscoped chart's alone", len(d.m.fetches))
 	}
 }
 

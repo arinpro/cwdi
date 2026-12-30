@@ -992,3 +992,19 @@ func TestNoTabRowLooksFocusedUntilTheRowsAreLive(t *testing.T) {
 		})
 	}
 }
+
+// On another tab's tab row, enter returns focus to the rows and scopes,
+// as space did before 0.2.0 (T29).
+func TestEnterOnATabRowScopesTheRow(t *testing.T) {
+	d := onTopRow(t)
+	d.key("down") // the Load analysis tab row
+	d.key("3")    // hosts
+	d.key("up")   // back to the tab row
+	if d.m.view.focus == focusRows {
+		t.Fatalf("focus stayed on the rows")
+	}
+	d.key("enter")
+	if d.m.view.focus != focusRows || d.m.view.scope == nil {
+		t.Errorf("enter on the hosts tab row: focus %v, scope %v; want the rows, scoped", d.m.view.focus, d.m.view.scope)
+	}
+}

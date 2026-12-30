@@ -172,8 +172,9 @@ Against the same instance with the AWS CLI:
   scopes from the row it opens:)* `enter` scopes, and `space` does
   nothing. On the SQL tab, `enter` on a digest opens its detail under
   the chart scoped to that digest, its cursor and `w`/`W` working there
-  too; `esc` goes back to the instance as it was left, unscoped, with no
-  call (only a chart call the scoping cancelled is asked again). On the
+  too; `esc` goes back to the instance unscoped, as `esc` on a scoped
+  row does (one chart call), with the wait shown alone, the cursor and
+  the highlighted row as they were left. On the
   other tabs `enter` scopes as `space` did. A digest's statement opens
   its text alone, with no chart.
 - [x] **D10** The scope survives slice changes and refreshes. A tab

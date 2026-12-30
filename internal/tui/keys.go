@@ -94,10 +94,24 @@ func (k keyMap) ShortHelp() []key.Binding {
 	if k.tabRow {
 		return []key.Binding{k.Left, k.Up, k.Down, k.Cursor, k.Return, k.Help, k.Quit}
 	}
+	if k.scoping() {
+		// enter scoping sits where space, which scoped until 0.2.0, did.
+		return []key.Binding{
+			k.Up, k.Left, k.Cursor, k.Wait, k.Sort, k.Filter, k.Slice, k.Open, k.Expand, k.Window, k.Zone, k.Copy,
+			k.Refresh, k.Return, k.Back, k.Help, k.Quit,
+		}
+	}
 	return []key.Binding{
 		k.Up, k.Open, k.Left, k.Cursor, k.Wait, k.Sort, k.Filter, k.Slice, k.Expand, k.Window, k.Zone, k.Copy,
 		k.Refresh, k.Return, k.Back, k.Help, k.Quit,
 	}
+}
+
+// scoping says enter scopes the chart, on a tab row's rows other than
+// Top SQL's, rather than opening (D9, amended).
+func (k keyMap) scoping() bool {
+	d := k.Open.Help().Desc
+	return !k.tabRow && (d == "scope" || d == "unscope")
 }
 
 // narrowDrops are the bar's keys in the order a narrow terminal drops
@@ -110,7 +124,7 @@ func (k keyMap) ShortHelp() []key.Binding {
 func (k keyMap) narrowDrops(telemetry bool) []key.Binding {
 	// Scoping, enter on a tab other than Top SQL's, drops where space,
 	// which scoped until 0.2.0, did: second (D9, amended).
-	if d := k.Open.Help().Desc; !telemetry && !k.tabRow && (d == "scope" || d == "unscope") {
+	if !telemetry && k.scoping() {
 		return []key.Binding{k.Expand, k.Open, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Up}
 	}
 	switch {

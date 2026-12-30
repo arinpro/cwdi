@@ -417,7 +417,7 @@ func TestKeptTabWaitsForTheDimensions(t *testing.T) {
 	}
 }
 
-func TestSpaceWorksWhenTheRowsAnswerAfterTheChart(t *testing.T) {
+func TestEnterWorksWhenTheRowsAnswerAfterTheChart(t *testing.T) {
 	d, f := openSlices(t, aws.GroupHosts)
 	f.TopByTab[aws.GroupHosts] = aws.Top{Rows: []aws.Row{{ID: "", Total: 2}, {ID: "10.0.0.9", Text: "10.0.0.9", Total: 1}}}
 	d.key("3")
@@ -434,7 +434,7 @@ func TestSpaceWorksWhenTheRowsAnswerAfterTheChart(t *testing.T) {
 	}
 }
 
-func TestSpaceOfferedOnceTheRowsArrive(t *testing.T) {
+func TestEnterOfferedOnceTheRowsArrive(t *testing.T) {
 	d, f := openSlices(t, aws.GroupHosts)
 	f.TopByTab[aws.GroupHosts] = aws.Top{}
 	d.key("3") // no rows: enter is off
@@ -708,13 +708,53 @@ func TestKeptTabRefusedAfterTheChartAnsweredIsRemoved(t *testing.T) {
 }
 
 // enter's scope drops from a narrow bar where space's did, second, so
-// at 80 columns a scoped tab keeps c, w's place and s as before.
-func TestNarrowBarDropsEnterScopeFirst(t *testing.T) {
+// at 80 columns a scoped tab keeps c and s as before.
+func TestNarrowBarDropsEnterScopeWhereSpaceDid(t *testing.T) {
 	d, _ := openSlices(t, aws.GroupUsers)
 	d.resize(80, 40)
 	d.key("4")
 	d.key("enter")
 	if bar := plain(lastLine(d.view())); strings.Contains(bar, "enter unscope") || !strings.Contains(bar, "c cursor") || !strings.Contains(bar, "s/S sort") {
 		t.Errorf("80-column scoped bar %q, want c and s kept, enter dropped", bar)
+	}
+}
+
+// Narrowing, enter's scope goes before b/B, as space's did (spec
+// section 4), and at 224 columns it sits after b/B, where space did.
+func TestNarrowBarDropsEnterScopeBeforeSlice(t *testing.T) {
+	d, _ := openSlices(t, aws.GroupUsers)
+	d.key("4")
+	d.key("enter")
+	d.resize(224, 40)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "b/B slice   enter unscope") {
+		t.Errorf("224-column bar %q, want enter after b/B, where space was", bar)
+	}
+	for w := 223; w > 100; w-- {
+		d.resize(w, 40)
+		bar := plain(lastLine(d.view()))
+		if strings.Contains(bar, "enter unscope") {
+			continue
+		}
+		if !strings.Contains(bar, "b/B slice") {
+			t.Errorf("at %d columns the bar %q lost b/B with enter, or before it", w, bar)
+		}
+		return
+	}
+	t.Errorf("enter unscope never dropped")
+}
+
+// Telemetry over a tab other than Top SQL: enter opens a widget, and
+// the bar and ? help say so, not scope.
+func TestTelemetryOverAnotherTabOffersEnterOpen(t *testing.T) {
+	d, _ := openSlices(t, aws.GroupUsers)
+	d.key("4")
+	d.resize(224, 40)
+	d.togglePanel()
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "enter open") || strings.Contains(bar, "scope") {
+		t.Errorf("Telemetry bar %q, want enter open", bar)
+	}
+	d.key("?")
+	if v := plain(d.view()); strings.Contains(v, "enter scope") {
+		t.Errorf("? help over Telemetry offers enter scope")
 	}
 }

@@ -86,12 +86,12 @@ type detailState struct {
 	chart *savedChart
 }
 
-// savedChart is what the detail's chart changes of the instance's: esc
-// puts it back, so the instance is as it was left, with no call. The
-// instance had no scope: Top SQL's rows set none, and a tab change
-// clears another tab's (D10).
+// savedChart is what the detail's chart changes of the instance's view
+// of its chart: esc puts it back. The instance had no scope (Top SQL's
+// rows set none, and a tab change clears another tab's, D10), so esc
+// unscopes, as esc on a scoped row does: one chart call, which carries
+// the refresh, the slice probe and the vCPU question as that path does.
 type savedChart struct {
-	load     panel[aws.Load]
 	only     string
 	cursorOn bool
 	cursorAt time.Time
@@ -124,7 +124,6 @@ func (m *Model) openDetail(row aws.Row) tea.Cmd {
 	m.newDetail(row)
 	v := &m.view
 	m.detail.chart = &savedChart{
-		load: v.load,
 		only: v.only, cursorOn: v.cursorOn, cursorAt: v.cursorAt, cursor: v.cursor,
 	}
 	v.only, v.cursorOn = "", false
@@ -133,8 +132,8 @@ func (m *Model) openDetail(row aws.Row) tea.Cmd {
 }
 
 // leaveDetail goes back to the instance, cancelling the detail's calls
-// and any copy (AC17), with the instance's chart as it was left. A
-// chart call the detail's cancelled is asked again.
+// and any copy (AC17), with the chart unscoped again and its wait, its
+// cursor and the row as they were left.
 func (m *Model) leaveDetail() tea.Cmd {
 	d := &m.detail
 	m.finish(d.id)
@@ -147,17 +146,21 @@ func (m *Model) leaveDetail() tea.Cmd {
 	}
 	d.chart = nil
 	v := &m.view
-	m.finish(v.load.id) // the detail's chart, if still asked
-	// The vCPU question isn't the chart's alone: the detail's call
-	// carried it on, so it stays as that call left it (D4).
-	v.scope, v.load = nil, s.load
 	v.only, v.cursorOn, v.cursorAt, v.cursor = s.only, s.cursorOn, s.cursorAt, s.cursor
-	var cmd tea.Cmd
-	if s.load.id != noFetch {
-		cmd = m.restartChart()
+	return m.setScope(nil)
+}
+
+// detailColours are the digest's chart colours: in the order of the
+// detail's LOAD bar under it, the instance's, so a wait has one colour
+// on the screen; a wait the instance's chart lacked comes after.
+func (m *Model) detailColours() map[string]lipgloss.Style {
+	order := slices.Clone(m.detail.palette)
+	for _, l := range labelsOf(&m.view).order {
+		if !slices.Contains(order, l) {
+			order = append(order, l)
+		}
 	}
-	m.syncKeys()
-	return cmd
+	return m.st.coloursFor(order)
 }
 
 // chartFailed says the load chart's last call failed: r asks again. A
@@ -420,7 +423,7 @@ func (m *Model) detailKey(msg tea.KeyPressMsg) tea.Cmd {
 			cmd = tea.Batch(cmd, m.restartChart())
 		}
 		return cmd
-	case d.chart != nil && m.chartKey(msg):
+	case m.chartKey(msg): // offered only over a digest's drawn chart
 	case key.Matches(msg, m.keys.Up):
 		d.scrollBy(-1)
 	case key.Matches(msg, m.keys.Down):
