@@ -631,12 +631,51 @@ func TestFullArrowsBeforeTheFirstFrameStepASeries(t *testing.T) {
 	}
 }
 
-func TestOnFirstLine(t *testing.T) {
-	// The cursor's time alone on line 0: the series start on line 1.
-	places := []legendPlace{{1, 0}, {1, 20}, {2, 0}}
-	for sel, want := range []bool{true, true, false} {
-		if got := onFirstLine(places, sel); got != want {
-			t.Errorf("onFirstLine(%d) = %v, want %v: the series' first line, not the legend's", sel, got, want)
-		}
+// The cursor's time can fill the legend's first line alone, with a long
+// label after it: ↑ from the series' first line still climbs (T29).
+func TestFullUpClimbsWhenTheTimeFillsTheFirstLine(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter") // CPU Utilization
+	d.key("c")
+	d.key("down")
+	d.view()
+	n := len(d.m.view.fullPlaces)
+	if n < 3 || d.m.view.fullSel != 0 {
+		t.Fatalf("setup: %d places, selection %d; want 3+ series, the first chosen", n, d.m.view.fullSel)
+	}
+	// As fullLayout places them when the time takes line 0 alone; keys
+	// don't redraw, so ↑ reads these.
+	places := []legendPlace{{1, 0}}
+	for i := 1; i < n; i++ {
+		places = append(places, legendPlace{2, 0})
+	}
+	d.m.view.fullPlaces = places
+	d.key("up")
+	if d.m.focus() != focusSub || d.m.view.fullSel != -1 {
+		t.Errorf("up from the first series on line 1: focus %v, selection %d; want the sub-tab row, none chosen", d.m.focus(), d.m.view.fullSel)
+	}
+}
+
+// ↑ climbs from a full-size widget with nothing to choose or scroll:
+// one series, or blocks whose bands all fit (T29).
+func TestFullUpClimbsWithNothingToMove(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("right") // Free Memory: one series
+	d.key("enter")
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↑ tabs") || strings.Contains(bar, "series") {
+		t.Errorf("one series, full size: bar %q, want ↑ tabs and no series keys", bar)
+	}
+	d.key("up")
+	if d.m.focus() != focusSub || !d.m.view.full {
+		t.Errorf("one series: up: focus %v, full %v; want the sub-tab row, the chart kept", d.m.focus(), d.m.view.full)
+	}
+
+	b := blocksTelemetry(t, 224, 60) // room for every band
+	b.key("right")
+	b.key("enter")
+	b.view()
+	b.key("up")
+	if b.m.focus() != focusSub || !b.m.view.full {
+		t.Errorf("blocks, every band shown: up: focus %v, full %v; want the sub-tab row", b.m.focus(), b.m.view.full)
 	}
 }

@@ -491,6 +491,11 @@ func (m *Model) syncKeys() {
 				set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
 				m.keys.Up.SetHelp("↑↓", "scroll")
 			}
+			if !m.keys.Up.Enabled() && m.tabRowsLive() {
+				// Nothing to choose or scroll: ↑ still climbs (T29).
+				m.keys.Up.SetEnabled(true)
+				m.keys.Up.SetHelp("↑", "tabs")
+			}
 		}
 	}
 	// On the grid ←→ move between widgets, sharing ↑↓'s item; while the

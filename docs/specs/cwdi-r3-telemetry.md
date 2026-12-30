@@ -255,7 +255,8 @@ on all of them):
   event selects it, and a click on the selected event moves the cursor
   to it. On a full-size widget, a click on a legend item chooses its
   series (T6). Any click on a widget, an event or a row also puts focus on the
-  rows. The wheel moves through rows, widgets or events as `↑↓` do, but
+  rows; in a full-size widget, a click on a legend name does, and a click
+  that chooses nothing (the plot, a gap, `+N`, blocks) leaves focus. The wheel moves through rows, widgets or events as `↑↓` do, but
   never moves focus to or between tab rows: while a tab row has focus,
   it first returns focus to the rows. A click on the load chart moves
   its cursor *(amended 2026-12-30, after trying it: it left focus on a

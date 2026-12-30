@@ -43,7 +43,9 @@ func (m *Model) atFirst() bool {
 	case v.full && m.chartMode() == modeBlocks:
 		return v.fullTop == 0
 	case v.full && v.fullSel >= 0 && v.fullSel < len(v.fullPlaces):
-		return onFirstLine(v.fullPlaces, v.fullSel)
+		// The first series' line, not 0: the cursor's time can fill the
+		// legend's first line alone (T29).
+		return v.fullPlaces[v.fullSel].line == v.fullPlaces[0].line
 	case v.full:
 		return v.fullSel <= 0 // not drawn yet: a line is a series
 	case v.onEvents:
@@ -287,11 +289,4 @@ func (m *Model) syncTabRowKeys(onView, piOff bool) {
 	if v.cursorOn {
 		k.Left.SetHelp("←→", "cursor")
 	}
-}
-
-// onFirstLine reports whether series sel's legend item is on the line
-// of the first series': the cursor's time can fill the legend's first
-// line alone, leaving the series to start on the next (T29).
-func onFirstLine(places []legendPlace, sel int) bool {
-	return places[sel].line == places[0].line
 }
