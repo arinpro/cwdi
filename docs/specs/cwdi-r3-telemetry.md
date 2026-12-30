@@ -200,7 +200,9 @@ on all of them):
   between widget rows or between events; `c` shows the chart cursor and
   `←→` move it while it shows (ADR 0020, amended). Load analysis's table keys (`space`, `+`/`-`, `/`,
   `s`/`S`, `y`, `g`/`G`) do nothing while Telemetry is on screen;
-  `w`/`W` still act on the load chart, which stays on screen. `esc` leaves a full-size widget, then hides the cursor, then
+  `w`/`W` still act on the load chart, which stays on screen. `esc` *(amended 2026-12-30, after trying it: the cursor
+  first, as the grid's)* hides the cursor, then clears a full-size
+  widget's chosen series (T6), then leaves the full-size widget, then
   goes back to Load analysis, never clearing its filter or scope.
 - [x] **T29** Focus (ADR 0021, amended), on the instance screen's panel
   only; on the instance list and the SQL detail `↑`/`k` keep their
@@ -215,11 +217,15 @@ on all of them):
   Performance Insights off), focus skips it both ways. The focused tab
   row's open tab is drawn bright, with a `›` at the start of the row; the
   other row's open tab is grey, and the table's `›` dims. In a full-size
-  widget `↑↓` scroll its series, as now; focus can't leave it until `esc`
-  closes it. While a tab row has focus:
+  widget `↑↓` choose its series (in blocks, scroll its bands); *(amended
+  2026-12-30, after trying it)* `↑` from its legend's first line, or with none
+  chosen (in blocks, with its bands at the top), moves focus to the
+  sub-tab row, as from the grid's top row, clearing the chosen series, the widget staying open until
+  a tab is opened or `esc` closes it. While a tab row has focus:
   - `←→`/`h l` open the row's previous or next tab, stopping at its
-    ends, even while the chart's cursor shows: focus decides what they
-    move.
+    ends. *(Amended 2026-12-30, after trying it:)* while the chart's
+    cursor shows they move it instead, returning focus to the rows, as
+    the row keys below do: a shown cursor decides, not focus.
   - Keys that act on the rows first return focus to the rows, then act
     as they would there, so what shipped keeps working after an
     overshooting `↑`: `space`, `+`/`-`, `/`, `s`/`S`, `g`/`G`
@@ -247,11 +253,17 @@ on all of them):
   puts focus on the rows. A click on a widget selects it, and a click on
   the selected widget opens it full size, as `enter` does; a click on an
   event selects it, and a click on the selected event moves the cursor
-  to it. Any click on a widget, an event or a row also puts focus on the
-  rows. The wheel moves through rows, widgets or events as `↑↓` do, but
+  to it. On a full-size widget, a click on a legend item chooses its
+  series (T6). Any click on a widget, an event or a row also puts focus on the
+  rows; in a full-size widget, a click on a legend name does, and a click
+  that chooses nothing (the plot, a gap, `+N`, blocks) leaves focus. The wheel moves through rows, widgets or events as `↑↓` do, but
   never moves focus to or between tab rows: while a tab row has focus,
   it first returns focus to the rows. A click on the load chart moves
-  its cursor and leaves focus where it is. A click in Telemetry never acts on Load
+  its cursor *(amended 2026-12-30, after trying it: it left focus on a
+  tab row, so the next `→` stepped its tabs, not the cursor)* and puts
+  focus on the rows, so `←→` move the cursor; so does `c` showing it
+  from a tab row, and while it shows `←→` on a tab row move it, focus
+  going to the rows. A click in Telemetry never acts on Load
   analysis's hidden table. While the help, the range picker or a filter
   being typed is open, the mouse does nothing, as now.
 - [x] **T2** Until Telemetry first opens on an instance, cwdi makes no
@@ -288,7 +300,9 @@ on all of them):
   chart keeps its size.
 - [x] **T5** Every widget covers the load chart's window at its period,
   and CloudWatch's at no finer than 60 s. The load chart's cursor shows
-  as one highlighted column in every widget, at the same time.
+  as one highlighted column in every widget, at the same time. *(Added
+  2026-12-30, as the console draws them:)* each widget's plot draws a dim
+  horizontal line at each y label, under its data.
 - [x] **T6** *(Amended 2026-12-30: with the cursor hidden, no values,
   as the console shows none before a hover, unless no cursor can be
   shown.)* Enter on a widget opens it full size in the load chart's
@@ -296,7 +310,23 @@ on all of them):
   value at the cursor, its minimum and its maximum for the window.
   Where there's no load chart for the cursor (PI off, no load in the
   window, or a failed load call), each shows its latest value, minimum
-  and maximum instead. Esc goes back to the grid.
+  and maximum instead. *(Amended 2026-12-30, as the console lays out
+  and highlights its charts:)* in Braille the series are a legend under
+  the plot and its time axis, named side by side and wrapped, taking up
+  to a third of the room; when they need more lines, those with the
+  chosen series show and the last says `+N`. While the cursor shows,
+  the legend opens with its time and each series carries its value
+  there, as the console's tooltip; where there's no cursor, its latest
+  value; there's no minimum or maximum, as the console shows neither.
+  `↑↓` (and the wheel), a legend line at a time to the item nearest
+  above or below, or a click on a legend item (T30), choose a
+  series, whose line is drawn over the others, which dim, as hovering a
+  legend item does in the console; once one is chosen, `←→` step the
+  choice along the legend while the cursor is hidden (once shown, they
+  move it); a click on the
+  chosen item clears the choice, and so does Esc (T1). `--charts blocks` keeps each series' line,
+  with its value, minimum and maximum, above its own band, and `↑↓`
+  scroll the bands. Esc goes back to the grid.
 - [x] **T7** With `--charts blocks`, each widget draws without Braille: a
   single-series widget as filled bars, a multi-series one as its first
   series' bars with `1 of N` in the legend; its full-size view shows

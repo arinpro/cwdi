@@ -32,15 +32,22 @@ func (m *Model) hasSub() bool {
 
 // atFirst reports whether ↑ on the panel's rows would move nowhere: the
 // first row of the table, a widget in the grid's top row, the first
-// event, or none of them. A full-size widget's ↑ scrolls its series
-// instead, so it never is (T29).
+// event, or none of them; a full-size widget with a series on its
+// legend's first line chosen, or none (in blocks, its bands scrolled to
+// the top), as the grid's top row climbs (T29).
 func (m *Model) atFirst() bool {
 	v := &m.view
 	switch {
 	case !v.telemetry:
 		return v.cursor == 0
+	case v.full && m.chartMode() == modeBlocks:
+		return v.fullTop == 0
+	case v.full && v.fullSel >= 0 && v.fullSel < len(v.fullPlaces):
+		// The first series' line, not 0: the cursor's time can fill the
+		// legend's first line alone (T29).
+		return v.fullPlaces[v.fullSel].line == v.fullPlaces[0].line
 	case v.full:
-		return false
+		return v.fullSel <= 0 // not drawn yet: a line is a series
 	case v.onEvents:
 		return v.event == 0
 	}
@@ -97,14 +104,18 @@ func startFocus(i aws.Instance) focusLevel {
 // focusKey handles the keys that move focus or act on a tab row, and
 // reports whether it took msg; the rest go on as they would on the
 // rows. On the rows only ↑ at the first row is its: it climbs a level.
-// On a tab row ←→ step its tabs, whatever the chart's cursor does; a
-// key that acts on rows returns focus to them and then acts there, and
+// On a tab row ←→ step its tabs while the chart's cursor is hidden; a
+// key that acts on rows, ←→ with the cursor shown among them, returns
+// focus to them and then acts there, and
 // every other key, esc included, works as on the rows (ADR 0021,
 // amended). None makes a call but a tab change's (T27).
 func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	k := &m.keys
 	if m.focus() == focusRows {
 		if key.Matches(msg, k.Up) && m.atFirst() && m.tabRowsLive() {
+			// A full-size widget's chosen series is a hover, as the
+			// console's: it ends as focus leaves the legend (T6).
+			m.view.fullSel = -1
 			if m.hasSub() {
 				m.setFocus(focusSub)
 			} else {
@@ -127,6 +138,8 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 			m.setFocus(focusRows)
 		}
 		return nil, true
+	case (key.Matches(msg, k.Left) || key.Matches(msg, k.Right)) && m.view.cursorOn:
+		m.setFocus(focusRows) // a shown cursor has them first: on to move it
 	case key.Matches(msg, k.Left), key.Matches(msg, k.Right):
 		by := 1
 		if key.Matches(msg, k.Left) {
@@ -136,7 +149,8 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	case key.Matches(msg, k.Open), key.Matches(msg, k.Scope), key.Matches(msg, k.Expand),
 		key.Matches(msg, k.Filter), key.Matches(msg, k.Sort), key.Matches(msg, k.SortBack),
 		key.Matches(msg, k.Top), key.Matches(msg, k.Bottom),
-		key.Matches(msg, k.TabNum), key.Matches(msg, k.PanelTab):
+		key.Matches(msg, k.TabNum), key.Matches(msg, k.PanelTab),
+		key.Matches(msg, k.Cursor) && !m.view.cursorOn: // the cursor takes ←→, as a click on the chart
 		m.setFocus(focusRows) // then on to the rows' handling
 	}
 	return nil, false
@@ -272,4 +286,7 @@ func (m *Model) syncTabRowKeys(onView, piOff bool) {
 	k.Up.SetEnabled(true)
 	k.Down.SetEnabled(true)
 	k.Left.SetHelp("←→", "tabs")
+	if v.cursorOn {
+		k.Left.SetHelp("←→", "cursor")
+	}
 }

@@ -48,10 +48,10 @@ the nearest of, and `NO_COLOR` turns colour off.
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Pick the time range (see below) |
 | Instance | `a` | Turn auto refresh on, every minute or at `--refresh`'s interval, or off; it lasts for the session, and the first refresh comes an interval later. The key bar pairs it with `r` (`r/a refresh/auto`) |
-| Instance | `←`/`h`, `→`/`l` | On a tab row, open the previous or next tab of that row; a view opens with focus on its Top SQL tab (see Tabs) |
+| Instance | `←`/`h`, `→`/`l` | On a tab row, open the previous or next tab of that row, unless the chart's cursor shows, which they move instead; a view opens with focus on its Top SQL tab (see Tabs) |
 | Instance | `1`–`7` | A shortcut from anywhere in the view: open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing. From Telemetry, back to the tabs at that one |
 | Instance | `8`, `9` | A shortcut: open Telemetry's Metrics, or its Events |
-| Telemetry | `↑↓`, `←→` | On Metrics, move the selected chart a row, or a chart back or on; with the chart's cursor showing, `←→` move it |
+| Telemetry | `↑↓`, `←→` | On Metrics, move the selected chart a row, or a chart back or on; with the chart's cursor showing, `←→` move it. With a chart full size, `↑↓` choose a series to highlight and then `←→` move along the legend (with `--charts blocks`, `↑↓` scroll its bands) |
 | Instance | `c` | Show or hide the load chart's cursor, on its newest bar; while it shows, `←→` move it |
 | Telemetry | `Enter` | On Metrics, open the selected chart full size (see below), and `Esc` goes back to the charts; on Events, move the chart's cursor to the selected event |
 | Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows; `↑` on the first row moves focus to the tab rows, and `↓` back down (see Tabs) |
@@ -89,7 +89,8 @@ the selected row opens it. A click on a tab in either tab row opens
 it. In
 Telemetry, a click selects a chart or an event, and a click on the
 selected one opens the chart full size or moves the cursor to the
-event, as `Enter` does. A box with more rows than it shows, such as a
+event, as `Enter` does; on a chart full size, a click on a series' name
+in the legend highlights its line. A box with more rows than it shows, such as a
 long top SQL, list, statement or Telemetry's charts, has a scrollbar in
 its right border. To select text on screen while cwdi
 has the mouse, hold `Shift` (`Option` in iTerm2 and Terminal.app).
@@ -162,8 +163,9 @@ event name (`IO:DataFileRead` is `DataFileRead`), then the lightest go,
 counted as `+N`; `other` always stays.
 
 `c` puts a cursor on the chart's newest bar, and while it shows `←→`
-move it a bar; a click on the chart puts it on the nearest bar, and `c`
-or `Esc` hide it. The cursor reads one moment: the legend line becomes its time,
+move it a bar; a click on the chart puts it on the nearest bar, and
+moves focus to the rows so `←→` move it, as `c` does from a tab row,
+and `c` or `Esc` hide it. The cursor reads one moment: the legend line becomes its time,
 each wait with load then, and the total, as the bar's average, so it
 matches the bar, to the second on a chart drawn per second. Waits at
 zero are left out. Without colour (`NO_COLOR`) the bar isn't marked:
@@ -203,7 +205,7 @@ panel's first line says what the rows are, `top 25` when the call
 returned as many rows as it asks for, and which wait they follow while
 `w` shows one. When the terminal is narrow, the bar shortens the names
 (`SQL · wait · host · user · sess · app · db`), then shows only the open
-tab. The breadcrumb names the tab and the row the cursor is on.
+tab.
 
 Two tab rows sit under the chart, as in the console: the top one with
 `DB Load Analysis` and `Database Telemetry`, and the open panel's tabs
@@ -244,23 +246,37 @@ the load chart, and the tabs' keys do nothing until you go back. `Esc`
 hides the cursor, then goes back to the tabs; `1`–`7` go back at that
 tab.
 
+Each chart draws a dim line at its y-axis labels, under the data, as
+the console's charts do.
+
 `Enter` opens the selected chart full size, across the panel. Under
-its title each series has a line with its name. Once `c` shows the
-cursor, the line adds the series' value at the cursor, the cursor's
-time, and its minimum and maximum over the range, as hovering does in
-the console; `←→` move the cursor as before. With Performance
-Insights off, no load in the range, or a failed load call, there's no
-cursor: the line shows the series' latest value, minimum and maximum
-instead, as it does while a new slice's load is on its way.
-`↑↓` scroll the lines when they don't all fit.
+the chart and its time axis, a legend names its series side by side,
+wrapping onto more lines when needed, up to a third of the panel; when
+there are more than fit, it ends with how many more, such as `+5`.
+Once `c` shows the cursor, the legend opens with the cursor's time and
+each series carries its value there, as hovering a chart does in the
+console; `←→` move the cursor as before. With Performance Insights
+off, no load in the range, or a failed load call, there's no cursor:
+each series carries its latest value instead, as it does while a new
+slice's load is on its way.
+`↑↓` (a legend line at a time, to the name above or below), the mouse
+wheel or a click on a series' name in the legend choose a series: its line is drawn over the others, which dim, and its
+name is bold, as hovering a legend item does in the console; a click on
+the chosen name clears the choice. Once a series is chosen, `←→` move
+the choice along the legend while the cursor is hidden; once `c` shows
+it, they move the cursor. `↑` from the legend's first line, or with
+none chosen, moves focus up to the tab row, as from the top row of charts,
+and clears the choice.
+The legend shows the chosen series even when not all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
-is shown whole. `Esc` goes back to the charts before it hides the
-cursor; the top row and `1`–`7` leave Telemetry, which opens on the charts
+is shown whole. On a chart full size, `Esc` first hides the cursor,
+then clears a chosen series, then goes back to the charts; the top row and `1`–`7` leave Telemetry, which opens on the charts
 next time.
 
 With `--charts blocks`, a chart with more than one series draws its
 first as bars and says `1 of N` in its legend; full size, every series
-gets its own row of bars, which `↑↓` scroll.
+gets its own row of bars under a line with its name (and, with the
+cursor, its value, minimum and maximum), which `↑↓` scroll.
 
 CloudWatch keeps 1-minute data for 15 days, 5-minute data for 63 days
 and hourly data after that. For a range reaching further back, cwdi asks

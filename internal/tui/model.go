@@ -400,14 +400,17 @@ func (m *Model) syncKeys() {
 		m.keys.Back.SetHelp("", "")
 	}
 	set(onList || live, &m.keys.Filter)
-	// Esc hides the chart's cursor first, then clears a kept filter,
-	// before it leaves the view.
+	// Esc hides the chart's cursor first, then clears a full-size chart's
+	// chosen series or a kept filter, before it leaves the chart or the
+	// view.
 	m.keys.Return.SetHelp("esc", "back")
 	switch {
-	case onView && m.view.full:
-		m.keys.Return.SetHelp("esc", "grid")
 	case onView && m.view.cursorOn:
 		m.keys.Return.SetHelp("esc", "hide cursor")
+	case onView && m.view.full && m.view.fullSel >= 0:
+		m.keys.Return.SetHelp("esc", "clear")
+	case onView && m.view.full:
+		m.keys.Return.SetHelp("esc", "grid")
 	case onView && m.view.telemetry:
 		// Back to Load analysis, its filter and scope kept (T1).
 	case onView && m.view.filter != "":
@@ -472,13 +475,27 @@ func (m *Model) syncKeys() {
 			m.keys.Open.SetHelp("enter", "go to event")
 		}
 		if v := &m.view; v.full {
-			// Offered while some series' stats don't fit (T6). Some always
+			// In Braille, offered while there are series to choose between
+			// (T6); in blocks, while some bands don't fit. Some always
 			// show: at 80×24, cwdi's smallest, the head is the title (the
 			// engine table's fit one line) and at most the period note,
-			// which leaves 4 lines, and drawFullLines keeps a stat from 2.
+			// which leaves 4 lines, and drawFull keeps a band from 2.
 			ws := m.widgets()
-			set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
-			m.keys.Up.SetHelp("↑↓", "scroll")
+			if m.chartMode() == modeBraille {
+				set(m.fullPick() > 1, &m.keys.Up, &m.keys.Down)
+				m.keys.Up.SetHelp("↑↓", "series")
+				if m.fullStepping() {
+					set(true, &m.keys.Left, &m.keys.Right)
+				}
+			} else {
+				set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
+				m.keys.Up.SetHelp("↑↓", "scroll")
+			}
+			if !m.keys.Up.Enabled() && m.tabRowsLive() {
+				// Nothing to choose or scroll: ↑ still climbs (T29).
+				m.keys.Up.SetEnabled(true)
+				m.keys.Up.SetHelp("↑", "tabs")
+			}
 		}
 	}
 	// On the grid ←→ move between widgets, sharing ↑↓'s item; while the
@@ -490,6 +507,8 @@ func (m *Model) syncKeys() {
 	case m.onGrid() && m.keys.Up.Enabled() && m.keys.Up.Help().Desc == "move":
 		m.keys.Up.SetHelp("↑↓←→", "move")
 		m.keys.Left.SetHelp("", "")
+	case m.fullStepping():
+		m.keys.Left.SetHelp("←→", "series") // c still shows the cursor
 	case m.keys.Left.Enabled():
 		m.keys.Cursor.SetHelp("", "")
 	}
@@ -1004,16 +1023,9 @@ func (m *Model) crumb() string {
 		// doesn't move it.
 		path += sep + m.st.accent.Render(fmt.Sprintf("SQL %d of %d", m.detail.k, m.detail.n))
 	}
-	// The open tab and the cursor's row in it (spec §4), the first part
-	// to give way: the tab bar shows the tab too.
-	var place string
-	if m.screen == screenInstance && m.view.top.have {
-		name := tabInfos[m.view.tab].name
-		if rows := m.rows(); len(rows) > 0 {
-			name += fmt.Sprintf(" %d of %d", min(m.digestNumber(), len(rows)), len(rows))
-		}
-		place = sep + m.st.accent.Render(name) // the tab, even with no rows
-	}
+	// No tab or row on the instance screen: the tab rows name the open
+	// tab and the table marks its row, and on Telemetry a table's place
+	// would name what isn't on screen.
 	dot := m.st.dim.Render(" · ")
 	engine := strings.TrimSpace(sanitize.String(i.Engine) + " " + sanitize.String(i.EngineVersion))
 	var rest []string
@@ -1028,7 +1040,7 @@ func (m *Model) crumb() string {
 	if s := sanitize.String(i.Status); s != "" {
 		status = m.st.status(s).Render("●") + " " + m.st.status(s).Render(s)
 	}
-	join := func(withPlace, withPrefix, withClass bool) string {
+	join := func(withPrefix, withClass bool) string {
 		parts := slices.Clone(rest)
 		if withClass && class != "" {
 			parts = append(parts, class)
@@ -1040,20 +1052,17 @@ func (m *Model) crumb() string {
 		if withPrefix {
 			lead = prefix + path
 		}
-		if withPlace {
-			lead += place
-		}
 		return " " + strings.Join(append([]string{lead}, parts...), dot)
 	}
-	// The tab's place gives way first, then the class, then the
-	// "instances /" prefix: the role and the status say more, and the
-	// role stays after the longest identifier at 80 columns (R1b B13).
-	for _, fit := range [][2]bool{{true, true}, {false, true}, {false, false}} {
-		if line := join(fit[0], true, fit[1]); m.width <= 0 || lipgloss.Width(line) <= m.width {
+	// The class gives way first, then the "instances /" prefix: the role
+	// and the status say more, and the role stays after the longest
+	// identifier at 80 columns (R1b B13).
+	for _, fit := range [][2]bool{{true, true}, {true, false}} {
+		if line := join(fit[0], fit[1]); m.width <= 0 || lipgloss.Width(line) <= m.width {
 			return line
 		}
 	}
-	return truncate(join(false, false, false), m.width)
+	return truncate(join(false, false), m.width)
 }
 
 // rangeText is a fixed range as the header shows it, in the selected zone:

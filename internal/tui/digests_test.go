@@ -493,19 +493,14 @@ func TestStatementDetailHasItsSplitAndCount(t *testing.T) {
 	}
 }
 
-func TestBreadcrumbCountsDigests(t *testing.T) {
+func TestDetailCountsDigests(t *testing.T) {
 	d, _ := openDigests(t)
-	crumb := func() string { return line(plain(d.view()), "instances / db-1") }
 	d.key("+")
-	d.key("j") // q7
-	if c := crumb(); !strings.Contains(c, "SQL 1 of 2") {
-		t.Errorf("on s1's statement the crumb reads %q, want SQL 1 of 2", c)
-	}
 	d.key("G") // s2
-	if c := crumb(); !strings.Contains(c, "SQL 2 of 2") {
-		t.Errorf("on s2 the crumb reads %q, want SQL 2 of 2", c)
-	}
 	d.key("enter")
+	if c := line(plain(d.view()), "instances / db-1"); !strings.Contains(c, "SQL 2 of 2") {
+		t.Errorf("s2's detail crumb reads %q, want SQL 2 of 2: digests, not statements", c)
+	}
 	if !strings.Contains(plain(d.view()), "2 of 2") || strings.Contains(plain(d.view()), "4 of") {
 		t.Errorf("s2's detail doesn't read 2 of 2")
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
+	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
 
 // clickAt is a left click at x, y.
@@ -256,5 +257,136 @@ func TestClickOnAnEventUnderANote(t *testing.T) {
 	d.send(click(lineOf(d.view(), "Completed failover")))
 	if d.m.view.event != 1 {
 		t.Errorf("click on the failover under a note: event %d, want 1 (T30)", d.m.view.event)
+	}
+}
+
+// legendItemAt is the screen column and row of name's item in the full
+// view's legend, or -1, -1.
+func legendItemAt(v, name string) (x, y int) {
+	rows, _ := screenLegend(v)
+	all := strings.Split(plain(v), "\n")
+	for _, r := range rows {
+		line := []rune(all[r])
+		for i := range line {
+			if strings.HasPrefix(string(line[i:]), "■ "+name+" ") || strings.HasPrefix(string(line[i:]), "■ "+name+"  ") || string(line[i:]) == "■ "+name {
+				return i, r
+			}
+		}
+	}
+	return -1, -1
+}
+
+// A click on a legend item chooses its series, as ↓ to it would, and a
+// click on the chosen one clears it, as the console's legend toggles
+// (R3 spec T6, T30).
+func TestClickALegendItemChoosesItsSeries(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter") // CPU Utilization, at 120×40
+	labels := specFor(t, d, "CPU Utilization").Series
+	want := len(labels) - 2
+	name := labels[want].Label
+	x, y := legendItemAt(d.view(), name)
+	if x < 0 {
+		t.Fatalf("no legend item %q:\n%s", name, plain(d.view()))
+	}
+	for _, at := range []int{x, x + 2, x + 1 + len([]rune(name))} { // its mark, its name, its last cell
+		d.m.view.fullSel = -1
+		d.send(clickAt(at, y))
+		d.settleAll()
+		if got := d.m.view.fullSel; got != want || !d.m.view.full {
+			t.Errorf("click at column %d on %q: selection %d, full %v; want %d, the view kept", at, name, got, d.m.view.full, want)
+		}
+	}
+	d.send(clickAt(x+2, y))
+	d.settleAll()
+	if got := d.m.view.fullSel; got != -1 {
+		t.Errorf("click on the chosen item: selection %d, want it cleared", got)
+	}
+	d.send(clickAt(x-1, y)) // the gap before it
+	d.settleAll()
+	if got := d.m.view.fullSel; got != -1 {
+		t.Errorf("click between items: selection %d, want nothing chosen", got)
+	}
+	d.send(clickAt(x+2, y-3)) // the plot
+	d.settleAll()
+	if got := d.m.view.fullSel; got != -1 || !d.m.view.full {
+		t.Errorf("click on the plot: selection %d, full %v; want nothing chosen, the view kept", got, d.m.view.full)
+	}
+}
+
+func TestItemSeries(t *testing.T) {
+	series := []widgetSeries{{Label: "Read"}, {Label: "Read IOPS"}, {Label: "write\x1b[31m"}}
+	for item, want := range map[string]int{
+		"Read":           0,
+		"Read 3":         0,
+		"Read IOPS 3":    1,
+		"Read IO…":       1,
+		"Readers":        -1,
+		"something else": -1,
+	} {
+		if got := itemSeries(item, series); got != want {
+			t.Errorf("itemSeries(%q) = %d, want %d", item, got, want)
+		}
+	}
+	// Matched as the legend draws it: sanitised.
+	if item := sanitize.String(series[2].Label) + " 4"; itemSeries(item, series) != 2 {
+		t.Errorf("itemSeries(%q) = %d, want 2", item, itemSeries(item, series))
+	}
+}
+
+func TestFullChoiceUpdatesTheKeyBar(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter") // CPU Utilization
+	d.key("down")
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc clear") {
+		t.Errorf("key bar %q after ↓, want esc clear", bar)
+	}
+	d.key("esc")
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc grid") {
+		t.Errorf("key bar %q after esc, want esc grid", bar)
+	}
+	x, y := legendItemAt(d.view(), specFor(t, d, "CPU Utilization").Series[0].Label)
+	d.send(clickAt(x+2, y))
+	d.settleAll()
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc clear") {
+		t.Errorf("key bar %q after a click on a legend item, want esc clear", bar)
+	}
+}
+
+func TestBlocksFullViewClickChoosesNothing(t *testing.T) {
+	d := blocksTelemetry(t, 120, 30)
+	d.key("enter") // CPU Utilization: a heading per band
+	lines := strings.Split(plain(d.view()), "\n")
+	for y, l := range lines {
+		if i := strings.Index(l, "■ os.cpuUtilization"); i >= 0 {
+			d.send(clickAt(len([]rune(l[:i]))+2, y))
+			d.settleAll()
+			break
+		}
+	}
+	if got := d.m.view.fullSel; got != -1 || !d.m.view.full {
+		t.Errorf("blocks: click on a band's heading, selection %d, full %v; want nothing chosen", got, d.m.view.full)
+	}
+}
+
+// A click on a legend item puts focus on the rows, as any click on a
+// widget does (T30): from a tab row, the next → steps the choice, not
+// the tabs.
+func TestClickALegendItemFromATabRowFocusesTheRows(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter") // CPU Utilization
+	d.key("up")    // the sub-tab row
+	x, y := legendItemAt(d.view(), specFor(t, d, "CPU Utilization").Series[0].Label)
+	d.send(clickAt(x+2, y))
+	d.settleAll()
+	if d.m.focus() != focusRows || d.m.view.fullSel != 0 {
+		t.Fatalf("click on a legend item from the tab row: focus %v, selection %d; want the rows, the first series", d.m.focus(), d.m.view.fullSel)
+	}
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ series") || strings.Contains(bar, "←→ tabs") {
+		t.Errorf("key bar %q, want ←→ series and no ←→ tabs", bar)
+	}
+	d.key("right")
+	if v := d.m.view; v.fullSel != 1 || !v.full || v.onEvents {
+		t.Errorf("right after the click: selection %d, full %v, events %v; want the choice stepped, the chart kept", v.fullSel, v.full, v.onEvents)
 	}
 }

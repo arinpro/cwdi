@@ -138,10 +138,14 @@ type viewState struct {
 	// event leaves everything where it was (T30).
 	gridTop, eventTop int
 	// full says the selected widget is open full size (R3 spec T6).
-	// fullTop is its first series shown, and fullRoom how many the last
-	// frame had room for, which ↑↓ scroll by, as the SQL detail's room.
-	full              bool
-	fullTop, fullRoom int
+	// In blocks, fullTop is its first series shown, and fullRoom how many
+	// the last frame had room for, which ↑↓ scroll by, as the SQL
+	// detail's room. In Braille, fullSel is the series ↑↓ chose, or -1,
+	// and fullPlaces where the last frame put each series' legend item,
+	// which ↑↓ move between a line at a time.
+	full                       bool
+	fullTop, fullRoom, fullSel int
+	fullPlaces                 []legendPlace
 }
 
 // Results of the view's calls, delivered inside fetchDoneMsg.

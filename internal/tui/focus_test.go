@@ -222,6 +222,7 @@ func TestTabKeyIsGone(t *testing.T) {
 func TestEscOnTabRowUnwindsAsOnRows(t *testing.T) {
 	d, _ := openTabsFresh(t)
 	d.key("c")
+	d.key("up") // c took focus to the rows; back to the sub row
 	d.key("esc")
 	if d.m.view.cursorOn || d.m.screen != screenInstance || d.m.view.focus != focusSub {
 		t.Fatalf("esc on the sub row with the cursor: cursor %v screen %v focus %v; want it hidden, nothing else (T29)", d.m.view.cursorOn, d.m.screen, d.m.view.focus)
@@ -298,9 +299,11 @@ func TestPIOffSkipsTheMissingSubRow(t *testing.T) {
 func TestFullSizeWidgetKeepsFocus(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter")
+	d.key("down")
+	d.key("down")
 	d.key("up")
-	if !d.m.view.full || d.m.view.focus != focusRows {
-		t.Errorf("↑ in a full-size widget: full %v focus %v, want it scrolling, focus kept (T29)", d.m.view.full, d.m.view.focus)
+	if !d.m.view.full || d.m.view.focus != focusRows || d.m.view.fullSel != 0 {
+		t.Errorf("↑ from a full-size widget's second series: full %v focus %v selection %d, want the first chosen, focus kept (T29)", d.m.view.full, d.m.view.focus, d.m.view.fullSel)
 	}
 }
 
@@ -330,13 +333,26 @@ func TestRowKeysOnTabRowReturnToRowsAndAct(t *testing.T) {
 	}
 }
 
-func TestArrowsOnTabRowMoveTabsEvenWithTheCursor(t *testing.T) {
+// A shown cursor has ←→ first, even from a tab row: they return focus
+// to the rows and move it, as other row keys act there; with the cursor
+// hidden they move the tabs (ADR 0021 amended).
+func TestArrowsOnTabRowMoveAShownCursor(t *testing.T) {
 	d, _ := openTabsFresh(t, aws.GroupHosts)
 	d.key("c")
-	at := d.m.view.cursorAt
+	d.key("up") // c took focus to the rows; back to the sub row
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ cursor") || strings.Contains(bar, "←→ tabs") {
+		t.Errorf("key bar %q on the sub row with the cursor, want ←→ cursor", bar)
+	}
+	at, tab := d.m.view.cursorAt, d.m.view.tab
+	d.key("left")
+	if v := d.m.view; v.tab != tab || !v.cursorAt.Before(at) || d.m.focus() != focusRows {
+		t.Errorf("← on the sub row with the cursor: tab %v (was %v), cursor moved back %v, focus %v; want the tab kept, the cursor moved, focus on the rows", v.tab, tab, v.cursorAt.Before(at), d.m.focus())
+	}
+	d.key("esc") // hide it
+	d.key("up")
 	d.key("right")
-	if d.m.view.tab != aws.GroupWaits || !d.m.view.cursorOn || !d.m.view.cursorAt.Equal(at) {
-		t.Errorf("→ on the sub row with the cursor: tab %v cursor %v at %v; want waits, the cursor where it was (focus decides)", d.m.view.tab, d.m.view.cursorOn, d.m.view.cursorAt)
+	if d.m.view.tab == tab {
+		t.Errorf("→ on the sub row with the cursor hidden: tab %v, want the next", d.m.view.tab)
 	}
 }
 
@@ -554,7 +570,7 @@ func TestKeyBarOnTabRowsSaysWhereKeysGo(t *testing.T) {
 		{"down", []string{"←→ tabs", "↑ top tabs", "↓ rows"}, nil},
 		{"down", []string{"↑↓←→ move", "c cursor"}, []string{"top tabs", "←→ tabs"}},
 		{"c", []string{"←→ cursor", "esc hide cursor"}, []string{"←→ tabs", "c cursor"}},
-		{"up", []string{"←→ tabs", "esc hide cursor"}, []string{"←→ cursor"}}, // focus decides what ←→ do
+		{"up", []string{"←→ cursor", "esc hide cursor"}, []string{"←→ tabs"}}, // a shown cursor has ←→ first
 	} {
 		if step.key != "" {
 			d.key(step.key)
@@ -771,16 +787,6 @@ func TestClickOnWidgetOrEventPutsFocusOnRows(t *testing.T) {
 	e.send(clickAt(30, y))
 	if e.m.view.event != 1 || e.m.view.focus != focusRows {
 		t.Errorf("click on an event with focus on the sub row: event %d focus %v, want 1, focus on the rows (T30)", e.m.view.event, e.m.view.focus)
-	}
-}
-
-func TestClickOnChartKeepsFocus(t *testing.T) {
-	d, _ := openTabs(t)
-	d.key("up")
-	y := lineOf(d.view(), "Database load") + 4
-	d.send(clickAt(40, y))
-	if !d.m.view.cursorOn || d.m.view.focus != focusSub {
-		t.Errorf("click on the chart: cursor %v focus %v, want the cursor shown, focus kept (T30)", d.m.view.cursorOn, d.m.view.focus)
 	}
 }
 

@@ -101,7 +101,7 @@ func (s styles) drawWidget(w widgetSpec, width, height int, mode chartMode, loc 
 			out = append(out, s.dim.Render(truncate(notes, width)))
 			h--
 		}
-		rows, gutter = s.plotRows(series, 0, w, n, width, h, mode, 0)
+		rows, gutter = s.plotRows(series, 0, -1, w, n, width, h, mode, 0)
 	}
 	out = append(out, rows...)
 	out = append(out, s.widgetAxis(w, width, gutter, n, mode, loc)...)
@@ -144,20 +144,37 @@ func (w widgetSpec) axis() int {
 // plotRows draws series on a time axis of n points as h rows in width,
 // each led by its y label (or blanks) in a gutter of the returned width,
 // at least least, and a space. Series k takes the palette's colour
-// first+k, so a band of the full view keeps its heading's. The labels' width depends on the scale, which in blocks depends
+// first+k, so a band of the full view keeps its heading's. With sel a
+// series of them (-1 for none), it's drawn last, so it owns every cell
+// it shares, and the rest dim: the console's hover over a legend item
+// (R3 spec T6). The labels' width depends on the scale, which in blocks depends
 // on the plot's width, so the plot is drawn again with a wider gutter
 // until its labels fit. The gutter only grows, so this ends, and the
 // labels are at most a few characters wide (formatUnit).
-func (s styles) plotRows(series []widgetSeries, first int, w widgetSpec, n, width, h int, mode chartMode, least int) (rows []string, gutter int) {
+func (s styles) plotRows(series []widgetSeries, first, sel int, w widgetSpec, n, width, h int, mode chartMode, least int) (rows []string, gutter int) {
+	if sel < 0 || sel >= len(series) {
+		sel = -1
+	}
+	// order[i] is the series drawn i-th: the selected one last.
+	order := make([]int, 0, len(series))
+	for k := range series {
+		if k != sel {
+			order = append(order, k)
+		}
+	}
+	if sel >= 0 {
+		order = append(order, sel)
+	}
 	cs := make([]chart.Series, len(series))
-	for k, se := range series {
+	for i, k := range order {
+		se := series[k]
 		// Padded with missing points to the axis, so a short series ends
 		// where its data does rather than being stretched across.
 		values := append(make([]float64, 0, n), se.Values...)
 		for len(values) < n {
 			values = append(values, math.NaN())
 		}
-		cs[k] = chart.Series{Label: se.Label, Values: values}
+		cs[i] = chart.Series{Label: se.Label, Values: values}
 	}
 	var (
 		lines         []string
@@ -199,9 +216,16 @@ func (s styles) plotRows(series []widgetSeries, first int, w widgetSpec, n, widt
 		}
 		gutter = g
 	}
+	// Styles by owner, which is the drawing order.
 	styles := make([]lipgloss.Style, len(series))
-	for k := range styles {
-		styles[k] = s.waits[(first+k)%len(s.waits)]
+	for i, k := range order {
+		styles[i] = s.waits[(first+k)%len(s.waits)]
+		if sel >= 0 && k != sel {
+			styles[i] = s.dim
+		}
+	}
+	for _, r := range []int{0, midRow, len(lines) - 1} {
+		lines[r] = gridLine(lines[r], owners[r])
 	}
 	rows = make([]string, len(lines))
 	for r, l := range lines {
@@ -371,4 +395,18 @@ func number(v float64) string {
 		s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
 	}
 	return s
+}
+
+// gridLine draws a grid line in a plot row at a y label, as the
+// console's charts do (R3 spec T5): each blank cell becomes ─, owned by
+// chart.Grid, and a cell with data or a gap's · keeps it, so the data
+// draws over the line.
+func gridLine(line string, owners []int) string {
+	cells := []rune(line)
+	for x, c := range cells {
+		if c == ' ' {
+			cells[x], owners[x] = '─', chart.Grid
+		}
+	}
+	return string(cells)
 }

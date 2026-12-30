@@ -56,7 +56,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		// The box's side borders aren't part of its rows.
 		if msg.Button == tea.MouseLeft && msg.X > 0 && msg.X < m.width-1 {
 			if m.chartClick(msg.X, msg.Y) {
-				return nil // the cursor moved; focus stays (T30)
+				// The cursor shows and takes ←→, so focus goes to the
+				// rows: a tab row keeping it would step its tabs (T30).
+				m.setFocus(focusRows)
+				return nil
 			}
 			if cmd, ok := m.tabClick(msg.X, msg.Y); ok {
 				return cmd
@@ -134,16 +137,20 @@ func (m *Model) click(y int) tea.Cmd {
 
 // telemetryClick selects the widget or event drawn at x, y in Telemetry's
 // box, or opens it if it's selected already, as enter does (T30): a
-// widget full size, an event's moment under the chart's cursor. A click
-// on a full-size widget, between widgets, on a note or on a border does
-// nothing. It finds the box on the screen render draws and lays it out
-// as telemetryPanel does.
+// widget full size, an event's moment under the chart's cursor. On a
+// full-size widget, a click on a legend item chooses its series (T6).
+// A click between widgets, on a note or on a border does nothing. It
+// finds the box on the screen render draws and lays it out as
+// telemetryPanel does.
 func (m *Model) telemetryClick(x, y int) tea.Cmd {
 	v := &m.view
+	lines := strings.Split(ansi.Strip(m.render()), "\n")
 	if v.full {
+		if m.legendClick(lines, x, y) {
+			m.setFocus(focusRows) // a click on a widget's legend (T30)
+		}
 		return nil
 	}
-	lines := strings.Split(ansi.Strip(m.render()), "\n")
 	top, bottom := -1, -1
 	for i, l := range lines {
 		switch {
@@ -190,6 +197,77 @@ func (m *Model) telemetryClick(x, y int) tea.Cmd {
 	}
 	v.widget = k
 	return nil
+}
+
+// legendClick chooses the series whose legend item is drawn at x, y in
+// the Braille full view, or clears the choice if it's chosen already, as
+// the console's legend toggles (T6). lines are the screen render draws:
+// an item is a line under the time axis, from its mark (■ or □, after
+// the border's padding or two spaces) to the next item's, or the "+N";
+// the series is the one whose label the item starts with, the longest
+// if some are prefixes of others. A click elsewhere does nothing; it
+// reports whether the click was on an item.
+func (m *Model) legendClick(lines []string, x, y int) bool {
+	v := &m.view
+	specs := m.widgetSpecs(m.widgets())
+	if v.widget >= len(specs) || y < 0 || y >= len(lines) {
+		return false
+	}
+	axis := -1
+	for i := y - 1; i >= 0 && !strings.HasPrefix(lines[i], "╭"); i-- {
+		if strings.Contains(lines[i], "┬") {
+			axis = i
+			break
+		}
+	}
+	line := []rune(lines[y])
+	if axis < 0 || x >= len(line) { // blocks draws its axis under its bands
+		return false
+	}
+	starts := func(i int) bool {
+		return i+1 < len(line) && (line[i] == '■' || line[i] == '□') && line[i+1] == ' ' &&
+			(i == 2 || i >= 2 && string(line[i-2:i]) == "  ")
+	}
+	from := x
+	for from >= 0 && !starts(from) {
+		from--
+	}
+	if from < 0 {
+		return false
+	}
+	to := from + 1
+	for to < len(line) && !starts(to) && !strings.HasPrefix(string(line[to:]), "  +") {
+		to++
+	}
+	item := strings.TrimRight(string(line[from+2:to]), " │┃")
+	if x >= from+2+len([]rune(item)) {
+		return false // the gap after it
+	}
+	switch pick := itemSeries(item, specs[v.widget].Series); {
+	case pick < 0:
+		return false
+	case pick == v.fullSel:
+		v.fullSel = -1
+	default:
+		v.fullSel = pick
+	}
+	return true
+}
+
+// itemSeries is the series a legend item names, after its mark: the one
+// whose label it is, or starts with before a space and its value, or
+// which starts with it when it's cut with …; the longest label, so "Read
+// IOPS 3" is Read IOPS's, not Read's. -1 for none.
+func itemSeries(item string, series []widgetSeries) int {
+	pick, best := -1, -1
+	cut, cutOff := strings.CutSuffix(item, "…")
+	for k, se := range series {
+		label := sanitize.String(se.Label)
+		if (item == label || strings.HasPrefix(item, label+" ") || cutOff && strings.HasPrefix(label, cut)) && len(label) > best {
+			pick, best = k, len(label)
+		}
+	}
+	return pick
 }
 
 // tabClick opens the tab drawn at x, y in either tab row, as tab to it
