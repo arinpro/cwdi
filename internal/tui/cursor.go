@@ -174,8 +174,8 @@ func (m *Model) moveCursor(c *chartState, by int) {
 // render draws, as click does: a plot line sits between the chart's
 // title and its tick line, and starts with the y-axis's label or blanks.
 func (m *Model) chartClick(x, y int) bool {
-	v := &m.view
-	if m.screen != screenInstance || !v.inst.PIEnabled || !m.loadDrawn() {
+	c := m.chartOnScreen()
+	if c == nil || !c.drawn() {
 		return false
 	}
 	lines := strings.Split(ansi.Strip(m.render()), "\n")
@@ -194,7 +194,7 @@ func (m *Model) chartClick(x, y int) bool {
 	if title < 0 || ticks < 0 || y <= title || y >= ticks {
 		return false
 	}
-	g := m.chartGeometry()
+	g := m.geometryOf(c)
 	// The box's border and padding, the gutter, then a space.
 	x0 := 2 + g.gutter + 1
 	row := []rune(lines[y])
@@ -208,9 +208,21 @@ func (m *Model) chartClick(x, y int) bool {
 	if col < 0 || col >= g.spec.Width {
 		return false
 	}
-	v.cursorOn, v.cursorAt = true, g.barTime(g.layout.Nearest(col))
+	c.cursorOn, c.cursorAt = true, g.barTime(g.layout.Nearest(col))
 	m.syncKeys()
 	return true
+}
+
+// chartOnScreen is the load chart drawn now: the instance's, or a
+// digest's own on its detail; nil where there's none.
+func (m *Model) chartOnScreen() *chartState {
+	switch {
+	case m.screen == screenInstance:
+		return &m.view.chartState // with PI off, never drawn
+	case m.screen == screenSQL && m.detail.chart != nil:
+		return m.detail.chart
+	}
+	return nil
 }
 
 // readout is the legend line while the cursor is on (B18): the column's

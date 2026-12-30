@@ -175,6 +175,14 @@ Against the same instance with the AWS CLI:
   On the SQL tab `enter` opens the statement's detail as before, so its
   rows no longer scope the chart; a statement's own load chart is to
   come on its detail screen, as the console shows it there.
+  *(Amended 2026-12-31:)* A digest's detail draws its own load chart
+  above it: one call scoped to the digest, by the instance's slice and
+  over the instance chart's range, with `c`, `←→`, `w`/`W` and clicks
+  acting on it alone. It takes 40% of the screen, and shrinks to a
+  two-row plot so three lines of the statement always show; `esc`
+  hides its cursor first, then goes back to the instance as it was
+  left, with no call. A statement under an expanded digest, or a
+  digest with no ID, has no chart.
 - [x] **D10** The scope survives slice changes and refreshes. A tab
   change, a range change or opening another instance clears it.
 - [x] **D11** While scoped, the chart's calls carry the scope as their

@@ -405,7 +405,7 @@ func (m *Model) syncKeys() {
 	// view.
 	m.keys.Return.SetHelp("esc", "back")
 	switch {
-	case onView && m.view.cursorOn:
+	case onView && m.view.cursorOn, onSQL && m.detail.chart != nil && m.detail.chart.cursorOn:
 		m.keys.Return.SetHelp("esc", "hide cursor")
 	case onView && m.view.full && m.view.fullSel >= 0:
 		m.keys.Return.SetHelp("esc", "clear")
@@ -447,9 +447,14 @@ func (m *Model) syncKeys() {
 	// c shows or hides the cursor wherever there's load to put it on,
 	// and only while it shows do ←→ move it: they never show it (ADR
 	// 0020 and 0021, amended). On a tab row ←→ move the tabs instead.
+	// A digest's detail has its own chart (D9, amended).
 	hasLoad := live && m.loadDrawn()
+	cursorOn := m.view.cursorOn
+	if c := m.detail.chart; onSQL && c != nil {
+		hasLoad, cursorOn = c.drawn(), c.cursorOn
+	}
 	set(hasLoad, &m.keys.Wait, &m.keys.WaitBack, &m.keys.Cursor)
-	set(hasLoad && m.view.cursorOn, &m.keys.Left, &m.keys.Right)
+	set(hasLoad && cursorOn, &m.keys.Left, &m.keys.Right)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	// Telemetry keeps the chart's keys and the tab numbers, which go back
 	// to Load analysis; the table's keys reach nothing there, so they
@@ -519,7 +524,7 @@ func (m *Model) syncKeys() {
 	case m.keys.Left.Enabled():
 		m.keys.Cursor.SetHelp("", "")
 	}
-	set(onList || live || piOffTel || (onSQL && !m.detail.have), &m.keys.Refresh)
+	set(onList || live || piOffTel || (onSQL && (!m.detail.have || m.detailChartFailed())), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
 	// a rides on r's item, as S does on s's: one refresh item, so a reads
 	// as the refresh it is (B20).
@@ -591,7 +596,14 @@ func (m *Model) render() string {
 			foot = m.keyBar()
 		}
 	case screenSQL:
-		body = m.renderDetail(lines)
+		if m.detail.chart != nil {
+			// The digest's own chart over its detail, the detail drawn
+			// once: drawing it fits its scroll to its room.
+			n := m.detailChartLines(lines)
+			body = strings.Join(m.loadPanel(m.detail.chart, n, m.detailColours(), ""), "\n") + "\n" + m.renderDetail(lines-n)
+		} else {
+			body = m.renderDetail(lines)
+		}
 		// Drawing the detail fits its text to the pane, which says
 		// whether ↑↓ has anything to scroll: the bar, one line however
 		// it narrows, is drawn again to say so.

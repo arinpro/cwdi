@@ -63,6 +63,16 @@ type chartState struct {
 	legendAt []legendSpan
 }
 
+// toggleOnly shows label's series alone, or all again when it already
+// is (D3).
+func (c *chartState) toggleOnly(label string) {
+	if c.only == label {
+		c.only = ""
+		return
+	}
+	c.only = label
+}
+
 // drawn reports that the chart has points to draw, and so bars for the
 // cursor to stand on. Its data is empty until a first answer.
 func (c *chartState) drawn() bool { return anyPoint(c.load.data.Total) }
@@ -507,7 +517,7 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			return nil // from a listing or open since replaced
 		}
 		m.roles = rolesState{id: noFetch, writer: r.writer, err: r.err}
-	case exampleResult, textResult, copyResult:
+	case exampleResult, textResult, copyResult, detailChartResult:
 		return m.detailResult(id, r)
 	}
 	return nil

@@ -1,0 +1,482 @@
+package tui
+
+import (
+	"math"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/aws/awstest"
+)
+
+// withText gives f's first digest, s1, a statement to show.
+func withText(f *awstest.Fake) {
+	f.Examples = map[string]string{"s1": "q1"}
+	f.SQLTexts = map[string]aws.SQLText{"q1": {Status: "AVAILABLE", Text: "SELECT * FROM orders WHERE id = 7"}}
+}
+
+// openDetailChart opens openDigests' first digest, its chart answered.
+func openDetailChart(t *testing.T) (*driver, *awstest.Fake) {
+	t.Helper()
+	d, f := openDigests(t)
+	withText(f)
+	d.key("enter")
+	d.settleAll()
+	if d.m.screen != screenSQL || d.m.detail.chart == nil {
+		t.Fatalf("enter on a digest: screen %v, chart %v; want its detail with a chart", d.m.screen, d.m.detail.chart)
+	}
+	return d, f
+}
+
+// chartBox is the screen's text above the detail's box: the chart's.
+func chartBox(v string) string {
+	box, _, _ := strings.Cut(v, "SQL detail")
+	return box
+}
+
+// enter on a digest opens its detail under a chart of its own load: one
+// call, scoped to it, by the instance's slice over the instance chart's
+// range (D9, amended).
+func TestEnterOnADigestOpensItsDetailUnderItsChart(t *testing.T) {
+	d, f := openDigests(t)
+	loads := f.Calls("Load")
+	bounds, slice := d.m.view.loadBounds, d.m.view.slice
+	d.key("enter")
+	d.settleAll()
+	q := f.LastLoadQuery()
+	if n := f.Calls("Load") - loads; n != 1 || q.Scope != (aws.Scope{Group: aws.GroupSQL, Key: "s1"}) {
+		t.Errorf("%d chart calls, the last scoped %+v; want 1, to SQL/s1", n, q.Scope)
+	}
+	if q.Slice != wire(slice) || !q.Start.Equal(bounds.Start) || !q.End.Equal(bounds.End) || q.Period != bounds.Period || q.WithVCPUs {
+		t.Errorf("chart query %+v; want the instance's slice and range %+v, no vCPU question", q, bounds)
+	}
+	v := plain(d.view())
+	if !strings.Contains(chartBox(v), "Database load") || strings.Contains(v, "scope:") {
+		t.Errorf("want the chart above the detail, with no scope line:\n%s", v)
+	}
+	if d.m.view.scope != nil {
+		t.Errorf("the instance's chart was scoped: %v", d.m.view.scope)
+	}
+}
+
+// A statement under an expanded digest, and a digest with no ID, open
+// their text alone: AWS can't scope a chart to them.
+func TestStatementOrNoIDDetailHasNoChart(t *testing.T) {
+	for name, setup := range map[string]func(*driver, *awstest.Fake){
+		"a statement": func(d *driver, _ *awstest.Fake) { d.key("+"); d.key("j") },
+		"no ID": func(d *driver, f *awstest.Fake) {
+			f.TopResult.Rows[0].ID = ""
+			d.key("r")
+			d.settleAll()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, f := openDigests(t)
+			setup(d, f)
+			loads := f.Calls("Load")
+			d.key("enter")
+			d.settleAll()
+			if d.m.screen != screenSQL || d.m.detail.chart != nil || f.Calls("Load") != loads || strings.Contains(plain(d.view()), "Database load") {
+				t.Errorf("screen %v, chart %v, %d chart calls; want the text alone", d.m.screen, d.m.detail.chart, f.Calls("Load")-loads)
+			}
+		})
+	}
+}
+
+// The detail's chart is its own: esc goes back to the instance exactly
+// as left, with no call, whatever was done on the detail's chart.
+func TestEscLeavesTheInstanceUntouched(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("w")
+	d.key("w") // the second wait alone
+	d.key("c")
+	d.key("left") // the cursor off its newest bar
+	before, state := plain(d.view()), d.m.view.chartState
+	row := d.m.view.cursor
+	loads := f.Calls("Load")
+	d.key("enter")
+	d.settleAll()
+	d.key("w")
+	d.key("c")
+	d.key("right")
+	d.key("esc") // hides the detail's cursor
+	d.key("esc")
+	d.settleAll()
+	v := &d.m.view
+	if d.m.screen != screenInstance || f.Calls("Load")-loads != 1 {
+		t.Errorf("esc: screen %v, %d chart calls since enter; want the instance, the detail's one alone", d.m.screen, f.Calls("Load")-loads)
+	}
+	if v.only != state.only || v.cursorOn != state.cursorOn || !v.cursorAt.Equal(state.cursorAt) || v.cursor != row {
+		t.Errorf("the instance's chart changed: alone %q, cursor %v at %v, row %d", v.only, v.cursorOn, v.cursorAt, v.cursor)
+	}
+	if after := plain(d.view()); after != before {
+		t.Errorf("the instance after esc differs from before enter:\n%s\n---\n%s", before, after)
+	}
+}
+
+// The instance's calls go on while the detail is open: a slice probe in
+// flight at enter still removes a refused slice (D17).
+func TestTheInstancesProbeLandsWhileTheDetailIsOpen(t *testing.T) {
+	d, f := openDigests(t)
+	f.LoadErrs = map[aws.Group]error{aws.GroupSQL: rejected}
+	f.Block = make(chan struct{})
+	f.BlockOnly = map[string]bool{"Load": true}
+	d.send(press("b")) // by SQL, probing
+	waitFor(t, func() bool { return d.m.view.sliceProbe })
+	d.send(press("enter"))
+	close(f.Block)
+	d.settleAll()
+	d.key("esc")
+	d.settleAll()
+	if v := &d.m.view; v.slice != aws.GroupWaits || slices.Contains(d.m.slices(), aws.GroupSQL) || v.load.err != nil {
+		t.Errorf("slice %v, offered %v, chart error %v; want SQL removed, waits drawn", v.slice, d.m.slices(), v.load.err)
+	}
+}
+
+// esc hides the detail chart's cursor first, as everywhere (B18).
+func TestEscHidesTheDetailCursorFirst(t *testing.T) {
+	d, _ := openDetailChart(t)
+	d.key("c")
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc hide cursor") {
+		t.Errorf("bar %q, want esc to hide the cursor", bar)
+	}
+	d.key("esc")
+	if d.m.screen != screenSQL || d.m.detail.chart.cursorOn {
+		t.Errorf("esc with the cursor shown: screen %v, cursor %v; want the detail, hidden", d.m.screen, d.m.detail.chart.cursorOn)
+	}
+	d.key("esc")
+	if d.m.screen != screenInstance {
+		t.Errorf("a second esc: screen %v, want the instance", d.m.screen)
+	}
+}
+
+// esc while the chart's call is in flight cancels it.
+func TestEscCancelsTheChartInFlight(t *testing.T) {
+	d, f := openDigests(t)
+	f.Block = make(chan struct{})
+	f.BlockOnly = map[string]bool{"Load": true}
+	d.send(press("enter"))
+	waitFor(t, func() bool { return d.m.detail.chart != nil && d.m.detail.chart.load.id != noFetch })
+	id := d.m.detail.chart.load.id
+	d.send(press("esc"))
+	if _, ok := d.m.fetches[id]; ok {
+		t.Errorf("the detail's chart call is still in flight after esc")
+	}
+	close(f.Block)
+	d.settleAll()
+}
+
+// While the chart is first asked, its box is drawn empty and the bar
+// offers none of its keys.
+func TestDetailChartInFlightOffersNoChartKeys(t *testing.T) {
+	d, f := openDigests(t)
+	f.Block = make(chan struct{})
+	f.BlockOnly = map[string]bool{"Load": true}
+	d.send(press("enter"))
+	waitFor(t, func() bool { return d.m.detail.chart != nil && d.m.detail.chart.load.id != noFetch })
+	v := plain(d.view())
+	bar := plain(lastLine(d.view()))
+	if !strings.Contains(chartBox(v), "Database load") || strings.Contains(bar, "c cursor") || strings.Contains(bar, "w/W") {
+		t.Errorf("chart in flight: bar %q\n%s", bar, v)
+	}
+	close(f.Block)
+	d.settleAll()
+}
+
+// A digest with no load in the range says so, and offers no chart keys.
+func TestDetailChartWithNoLoadSaysSo(t *testing.T) {
+	d, f := openDigests(t)
+	nan := pts(math.NaN(), math.NaN(), math.NaN(), math.NaN())
+	f.LoadResult = aws.Load{Total: nan, Other: nan}
+	d.key("enter")
+	d.settleAll()
+	bar := plain(lastLine(d.view()))
+	if !strings.Contains(chartBox(plain(d.view())), noLoadText) || strings.Contains(bar, "c cursor") || strings.Contains(bar, "w/W") {
+		t.Errorf("no load: bar %q\n%s", bar, plain(d.view()))
+	}
+}
+
+// A failed chart says why, as the load chart does, keeps the text, and
+// r asks for it again, once.
+func TestDetailChartFailureThenR(t *testing.T) {
+	d, f := openDigests(t)
+	withText(f)
+	f.Errs = map[string]error{"Load": rejected}
+	d.key("enter")
+	d.settleAll()
+	if d.m.detail.chart == nil {
+		t.Fatalf("the detail has no chart")
+	}
+	v, bar := plain(d.view()), plain(lastLine(d.view()))
+	if !strings.Contains(chartBox(v), errorText(rejected)[:10]) || !strings.Contains(v, "statement with values") {
+		t.Errorf("a failed chart: want its error over the detail's text:\n%s", v)
+	}
+	if !strings.Contains(bar, "r refresh") || strings.Contains(bar, "c cursor") || strings.Contains(bar, "w/W") {
+		t.Errorf("a failed chart's bar %q, want r and no chart keys", bar)
+	}
+	f.Errs = nil
+	loads := f.Calls("Load")
+	d.key("r")
+	d.settleAll()
+	if n := f.Calls("Load") - loads; n != 1 || !d.m.detail.chart.drawn() {
+		t.Errorf("r: %d chart calls, drawn %v; want 1, drawn", n, d.m.detail.chart.drawn())
+	}
+	loads = f.Calls("Load")
+	d.key("r")
+	d.settleAll()
+	if n := f.Calls("Load") - loads; n != 0 {
+		t.Errorf("r over a drawn chart and text made %d chart calls, want none", n)
+	}
+}
+
+// r while the chart's retry is in flight doesn't ask again.
+func TestDetailChartRetryInFlightIsNotAskedTwice(t *testing.T) {
+	d, f := openDigests(t)
+	f.Errs = map[string]error{"Load": rejected}
+	d.key("enter")
+	d.settleAll()
+	f.Errs = nil
+	f.Block = make(chan struct{})
+	f.BlockOnly = map[string]bool{"Load": true}
+	loads := f.Calls("Load")
+	d.send(press("r"))
+	waitFor(t, func() bool { return f.Calls("Load")-loads == 1 })
+	d.send(press("r"))
+	close(f.Block)
+	d.settleAll()
+	if n := f.Calls("Load") - loads; n != 1 {
+		t.Errorf("%d chart calls for two r's, want 1", n)
+	}
+}
+
+// c, ←→ and w/W act on the detail's chart, never the instance's.
+func TestDetailChartKeys(t *testing.T) {
+	d, _ := openDetailChart(t)
+	c := d.m.detail.chart
+	d.key("c")
+	if !c.cursorOn {
+		t.Fatalf("c didn't show the detail chart's cursor")
+	}
+	at := c.cursorAt
+	d.key("left")
+	if !c.cursorAt.Before(at) {
+		t.Errorf("← left the cursor at %v, want before %v", c.cursorAt, at)
+	}
+	d.key("right")
+	if !c.cursorAt.Equal(at) {
+		t.Errorf("→ put the cursor at %v, want %v", c.cursorAt, at)
+	}
+	d.key("w")
+	if c.only == "" {
+		t.Errorf("w showed no wait alone")
+	}
+	d.key("W")
+	if c.only != "" {
+		t.Errorf("W left %q alone, want all again", c.only)
+	}
+	d.key("c")
+	if c.cursorOn {
+		t.Errorf("c with the cursor shown left it shown, want it hidden")
+	}
+	d.key("c")
+	if v := &d.m.view; v.cursorOn || v.only != "" {
+		t.Errorf("the instance's chart changed: cursor %v, alone %q", v.cursorOn, v.only)
+	}
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ cursor") || !strings.Contains(bar, "w/W") {
+		t.Errorf("bar %q, want the chart's keys", bar)
+	}
+}
+
+// Clicks on the detail's plot and legend act as on the instance's.
+func TestDetailChartClicks(t *testing.T) {
+	d, _ := openDetailChart(t)
+	c := d.m.detail.chart
+	d.m.view.focus = focusTop // the instance's, as if left on its top row
+	d.send(clickAt(40, lineOf(d.view(), "1.50")))
+	if d.m.view.focus != focusTop {
+		t.Errorf("a click on the detail's plot moved the instance's focus to %v", d.m.view.focus)
+	}
+	if !c.cursorOn || d.m.screen != screenSQL {
+		t.Errorf("a click on the plot: cursor %v, screen %v; want shown, on the detail", c.cursorOn, d.m.screen)
+	}
+	d.key("c") // hidden: the legend again
+	y := lineOf(d.view(), "■ IO:DataFileRead")
+	x := strings.Index(plain(strings.Split(d.view(), "\n")[y]), "IO:DataFileRead")
+	d.send(clickAt(x, y))
+	if c.only != "IO:DataFileRead" {
+		t.Errorf("a click on IO's name left %q alone, want IO", c.only)
+	}
+	if d.m.view.cursorOn || d.m.view.only != "" {
+		t.Errorf("the instance's chart changed: cursor %v, alone %q", d.m.view.cursorOn, d.m.view.only)
+	}
+}
+
+// The text scrolls under the chart as it did alone.
+func TestDetailTextStillScrolls(t *testing.T) {
+	d, f := openDigests(t)
+	withText(f)
+	f.SQLTexts["q1"] = aws.SQLText{Status: "AVAILABLE", Text: strings.Repeat("SELECT 1\n", 60)}
+	d.key("enter")
+	d.settleAll()
+	d.key("down")
+	if d.m.detail.scroll != 1 {
+		t.Errorf("↓ scrolled to %d, want 1", d.m.detail.scroll)
+	}
+}
+
+// A wait keeps one colour on screen: the chart takes the detail's LOAD
+// bar's order, though the digest lists its waits in another.
+func TestDetailChartColoursMatchTheLoadBar(t *testing.T) {
+	d, f := openDigests(t)
+	l := f.LoadResult
+	l.BySlice = []aws.Series{l.BySlice[1], l.BySlice[0]} // the digest's order: IO first
+	f.LoadResult = l
+	d.key("enter")
+	d.settleAll()
+	if d.m.detail.palette[0] == "IO:DataFileRead" {
+		t.Fatalf("the instance lists IO first too: palette %q", d.m.detail.palette)
+	}
+	want := d.m.st.coloursFor(d.m.detail.palette)["IO:DataFileRead"].Render("■") + " IO:DataFileRead"
+	if !strings.Contains(chartBox(d.view()), want) {
+		t.Errorf("the chart's IO mark isn't the LOAD bar's colour")
+	}
+}
+
+// A wait the digest has and the instance hasn't takes the next colour
+// after the LOAD bar's, not other's grey.
+func TestDetailChartGivesADigestsOwnWaitAColour(t *testing.T) {
+	d, f := openDigests(t)
+	l := f.LoadResult
+	l.BySlice = append(slices.Clone(l.BySlice), aws.Series{Name: "Lock:tuple", Points: pts(1, 1, 1, 1)})
+	f.LoadResult = l
+	d.key("enter")
+	d.settleAll()
+	n := len(d.m.detail.palette)
+	want := d.m.st.waits[n%len(d.m.st.waits)].Render("■") + " Lock:tuple"
+	if !strings.Contains(chartBox(d.view()), want) {
+		t.Errorf("Lock:tuple isn't drawn in the wait colour after the LOAD bar's")
+	}
+}
+
+// fourWaits opens, at w×h, the detail of a digest with four waits, the
+// most the detail lists, and a seven-line statement.
+func fourWaits(t *testing.T, w, h int) *driver {
+	t.Helper()
+	waits := []string{"CPU", "IO:DataFileRead", "LWLock:BufferMapping", "Lock:tuple"}
+	f := fakeWith(viewInst())
+	f.LoadResult = aws.Load{
+		Total: pts(1, 2, 3, 2),
+		BySlice: []aws.Series{
+			{Name: waits[0], Points: pts(0.5, 1, 2, 1)}, {Name: waits[1], Points: pts(0.2, 0.5, 0.5, 0.5)},
+			{Name: waits[2], Points: pts(0.2, 0.3, 0.3, 0.3)}, {Name: waits[3], Points: pts(0.1, 0.2, 0.2, 0.2)},
+		},
+		Other: pts(0, 0, 0, 0),
+	}
+	f.TopResult = aws.Top{Partitions: waits, Rows: []aws.Row{{ID: "s1", Text: "SELECT o.id FROM orders o", Total: 2, BySlice: []float64{1, 0.5, 0.3, 0.2}}}}
+	f.TopResult.Start, f.TopResult.End = sqlStart, sqlEnd
+	f.Examples = map[string]string{"s1": "q1"}
+	f.SQLTexts = map[string]aws.SQLText{"q1": {Status: "AVAILABLE", Text: "SELECT o.id\nFROM orders o\nJOIN customers c ON c.id = o.customer_id\nWHERE o.status = 'open'\nORDER BY o.id\nLIMIT 50\n-- end"}}
+	d := open(t, f)
+	d.resize(w, h)
+	d.settleAll()
+	d.key("enter")
+	d.settleAll()
+	if d.m.detail.chart == nil {
+		t.Fatalf("no chart on the detail at %d×%d", w, h)
+	}
+	return d
+}
+
+// At 80×24 the chart shrinks so three lines of the statement show, its
+// plot down to two rows (your choice A, 2026-12-31).
+func TestDetailChartAt80x24ShowsThreeLinesOfText(t *testing.T) {
+	d := fourWaits(t, 80, 24)
+	v := plain(d.view())
+	lines := strings.Split(v, "\n")
+	if len(lines) != 24 {
+		t.Errorf("%d lines, want 24", len(lines))
+	}
+	for _, want := range []string{"Database load", "SELECT o.id", "FROM orders o", "JOIN customers c"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("80×24 lacks %q:\n%s", want, v)
+		}
+	}
+}
+
+// On a taller terminal the chart grows: 40% of the body at 120×40.
+func TestDetailChartGrowsWithTheTerminal(t *testing.T) {
+	d := fourWaits(t, 120, 40)
+	box := strings.Split(chartBox(plain(d.view())), "\n")
+	top := slices.IndexFunc(box, func(l string) bool { return strings.Contains(l, "Database load") })
+	if n := len(box) - 1 - top; n != 14 {
+		t.Errorf("the chart takes %d lines at 120×40, want 14", n)
+	}
+}
+
+// A notice under the text still fits at 80×24, with the chart.
+func TestDetailFitsWithStatusLines(t *testing.T) {
+	d := fourWaits(t, 80, 24)
+	d.m.detail.notice = "copy failed: no clipboard"
+	v := plain(d.view())
+	if lines := strings.Split(v, "\n"); len(lines) != 24 || !strings.Contains(v, "copy failed") || !strings.Contains(v, "Database load") {
+		t.Errorf("with a notice: %d lines\n%s", len(lines), v)
+	}
+}
+
+// The digest's chart is split as the instance's is: by its slice.
+func TestDetailChartFollowsTheInstancesSlice(t *testing.T) {
+	d, f := openDigests(t)
+	d.key("b")
+	d.settleAll()
+	if d.m.view.slice == aws.GroupWaits {
+		t.Fatalf("b left the slice on waits")
+	}
+	d.key("enter")
+	d.settleAll()
+	if q := f.LastLoadQuery(); q.Slice != wire(d.m.view.slice) || d.m.detail.chart.slice != d.m.view.slice {
+		t.Errorf("chart sliced %v (state %v), want the instance's %v", q.Slice, d.m.detail.chart.slice, d.m.view.slice)
+	}
+}
+
+// Before the instance's chart first answers a new range, the digest's
+// is asked over that range, the one the rows came from.
+func TestDetailChartAsksOverTheRangeAskedBeforeTheFirstAnswer(t *testing.T) {
+	d, f := openDigests(t)
+	f.Block = make(chan struct{})
+	f.BlockOnly = map[string]bool{"Load": true}
+	pick(d, 30*time.Minute) // another range: its chart in flight
+	d.quiet()               // the rows answer; the chart doesn't
+	if v := &d.m.view; !v.loadBounds.Start.IsZero() || !v.top.have {
+		t.Fatalf("after the range change: chart bounds %v, rows %v; want none yet, rows", v.loadBounds, v.top.have)
+	}
+	d.send(press("enter"))
+	waitFor(t, func() bool { return d.m.detail.chart != nil && d.m.detail.chart.load.id != noFetch })
+	close(f.Block)
+	d.settleAll()
+	if q, b := f.LastLoadQuery(), d.m.view.asked; !q.Start.Equal(b.Start) || !q.End.Equal(b.End) {
+		t.Errorf("chart over %v–%v, want the range asked, %v–%v", q.Start, q.End, b.Start, b.End)
+	}
+}
+
+// An answer to a detail's chart left with esc never lands on the next
+// detail's.
+func TestAStaleChartAnswerIsDropped(t *testing.T) {
+	d, f := openDigests(t)
+	withText(f)
+	f.Block = make(chan struct{})
+	f.BlockOnly = map[string]bool{"Load": true}
+	d.send(press("enter"))
+	waitFor(t, func() bool { return d.m.detail.chart != nil && d.m.detail.chart.load.id != noFetch })
+	stale := d.m.detail.chart.load.id
+	d.send(press("esc"))
+	close(f.Block)
+	d.settleAll()
+	d.key("enter")
+	d.settleAll()
+	d.send(fetchDoneMsg{id: stale, result: detailChartResult{err: rejected}})
+	if c := d.m.detail.chart; c.load.err != nil || !c.drawn() {
+		t.Errorf("a stale answer landed: error %v, drawn %v", c.load.err, c.drawn())
+	}
+}
