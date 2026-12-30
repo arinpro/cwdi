@@ -707,3 +707,62 @@ func TestSliceChangeAfterASkippedRefreshMakesOneCall(t *testing.T) {
 		t.Errorf("the slice change made %d Statements calls, want 1", got)
 	}
 }
+
+// loadLegendAt is where name's item starts in the load chart's legend:
+// the first line under the chart's time axis with it.
+func loadLegendAt(t *testing.T, d *driver, name string) (x, y int) {
+	t.Helper()
+	lines := strings.Split(plain(d.view()), "\n")
+	axis := -1
+	for i, l := range lines {
+		if axis < 0 && strings.Contains(l, "┬") {
+			axis = i
+		}
+		if axis >= 0 && i > axis {
+			if c := strings.Index(l, "■ "+name); c >= 0 {
+				return len([]rune(l[:c])), i
+			}
+		}
+	}
+	t.Fatalf("no %q in the load legend:\n%s", name, strings.Join(lines, "\n"))
+	return 0, 0
+}
+
+// A click on a name in the load chart's legend shows that series alone,
+// as w does, and a click on it again shows them all (D3; the console's
+// legend toggles so).
+func TestClickALoadLegendNameShowsItAlone(t *testing.T) {
+	d, _ := openDigests(t)
+	x, y := loadLegendAt(t, d, "IO:DataFileRead")
+	d.send(clickAt(x+3, y)) // on its name
+	if d.m.view.only != "IO:DataFileRead" {
+		t.Fatalf("click on IO:DataFileRead: alone %q, want it", d.m.view.only)
+	}
+	x, y = loadLegendAt(t, d, "IO:DataFileRead")
+	d.send(clickAt(x, y)) // its mark
+	if d.m.view.only != "" {
+		t.Errorf("second click: alone %q, want every series again", d.m.view.only)
+	}
+	x, y = loadLegendAt(t, d, "CPU")
+	d.send(clickAt(x+len([]rune("■ CPU"))+1, y)) // the gap after it
+	if d.m.view.only != "" {
+		t.Errorf("click between names: alone %q, want nothing chosen", d.m.view.only)
+	}
+	d.key("c") // the legend reads the cursor's values
+	x, y = loadLegendAt(t, d, "CPU")
+	d.send(clickAt(x+2, y))
+	if d.m.view.only != "CPU" {
+		t.Errorf("click on CPU with the cursor shown: alone %q, want CPU", d.m.view.only)
+	}
+}
+
+func TestLoadItemIndexReadsEventNames(t *testing.T) {
+	labels := []string{"Timeout:PgSleep", "CPU", "IO:WalSync", "other"}
+	for item, want := range map[string]int{
+		"IO:WalSync": 2, "WalSync": 2, "WalSync 0.50": 2, "PgSleep": 0, "CPU 1.00": 1, "other": 3, "Wal…": 2, "Lock": -1,
+	} {
+		if got := loadItemIndex(item, labels); got != want {
+			t.Errorf("loadItemIndex(%q) = %d, want %d", item, got, want)
+		}
+	}
+}
