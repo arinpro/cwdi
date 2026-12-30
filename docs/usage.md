@@ -60,7 +60,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Instance | `Enter` | On the SQL tab, open the statement's full text; on an expanded digest's statement, that statement's |
 | Instance | `+`, `-` | On the SQL tab, expand the highlighted digest into its statements, or collapse it (see below) |
 | Instance | `←`/`h`, `→`/`l` | On the rows or a chart full size, move the load chart's cursor a bar while `c` shows it; a click on the chart puts it on the nearest bar (see below) |
-| Instance | `w`, `W` | Show the next or previous series of the slice alone on the chart (a wait, a user, …), and only the rows with load in it on the open tab; after the last, all again. A click on a name in the chart's legend shows it alone, and again shows all |
+| Instance | `w`, `W` | Show the next or previous series of the slice alone on the chart (a wait, a user, …), and only the rows with load in it on the open tab; after the last, all again. A click on a name in the chart's legend, or in the cursor's readout, shows it alone, and again shows all |
 | Instance | `b`, `B` | Split the chart and the rows' bars by the next or previous slice |
 | Instance | `Space` | Scope the chart to the highlighted row; on the scoped row, clear it (see below) |
 | Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; else clear the scope; otherwise back to the list, cancelling the view's calls |

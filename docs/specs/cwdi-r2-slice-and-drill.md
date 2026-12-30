@@ -126,7 +126,9 @@ Against the same instance with the AWS CLI:
   Sliced by Waits, they behave as in v0.1.0. A slice change shows all
   series again (D21). *(Amended 2026-12-30, after trying it, as the
   console's legend does:)* a click on a series' name in the load chart's
-  legend shows it alone as `w` would, and a click on it again shows all.
+  legend, or in the cursor's readout there, shows it alone as `w` would,
+  and a click on it again shows all; a click on `+N`, the readout's time
+  or total, or between names does nothing.
 - [x] **D4** Changing the slice makes one `GetResourceMetrics` call for
   the chart, one `DescribeDimensionKeys` call to re-split the open tab's
   rows by the new slice and, while a digest is expanded, one to re-split
