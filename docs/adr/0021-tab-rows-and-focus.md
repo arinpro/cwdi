@@ -145,3 +145,9 @@ SQL to Metrics takes seven presses. D was rejected because it breaks
   in 0.x, so the next release is 0.2.0, with these in its notes. The
   key bar keeps `c cursor` at 80 columns, since `←→` no longer say how
   to show the cursor.
+- 2026-12-30, before release, chosen by the author after trying it: a
+  click on the load chart moves focus to the rows. It showed the cursor
+  but left focus on a tab row, so the next `→` stepped the tabs instead
+  of moving the cursor the click had just put there. On a tab row `←→`
+  still move the tabs, so `c` there shows a cursor that `↓` reaches.
+  The breadcrumb no longer names the tab (or its row): the tab rows do.

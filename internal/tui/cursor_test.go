@@ -656,3 +656,29 @@ func TestALoneBarIsLabelledWithItsOwnTime(t *testing.T) {
 		t.Errorf("x-axis labels %q under a lone bar at %s, want only its time", l, at.Format("15:04"))
 	}
 }
+
+// A click on the chart shows its cursor and gives it ←→: focus goes to
+// the rows, as any other click there does, so a tab row that had it
+// doesn't step its tabs on the next → (T30, ADR 0021 amended).
+func TestChartClickGivesTheCursorTheSideArrows(t *testing.T) {
+	for _, where := range []string{"Load analysis", "Telemetry"} {
+		d, _ := openTelemetry(t)
+		if where == "Load analysis" {
+			d.key("esc")
+		}
+		d.key("up") // focus on the sub-tab row
+		for d.m.focus() == focusRows {
+			d.key("up")
+		}
+		tel, events := d.m.view.telemetry, d.m.view.onEvents
+		chartClick(d, 0)
+		if !d.m.view.cursorOn || d.m.focus() != focusRows {
+			t.Fatalf("%s: click on the chart from a tab row: cursor %v, focus %v; want the cursor shown, focus on the rows", where, d.m.view.cursorOn, d.m.focus())
+		}
+		at := d.m.view.cursorAt
+		d.key("right")
+		if v := d.m.view; !v.cursorAt.After(at) || v.telemetry != tel || v.onEvents != events {
+			t.Errorf("%s: right after the click: cursor moved on %v, telemetry %v, events %v; want the cursor moved, the tab kept", where, v.cursorAt.After(at), v.telemetry, v.onEvents)
+		}
+	}
+}

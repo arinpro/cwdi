@@ -56,7 +56,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		// The box's side borders aren't part of its rows.
 		if msg.Button == tea.MouseLeft && msg.X > 0 && msg.X < m.width-1 {
 			if m.chartClick(msg.X, msg.Y) {
-				return nil // the cursor moved; focus stays (T30)
+				// The cursor shows and takes ←→, so focus goes to the
+				// rows: a tab row keeping it would step its tabs (T30).
+				m.setFocus(focusRows)
+				return nil
 			}
 			if cmd, ok := m.tabClick(msg.X, msg.Y); ok {
 				return cmd

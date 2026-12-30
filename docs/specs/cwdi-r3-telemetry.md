@@ -257,7 +257,9 @@ on all of them):
   rows. The wheel moves through rows, widgets or events as `↑↓` do, but
   never moves focus to or between tab rows: while a tab row has focus,
   it first returns focus to the rows. A click on the load chart moves
-  its cursor and leaves focus where it is. A click in Telemetry never acts on Load
+  its cursor *(amended 2026-12-30, after trying it: it left focus on a
+  tab row, so the next `→` stepped its tabs, not the cursor)* and puts
+  focus on the rows, so `←→` move the cursor. A click in Telemetry never acts on Load
   analysis's hidden table. While the help, the range picker or a filter
   being typed is open, the mouse does nothing, as now.
 - [x] **T2** Until Telemetry first opens on an instance, cwdi makes no

@@ -776,16 +776,6 @@ func TestClickOnWidgetOrEventPutsFocusOnRows(t *testing.T) {
 	}
 }
 
-func TestClickOnChartKeepsFocus(t *testing.T) {
-	d, _ := openTabs(t)
-	d.key("up")
-	y := lineOf(d.view(), "Database load") + 4
-	d.send(clickAt(40, y))
-	if !d.m.view.cursorOn || d.m.view.focus != focusSub {
-		t.Errorf("click on the chart: cursor %v focus %v, want the cursor shown, focus kept (T30)", d.m.view.cursorOn, d.m.view.focus)
-	}
-}
-
 func TestMoreRowKeysOnTabRowReturnToRowsAndAct(t *testing.T) {
 	d, _ := openDigests(t)
 	d.key("up")
