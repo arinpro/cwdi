@@ -52,8 +52,8 @@ func (s styles) fullHead(w widgetSpec, note string, width int) []string {
 // chosen, so the label stands alone, as the console's legend does
 // before a hover; but where there's no cursor to show (w.Latest), the
 // latest point with data stands in for it. A series with a note says
-// it instead, and one with no point says no data. The label and note may be names AWS gave, so
-// they're sanitised (T18).
+// it instead, and one with no point says no data. The label and note
+// may be names AWS gave, so they're sanitised (T18).
 func (s styles) seriesStat(w widgetSpec, k int, loc *time.Location) string {
 	se := w.Series[k]
 	label := sanitize.String(se.Label)

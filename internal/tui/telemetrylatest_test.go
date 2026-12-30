@@ -86,3 +86,23 @@ func TestShownCursorClampsToTheWidgetsAxis(t *testing.T) {
 		t.Errorf("cursor hidden: widget cursor %d, want -1", got)
 	}
 }
+
+// A slice change starts the load afresh: until it answers there's no
+// load chart for a cursor, so with the cursor hidden the latest values
+// show, and names alone again once it's drawn (T6).
+func TestSliceChangeShowsTheLatestUntilTheLoadComes(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("right") // Free Memory, from CloudWatch
+	d.key("enter")
+	if got := statLine(d.view()); got != "" {
+		t.Fatalf("set-up: with load, stat line %q, want names only", got)
+	}
+	d.send(press("b")) // the next slice; its load call not yet answered
+	if got := statLine(d.view()); !strings.HasPrefix(got, "■ FreeableMemory  at ") || d.m.keys.Cursor.Enabled() {
+		t.Errorf("load on its way: stat line %q, c offered %v; want the latest value and no c", got, d.m.keys.Cursor.Enabled())
+	}
+	d.settleAll()
+	if got := statLine(d.view()); got != "" || !d.m.keys.Cursor.Enabled() {
+		t.Errorf("load drawn: stat line %q, c offered %v; want names only and c", got, d.m.keys.Cursor.Enabled())
+	}
+}

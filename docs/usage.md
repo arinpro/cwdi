@@ -249,8 +249,9 @@ its title each series has a line with its name. Once `c` shows the
 cursor, the line adds the series' value at the cursor, the cursor's
 time, and its minimum and maximum over the range, as hovering does in
 the console; `←→` move the cursor as before. With Performance
-Insights off, or no load in the range, there's no cursor: the line
-shows the series' latest value, minimum and maximum instead.
+Insights off, no load in the range, or a failed load call, there's no
+cursor: the line shows the series' latest value, minimum and maximum
+instead, as it does while a new slice's load is on its way.
 `↑↓` scroll the lines when they don't all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. `Esc` goes back to the charts before it hides the

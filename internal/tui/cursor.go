@@ -153,7 +153,7 @@ func (g chartGeom) read(k int) reading {
 // newest bar (B18). It does nothing without load to read.
 func (m *Model) moveCursor(by int) {
 	v := &m.view
-	if !v.load.have || !anyPoint(v.load.data.Total) {
+	if !m.loadDrawn() {
 		return
 	}
 	g := m.chartGeometry()
@@ -173,7 +173,7 @@ func (m *Model) moveCursor(by int) {
 // title and its tick line, and starts with the y-axis's label or blanks.
 func (m *Model) chartClick(x, y int) bool {
 	v := &m.view
-	if m.screen != screenInstance || !v.inst.PIEnabled || !v.load.have || !anyPoint(v.load.data.Total) {
+	if m.screen != screenInstance || !v.inst.PIEnabled || !m.loadDrawn() {
 		return false
 	}
 	lines := strings.Split(ansi.Strip(m.render()), "\n")
@@ -251,7 +251,7 @@ func (s styles) readout(when string, labels []string, r reading, colours map[str
 // last, then all of them again; by -1 steps back (B19).
 func (m *Model) stepWait(by int) {
 	v := &m.view
-	if !v.load.have || !anyPoint(v.load.data.Total) {
+	if !m.loadDrawn() {
 		return
 	}
 	_, labels := seriesOf(v)
