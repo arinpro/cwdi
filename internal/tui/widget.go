@@ -294,7 +294,9 @@ func (s styles) widgetAxis(w widgetSpec, width, gutter, n int, mode chartMode, l
 }
 
 // widgetLegend names the series drawn in their colours, narrowed to fit
-// as the load chart's legend is; in blocks, the first with 1 of N.
+// as the load chart's legend is, except that when not even the first
+// name fits beside the count it is cut with … rather than dropped (T4);
+// in blocks, the first with 1 of N.
 func (s styles) widgetLegend(w widgetSpec, width int, mode chartMode) string {
 	labels := make([]string, len(w.Series))
 	for k, se := range w.Series {
@@ -325,7 +327,19 @@ func (s styles) widgetLegend(w widgetSpec, width int, mode chartMode) string {
 	for k := range shown {
 		shown[k] = k
 	}
-	return narrow(labels, shown, "", draw, width, false)
+	if width <= 0 || len(labels) == 0 || lipgloss.Width(draw(labels, []int{0}, len(labels)-1)) <= width {
+		return narrow(labels, shown, "", draw, width, false)
+	}
+	// Not even the first name fits beside the count, where narrow would
+	// drop every name for a bare "+N": cut it to make room, so the
+	// legend still names a series (T4).
+	more := 0
+	if len(labels) > 1 {
+		more = lipgloss.Width(fmt.Sprintf("  +%d", len(labels)-1))
+	}
+	cut := slices.Clone(labels)
+	cut[0] = truncate(cut[0], width-2-more) // its mark and a space
+	return truncate(draw(cut, []int{0}, len(labels)-1), width)
 }
 
 // widgetBox is lines made exactly height long, each cut to width.

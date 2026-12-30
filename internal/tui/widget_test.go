@@ -2,6 +2,7 @@ package tui
 
 import (
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -613,5 +614,31 @@ func TestNoteSanitisedAndCut(t *testing.T) {
 				t.Errorf("%s: line %d is %d wide, want at most 20", name, i, n)
 			}
 		}
+	}
+}
+
+// When even the first name and the count don't fit, the first name is
+// cut to make room, so the legend still says what's drawn; a bare "+N"
+// named nothing (T4).
+func TestWidgetLegendCutsTheFirstNameBeforeDroppingIt(t *testing.T) {
+	w := testWidget()
+	for k, l := range []string{"db.Transactions.active_transactions", "db.Transactions.blocked_transactions", "db.Transactions.xact_commit"} {
+		w.Series = append(w.Series[:k], widgetSeries{Label: l, Values: w.Series[0].Values})
+	}
+	w.Series = w.Series[:3]
+	legend := plain(draw(w, widgetInner, 10, modeBraille)[9])
+	if !regexp.MustCompile(`^■ db\.Transactions\.\S*…  \+2$`).MatchString(strings.TrimSpace(legend)) {
+		t.Errorf("legend %q at %d, want the first name cut with … then +2", legend, widgetInner)
+	}
+	if n := lipgloss.Width(legend); n > widgetInner {
+		t.Errorf("legend %q is %d wide, want at most %d", legend, n, widgetInner)
+	}
+	if all := plain(ts.widgetLegend(w, 0, modeBraille)); strings.Count(all, "■") != 3 || strings.Contains(all, "…") {
+		t.Errorf("legend at width 0 (no limit) %q, want every name whole", all)
+	}
+	w.Series = w.Series[:1] // one long name: cut, with no count
+	w.Series[0].Label += "_and_more_words"
+	if legend := strings.TrimSpace(plain(draw(w, widgetInner, 10, modeBraille)[9])); !regexp.MustCompile(`^■ db\.Transactions\.\S*…$`).MatchString(legend) || lipgloss.Width(legend) != widgetInner {
+		t.Errorf("one series: legend %q, want its name cut with …, filling all %d cells: no room kept for a count", legend, widgetInner)
 	}
 }

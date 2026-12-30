@@ -282,7 +282,13 @@ on all of them):
   border (a `cw` mark when any series comes from CloudWatch), y labels at the top, middle
   and bottom of its range in the widget's unit, the time axis, and a
   legend with one colour per series; where series share a cell, the one
-  later in the legend colours it. Widgets sit as many across as fit
+  later in the legend colours it. A legend too long for its line drops
+  series from the end for `+N`; when not even the first name fits beside
+  the count, that name is cut with `…` rather than dropped. *(Amended
+  2026-12-30, after trying it: a widget whose names were all long said
+  only `+2`. In Braille only: blocks, which shows its first series with
+  `1 of N`, still cuts a long name's line at its end, losing the count.)*
+  Widgets sit as many across as fit
   at 36 columns each, at least one, in rows that fill the panel's
   height: a row that doesn't fit shows its top lines, cut off at the
   panel's border, and the selected widget's row is always shown whole.
