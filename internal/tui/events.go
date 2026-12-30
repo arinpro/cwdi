@@ -40,7 +40,7 @@ func (m *Model) openTelemetryTab(events bool) tea.Cmd {
 	cmd := m.switchPanel(true)
 	v := &m.view
 	if v.onEvents != events {
-		v.full = false // a full-size widget belongs to Metrics
+		m.closeFull() // a full-size widget belongs to Metrics
 	}
 	v.onEvents = events
 	m.syncKeys()

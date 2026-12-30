@@ -227,7 +227,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 	case fetchDoneMsg:
 		m.finish(msg.id)
-		return m, m.viewResult(msg.id, msg.result)
+		cmd := m.viewResult(msg.id, msg.result)
+		m.dropStrandedCursor()
+		return m, cmd
 	case refreshTickMsg:
 		return m, m.autoRefresh(msg)
 	case tea.PasteMsg:
@@ -445,7 +447,7 @@ func (m *Model) syncKeys() {
 	// or, without load, in a full-size widget with points (R3 spec T6),
 	// and only while it shows do ←→ move it: they never show it (ADR
 	// 0020 and 0021, amended). On a tab row ←→ move the tabs instead.
-	hasLoad := live && m.view.load.have && anyPoint(m.view.load.data.Total)
+	hasLoad := live && m.loadDrawn()
 	cursor := hasLoad || (onView && m.widgetCursor())
 	set(hasLoad, &m.keys.Wait, &m.keys.WaitBack)
 	set(cursor, &m.keys.Cursor)

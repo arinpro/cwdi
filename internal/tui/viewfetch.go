@@ -394,12 +394,11 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			v.only = ""
 			m.keepCursorOn(id)
 		}
-		if !anyPoint(v.load.data.Total) && (v.cursorOn || v.only != "") {
-			// Nothing drawn: the cursor has nowhere to stand, unless it
-			// walks a full-size widget's points (T6), and w/W are off, so
-			// a wait kept alone would have no way back.
+		if !anyPoint(v.load.data.Total) && v.only != "" {
+			// Nothing drawn: w/W are off, so a wait kept alone would have
+			// no way back. The cursor goes with dropStrandedCursor, unless
+			// it walks a full-size widget's points (T6).
 			id := m.cursorRow()
-			v.cursorOn = v.cursorOn && m.widgetCursor()
 			v.only = ""
 			m.keepCursorOn(id)
 		}

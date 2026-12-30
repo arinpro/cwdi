@@ -175,18 +175,54 @@ func (m *Model) loadDrawn() bool {
 	return v.load.have && anyPoint(v.load.data.Total)
 }
 
+// noLoad reports that there's known to be no load chart to follow: PI
+// is off, or the load answered with no points. Load still coming isn't
+// this, so a cursor on the chart waits for it.
+func (m *Model) noLoad() bool {
+	v := &m.view
+	return !v.inst.PIEnabled || (v.load.have && !anyPoint(v.load.data.Total))
+}
+
 // widgetCursor reports whether the chart's cursor walks the open
 // full-size widget's own points: no load chart to follow, as with PI
 // off or no load in the window, and a widget with a point to show
 // (R3 spec T6). Its time stays cursorAt, so the widget maps it as it
 // maps a load bar's.
 func (m *Model) widgetCursor() bool {
+	_, ok := m.widgetCursorSpec()
+	return ok
+}
+
+// widgetCursorSpec is the open widget when widgetCursor holds.
+func (m *Model) widgetCursorSpec() (widgetSpec, bool) {
 	v := &m.view
-	if m.screen != screenInstance || !v.telemetry || v.onEvents || !v.full || m.loadDrawn() {
-		return false
+	if m.screen != screenInstance || !v.telemetry || v.onEvents || !v.full || !m.noLoad() {
+		return widgetSpec{}, false
 	}
 	s, ok := m.openSpec()
-	return ok && newestPoint(s) >= 0 // a widget with a note has none
+	return s, ok && newestPoint(s) >= 0 // a widget with a note has none
+}
+
+// closeFull closes the full-size widget, by esc, a tab or the top row.
+// A cursor that walked its points goes with it: without load nothing
+// else can move it (R3 spec T6).
+func (m *Model) closeFull() {
+	v := &m.view
+	if v.full && m.noLoad() {
+		v.cursorOn = false
+	}
+	v.full = false
+}
+
+// dropStrandedCursor hides the chart's cursor when a result has left it
+// nothing to stand on: no load, and no full-size widget with a point to
+// walk, as when a refresh brings neither or CloudWatch denies the open
+// widget's series.
+func (m *Model) dropStrandedCursor() {
+	if m.view.cursorOn && m.noLoad() && !m.widgetCursor() {
+		m.view.cursorOn = false
+		m.syncKeys()
+	}
 }
 
 // openSpec is the widget open full size, as it's drawn.
@@ -218,11 +254,11 @@ func newestPoint(s widgetSpec) int {
 // the open widget's newest point with a value, or moves it by points,
 // stopping at the axis's ends.
 func (m *Model) moveWidgetCursor(by int) {
-	if !m.widgetCursor() {
+	s, ok := m.widgetCursorSpec()
+	if !ok {
 		return
 	}
 	v := &m.view
-	s, _ := m.openSpec()
 	b := pointAxis(v.metrics.bounds)
 	at := newestPoint(s)
 	if v.cursorOn {

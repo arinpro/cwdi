@@ -75,7 +75,8 @@ func (m *Model) switchPanel(on bool) tea.Cmd {
 	if v.telemetry == on {
 		return nil
 	}
-	v.telemetry, v.full = on, false
+	m.closeFull()
+	v.telemetry = on
 	if v.focus == focusSub && !m.hasSub() {
 		v.focus = focusTop // PI-off Load analysis has no sub row (T29)
 	}
@@ -273,11 +274,7 @@ func (m *Model) fullKey(msg tea.KeyPressMsg) bool {
 	v := &m.view
 	switch {
 	case key.Matches(msg, m.keys.Return):
-		if m.widgetCursor() {
-			// It walked this widget's points: the grid has no load for it.
-			v.cursorOn = false
-		}
-		v.full = false
+		m.closeFull()
 		m.syncKeys()
 		return true
 	case key.Matches(msg, m.keys.Up), key.Matches(msg, m.keys.Down):
@@ -315,7 +312,8 @@ func (m *Model) backAtTab(g aws.Group) tea.Cmd {
 	}
 	// The tab's own call covers the range, so the rows left behind
 	// aren't fetched as well.
-	v.telemetry, v.topStale, v.full = false, false, false
+	m.closeFull()
+	v.telemetry, v.topStale = false, false
 	return m.switchTab(g)
 }
 

@@ -112,16 +112,24 @@ func TestEscFromFullHidesACursorWithoutLoad(t *testing.T) {
 }
 
 func TestRefreshKeepsACursorWithoutLoad(t *testing.T) {
-	piOff := piOffFullSize(t, 120, 40)
-	idle, _ := openTelemetryWith(t, noLoad)
-	openFullFreeMemory(idle)
-	for name, d := range map[string]*driver{"PI off": piOff, "no load": idle} {
-		d.key("c")
-		d.send(press("r"))
-		d.settleAll()
-		if !d.m.view.cursorOn || !strings.Contains(statLine(d.view()), "  at ") {
-			t.Errorf("%s, after a refresh: cursor %v, stat line %q; want both kept", name, d.m.view.cursorOn, statLine(d.view()))
-		}
+	for name, open := range map[string]func(*testing.T) *driver{
+		// The case that reaches a load result with no points.
+		"no load": func(t *testing.T) *driver {
+			d, _ := openTelemetryWith(t, noLoad)
+			openFullFreeMemory(d)
+			return d
+		},
+		"PI off": func(t *testing.T) *driver { return piOffFullSize(t, 120, 40) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := open(t)
+			d.key("c")
+			d.send(press("r"))
+			d.settleAll()
+			if !d.m.view.cursorOn || !strings.Contains(statLine(d.view()), "  at ") {
+				t.Errorf("after a refresh: cursor %v, stat line %q; want both kept", d.m.view.cursorOn, statLine(d.view()))
+			}
+		})
 	}
 }
 
@@ -155,5 +163,88 @@ func TestShownCursorClampsToTheWidgetsAxis(t *testing.T) {
 	d.m.view.cursorOn = false
 	if got := specFor(t, d, "Free Memory").Cursor; got != -1 {
 		t.Errorf("cursor hidden: widget cursor %d, want -1", got)
+	}
+}
+
+// Every way out of the full view hides a cursor that walked its points:
+// nothing else can move it without load (R3 spec T6).
+func TestLeavingFullHidesACursorWithoutLoad(t *testing.T) {
+	exits := map[string]func(d *driver){
+		"9 to Events":        func(d *driver) { d.key("9") },
+		"→ on the sub row":   func(d *driver) { d.m.view.focus = focusSub; d.key("right") },
+		"1 to Load analysis": func(d *driver) { d.key("1") }, // its own tab: switchPanel
+		// Another tab: backAtTab's own path. Not settled, so its fetch's
+		// results can't hide the cursor first.
+		"2 to Load analysis": func(d *driver) { d.send(press("2")) },
+		"← on the top row":   func(d *driver) { d.m.view.focus = focusTop; d.key("left") },
+		"esc to the grid":    func(d *driver) { d.key("esc") },
+	}
+	opens := map[string]func(*testing.T) *driver{
+		"PI off": func(t *testing.T) *driver { return piOffFullSize(t, 120, 40) },
+		"no load": func(t *testing.T) *driver {
+			d, _ := openTelemetryWith(t, noLoad)
+			openFullFreeMemory(d)
+			return d
+		},
+	}
+	for on, open := range opens {
+		for name, leave := range exits {
+			if on == "PI off" && strings.HasSuffix(name, "to Load analysis") {
+				continue // PI off has no Load analysis tabs for 1 to open
+			}
+			t.Run(on+", "+name, func(t *testing.T) {
+				d := open(t)
+				d.key("c")
+				leave(d)
+				if v := d.m.view; v.full || v.cursorOn {
+					t.Fatalf("full %v, cursor %v; want the full view closed and its cursor hidden", v.full, v.cursorOn)
+				}
+				if bar := plain(lastLine(d.view())); strings.Contains(bar, "hide cursor") {
+					t.Errorf("key bar %q, want no cursor to hide", bar)
+				}
+				d.key("8") // back to Metrics' grid
+				before := d.m.view.widget
+				d.key("right")
+				if d.m.view.widget == before {
+					t.Errorf("on the grid, → stayed on widget %d: want it to move between widgets", before)
+				}
+			})
+		}
+	}
+}
+
+// A refresh that leaves the open widget nothing to read hides its
+// cursor, as one that brings no load hides the chart's.
+func TestRefreshThatEmptiesTheWidgetHidesItsCursor(t *testing.T) {
+	for name, empty := range map[string]func(*awstest.Fake){
+		"no points": func(f *awstest.Fake) { f.MetricsResult = aws.Metrics{Period: 5 * time.Minute} },
+		"denied":    func(f *awstest.Fake) { f.Errs = map[string]error{"Metrics": deniedCW} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := piOffFake()
+			d := openConfig(t, f, func(*Config) {})
+			d.resize(120, 40)
+			d.togglePanel()
+			openFullFreeMemory(d)
+			d.key("c")
+			if !d.m.view.cursorOn {
+				t.Fatal("c: want the cursor on")
+			}
+			empty(f)
+			d.send(press("r"))
+			d.settleAll()
+			if d.m.widgetCursor() {
+				t.Skipf("the refresh left Free Memory something to read:\n%s", plain(d.view()))
+			}
+			if d.m.view.cursorOn {
+				t.Errorf("cursor still on with nothing to read or move:\n%s", plain(d.view()))
+			}
+			d.key("esc")
+			before := d.m.view.widget
+			d.key("right")
+			if d.m.view.widget == before {
+				t.Errorf("back on the grid, → stayed on widget %d", before)
+			}
+		})
 	}
 }

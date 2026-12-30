@@ -86,8 +86,9 @@ on all of them):
    character cell holds a 2×4 grid of dots, so a chart 27 columns by
    5 rows has 54×20 points, and several series can overlay. A cell has
    one colour, so where series share a cell, the one later in the
-   legend colours it; exact values come from the full-size view's cursor (goal
-   5). The load chart's cursor shows as a column in every chart.
+   legend colours it; exact values come from the full-size view's
+   cursor (goal 5). The load chart's cursor shows as a column in every
+   chart.
 4. **A fallback for fonts without Braille.** A setting draws each chart
    with block characters instead: a single-series widget as filled bars;
    a multi-series one as its first series' bars, the legend saying
