@@ -390,3 +390,29 @@ func TestClickALegendItemFromATabRowFocusesTheRows(t *testing.T) {
 		t.Errorf("right after the click: selection %d, full %v, events %v; want the choice stepped, the chart kept", v.fullSel, v.full, v.onEvents)
 	}
 }
+
+// A click on a full chart's legend item never acts on the load chart's
+// legend above it, even when a wait shares the item's name: only the
+// line two under the load chart's time axis is its legend.
+func TestClickAWidgetLegendItemLeavesTheLoadAlone(t *testing.T) {
+	f := telemetryFake()
+	f.LoadResult.BySlice[0].Name = "os.cpuUtilization.user" // a wait named as a series
+	d := open(t, f)
+	d.resize(120, 40)
+	d.togglePanel()
+	d.key("enter") // CPU Utilization
+	x, y := legendItemAt(d.view(), "os.cpuUtilization.user")
+	if x < 0 {
+		t.Fatalf("no legend item for user:\n%s", plain(d.view()))
+	}
+	d.send(clickAt(x+2, y))
+	d.settleAll()
+	if d.m.view.only != "" || d.m.view.fullSel < 0 {
+		t.Errorf("click on the widget's user: load alone %q, selection %d; want none, user chosen", d.m.view.only, d.m.view.fullSel)
+	}
+	x, y = loadLegendAt(t, d, "os.cpuUtilization.user")
+	d.send(clickAt(x+2, y))
+	if d.m.view.only != "os.cpuUtilization.user" {
+		t.Errorf("click on the load legend's wait: alone %q, want it", d.m.view.only)
+	}
+}

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -262,7 +263,8 @@ func legendItem(line string, x int) (string, bool) {
 		return "", false
 	}
 	to := from + 1
-	for to < len(l) && !starts(to) && !strings.HasPrefix(string(l[to:]), "  +") {
+	// A load readout ends with its total, which names no series.
+	for to < len(l) && !starts(to) && !strings.HasPrefix(string(l[to:]), "  +") && !strings.HasPrefix(string(l[to:]), "  total ") {
 		to++
 	}
 	item := strings.TrimRight(string(l[from+2:to]), " │┃")
@@ -284,6 +286,9 @@ func itemSeries(item string, series []widgetSeries) int {
 // it when it's cut with …; the longest, so "Read IOPS 3" is Read IOPS's,
 // not Read's. -1 for none.
 func itemIndex(item string, labels []string) int {
+	if k := slices.Index(labels, item); k >= 0 {
+		return k // whole: never a longer label it starts
+	}
 	pick, best := -1, -1
 	cut, cutOff := strings.CutSuffix(item, "…")
 	for k, label := range labels {
@@ -294,14 +299,28 @@ func itemIndex(item string, labels []string) int {
 	return pick
 }
 
-// loadItemIndex is the wait or other series a load legend item names:
-// by its full label, or by its event name, which the legend shows when
-// full names don't fit (eventNames). -1 for none.
-func loadItemIndex(item string, labels []string) int {
-	if k := itemIndex(item, labels); k >= 0 {
-		return k
+// loadItemIndex is the series a load legend item names, among the
+// labels in the form the legend drew them: full, or for waits by their
+// event (eventNames) when full names don't fit. A cut name matches
+// only within that form, so "Lo…" is LockManager's, not
+// Lock:transactionid's. -1 for none.
+func loadItemIndex(item string, labels []string, events bool) int {
+	if events {
+		return itemIndex(item, eventNames(labels))
 	}
-	return itemIndex(item, eventNames(labels))
+	return itemIndex(item, labels)
+}
+
+// drawnAsEvents says whether a load legend line names waits by their
+// event: no item names a wait type before a colon, as a full name does.
+func drawnAsEvents(line string) bool {
+	for _, part := range strings.Split(line, "■ ")[1:] {
+		name, _, _ := strings.Cut(part, " ")
+		if strings.Contains(name, ":") {
+			return false
+		}
+	}
+	return true
 }
 
 // loadLegendClick shows alone the series whose name is clicked in the
@@ -312,6 +331,9 @@ func loadItemIndex(item string, labels []string) int {
 // the click was on a name.
 func (m *Model) loadLegendClick(x, y int) bool {
 	v := &m.view
+	if !m.keys.Wait.Enabled() { // as w: only where it's offered
+		return false
+	}
 	lines := strings.Split(ansi.Strip(m.render()), "\n")
 	// The chart's tick line, then its times, then the legend.
 	axis := -1
@@ -334,14 +356,18 @@ func (m *Model) loadLegendClick(x, y int) bool {
 		return false
 	}
 	_, labels := seriesOf(v)
-	switch k := loadItemIndex(item, labels); {
-	case k < 0:
+	k := loadItemIndex(item, labels, v.slice == aws.GroupWaits && drawnAsEvents(lines[y]))
+	if k < 0 {
 		return false
-	case v.only == labels[k]:
+	}
+	// The rows change, as w's: the cursor stays on its statement if listed.
+	id := m.cursorRow()
+	if v.only == labels[k] {
 		v.only = ""
-	default:
+	} else {
 		v.only = labels[k]
 	}
+	m.keepCursorOn(id)
 	return true
 }
 

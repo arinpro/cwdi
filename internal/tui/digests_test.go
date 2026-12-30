@@ -748,7 +748,16 @@ func TestClickALoadLegendNameShowsItAlone(t *testing.T) {
 	if d.m.view.only != "" {
 		t.Errorf("click between names: alone %q, want nothing chosen", d.m.view.only)
 	}
-	d.key("c") // the legend reads the cursor's values
+	d.key("c") // the legend reads the cursor's values, then the total
+	_, y = loadLegendAt(t, d, "CPU")
+	before, _, ok := strings.Cut(strings.Split(plain(d.view()), "\n")[y], "total ")
+	if !ok {
+		t.Fatalf("no total in the readout:\n%s", plain(d.view()))
+	}
+	d.send(clickAt(len([]rune(before))+1, y)) // on the total
+	if d.m.view.only != "" {
+		t.Errorf("click on the readout's total: alone %q, want nothing chosen", d.m.view.only)
+	}
 	x, y = loadLegendAt(t, d, "CPU")
 	d.send(clickAt(x+2, y))
 	if d.m.view.only != "CPU" {
@@ -756,13 +765,65 @@ func TestClickALoadLegendNameShowsItAlone(t *testing.T) {
 	}
 }
 
+// The click acts only where w does: not while the dimensions are asked
+// for, when D21's reset would drop the choice without a word.
+func TestClickALoadLegendNameWaitsForTheDimensions(t *testing.T) {
+	d, _ := openDigests(t)
+	x, y := loadLegendAt(t, d, "CPU")
+	d.m.view.keep = &kept{tab: aws.GroupHosts} // as while the dimensions are asked for (D21)
+	d.m.syncKeys()
+	d.send(clickAt(x+2, y))
+	if d.m.view.only != "" {
+		t.Errorf("click with the dimensions asked for: alone %q, want nothing", d.m.view.only)
+	}
+}
+
+// The click changes the rows as w does, so the cursor stays on a row:
+// the second statement, which CPU alone hides, leaves it on the first.
+func TestClickALoadLegendNameKeepsTheCursorOnARow(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("G") // s2: CPU 0, IO 1
+	x, y := loadLegendAt(t, d, "CPU")
+	d.send(clickAt(x+2, y))
+	if l, ok := d.m.lineAt(); d.m.view.only != "CPU" || !ok || l.row.ID != "s1" {
+		t.Errorf("click on CPU from s2: alone %q, cursor on %q (%v); want CPU, s1", d.m.view.only, l.row.ID, ok)
+	}
+}
+
 func TestLoadItemIndexReadsEventNames(t *testing.T) {
-	labels := []string{"Timeout:PgSleep", "CPU", "IO:WalSync", "other"}
+	labels := []string{"Timeout:PgSleep", "CPU", "IO:WalSync", "Lock:transactionid", "LWLock:LockManager", "other"}
 	for item, want := range map[string]int{
-		"IO:WalSync": 2, "WalSync": 2, "WalSync 0.50": 2, "PgSleep": 0, "CPU 1.00": 1, "other": 3, "Wal…": 2, "Lock": -1,
+		"WalSync": 2, "WalSync 0.50": 2, "PgSleep": 0, "CPU 1.00": 1, "other": 5, "Wal…": 2, "Lo…": 4, "Lock": -1,
 	} {
-		if got := loadItemIndex(item, labels); got != want {
-			t.Errorf("loadItemIndex(%q) = %d, want %d", item, got, want)
+		if got := loadItemIndex(item, labels, true); got != want {
+			t.Errorf("events: loadItemIndex(%q) = %d, want %d", item, got, want)
 		}
+	}
+	for item, want := range map[string]int{"IO:WalSync": 2, "Lock…": 3, "WalSync": -1} {
+		if got := loadItemIndex(item, labels, false); got != want {
+			t.Errorf("full: loadItemIndex(%q) = %d, want %d", item, got, want)
+		}
+	}
+}
+
+func TestDrawnAsEvents(t *testing.T) {
+	for line, want := range map[string]bool{
+		"│ ■ CPU  ■ IO:DataFileRead  +2 │":                  false,
+		"│ ■ CPU  ■ DataFileRead  ■ Lo…  +2 │":              true,
+		"│ 21:45  ■ CPU 0.10  ■ WalSync 0.02  total 0.12 │": true,
+		"│ 21:45  ■ CPU 0.10  ■ IO:WalSync 0.02 │":          false,
+	} {
+		if got := drawnAsEvents(line); got != want {
+			t.Errorf("drawnAsEvents(%q) = %v, want %v", line, got, want)
+		}
+	}
+}
+
+// A label that is whole wins over a longer one it starts, as a digest's
+// repeated name's twin " (2)" does.
+func TestItemIndexPrefersTheWholeLabel(t *testing.T) {
+	labels := []string{"SELECT a…", "SELECT a… (2)"}
+	if k := itemIndex("SELECT a…", labels); k != 0 {
+		t.Errorf("itemIndex of a whole label = %d, want 0", k)
 	}
 }
