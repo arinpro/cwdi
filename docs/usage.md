@@ -248,8 +248,11 @@ tab.
 its title each series has a line with its name. Once `c` shows the
 cursor, the line adds the series' value at the cursor, the cursor's
 time, and its minimum and maximum over the range, as hovering does in
-the console; `←→` move the cursor as before,
-and `↑↓` scroll the lines when they don't all fit.
+the console; `←→` move the cursor as before. With Performance Insights
+off, or no load in the range, there's no load chart for the cursor to
+follow: `c` then starts it on the chart's newest point with a value,
+`←→` step the chart's own points, and leaving the full view hides it.
+`↑↓` scroll the lines when they don't all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. `Esc` goes back to the charts before it hides the
 cursor; the top row and `1`–`7` leave Telemetry, which opens on the charts

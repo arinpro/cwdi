@@ -1,0 +1,159 @@
+package tui
+
+import (
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"charm.land/lipgloss/v2"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/aws/awstest"
+)
+
+// openFullFreeMemory opens Free Memory full size on d, from the grid's
+// first widget.
+func openFullFreeMemory(d *driver) {
+	d.key("right") // Free Memory, from CloudWatch
+	d.key("enter")
+}
+
+// piOffFullSize is the PI-off instance's Free Memory full size, at w×h:
+// no load chart for the cursor to follow.
+func piOffFullSize(t *testing.T, w, h int) *driver {
+	t.Helper()
+	d, _ := openPIOff(t, func(*Config) {})
+	d.resize(w, h)
+	d.togglePanel()
+	openFullFreeMemory(d)
+	if !d.m.view.full {
+		t.Fatalf("want Free Memory full size:\n%s", plain(d.view()))
+	}
+	return d
+}
+
+// noLoad makes f's load all missing points: PI on, nothing to draw.
+func noLoad(f *awstest.Fake) {
+	nan := pts(math.NaN(), math.NaN(), math.NaN(), math.NaN())
+	f.LoadResult = aws.Load{Total: nan, BySlice: []aws.Series{{Name: "CPU", Points: nan}}, Other: nan}
+}
+
+// The full view's cursor steps through the chart's own points where
+// there's no load chart to follow (R3 spec T6).
+func TestFullCursorStepsItsOwnPointsWithoutLoad(t *testing.T) {
+	piOff := func(t *testing.T) *driver { return piOffFullSize(t, 120, 40) }
+	idle := func(t *testing.T) *driver {
+		d, _ := openTelemetryWith(t, noLoad)
+		openFullFreeMemory(d)
+		return d
+	}
+	for name, open := range map[string]func(*testing.T) *driver{"PI off": piOff, "no load": idle} {
+		t.Run(name, func(t *testing.T) {
+			d := open(t)
+			if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") {
+				t.Errorf("key bar %q, want c cursor offered in the full view", bar)
+			}
+			d.key("c")
+			newest := statLine(d.view())
+			if !strings.HasPrefix(newest, "■ FreeableMemory  at ") || !strings.Contains(newest, "max ") {
+				t.Fatalf("after c, stat line %q, want the value at the cursor, min and max:\n%s", newest, plain(d.view()))
+			}
+			if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ cursor") {
+				t.Errorf("key bar %q with the cursor on, want ←→ cursor", bar)
+			}
+			d.key("left")
+			if before := statLine(d.view()); before == newest || !strings.Contains(before, "  at ") {
+				t.Errorf("after ←, stat line %q, want the point before %q", before, newest)
+			}
+			d.key("right")
+			if got := statLine(d.view()); got != newest {
+				t.Errorf("after → back, stat line %q, want %q", got, newest)
+			}
+			d.key("c")
+			if got := statLine(d.view()); got != "" || d.m.view.cursorOn {
+				t.Errorf("c again: stat line %q, cursor %v; want the values gone", got, d.m.view.cursorOn)
+			}
+		})
+	}
+}
+
+func TestFullCursorWithoutLoadStopsAtTheEnds(t *testing.T) {
+	d := piOffFullSize(t, 120, 40)
+	d.key("c")
+	newest := statLine(d.view())
+	d.key("right")
+	if got := statLine(d.view()); got != newest {
+		t.Errorf("→ at the newest point with data: %q, want it to stay %q", got, newest)
+	}
+	n := periods(pointAxis(d.m.view.metrics.bounds))
+	for range n + 5 {
+		d.key("left")
+	}
+	first := statLine(d.view())
+	if want := specFor(t, d, "Free Memory").pointTime(0, d.m.location()); !strings.Contains(first, "at "+want+" ") {
+		t.Errorf("← past the start: %q, want the first point, %s", first, want)
+	}
+	if b := pointAxis(d.m.view.metrics.bounds); !d.m.view.cursorAt.Equal(b.Start) {
+		t.Errorf("← past the start: cursor at %v, want the axis's start %v, not off it", d.m.view.cursorAt, b.Start)
+	}
+}
+
+func TestEscFromFullHidesACursorWithoutLoad(t *testing.T) {
+	d := piOffFullSize(t, 120, 40)
+	d.key("c")
+	d.key("esc")
+	if v := d.m.view; v.full || v.cursorOn || !v.telemetry {
+		t.Errorf("esc: full %v, cursor %v, telemetry %v; want the grid, the cursor hidden: it can't move there", v.full, v.cursorOn, v.telemetry)
+	}
+	if bar := plain(lastLine(d.view())); strings.Contains(bar, "cursor") {
+		t.Errorf("grid key bar %q without load, want no cursor key", bar)
+	}
+}
+
+func TestRefreshKeepsACursorWithoutLoad(t *testing.T) {
+	piOff := piOffFullSize(t, 120, 40)
+	idle, _ := openTelemetryWith(t, noLoad)
+	openFullFreeMemory(idle)
+	for name, d := range map[string]*driver{"PI off": piOff, "no load": idle} {
+		d.key("c")
+		d.send(press("r"))
+		d.settleAll()
+		if !d.m.view.cursorOn || !strings.Contains(statLine(d.view()), "  at ") {
+			t.Errorf("%s, after a refresh: cursor %v, stat line %q; want both kept", name, d.m.view.cursorOn, statLine(d.view()))
+		}
+	}
+}
+
+func TestFullCursorWithoutLoadAt80x24(t *testing.T) {
+	d := piOffFullSize(t, 80, 24) // the smallest cwdi draws
+	d.key("c")
+	if got := statLine(d.view()); !strings.Contains(got, "  at ") {
+		t.Fatalf("80×24 after c, stat line %q, want the value at the cursor:\n%s", got, plain(d.view()))
+	}
+	for _, l := range strings.Split(d.view(), "\n") {
+		if w := lipgloss.Width(l); w > 80 {
+			t.Errorf("line %q is %d wide at 80 columns", plain(l), w)
+		}
+	}
+}
+
+// A shown cursor whose time a refresh has left before the widgets'
+// window is clamped to their first point, as the load chart clamps it
+// to its first bar, so its values don't vanish (T5, T6).
+func TestShownCursorClampsToTheWidgetsAxis(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("c")
+	d.m.view.cursorAt = d.m.view.metrics.bounds.Start.Add(-time.Hour)
+	if got := specFor(t, d, "Free Memory").Cursor; got != 0 {
+		t.Errorf("cursor before the window: widget cursor %d, want 0, its first point", got)
+	}
+	d.m.view.cursorAt = d.m.view.metrics.bounds.End.Add(time.Hour)
+	if got, n := specFor(t, d, "Free Memory").Cursor, periods(pointAxis(d.m.view.metrics.bounds)); got != n-1 {
+		t.Errorf("cursor after the window: widget cursor %d, want %d, its last point", got, n-1)
+	}
+	d.m.view.cursorOn = false
+	if got := specFor(t, d, "Free Memory").Cursor; got != -1 {
+		t.Errorf("cursor hidden: widget cursor %d, want -1", got)
+	}
+}

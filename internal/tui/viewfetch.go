@@ -395,10 +395,12 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			m.keepCursorOn(id)
 		}
 		if !anyPoint(v.load.data.Total) && (v.cursorOn || v.only != "") {
-			// Nothing drawn: the cursor has nowhere to stand, and w/W are
-			// off, so a wait kept alone would have no way back.
+			// Nothing drawn: the cursor has nowhere to stand, unless it
+			// walks a full-size widget's points (T6), and w/W are off, so
+			// a wait kept alone would have no way back.
 			id := m.cursorRow()
-			v.cursorOn, v.only = false, ""
+			v.cursorOn = v.cursorOn && m.widgetCursor()
+			v.only = ""
 			m.keepCursorOn(id)
 		}
 		m.syncKeys() // the chart's keys need its data

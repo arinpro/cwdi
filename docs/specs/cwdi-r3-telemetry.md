@@ -86,7 +86,7 @@ on all of them):
    character cell holds a 2×4 grid of dots, so a chart 27 columns by
    5 rows has 54×20 points, and several series can overlay. A cell has
    one colour, so where series share a cell, the one later in the
-   legend colours it; exact values come from the full-size view (goal
+   legend colours it; exact values come from the full-size view's cursor (goal
    5). The load chart's cursor shows as a column in every chart.
 4. **A fallback for fonts without Braille.** A setting draws each chart
    with block characters instead: a single-series widget as filled bars;
@@ -289,10 +289,14 @@ on all of them):
   and CloudWatch's at no finer than 60 s. The load chart's cursor shows
   as one highlighted column in every widget, at the same time.
 - [x] **T6** *(Amended 2026-12-30: with the cursor hidden, no values,
-  as the console shows none before a hover.)* Enter on a widget opens
-  it full size in the load chart's columns, each series named; while
-  the cursor shows, each with its value at the cursor, its minimum and
-  its maximum for the window. Esc goes back to the grid.
+  as the console shows none before a hover; without a load chart, `c`
+  walks the widget's own points.)* Enter on a widget opens it full size
+  in the load chart's columns, each series named; while the cursor
+  shows, each with its value at the cursor, its minimum and its maximum
+  for the window. Where there's no load chart to follow (PI off, or no
+  load in the window), `c` shows the cursor on the widget's newest
+  point with a value and `←→` step its points; leaving the full view
+  hides it. Esc goes back to the grid.
 - [x] **T7** With `--charts blocks`, each widget draws without Braille: a
   single-series widget as filled bars, a multi-series one as its first
   series' bars with `1 of N` in the legend; its full-size view shows

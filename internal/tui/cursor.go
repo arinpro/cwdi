@@ -150,10 +150,12 @@ func (g chartGeom) read(k int) reading {
 }
 
 // moveCursor moves the chart's cursor by one bar, or shows it on the
-// newest bar (B18). It does nothing without load to read.
+// newest bar (B18). Without load to read, it moves through the full-size
+// widget's own points instead, when one is open (R3 spec T6).
 func (m *Model) moveCursor(by int) {
 	v := &m.view
-	if !v.load.have || !anyPoint(v.load.data.Total) {
+	if !m.loadDrawn() {
+		m.moveWidgetCursor(by)
 		return
 	}
 	g := m.chartGeometry()
@@ -163,6 +165,70 @@ func (m *Model) moveCursor(by int) {
 	} else {
 		v.cursorAt = g.barTime(min(last, max(0, g.bar(v.cursorAt)+by)))
 	}
+	m.syncKeys()
+}
+
+// loadDrawn reports whether the load chart has points for the cursor to
+// stand on; with PI off it never has load.
+func (m *Model) loadDrawn() bool {
+	v := &m.view
+	return v.load.have && anyPoint(v.load.data.Total)
+}
+
+// widgetCursor reports whether the chart's cursor walks the open
+// full-size widget's own points: no load chart to follow, as with PI
+// off or no load in the window, and a widget with a point to show
+// (R3 spec T6). Its time stays cursorAt, so the widget maps it as it
+// maps a load bar's.
+func (m *Model) widgetCursor() bool {
+	v := &m.view
+	if m.screen != screenInstance || !v.telemetry || v.onEvents || !v.full || m.loadDrawn() {
+		return false
+	}
+	s, ok := m.openSpec()
+	return ok && newestPoint(s) >= 0 // a widget with a note has none
+}
+
+// openSpec is the widget open full size, as it's drawn.
+func (m *Model) openSpec() (widgetSpec, bool) {
+	specs := m.widgetSpecs(m.widgets())
+	if m.view.widget >= len(specs) {
+		return widgetSpec{}, false
+	}
+	return specs[m.view.widget], true
+}
+
+// newestPoint is the last point of s that any series has a value at,
+// or -1: where c first shows a widget's cursor, as the stat lines once
+// read the latest value.
+func newestPoint(s widgetSpec) int {
+	at := -1
+	for _, se := range s.Series {
+		for i := len(se.Values) - 1; i > at; i-- {
+			if !math.IsNaN(se.Values[i]) {
+				at = i
+				break
+			}
+		}
+	}
+	return at
+}
+
+// moveWidgetCursor is moveCursor without load: it shows the cursor on
+// the open widget's newest point with a value, or moves it by points,
+// stopping at the axis's ends.
+func (m *Model) moveWidgetCursor(by int) {
+	if !m.widgetCursor() {
+		return
+	}
+	v := &m.view
+	s, _ := m.openSpec()
+	b := pointAxis(v.metrics.bounds)
+	at := newestPoint(s)
+	if v.cursorOn {
+		at = max(0, min(s.Points-1, s.Cursor+by))
+	}
+	v.cursorOn, v.cursorAt = true, b.Start.Add(b.Period*time.Duration(at))
 	m.syncKeys()
 }
 

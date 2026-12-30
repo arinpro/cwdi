@@ -204,8 +204,8 @@ func TestBrailleFullViewScrollsStats(t *testing.T) {
 	for range 10 {
 		d.key("down")
 	}
-	if v := plain(d.view()); !strings.Contains(v, "■ os.cpuUtilization.nice  ") && !strings.Contains(v, "□ os.cpuUtilization.nice  ") {
-		t.Errorf("scrolled down, want the last series' stats (R3 spec T6):\n%s", v)
+	if v := plain(d.view()); !strings.Contains(v, "■ os.cpuUtilization.nice") && !strings.Contains(v, "□ os.cpuUtilization.nice") {
+		t.Errorf("scrolled down, want the last series named (R3 spec T6):\n%s", v)
 	}
 }
 
@@ -285,6 +285,11 @@ func TestPIOffFullSize(t *testing.T) {
 	if !d.m.view.full || !strings.Contains(plain(d.view()), "■ FreeableMemory") {
 		t.Errorf("enter on a PI-off instance's widget, want it full size:\n%s", plain(d.view()))
 	}
+	d.key("c") // no load chart: the cursor walks the widget's own points (T6)
+	if got := statLine(d.view()); !strings.HasPrefix(got, "■ FreeableMemory  at ") {
+		t.Errorf("PI off, after c, stat line %q, want FreeableMemory's value, min and max", got)
+	}
+	d.key("c")
 	d.key("esc")
 	if d.m.view.full || !d.m.view.telemetry {
 		t.Error("esc, want the grid")

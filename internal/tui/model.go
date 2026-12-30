@@ -442,11 +442,14 @@ func (m *Model) syncKeys() {
 	set(live || piOffTel, &m.keys.Window)
 	set(live, &m.keys.Sort, &m.keys.SortBack)
 	// c shows or hides the cursor wherever there's load to put it on,
+	// or, without load, in a full-size widget with points (R3 spec T6),
 	// and only while it shows do ←→ move it: they never show it (ADR
 	// 0020 and 0021, amended). On a tab row ←→ move the tabs instead.
 	hasLoad := live && m.view.load.have && anyPoint(m.view.load.data.Total)
-	set(hasLoad, &m.keys.Wait, &m.keys.WaitBack, &m.keys.Cursor)
-	set(hasLoad && m.view.cursorOn, &m.keys.Left, &m.keys.Right)
+	cursor := hasLoad || (onView && m.widgetCursor())
+	set(hasLoad, &m.keys.Wait, &m.keys.WaitBack)
+	set(cursor, &m.keys.Cursor)
+	set(cursor && m.view.cursorOn, &m.keys.Left, &m.keys.Right)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
 	// Telemetry keeps the chart's keys and the tab numbers, which go back
 	// to Load analysis; the table's keys reach nothing there, so they
