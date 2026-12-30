@@ -34,8 +34,8 @@ cwdi --instance db-1 --window 30m
   application and database, each sorted and filtered on its own.
 - **Digests:** expand a SQL row into the literal statements that ran,
   each with its load, and read any one in full.
-- **Scope:** narrow the chart to one statement, user, host or other row,
-  as the console does.
+- **Scope:** narrow the chart to one user, host or other row, as the
+  console does.
 - **Slices:** split the chart, and every tab's bars, by wait, SQL, user,
   host, database, application or session type.
 - **SQL inspection:** the full statement with its values, highlighted,

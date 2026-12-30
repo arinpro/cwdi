@@ -275,8 +275,6 @@ func TestChildTextIsSanitisedOnOneLine(t *testing.T) {
 	}
 }
 
-// A statement can't scope the chart (D12): enter on one opens its text
-// alone, with no chart and no chart call.
 // On Top SQL enter opens the detail, a digest's or a statement's, and
 // scopes nothing: no chart call, and esc finds the instance unscoped
 // (D9, amended).

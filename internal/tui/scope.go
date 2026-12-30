@@ -87,6 +87,6 @@ func (m *Model) scopeText() string {
 }
 
 // scopable says whether enter can scope the chart to l: a row with a
-// name (AWS refuses an empty filter, aws.ErrInvalidScope), not a
-// digest's statement or a note (spec D12).
-func scopable(l tabLine) bool { return !l.child && l.note == "" && l.row.ID != "" }
+// name (AWS refuses an empty filter, aws.ErrInvalidScope). Only the tabs
+// other than Top SQL scope, and they have no statements or notes.
+func scopable(l tabLine) bool { return l.row.ID != "" }

@@ -254,7 +254,7 @@ func TestKeyBarAt224FitsEveryKeyWhileScoped(t *testing.T) {
 }
 
 // space no longer scopes: enter does, on a row of any tab but Top
-// SQL's, whose enter opens the statement with its own chart.
+// SQL's, whose enter opens the statement's detail.
 func TestSpaceDoesNothing(t *testing.T) {
 	d, f := openSlices(t, aws.GroupUsers)
 	d.key("4")
@@ -773,5 +773,3 @@ func TestEnterNamesScopeOrUnscopeByTheRow(t *testing.T) {
 		t.Errorf("enter on an unscoped row, another scoped: %q, want scope", h)
 	}
 }
-
-// A click on the detail's plot puts the cursor there, as on the

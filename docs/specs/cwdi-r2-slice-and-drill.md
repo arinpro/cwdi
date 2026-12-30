@@ -81,7 +81,8 @@ Against the same instance with the AWS CLI:
 2. **Seven top tables:** SQL, waits, hosts, users, session types,
    applications, databases. Each row's load is split by the chart's
    current slice. Columns match the console's.
-3. **Scope the chart to any row** of any tab: one at a time, kept across
+3. **Scope the chart to any row** of any tab (*amended 2026-12-30:* of
+   any tab but SQL, whose rows open the statement): one at a time, kept across
    slice changes, cleared by switching tabs, `enter` (`space` until
    0.2.0, D9 amended) or `esc`.
 4. **Expand a SQL digest** into its literal statements, each with its own
@@ -182,7 +183,8 @@ Against the same instance with the AWS CLI:
 - [x] **D12** If a refresh no longer returns the scoped row, the chart
   shows zero load for it and the scope line stays; it is never dropped
   silently. `space` does nothing on a digest's child statement: child
-  rows can't be scoped, as in the console.
+  rows can't be scoped, as in the console. *(Amended 2026-12-30, D9:)*
+  no SQL row scopes; `enter` on one opens its detail.
 
 ### Digests
 - [x] **D13** On the SQL tab, `+` expands the highlighted digest into up
@@ -260,7 +262,7 @@ Against the same instance with the AWS CLI:
   | Refresh (`r`, auto) | kept | kept | kept (D12) | kept, statements refetched | kept if the series is still there, else all (B19) | kept | on its row if still listed | kept | B14's, plus 1 DDK if a digest is expanded |
   | Slice change (`b`/`B`, D17 removal) | new | kept | kept | kept, statements re-split | cleared | kept | kept | kept | 1 GRM, 1 DDK, plus 1 DDK if a digest is expanded |
   | Tab change (`tab`, `1`–`7`, D17 removal) | kept | new | cleared | collapsed | kept | cleared | first row | kept | 1 DDK, plus 1 GRM if a scope was cleared |
-  | Scope set, moved or cleared (`space`, `esc`) | kept | kept | new | kept | kept if the series is still there, else all | kept | kept | kept | 1 GRM |
+  | Scope set, moved or cleared (`enter`, `esc`; `space` until 0.2.0) | kept | kept | new | kept | kept if the series is still there, else all | kept | kept | kept | 1 GRM |
   | Expand (`+` on a collapsed digest) | kept | kept | kept | the highlighted digest (another collapses) | kept | kept | on the digest | kept | 1 DDK |
   | `+` on an expanded digest | kept | kept | kept | kept | kept | kept | kept | kept | none |
   | Collapse (`-`) | kept | kept | kept | none | kept | kept | on the digest | kept | none |
@@ -292,7 +294,9 @@ goes to it, as in v0.1.0 (D21).
 
 The key bar adds `b/B slice`, `tab tabs`, `space scope` and `+/- expand`,
 ahead of the time keys; `1`–`7` appear only in `?`. Narrowing drops
-`space` and `+` before `b`.
+`space` and `+` before `b`. *(Amended 2026-12-30, D9:)* `enter scope`
+or `enter unscope` takes `space scope`'s place and drop order, on the
+tabs other than SQL.
 
 **Screen:** the chart's title is `Database load · by <slice>`, with the
 scope line under it when scoped. The panel under the chart is titled with

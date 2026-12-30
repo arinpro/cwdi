@@ -50,6 +50,9 @@ type keyMap struct {
 	// on a tab row, and ←→ there don't move the cursor), esc, ? and q
 	// (T29).
 	tabRow bool
+	// scopes is set where enter scopes the chart, on the rows of a tab
+	// other than Top SQL's, rather than opening (D9, amended).
+	scopes bool
 }
 
 func newKeyMap() keyMap {
@@ -94,7 +97,7 @@ func (k keyMap) ShortHelp() []key.Binding {
 	if k.tabRow {
 		return []key.Binding{k.Left, k.Up, k.Down, k.Cursor, k.Return, k.Help, k.Quit}
 	}
-	if k.scoping() {
+	if k.scopes { // a tab row's bar is above
 		// enter scoping sits where space, which scoped until 0.2.0, did.
 		return []key.Binding{
 			k.Up, k.Left, k.Cursor, k.Wait, k.Sort, k.Filter, k.Slice, k.Open, k.Expand, k.Window, k.Zone, k.Copy,
@@ -107,13 +110,6 @@ func (k keyMap) ShortHelp() []key.Binding {
 	}
 }
 
-// scoping says enter scopes the chart, on a tab row's rows other than
-// Top SQL's, rather than opening (D9, amended).
-func (k keyMap) scoping() bool {
-	d := k.Open.Help().Desc
-	return !k.tabRow && (d == "scope" || d == "unscope")
-}
-
 // narrowDrops are the bar's keys in the order a narrow terminal drops
 // them, until the rest fits beside "? more": each stays in the ? help.
 // In Telemetry, enter (a widget full size, or to an event) goes early
@@ -124,7 +120,7 @@ func (k keyMap) scoping() bool {
 func (k keyMap) narrowDrops(telemetry bool) []key.Binding {
 	// Scoping, enter on a tab other than Top SQL's, drops where space,
 	// which scoped until 0.2.0, did: second (D9, amended).
-	if !telemetry && k.scoping() {
+	if k.scopes && !k.tabRow {
 		return []key.Binding{k.Expand, k.Open, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Up}
 	}
 	switch {

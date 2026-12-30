@@ -463,7 +463,8 @@ func (m *Model) syncKeys() {
 	// series (R3 spec T6, T7). On Events, ↑↓ move between events and
 	// enter moves the chart's cursor to one, while there's a chart (T11).
 	m.keys.Open.SetHelp("enter", "open")
-	if live && m.view.tab != aws.GroupSQL && !m.view.telemetry { // there enter opens a widget
+	m.keys.scopes = live && m.view.tab != aws.GroupSQL && !m.view.telemetry // there enter opens a widget
+	if m.keys.scopes {
 		m.keys.Open.SetHelp("enter", "scope")
 		if s := m.view.scope; ok && s != nil && rowKey(s.row) == rowKey(l.row) {
 			m.keys.Open.SetHelp("enter", "unscope")

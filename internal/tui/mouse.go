@@ -16,7 +16,7 @@ const wheelLines = 3
 
 // mouse handles the wheel and the left button. The wheel moves as the
 // arrows do, or scrolls the detail; a click selects a row on the list or
-// in top SQL, and a click on the selected row opens it, as Enter does.
+// in top SQL, and a click on the selected row acts on it, as Enter does.
 // While something takes the keys (the help, the picker, a filter being
 // typed) the mouse does nothing, so it can't act behind it.
 func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {

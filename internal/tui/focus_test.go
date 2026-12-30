@@ -591,6 +591,29 @@ func TestKeyBarOnTabRowsSaysWhereKeysGo(t *testing.T) {
 func TestTabRowBarDropsArrowsLast(t *testing.T) {
 	d, _ := openTabsFresh(t)
 	d.key("up")
+	tabRowDropsArrowsLast(t, d)
+}
+
+// On a tab row over the rows of a tab that scopes, the bar is a tab
+// row's still, not the scoping rows' (T29; D9, amended).
+func TestTabRowBarOverAScopingTabDropsArrowsLast(t *testing.T) {
+	d := onTopRow(t)
+	d.key("down") // the Load analysis tab row
+	d.key("3")    // hosts
+	d.key("up")
+	if !d.m.keys.scopes || !d.m.keys.tabRow {
+		t.Fatalf("scopes %v, tab row %v; want a tab row over a scoping tab", d.m.keys.scopes, d.m.keys.tabRow)
+	}
+	tabRowDropsArrowsLast(t, d)
+	for room := 80; room > 10; room-- { // and c goes first, as on any tab row
+		if bar := plain(d.m.shortKeys(room)); !strings.Contains(bar, "esc back") && strings.Contains(bar, "c cursor") {
+			t.Errorf("in %d cells the bar %q dropped esc before c; want c first (T29)", room, bar)
+		}
+	}
+}
+
+func tabRowDropsArrowsLast(t *testing.T, d *driver) {
+	t.Helper()
 	for room := 80; room > 10; room-- {
 		bar := plain(d.m.shortKeys(room))
 		if strings.Contains(bar, "←→ tabs") {
