@@ -11,17 +11,6 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// statLine is the first line of v that heads a series with its stats in
-// the blocks full view, or "".
-func statLine(v string) string {
-	for _, l := range strings.Split(plain(v), "\n") {
-		if strings.Contains(l, "  min ") && strings.Contains(l, "  max ") {
-			return strings.Trim(l, "│ ")
-		}
-	}
-	return ""
-}
-
 // screenLegend are the screen rows of the Braille full view's legend:
 // those under the time axis's labels, inside the panel, and its lines.
 func screenLegend(v string) (rows []int, lines []string) {

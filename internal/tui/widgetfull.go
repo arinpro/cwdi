@@ -127,13 +127,13 @@ func (s styles) drawFullLines(w widgetSpec, sel int, note string, width, height 
 // are hidden.
 func (s styles) fullLegend(w widgetSpec, sel, width, room int, loc *time.Location) []string {
 	items, at := s.legendItems(w, sel, loc)
-	lines, lineOf := wrapItems(items, width)
+	lines, _ := wrapItems(items, width)
 	shown := legendRows(room, len(lines))
 	if shown >= len(lines) {
 		return lines
 	}
 	more := fmt.Sprintf("  +%d", len(items))
-	lines, lineOf = wrapItems(items, max(1, width-lipgloss.Width(more)))
+	lines, lineOf := wrapItems(items, max(1, width-lipgloss.Width(more)))
 	shown = legendRows(room, len(lines))
 	if shown == 0 {
 		return nil
