@@ -160,14 +160,15 @@ error.
 | Instance | `Esc` | Hide the cursor, clear the filter, clear the scope, or go back |
 | Telemetry | `↑↓←→` | On Metrics, move between charts: a row, or one back or on (`←→` move the cursor while it shows) |
 | Telemetry | `Enter`, `Esc` | Open a chart full size, its legend under it with the values at the cursor; `Esc` hides the cursor, clears a chosen series, then goes back to the charts |
-| Telemetry | `↑↓`, `←→` | Full size, choose a series to highlight, a legend line at a time, then move along the line (`←→` move the cursor while it shows); a click on a name does the same. With `--charts blocks`, `↑↓` scroll its bands |
+| Telemetry | `↑↓`, `←→` | Full size, choose a series to highlight, a legend line at a time; once one is chosen, `←→` move the choice along the legend (they move the cursor while it shows). A click on a name chooses it, or clears it if chosen. With `--charts blocks`, `↑↓` scroll its bands |
 | Telemetry | `↑↓`, `Enter` | On Events, select an event; move the chart's cursor to it |
 | SQL detail | `↑↓`, `PgUp` `PgDn`, `g` `G` | Scroll |
 | SQL detail | `y` | Copy the statement |
 | SQL detail | `r` | Fetch text still missing |
 | SQL detail | `Esc` | Back |
 
-The mouse works too: scroll, click to select, and click again to open.
+The mouse works too: scroll, click to select, and click again to open;
+a click on a tab opens it.
 The [user guide](docs/usage.md) covers every screen, key and flag in
 detail.
 
