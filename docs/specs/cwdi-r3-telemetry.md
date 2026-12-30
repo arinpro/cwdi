@@ -387,7 +387,7 @@ on all of them):
   `Performance Insights is off`.
 - [x] **T18** Every text from AWS on these screens (event notes, metric
   and unit names) is sanitised as AC23 requires.
-- [ ] **T19** cwdi's read-only allow-list (ADR 0009) gains
+- [x] **T19** cwdi's read-only allow-list (ADR 0009) gains
   `cloudwatch:GetMetricData`, `rds:DescribeEvents` and
   `pi:ListAvailableResourceMetrics`, and nothing else; the README's
   policy lists them, and the policy test checks it.
@@ -547,7 +547,7 @@ credentials stay with the SDK, as in R1.
 - [x] **T28** Event notes and metric values never reach the logger,
   error messages or disk, as R1's AC20 requires for SQL text; a test
   with a hostile event fixture checks the log output.
-- [ ] **T25** The chart renderer draws any series, including NaN,
+- [x] **T25** The chart renderer draws any series, including NaN,
   infinities, negatives, one point, a flat line and none, without
   panicking, in bounded time, and within its box; a fuzz test covers it.
 
