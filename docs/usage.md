@@ -251,7 +251,9 @@ time, and its minimum and maximum over the range, as hovering does in
 the console; `←→` move the cursor as before. With Performance Insights
 off, or no load in the range, there's no load chart for the cursor to
 follow: `c` then starts it on the chart's newest point with a value,
-`←→` step the chart's own points, and leaving the full view hides it.
+`←→` step one drawn column, and never less than one of the metric's
+own points (a minute, for CloudWatch's finest), and leaving the full
+view hides it.
 `↑↓` scroll the lines when they don't all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. `Esc` goes back to the charts before it hides the

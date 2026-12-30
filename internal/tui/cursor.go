@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/arinpro/cwdi/internal/timerange"
 	"github.com/arinpro/cwdi/internal/tui/chart"
 )
 
@@ -176,13 +177,14 @@ func (m *Model) loadDrawn() bool {
 }
 
 // noLoad reports that there's no load chart for the cursor to follow:
-// PI is off, or no load call is in flight and nothing is drawn, whether
-// the load wasn't asked for, failed or answered with no points. A load
-// call in flight isn't this, so a cursor on the chart waits for it, as
-// a slice change keeps it (D21).
+// PI is off, or nothing is drawn and no first answer is coming, whether
+// the load wasn't asked for, failed or answered with no points. A
+// refresh in flight over an answer with no points is still no load. A
+// first answer in flight, as after a slice or scope change, isn't, so
+// a cursor on the chart waits for it (D21).
 func (m *Model) noLoad() bool {
 	v := &m.view
-	return !v.inst.PIEnabled || (v.load.id == noFetch && !m.loadDrawn())
+	return !v.inst.PIEnabled || (!m.loadDrawn() && (v.load.id == noFetch || v.load.have))
 }
 
 // widgetCursor reports whether the chart's cursor walks the open
@@ -262,12 +264,52 @@ func (m *Model) moveWidgetCursor(by int) {
 	}
 	v := &m.view
 	b := pointAxis(v.metrics.bounds)
+	step, own := m.widgetStep(s, b)
 	at := newestPoint(s)
 	if v.cursorOn {
-		at = max(0, min(s.Points-1, s.Cursor+by))
+		at = s.Cursor + by*step
 	}
-	v.cursorOn, v.cursorAt = true, b.Start.Add(b.Period*time.Duration(at))
+	at = max(0, min(s.Points-1, at))
+	// On the start of one of the widget's own points, so the time read
+	// out is the point's, as the console's.
+	t := b.Start.Add(b.Period * time.Duration(at)).Truncate(own)
+	if t.Before(b.Start) {
+		t = b.Start
+	}
+	v.cursorOn, v.cursorAt = true, t
 	m.syncKeys()
+}
+
+// widgetStep is how far ←→ move a widget's cursor without load, in axis
+// points: a drawn column's worth, as the load chart's cursor moves a
+// bar, in whole points of the widget's own, which may be coarser than
+// the axis's (CloudWatch's minute on a seconds axis), so every press
+// moves the highlight and reads a new point. own is that period, whose
+// boundaries its points start on, as AWS aligns them.
+func (m *Model) widgetStep(s widgetSpec, b timerange.Bounds) (step int, own time.Duration) {
+	v := &m.view
+	own = b.Period
+	if s.CloudWatch && v.cw.data.Period > b.Period {
+		own = v.cw.data.Period
+	}
+	per := max(1, int(own/b.Period))
+	col := 1
+	if v.fullCols > 0 {
+		if m.chartMode() == modeBlocks {
+			lo, hi := chart.Lay(s.Points, v.fullCols).Points(0) // a bar
+			col = hi - lo
+		} else {
+			col = (s.Points + v.fullCols - 1) / v.fullCols // a cell
+		}
+	}
+	return wholePoints(col, per), own
+}
+
+// wholePoints is the least whole number of source points, each per
+// axis points, that covers col axis points, col at least 1, so a step
+// ← takes back with → once each lands on its point's start.
+func wholePoints(col, per int) int {
+	return per * ((col + per - 1) / per)
 }
 
 // chartClick puts the cursor on the bar under a click at x, y, or the

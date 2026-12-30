@@ -295,9 +295,10 @@ on all of them):
   in the load chart's columns, each series named; while the cursor
   shows, each with its value at the cursor, its minimum and its maximum
   for the window. Where there's no load chart to follow (PI off, or no
-  load in the window), `c` shows the cursor on the widget's newest
-  point with a value and `←→` step its points; leaving the full view
-  hides it. Esc goes back to the grid.
+  load in the window, or a failed load call), `c` shows the cursor on
+  the widget's newest point with a value and `←→` step a drawn column,
+  in whole points of the widget's own; leaving the full view hides it.
+  Esc goes back to the grid.
 - [x] **T7** With `--charts blocks`, each widget draws without Braille: a
   single-series widget as filled bars, a multi-series one as its first
   series' bars with `1 of N` in the legend; its full-size view shows

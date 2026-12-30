@@ -164,7 +164,7 @@ func (s styles) plotRows(series []widgetSeries, first int, w widgetSpec, n, widt
 	)
 	gutter = least
 	for {
-		pw := max(1, width-gutter-1)
+		pw := plotWidth(width, gutter)
 		tlo, thi = -1, -1
 		var lo, hi float64
 		if mode == modeBraille {

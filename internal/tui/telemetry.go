@@ -458,13 +458,15 @@ func (m *Model) fullWidget(s widgetSpec, height int) []string {
 	if s.CloudWatch && v.cw.have {
 		note = cwPeriodNote(v.metrics.bounds.Period, v.cw.data.Period)
 	}
-	draw := m.st.drawFullLines
+	draw := m.st.fullLines
 	if m.chartMode() == modeBlocks {
-		draw = m.st.drawFull
+		draw = m.st.fullBlocks
 	}
-	lines, shown := draw(s, v.fullTop, note, m.inner(), height, m.location())
-	// Kept as drawn, so after a resize the next ↑ moves at once.
+	lines, shown, cols := draw(s, v.fullTop, note, m.inner(), height, m.location())
+	// Kept as drawn, so after a resize the next ↑ moves at once, and ←→
+	// step a drawn column.
 	v.fullRoom, v.fullTop = shown, max(0, min(v.fullTop, len(s.Series)-max(1, shown))) // as fullKey's
+	v.fullCols = cols
 	return lines
 }
 

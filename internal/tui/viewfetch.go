@@ -139,9 +139,11 @@ type viewState struct {
 	gridTop, eventTop int
 	// full says the selected widget is open full size (R3 spec T6).
 	// fullTop is its first series shown, and fullRoom how many the last
-	// frame had room for, which ↑↓ scroll by, as the SQL detail's room.
-	full              bool
-	fullTop, fullRoom int
+	// frame had room for, which ↑↓ scroll by, as the SQL detail's room;
+	// fullCols is its plot's width in cells, which a cursor without load
+	// steps by.
+	full                        bool
+	fullTop, fullRoom, fullCols int
 }
 
 // Results of the view's calls, delivered inside fetchDoneMsg.

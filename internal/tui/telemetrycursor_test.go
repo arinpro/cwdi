@@ -10,6 +10,8 @@ import (
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
+	"github.com/arinpro/cwdi/internal/timerange"
+	"github.com/arinpro/cwdi/internal/tui/chart"
 )
 
 // openFullFreeMemory opens Free Memory full size on d, from the grid's
@@ -328,5 +330,124 @@ func TestFullViewOffersCOnceItsDataComes(t *testing.T) {
 	d.settleAll()
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") {
 		t.Errorf("Free Memory's data came, key bar %q, want c cursor", bar)
+	}
+}
+
+// A refresh over an answer with no points is still no load: while its
+// load call is in flight, the widget's cursor keeps c and ←→, and esc
+// hides it (T6).
+func TestRefreshInFlightKeepsTheWidgetCursor(t *testing.T) {
+	d, f := openTelemetryWith(t, noLoad)
+	openFullFreeMemory(d)
+	d.key("c")
+	before := f.Calls("Load")
+	f.Block, f.BlockOnly = make(chan struct{}), map[string]bool{"Load": true}
+	d.send(press("r"))
+	waitFor(t, func() bool { return f.Calls("Load") == before+1 })
+	if !d.m.keys.Cursor.Enabled() || !d.m.keys.Left.Enabled() {
+		t.Errorf("refresh in flight: c offered %v, ← offered %v; want both", d.m.keys.Cursor.Enabled(), d.m.keys.Left.Enabled())
+	}
+	at := statLine(d.view())
+	d.send(press("left"))
+	if got := statLine(d.view()); got == at {
+		t.Errorf("refresh in flight, ← left the stat line at %q", got)
+	}
+	d.send(press("esc"))
+	if d.m.view.full || d.m.view.cursorOn {
+		t.Errorf("refresh in flight, esc: full %v, cursor %v; want the grid, the cursor hidden", d.m.view.full, d.m.view.cursorOn)
+	}
+	close(f.Block)
+	d.settleAll()
+}
+
+// minutes is FreeableMemory at 1-minute points over the five minutes
+// before testNow, a different value each: CloudWatch's finest.
+func minutes(f *awstest.Fake) {
+	var points []aws.Point
+	for k := 5; k >= 1; k-- {
+		points = append(points, aws.Point{Time: testNow.Add(-time.Duration(k) * time.Minute), Value: float64(10-k) * 1e9})
+	}
+	f.MetricsResult = aws.Metrics{Period: time.Minute, Series: []aws.CWSeries{
+		{Metric: aws.CWMetric{Name: "FreeableMemory", Stat: "Average"}, Points: points},
+	}}
+}
+
+// On a window short enough for an axis of seconds, ←→ step one of
+// CloudWatch's minutes, from its start, not one second of it (T6).
+func TestWidgetCursorStepsCloudWatchsOwnPoints(t *testing.T) {
+	f := piOffFake()
+	minutes(f)
+	d := openConfig(t, f, func(c *Config) { c.Range = timerange.Relative(5 * time.Minute) })
+	d.resize(120, 40)
+	d.togglePanel()
+	openFullFreeMemory(d)
+	if p := pointAxis(d.m.view.metrics.bounds).Period; p >= time.Minute {
+		t.Fatalf("set-up: the axis's period is %v, want under a minute", p)
+	}
+	d.key("c")
+	if want := testNow.Add(-time.Minute); !d.m.view.cursorAt.Equal(want) {
+		t.Errorf("c: cursor at %v, want %v, the newest minute's start", d.m.view.cursorAt, want)
+	}
+	newest := statLine(d.view())
+	d.key("left")
+	if want := testNow.Add(-2 * time.Minute); !d.m.view.cursorAt.Equal(want) {
+		t.Errorf("←: cursor at %v, want %v, the minute before", d.m.view.cursorAt, want)
+	}
+	if got := statLine(d.view()); got == newest || !strings.Contains(got, "at 11:58:00 7.45GB") {
+		t.Errorf("←: stat line %q, want the minute before's 8e9 bytes, 7.45GB", got)
+	}
+	d.key("right")
+	if want := testNow.Add(-time.Minute); !d.m.view.cursorAt.Equal(want) {
+		t.Errorf("→: cursor at %v, want %v, the newest minute again", d.m.view.cursorAt, want)
+	}
+}
+
+// On a long window, with more points than cells, ←→ step a drawn
+// column, a cell of Braille or a bar of blocks, so every press moves
+// the highlight (T6).
+func TestWidgetCursorStepsADrawnColumn(t *testing.T) {
+	for _, blocks := range []bool{false, true} {
+		t.Run(map[bool]string{false: "Braille", true: "blocks"}[blocks], func(t *testing.T) {
+			d, _ := openPIOff(t, func(c *Config) {
+				c.Range = timerange.Relative(24 * time.Hour)
+				c.BlockCharts = blocks
+			})
+			d.togglePanel()
+			openFullFreeMemory(d)
+			d.key("c")
+			d.view() // as every frame: ←→ step what it drew
+			n, cols := specFor(t, d, "Free Memory").Points, d.m.view.fullCols
+			if cols <= 0 || n <= cols {
+				t.Fatalf("set-up: %d points across %d cells, want more points than cells", n, cols)
+			}
+			// Which column, or bar, a point is drawn in.
+			drawnIn := chart.LayLine(n, cols).Col
+			if blocks {
+				drawnIn = chart.Lay(n, cols).BarOf
+			}
+			for range 3 {
+				before := specFor(t, d, "Free Memory").Cursor
+				d.key("left")
+				d.view()
+				after := specFor(t, d, "Free Memory").Cursor
+				if drawnIn(after) == drawnIn(before) {
+					t.Errorf("← from point %d to %d stayed in column %d", before, after, drawnIn(before))
+				}
+			}
+		})
+	}
+}
+
+func TestWholePointsCoversAColumnInSourcePoints(t *testing.T) {
+	for _, tc := range []struct{ col, per, want int }{
+		{1, 1, 1},     // an axis point a column, no coarser source
+		{4, 1, 4},     // a column of 4 axis points
+		{3, 60, 60},   // a column inside a source point: the whole point
+		{60, 60, 60},  // a column exactly one
+		{90, 60, 120}, // a column and a half: two, not 90, so → undoes ←
+	} {
+		if got := wholePoints(tc.col, tc.per); got != tc.want {
+			t.Errorf("wholePoints(%d, %d) = %d, want %d", tc.col, tc.per, got, tc.want)
+		}
 	}
 }
