@@ -244,15 +244,20 @@ the load chart, and the tabs' keys do nothing until you go back. `Esc`
 hides the cursor, then goes back to the tabs; `1`–`7` go back at that
 tab.
 
+Each chart draws a dim line at its y-axis labels, under the data, as
+the console's charts do.
+
 `Enter` opens the selected chart full size, across the panel. Under
-its title each series has a line with its name. Once `c` shows the
+the chart and its time axis each series has a line with its name (with
+`--charts blocks`, above its own chart). Once `c` shows the
 cursor, the line adds the series' value at the cursor, the cursor's
 time, and its minimum and maximum over the range, as hovering does in
 the console; `←→` move the cursor as before. With Performance
 Insights off, no load in the range, or a failed load call, there's no
 cursor: the line shows the series' latest value, minimum and maximum
 instead, as it does while a new slice's load is on its way.
-`↑↓` scroll the lines when they don't all fit.
+`↑↓` and the mouse wheel scroll the lines when they don't all fit,
+with a scrollbar on the panel's right edge showing where you are.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. `Esc` goes back to the charts before it hides the
 cursor; the top row and `1`–`7` leave Telemetry, which opens on the charts

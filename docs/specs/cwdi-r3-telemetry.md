@@ -288,7 +288,9 @@ on all of them):
   chart keeps its size.
 - [x] **T5** Every widget covers the load chart's window at its period,
   and CloudWatch's at no finer than 60 s. The load chart's cursor shows
-  as one highlighted column in every widget, at the same time.
+  as one highlighted column in every widget, at the same time. *(Added
+  2026-12-30, as the console draws them:)* each widget's plot draws a dim
+  horizontal line at each y label, under its data.
 - [x] **T6** *(Amended 2026-12-30: with the cursor hidden, no values,
   as the console shows none before a hover, unless no cursor can be
   shown.)* Enter on a widget opens it full size in the load chart's
@@ -296,7 +298,12 @@ on all of them):
   value at the cursor, its minimum and its maximum for the window.
   Where there's no load chart for the cursor (PI off, no load in the
   window, or a failed load call), each shows its latest value, minimum
-  and maximum instead. Esc goes back to the grid.
+  and maximum instead. *(Amended 2026-12-30, as the console lays its
+  charts out:)* in Braille the series are listed under the plot and its
+  time axis, the list taking a third of the room, and scroll with `↑↓`
+  and the wheel when they don't all fit, a scrollbar marking where;
+  `--charts blocks` keeps each series' line above its own band. Esc
+  goes back to the grid.
 - [x] **T7** With `--charts blocks`, each widget draws without Braille: a
   single-series widget as filled bars, a multi-series one as its first
   series' bars with `1 of N` in the legend; its full-size view shows

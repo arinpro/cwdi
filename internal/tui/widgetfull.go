@@ -96,15 +96,14 @@ func (w widgetSpec) pointTime(p int, loc *time.Location) string {
 	return w.Start.Add(period * time.Duration(p)).In(loc).Format(layout)
 }
 
-// drawFullLines draws w full size in Braille (T6): fullHead, a stat line
-// per series, which is its legend, then the plot of every series and the
-// time axis. When the stat lines would leave the plot under minFullPlot
-// rows, only those from top that fit are shown, with top clamped so the
-// last fits, and a line says how many more ↑↓ reach. Down to one free
-// line a stat stays, with the count after it; with one line or none,
-// the plot alone is drawn. shown is how many stat lines were drawn, or
-// every series when a widget note stands in for them, which the model
-// scrolls by, as in blocks.
+// drawFullLines draws w full size in Braille (T6), as the console lays
+// out a chart: fullHead, the plot of every series and the time axis,
+// then the list of series under them, a stat line each, ending at the
+// bottom. The list takes listRows of the room; when not every series
+// fits, the lines from top are shown, with top clamped so the last
+// fits, and the panel's scrollbar marks where they are. shown is how
+// many stat lines were drawn, or every series when a widget note stands
+// in for them, which the model scrolls by, as in blocks.
 func (s styles) drawFullLines(w widgetSpec, top int, note string, width, height int, loc *time.Location) (lines []string, shown int) {
 	if width <= 0 || height <= 0 {
 		return nil, 0
@@ -115,28 +114,24 @@ func (s styles) drawFullLines(w widgetSpec, top int, note string, width, height 
 		// Every series is the note's: none is hidden to scroll to.
 		return widgetBox(append(out, s.noteRows(w.Note, width, max(1, room+2))...), width, height), len(w.Series)
 	}
-	// The lines for stats: what minFullPlot leaves, but at least 2 (a
-	// stat and how many more) while the plot keeps a row, so no series
-	// is drawn unnamed.
-	k := min(len(w.Series), max(room-minFullPlot, min(2, room-1), 0))
-	shown = k
-	if k < len(w.Series) && k > 1 {
-		shown = k - 1 // one line says how many more
-	}
+	shown = listRows(room, len(w.Series))
 	top = max(0, min(top, len(w.Series)-shown))
+	n := w.axis()
+	rows, gutter := s.plotRows(w.Series, 0, w, n, width, max(1, room-shown), modeBraille, 0)
+	out = append(out, rows...)
+	out = append(out, s.widgetAxis(w, width, gutter, n, modeBraille, loc)...)
 	for i := top; i < top+shown; i++ {
 		out = append(out, s.seriesStat(w, i, loc))
 	}
-	if more := s.dim.Render(fmt.Sprintf("↑↓ %d more", len(w.Series)-shown)); shown < k {
-		out = append(out, more)
-	} else if shown < len(w.Series) && shown > 0 {
-		out[len(out)-1] += "  " + more // one line: after the stat
-	}
-	n := w.axis()
-	rows, gutter := s.plotRows(w.Series, 0, w, n, width, max(1, room-k), modeBraille, 0)
-	out = append(out, rows...)
-	out = append(out, s.widgetAxis(w, width, gutter, n, modeBraille, loc)...)
 	return widgetBox(out, width, height), shown
+}
+
+// listRows is how many of n series the Braille full view lists in room
+// lines beside its plot: a third of the room, as the console gives its
+// chart the most, but at least 2 while the plot keeps minFullPlot rows,
+// and down to 1 while it keeps a row, so a series is always named.
+func listRows(room, n int) int {
+	return max(min(n, max(room/3, 2), room-minFullPlot), min(n, 1, room-1), 0)
 }
 
 // drawFull draws w full size in blocks (T6, T7): fullHead, then each

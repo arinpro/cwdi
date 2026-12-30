@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
 
@@ -42,7 +43,8 @@ func TestEnterOpensFullSize(t *testing.T) {
 
 func TestFullSizeFollowsCursor(t *testing.T) {
 	d, _ := openTelemetry(t)
-	d.key("enter") // CPU Utilization
+	d.key("right") // Free Memory: its one series has data
+	d.key("enter")
 	d.key("c")
 	first := statLine(d.view())
 	d.key("left")
@@ -146,6 +148,9 @@ func TestBlocksModeFromConfig(t *testing.T) {
 func TestBlocksFullViewScrolls(t *testing.T) {
 	d := blocksTelemetry(t, 120, 30)
 	d.key("enter") // CPU Utilization, 7 series: not all fit
+	if thumb := screenThumbRows(d.view()); len(thumb) != 0 {
+		t.Errorf("blocks full view, a thumb on rows %v: its bands say how many more, and Braille's list isn't there to mark", thumb)
+	}
 	v := plain(d.view())
 	if !strings.Contains(v, "↑↓ ") || d.m.view.fullRoom == 0 || d.m.view.fullRoom >= 7 {
 		t.Fatalf("room %d, want some of the 7 series and ↑↓ N more:\n%s", d.m.view.fullRoom, v)
@@ -183,7 +188,8 @@ func TestFullStatsFitAt80x24WithTheCursor(t *testing.T) {
 }
 
 func TestBrailleFullViewArrowsDoNothingWhenAllFit(t *testing.T) {
-	d, _ := openTelemetry(t) // 40 lines: CPU Utilization's 7 stat lines fit
+	d, _ := openTelemetry(t)
+	d.resize(120, 64) // tall enough that the list, a third, holds CPU's 7
 	d.key("enter")
 	if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑↓") {
 		t.Errorf("key bar %q offers ↑↓ with every stat line shown", bar)
@@ -194,18 +200,80 @@ func TestBrailleFullViewArrowsDoNothingWhenAllFit(t *testing.T) {
 	}
 }
 
+// screenThumbRows are the screen rows where a scrollbar's thumb marks
+// the right border.
+func screenThumbRows(v string) []int {
+	var rows []int
+	for y, l := range strings.Split(plain(v), "\n") {
+		if strings.HasSuffix(strings.TrimRight(l, " "), "┃") {
+			rows = append(rows, y)
+		}
+	}
+	return rows
+}
+
+// screenListRows are the screen rows of the full view's series list.
+func screenListRows(v string) []int {
+	var rows []int
+	for y, l := range strings.Split(plain(v), "\n") {
+		if strings.HasPrefix(strings.TrimLeft(l, "│ "), "■ os.") || strings.HasPrefix(strings.TrimLeft(l, "│ "), "□ os.") {
+			rows = append(rows, y)
+		}
+	}
+	return rows
+}
+
 func TestBrailleFullViewScrollsStats(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.resize(80, 24) // the smallest cwdi draws
 	d.key("enter")   // CPU Utilization, 7 series
-	if v := plain(d.view()); !regexp.MustCompile(`↑↓ \d+ more`).MatchString(v) || !strings.Contains(v, "↑↓ scroll") {
-		t.Fatalf("80×24 full view, want some stat lines, ↑↓ N more, and ↑↓ scroll offered:\n%s", v)
+	v := d.view()
+	list, thumb := screenListRows(v), screenThumbRows(v)
+	if len(list) == 0 || len(list) >= 7 || !strings.Contains(plain(v), "↑↓ scroll") || regexp.MustCompile(`↑↓ \d+ more`).MatchString(plain(v)) {
+		t.Fatalf("80×24 full view, want some of the 7 series listed, ↑↓ scroll offered, no line saying how many more:\n%s", plain(v))
+	}
+	if len(thumb) == 0 || thumb[0] != list[0] || thumb[len(thumb)-1] > list[len(list)-1] {
+		t.Errorf("thumb on rows %v, want it beside the list's rows %v, from the first", thumb, list)
 	}
 	for range 10 {
 		d.key("down")
 	}
-	if v := plain(d.view()); !strings.Contains(v, "■ os.cpuUtilization.nice") && !strings.Contains(v, "□ os.cpuUtilization.nice") {
-		t.Errorf("scrolled down, want the last series named (R3 spec T6):\n%s", v)
+	v = d.view()
+	if p := plain(v); !strings.Contains(p, "■ os.cpuUtilization.nice") && !strings.Contains(p, "□ os.cpuUtilization.nice") {
+		t.Errorf("scrolled down, want the last series named (R3 spec T6):\n%s", p)
+	}
+	if list, thumb := screenListRows(v), screenThumbRows(v); len(thumb) == 0 || thumb[len(thumb)-1] != list[len(list)-1] {
+		t.Errorf("at the end, thumb on rows %v, want it to reach the list's last row %d", thumb, list[len(list)-1])
+	}
+	for _, l := range strings.Split(v, "\n") {
+		if w := lipgloss.Width(l); w > 80 {
+			t.Errorf("line %q is %d wide at 80 columns", plain(l), w)
+		}
+	}
+}
+
+func TestWheelScrollsTheFullViewsList(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.resize(80, 24)
+	d.key("enter") // CPU Utilization, 7 series: not all listed
+	d.view()
+	d.send(wheel(tea.MouseWheelDown))
+	d.settleAll()
+	if d.m.view.fullTop != 1 || !d.m.view.full {
+		t.Errorf("wheel down: list top %d, full %v; want the list scrolled by one, the view kept", d.m.view.fullTop, d.m.view.full)
+	}
+}
+
+func TestFullViewListsEverySeriesWhenThereIsRoom(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.resize(120, 64) // the list, a third of the room, holds 7
+	d.key("enter")    // CPU Utilization, 7 series
+	v := d.view()
+	if list := screenListRows(v); len(list) != 7 {
+		t.Errorf("120×64: %d series listed, want all 7:\n%s", len(list), plain(v))
+	}
+	if thumb := screenThumbRows(v); len(thumb) != 0 {
+		t.Errorf("120×64: a thumb on rows %v, want none, as every series shows", thumb)
 	}
 }
 

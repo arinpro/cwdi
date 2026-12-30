@@ -118,14 +118,16 @@ func TestFullLinesBraille(t *testing.T) {
 	if len(lines) != 16 {
 		t.Fatalf("%d lines, want 16", len(lines))
 	}
-	if plain(lines[1]) != "■ read  at 10:15 4  min 1  max 12" || plain(lines[2]) != "■ write  at 10:15 9  min 1  max 12" {
-		t.Errorf("lines 1-2 %q, %q, want each series' value at the cursor, min and max", plain(lines[1]), plain(lines[2]))
-	}
-	if !strings.ContainsFunc(plain(strings.Join(lines[3:14], "")), isBraille) {
+	// The title, the plot on lines 1-11, the axis on 12-13, the list on
+	// 14-15.
+	if !strings.ContainsFunc(plain(strings.Join(lines[1:12], "")), isBraille) {
 		t.Errorf("no Braille in the plot:\n%s", plain(strings.Join(lines, "\n")))
 	}
-	if !strings.Contains(plain(lines[14]), "┬") {
-		t.Errorf("line 14 %q, want the axis's ticks", plain(lines[14]))
+	if !strings.Contains(plain(lines[12]), "┬") {
+		t.Errorf("line 12 %q, want the axis's ticks", plain(lines[12]))
+	}
+	if plain(lines[14]) != "■ read  at 10:15 4  min 1  max 12" || plain(lines[15]) != "■ write  at 10:15 9  min 1  max 12" {
+		t.Errorf("lines 14-15 %q, %q, want each series' value at the cursor, min and max", plain(lines[14]), plain(lines[15]))
 	}
 }
 
@@ -141,8 +143,8 @@ func TestFullBlocksHeadingsCarryStats(t *testing.T) {
 func TestFullHeadingsNameSeriesOnlyWithoutCursor(t *testing.T) {
 	w := testWidget()
 	braille, _ := ts.drawFullLines(w, 0, "", 80, 16, time.UTC)
-	if plain(braille[1]) != "■ read" || plain(braille[2]) != "■ write" {
-		t.Errorf("Braille lines 1-2 %q, %q with the cursor hidden, want the names alone (R3 spec T6)", plain(braille[1]), plain(braille[2]))
+	if plain(braille[14]) != "■ read" || plain(braille[15]) != "■ write" {
+		t.Errorf("Braille lines 14-15 %q, %q with the cursor hidden, want the names alone (R3 spec T6)", plain(braille[14]), plain(braille[15]))
 	}
 	blocks, _ := ts.drawFull(w, 0, "", 60, 20, time.UTC)
 	if v := plain(strings.Join(blocks, "\n")); !strings.Contains(v, "■ read") || strings.Contains(v, "min ") || strings.Contains(v, "at 10:") {
@@ -179,25 +181,65 @@ func TestDrawFullScrolls(t *testing.T) {
 
 func isBraille(r rune) bool { return r > 0x2800 && r <= 0x28ff }
 
+// As the console's, the full view's series are listed under the plot
+// and its time axis (R3 spec T6).
+func TestFullLinesListTheSeriesUnderTheAxis(t *testing.T) {
+	w := testWidget()
+	lines, shown := ts.drawFullLines(w, 0, "", 60, 16, time.UTC)
+	axis, first := -1, -1
+	for i, l := range lines {
+		p := plain(l)
+		if axis < 0 && strings.Contains(p, "┬") {
+			axis = i
+		}
+		if first < 0 && strings.HasPrefix(p, "■ ") {
+			first = i
+		}
+	}
+	if shown != 2 || axis < 0 || first != axis+2 {
+		t.Errorf("shown %d, axis on line %d, first series on line %d; want both series listed right after the axis's 2 lines:\n%s", shown, axis, first, plain(strings.Join(lines, "\n")))
+	}
+	if !strings.ContainsFunc(plain(strings.Join(lines[1:axis], "")), isBraille) {
+		t.Errorf("want the plot between the title and the axis:\n%s", plain(strings.Join(lines, "\n")))
+	}
+	if last := plain(lines[len(lines)-1]); !strings.HasPrefix(last, "■ write") {
+		t.Errorf("last line %q, want the list to end at the bottom, with write", last)
+	}
+}
+
 func TestFullLinesKeepThePlotWithManySeries(t *testing.T) {
 	w := testWidget()
 	w.Cursor = 1 // stat lines with their values
 	for _, l := range []string{"c", "d", "e", "f"} {
 		w.Series = append(w.Series, widgetSeries{Label: l, Values: []float64{1, 2}})
 	}
-	// 10 lines: the title, the axis's 2, and 7 for stat lines and a plot
-	// of at least 3 rows: 3 stat lines and one saying 3 more.
+	// 10 lines: the title, the axis's 2, and 7 for the plot and the list,
+	// which takes a third, 2 lines; no line says how many more, as the
+	// panel's scrollbar does.
 	lines, shown := ts.drawFullLines(w, 0, "", 60, 10, time.UTC)
-	if got := plain(lines[4]); shown != 3 || !strings.HasPrefix(plain(lines[3]), "■ c ") || got != "↑↓ 3 more" {
-		t.Errorf("shown %d, lines 3-4 %q, %q; want 3: c's stats, then ↑↓ 3 more", shown, plain(lines[3]), got)
+	if shown != 2 || !strings.HasPrefix(plain(lines[8]), "■ read ") || !strings.HasPrefix(plain(lines[9]), "■ write ") {
+		t.Errorf("shown %d, lines 8-9 %q, %q; want 2: read's and write's stats", shown, plain(lines[8]), plain(lines[9]))
 	}
-	if !strings.ContainsFunc(plain(strings.Join(lines[5:8], "")), isBraille) || !strings.Contains(plain(lines[8]), "┬") {
-		t.Errorf("want the plot on lines 5-7 and the axis on 8:\n%s", plain(strings.Join(lines, "\n")))
+	if !strings.ContainsFunc(plain(strings.Join(lines[1:6], "")), isBraille) || !strings.Contains(plain(lines[6]), "┬") {
+		t.Errorf("want the plot on lines 1-5 and the axis on 6:\n%s", plain(strings.Join(lines, "\n")))
 	}
-	// Scrolled past the end: the last 3, f at the bottom.
+	if v := plain(strings.Join(lines, "\n")); strings.Contains(v, "more") {
+		t.Errorf("want no line saying how many more:\n%s", v)
+	}
+	// Scrolled past the end: the last 2, f at the bottom.
 	lines, _ = ts.drawFullLines(w, 9, "", 60, 10, time.UTC)
-	if !strings.HasPrefix(plain(lines[1]), "■ d ") || !strings.HasPrefix(plain(lines[3]), "■ f ") {
-		t.Errorf("top past the end, stat lines %q … %q, want d to f", plain(lines[1]), plain(lines[3]))
+	if !strings.HasPrefix(plain(lines[8]), "■ e ") || !strings.HasPrefix(plain(lines[9]), "■ f ") {
+		t.Errorf("top past the end, stat lines %q, %q, want e and f", plain(lines[8]), plain(lines[9]))
+	}
+}
+
+func TestFullLinesListAtLeastTwoWhileThePlotKeepsItsRows(t *testing.T) {
+	w := testWidget()
+	w.Series = append(w.Series, widgetSeries{Label: "c", Values: []float64{1, 2}})
+	// 8 lines: the title, the axis's 2, and 5 for the plot and the list:
+	// a third would be 1, but 2 fit while the plot keeps minFullPlot.
+	if _, shown := ts.drawFullLines(w, 0, "", 60, 8, time.UTC); shown != 2 {
+		t.Errorf("shown %d in 5 lines of room, want 2", shown)
 	}
 }
 
@@ -205,14 +247,13 @@ func TestFullLinesTinyRoomStillNamesSeries(t *testing.T) {
 	w := testWidget()
 	w.Title = "A title long enough to wrap onto lines"
 	// 6 lines at width 60: the title, the period note, the axis's 2,
-	// leaving 2: one for the plot and one for a stat line, which says
-	// how many more.
+	// leaving 2: one for the plot and one for a series.
 	lines, shown := ts.drawFullLines(w, 0, "a period note", 60, 6, time.UTC)
-	if got := plain(lines[2]); shown != 1 || !strings.HasPrefix(got, "■ read") || !strings.HasSuffix(got, "↑↓ 1 more") {
-		t.Errorf("shown %d, line 2 %q; want read's stats and ↑↓ 1 more\n%s", shown, got, plain(strings.Join(lines, "\n")))
+	if got := plain(lines[5]); shown != 1 || !strings.HasPrefix(got, "■ read") {
+		t.Errorf("shown %d, line 5 %q; want read named\n%s", shown, got, plain(strings.Join(lines, "\n")))
 	}
-	if !strings.Contains(plain(lines[4]), "┬") {
-		t.Errorf("line 4 %q, want the axis kept", plain(lines[4]))
+	if !strings.Contains(plain(lines[3]), "┬") {
+		t.Errorf("line 3 %q, want the axis kept", plain(lines[3]))
 	}
 }
 

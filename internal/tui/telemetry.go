@@ -393,8 +393,16 @@ func (m *Model) telemetryPanel(n int) []string {
 	out := m.telemetryStatus()
 	specs := m.widgetSpecs(ws)
 	if v.full && v.widget < len(specs) { // Expand keeps the table's count
-		out = append(out, m.fullWidget(specs[v.widget], n-2-len(out))...)
-		return m.panelBox(n, title, out)
+		s, height := specs[v.widget], n-2-len(out)
+		out = append(out, m.fullWidget(s, height)...)
+		box := m.panelBox(n, title, out)
+		if m.chartMode() == modeBlocks {
+			return box // each band names its series; a line says how many more
+		}
+		// Braille lists the series at the bottom: the thumb marks where
+		// in the list its lines are, as the console's legend scrolls. A
+		// widget note shows every series, so it draws none.
+		return m.st.scrollbar(box, len(out)-v.fullRoom, v.fullRoom, v.fullTop, len(s.Series))
 	}
 	notes := len(out)
 	g := m.gridAt(n, notes)
