@@ -312,7 +312,8 @@ on all of them):
   `↑↓` (and the wheel), or a click on a legend item (T30), choose a
   series, whose line is drawn over the others, which dim, as hovering a
   legend item does in the console; once one is chosen, `←→` step the
-  choice along the legend, even while the cursor shows; a click on the
+  choice along the legend while the cursor is hidden (once shown, they
+  move it); a click on the
   chosen item clears the choice, and so does Esc (T1). `--charts blocks` keeps each series' line,
   with its value, minimum and maximum, above its own band, and `↑↓`
   scroll the bands. Esc goes back to the grid.

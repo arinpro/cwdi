@@ -458,9 +458,9 @@ func atoi(t *testing.T, s string) int {
 	return n
 }
 
-// Once a series is chosen, ←→ step the choice along the legend, whose
-// items sit side by side; with none chosen they keep their meaning: the
-// cursor's, once c shows it (R3 spec T6).
+// Once a series is chosen and while the cursor is hidden, ←→ step the
+// choice along the legend, whose items sit side by side; otherwise they
+// keep their meaning: the cursor's, once c shows it (R3 spec T6).
 func TestFullSideArrowsStepAChosenSeries(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter") // CPU Utilization, 7 series
@@ -472,8 +472,8 @@ func TestFullSideArrowsStepAChosenSeries(t *testing.T) {
 		t.Errorf("right with none chosen, selection %d, want none", got)
 	}
 	d.key("down")
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ series") {
-		t.Errorf("key bar %q with a series chosen, want ←→ series", bar)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ series") || !strings.Contains(bar, "c cursor") {
+		t.Errorf("key bar %q with a series chosen, want ←→ series and c cursor", bar)
 	}
 	d.key("right")
 	d.key("right")
@@ -492,28 +492,22 @@ func TestFullSideArrowsStepAChosenSeries(t *testing.T) {
 	}
 }
 
-func TestFullSideArrowsStepTheChoiceOverTheCursor(t *testing.T) {
+func TestFullSideArrowsMoveAShownCursorFirst(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter")
+	d.key("down") // a series chosen
 	d.key("c")
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ cursor") || strings.Contains(bar, "←→ series") {
+		t.Errorf("key bar %q with a series chosen and the cursor shown, want ←→ cursor", bar)
+	}
 	at := d.m.view.cursorAt
 	d.key("left")
-	if v := d.m.view; v.fullSel != -1 || !v.cursorAt.Before(at) {
-		t.Fatalf("left with the cursor and none chosen: selection %d; want the cursor moved back", v.fullSel)
-	}
-	d.key("down")
-	at = d.m.view.cursorAt
-	d.key("right")
-	if v := d.m.view; v.fullSel != 1 || !v.cursorAt.Equal(at) {
-		t.Errorf("right with a series chosen and the cursor shown: selection %d, cursor moved %v; want the choice stepped, the cursor kept", v.fullSel, !v.cursorAt.Equal(at))
-	}
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ series") || strings.Contains(bar, "c cursor") || !strings.Contains(bar, "esc hide cursor") {
-		t.Errorf("key bar %q, want ←→ series and esc hide cursor, no c cursor as the cursor shows", bar)
+	if v := d.m.view; v.fullSel != 0 || !v.cursorAt.Before(at) {
+		t.Errorf("left with the cursor shown: selection %d, cursor moved back %v; want the cursor moved, the choice kept", v.fullSel, v.cursorAt.Before(at))
 	}
 	d.key("esc") // the cursor
-	d.key("esc") // the choice
-	d.key("left")
-	if v := d.m.view; v.fullSel != -1 || !v.full {
-		t.Errorf("left after both cleared: selection %d, full %v; want nothing chosen", v.fullSel, v.full)
+	d.key("right")
+	if v := d.m.view; v.fullSel != 1 {
+		t.Errorf("right once the cursor is hidden: selection %d, want the choice stepped to 1", v.fullSel)
 	}
 }

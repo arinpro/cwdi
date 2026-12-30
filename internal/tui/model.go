@@ -503,10 +503,7 @@ func (m *Model) syncKeys() {
 		m.keys.Up.SetHelp("↑↓←→", "move")
 		m.keys.Left.SetHelp("", "")
 	case m.fullStepping():
-		m.keys.Left.SetHelp("←→", "series")
-		if m.view.cursorOn {
-			m.keys.Cursor.SetHelp("", "") // c hides it, esc says so
-		}
+		m.keys.Left.SetHelp("←→", "series") // c still shows the cursor
 	case m.keys.Left.Enabled():
 		m.keys.Cursor.SetHelp("", "")
 	}

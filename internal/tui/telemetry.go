@@ -269,7 +269,7 @@ func (m *Model) rowMove(by int) int {
 // a chosen series, then goes back to the grid (T1). In Braille ↑↓ choose a series to draw over the rest, ↓
 // from none the first and ↑ the last, stopping at the ends, and once one
 // is chosen ←→ step along the legend too, whose items sit side by side,
-// before they'd move the cursor; in blocks ↑↓ scroll its bands,
+// while the cursor is hidden: once shown, they move it; in blocks ↑↓ scroll its bands,
 // stopping with the last at the bottom. The rest
 // go on to the view's keys; it reports whether it took msg. None makes
 // a call.
@@ -315,10 +315,11 @@ func (m *Model) fullKey(msg tea.KeyPressMsg) bool {
 }
 
 // fullStepping reports whether ←→ step the chosen series: one is
-// chosen in the full view, which only Braille's ↑↓ and clicks do (T6).
+// chosen in the full view, which only Braille's ↑↓ and clicks do, and
+// the cursor is hidden, as a shown cursor has ←→ first (T6).
 func (m *Model) fullStepping() bool {
 	v := &m.view
-	return v.telemetry && !v.onEvents && v.full && v.fullSel >= 0
+	return v.telemetry && !v.onEvents && v.full && v.fullSel >= 0 && !v.cursorOn
 }
 
 // fullPick is how many series ↑↓ choose from in the Braille full view:
