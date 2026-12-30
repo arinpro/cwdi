@@ -39,7 +39,7 @@ func TestEnterOpensFullSize(t *testing.T) {
 func TestFullSizeFollowsCursor(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter") // CPU Utilization
-	d.key("left")
+	d.key("c")
 	first := statLine(d.view())
 	d.key("left")
 	if second := statLine(d.view()); first == "" || second == first {
@@ -69,14 +69,14 @@ func TestEscOrderFullThenCursorThenBack(t *testing.T) {
 }
 
 func TestFullViewClosedByLeavingTelemetry(t *testing.T) {
-	for _, k := range []string{"m", "1", "2"} { // 1 is the open tab, 2 another
+	for _, k := range []string{"1", "2"} { // 1 is the open tab, 2 another
 		d, _ := openTelemetry(t)
 		d.key("enter")
 		d.key(k)
 		if d.m.view.full || d.m.view.telemetry {
 			t.Errorf("%s in the full view: full %v, telemetry %v; want Load analysis", k, d.m.view.full, d.m.view.telemetry)
 		}
-		d.key("m")
+		d.togglePanel()
 		if d.m.view.full {
 			t.Errorf("Telemetry reopened after %s, want the grid", k)
 		}
@@ -120,7 +120,7 @@ func blocksTelemetry(t *testing.T, w, h int) *driver {
 	t.Helper()
 	d := openConfig(t, telemetryFake(), func(c *Config) { c.BlockCharts = true })
 	d.resize(w, h)
-	d.key("m")
+	d.togglePanel()
 	return d
 }
 
@@ -200,17 +200,6 @@ func TestFullViewScrollKeptInRangeOnResize(t *testing.T) {
 	}
 }
 
-func TestNarrowKeyBarKeepsMOverEnterInTelemetry(t *testing.T) {
-	d, _ := openTelemetry(t)
-	for w := 224; w >= 80; w-- {
-		d.resize(w, 40)
-		bar := plain(lastLine(d.view()))
-		if !strings.Contains(bar, "m load analysis") && strings.Contains(bar, "enter open") {
-			t.Fatalf("at %d columns the Telemetry bar %q dropped m before enter", w, bar)
-		}
-	}
-}
-
 func TestCoarserPeriodNoteInFullView(t *testing.T) {
 	d, _ := openTelemetry(t) // the fake's CloudWatch answers at 5 minutes
 	d.key("right")           // Free Memory, from CloudWatch
@@ -262,7 +251,7 @@ func TestNarrowTerminalGrid(t *testing.T) {
 
 func TestPIOffFullSize(t *testing.T) {
 	d, _ := openPIOff(t, func(*Config) {})
-	d.key("m")
+	d.togglePanel()
 	d.key("right") // Free Memory, from CloudWatch
 	d.key("enter")
 	if !d.m.view.full || !strings.HasPrefix(statLine(d.view()), "■ FreeableMemory") {

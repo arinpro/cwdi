@@ -42,14 +42,15 @@ const (
 
 // viewKey handles a key on the instance screen.
 func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
+	if cmd, ok := m.focusKey(msg); ok {
+		return cmd
+	}
 	if m.view.telemetry {
 		if cmd, ok := m.telemetryKey(msg); ok {
 			return cmd
 		}
 	}
 	switch {
-	case key.Matches(msg, m.keys.Telemetry):
-		return m.switchPanel(!m.view.telemetry)
 	case key.Matches(msg, m.keys.PanelTab):
 		return m.openTelemetryTab(msg.Code == '9') // 8 Metrics, 9 Events
 	case key.Matches(msg, m.keys.Return) && m.view.cursorOn:
@@ -64,7 +65,7 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 			break
 		}
 		m.moveCursor(0)
-	case key.Matches(msg, m.keys.Left):
+	case key.Matches(msg, m.keys.Left): // offered only while c shows the cursor
 		m.moveCursor(-1)
 	case key.Matches(msg, m.keys.Right):
 		m.moveCursor(1)
@@ -115,12 +116,6 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 			s.by, s.up = sortLoad, false
 		}
 		m.view.cursor = 0
-	case key.Matches(msg, m.keys.Tab), key.Matches(msg, m.keys.TabBack):
-		by := 1
-		if key.Matches(msg, m.keys.TabBack) {
-			by = -1
-		}
-		return m.switchTab(m.nextTab(by))
 	case key.Matches(msg, m.keys.Scope):
 		return m.toggleScope()
 	case key.Matches(msg, m.keys.Expand):
@@ -457,17 +452,22 @@ func (m *Model) renderInstance(lines int) string {
 	case !i.PIEnabled:
 		// It explains, and offers no fix: cwdi changes nothing (AC21).
 		out = append(out, piOffText)
-		if !v.telemetry {
-			break
-		}
-		// Telemetry's CloudWatch series still draw (R3 spec T17).
+		// Telemetry's CloudWatch series still draw (R3 spec T17), under
+		// the top row that switches to them (T29).
 		switch avail := lines - len(out); {
-		case v.picker != nil:
+		case v.telemetry && v.picker != nil:
 			out = append(out, m.renderPicker(avail)...)
-		case v.rangeErr != nil:
+		case v.telemetry && v.rangeErr != nil:
 			out = append(out, m.st.err.Render(truncate(v.rangeErr.Error(), m.width)))
-		default:
-			out = append(out, m.telemetryPanel(avail)...)
+		case v.telemetry:
+			row, _ := m.topRow()
+			out = append(out, row)
+			out = append(out, m.telemetryPanel(avail-1)...)
+		case m.tabRowsLive():
+			// Only while it takes keys: with the range refused it can't
+			// (B6), as the PI-on view's panel isn't drawn then.
+			row, _ := m.topRow()
+			out = append(out, row)
 		}
 	case v.rangeErr != nil:
 		out = append(out, m.st.err.Render(truncate(v.rangeErr.Error(), m.width)))
@@ -487,11 +487,20 @@ func (m *Model) renderInstance(lines int) string {
 		// A fixed share each, so the layout holds still as a refresh
 		// brings more statements or fewer.
 		chartN := chartLines(avail)
+		if v.telemetry && !v.onEvents && !v.full {
+			// Metrics' grid: its borders, its status lines and a bare
+			// widget (a plot row, the axis and the legend).
+			chartN = chartLinesLeaving(avail, 2+len(m.telemetryStatus())+widgetChrome+1)
+		}
 		out = append(out, m.loadPanel(chartN, colours)...)
+		// The top row takes its line from the panel, not the chart
+		// (T29).
+		row, _ := m.topRow()
+		out = append(out, row)
 		if v.telemetry {
-			out = append(out, m.telemetryPanel(avail-chartN)...)
+			out = append(out, m.telemetryPanel(avail-chartN-1)...)
 		} else {
-			out = append(out, m.tabPanel(avail-chartN, colours)...)
+			out = append(out, m.tabPanel(avail-chartN-1, colours)...)
 		}
 	}
 	if lines > 0 && len(out) > lines {
@@ -505,6 +514,17 @@ func (m *Model) renderInstance(lines int) string {
 // its minSQLLines whenever both minimums fit, so it needs no clamp.
 func chartLines(avail int) int {
 	return max(minChartLines, avail*chartShare/100)
+}
+
+// chartLinesLeaving is chartLines, less what the panel under the top
+// row needs to reach need lines, down to minChartLines: at 80×24 under
+// a role note and two status lines, the top row's line would otherwise
+// cut Metrics' widgets below their axis and legend (T4, T29). Wherever
+// the panel has room the shares stay as they are.
+func chartLinesLeaving(avail, need int) int {
+	chartN := chartLines(avail)
+	short := need - (avail - chartN - 1) // the top row's line
+	return max(minChartLines, chartN-max(0, short))
 }
 
 // minChartLines is the least the load panel takes, borders included: 5
@@ -647,8 +667,8 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	w := m.inner()
 	// The title is the bar; what the rows are takes the first line
 	// (D3, D5), so a long bar never cuts it.
-	title := m.tabBar(m.width - 8)
-	box := func(lines []string) []string { return m.st.box(m.width, n, title, "", lines, true) } // the view's keys act here
+	title := m.tabBar(m.tabBarWidth())
+	box := func(lines []string) []string { return m.panelBox(n, title, lines) }
 	var out []string
 	if status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
 		out = append(out, status)
@@ -738,9 +758,9 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		isScope := v.scope != nil && rowKey(v.scope.row) == rowKey(r)
 		switch {
 		case selected && isScope:
-			marker = "›◆"
+			marker = m.rowMark() + "◆"
 		case selected:
-			marker = "› "
+			marker = m.rowMark() + " "
 		case isScope:
 			marker = "◆ " // the row the chart is scoped to
 		}

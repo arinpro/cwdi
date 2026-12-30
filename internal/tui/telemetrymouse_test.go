@@ -118,7 +118,7 @@ func TestClickInTelemetryNeverReachesTheHiddenTable(t *testing.T) {
 	for _, events := range []bool{false, true} {
 		d, _ := openEvents(t, 120, 40, func(*awstest.Fake) {})
 		if !events {
-			d.key("tab")
+			d.key("8")
 		}
 		_, top := metricsBody(t, d)
 		bottom := top + panelLines(d.view(), "Metrics (") - 1
@@ -143,7 +143,7 @@ func TestWheelMovesWidgetsAndEvents(t *testing.T) {
 	if d.m.view.event != 1 {
 		t.Errorf("wheel down on Events: event %d, want 1", d.m.view.event)
 	}
-	d.key("tab")
+	d.key("8")
 	d.send(wheel(tea.MouseWheelDown))
 	d.send(wheel(tea.MouseWheelDown))
 	d.send(wheel(tea.MouseWheelUp))

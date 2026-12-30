@@ -152,8 +152,11 @@ them is free only before the first tag, so R1b ships before v0.1.0.
   switching makes no call. The picker opens in the selected zone and its
   typed times are read in it; `z` isn't a picker key (B4). `--utc` starts in UTC. Tests inject the
   zone.
-- [x] **B18** `←`/`h` and `→`/`l` show a cursor on the chart's newest
-  bar, then move it a bar, stopping at either end; a click on the plot
+- [x] **B18** *(Amended by ADR 0021, 0.2.0: `c` shows the cursor on the
+  newest bar and hides it; `←→` only move it while it shows, and on a
+  focused tab row move the tabs instead.)* `←`/`h` and `→`/`l` show a
+  cursor on the chart's newest bar, then move it a bar, stopping at
+  either end; a click on the plot
   puts it on the bar under it, or the nearest one between bars. Its bar
   is tinted under the bands; the axis is unchanged. (Amended when the
   chart became separate bars, a bar per point or per equal group of
@@ -329,7 +332,7 @@ offers what acts on the screen, and `?` lists it all.
 | Instance | `t` | Open the range picker on the current range (B16, ADR 0015) |
 | Instance | `r` | Refresh |
 | Instance | `a` | Auto refresh on or off (B20); no call |
-| Instance, with load drawn | `←`/`h`, `→`/`l` | The chart's cursor (B18); no call |
+| Instance, with load drawn | `c`, then `←`/`h`, `→`/`l` | The chart's cursor (B18, amended by ADR 0021); no call |
 | Instance, with load drawn | `w`, `W` | One wait alone, and top SQL by it (B19); no call |
 | Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; else back to the list, cancelling the view's calls (B18, #24) |
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn`, `g`/`Home`, `G`/`End` | Scroll (#23) |

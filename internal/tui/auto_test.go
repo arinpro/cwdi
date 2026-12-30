@@ -178,6 +178,7 @@ func TestRefreshItemPairsRAndA(t *testing.T) {
 	}
 	d.send(press("enter"))
 	d.settleAll()
+	d.key("down") // to the rows, from the Top SQL tab (T29)
 	d.resize(160, 45)
 	for _, state := range []string{"off", "on"} {
 		if state == "on" {
@@ -283,6 +284,7 @@ func TestTightBarKeepsRBeforeA(t *testing.T) {
 	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{inst("a", "mysql")}}})
 	d.settle()
 	d.send(press("enter"))
+	d.send(press("down")) // to the rows, from the Top SQL tab (T29)
 	d.resize(100, 40)
 	if l := plain(lastLine(d.view())); !strings.Contains(l, "r refresh") || strings.Contains(l, "r/a") {
 		t.Errorf("100-column key bar %q, want r refresh without a", l)

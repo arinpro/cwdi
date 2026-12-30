@@ -26,13 +26,23 @@ func (m *Model) helpGroups() []helpGroup {
 	if k.Left.Enabled() && k.Left.Help().Key == "" {
 		k.Left.SetHelp("←→", "cursor; on Metrics, charts")
 	}
-	if k.Cursor.Enabled() && k.Cursor.Help().Key == "" {
-		k.Cursor.SetHelp("c", "cursor")
+	if k.Cursor.Enabled() {
+		k.Cursor.SetHelp("c", "cursor; then ←→ move it")
+	}
+	// The tab rows: how ↑ reaches them and that ←→ move along them; on
+	// one, ←→ are its, not the chart's (T29).
+	var arrows, climb key.Binding
+	if m.screen == screenInstance && m.tabRowsLive() {
+		arrows = key.NewBinding(key.WithKeys("left"), key.WithHelp("←→", "tabs, on a tab row"))
+		climb = key.NewBinding(key.WithKeys("up"), key.WithHelp("↑ first", "to the tab rows"))
+		if k.tabRow {
+			k.Left.SetHelp("", "")
+		}
 	}
 	all := []helpGroup{
 		{"Move", []key.Binding{k.Up, k.Top, k.PageUp, k.Open, k.Expand, k.Return, k.Back}},
 		{"Find", []key.Binding{k.Sort, k.Filter}},
-		{"Tabs", []key.Binding{k.Tab, k.TabNum, k.Telemetry, k.PanelTab}},
+		{"Tabs", []key.Binding{arrows, climb, k.TabNum, k.PanelTab}},
 		{"Chart", []key.Binding{k.Left, k.Cursor, k.Wait, k.Slice, k.Scope}},
 		{"Statement", []key.Binding{k.Copy}},
 		{"Time", []key.Binding{k.Window, k.Zone, k.Refresh}},

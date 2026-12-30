@@ -46,7 +46,7 @@ func openTabs(t *testing.T, groups ...aws.Group) (*driver, *awstest.Fake) {
 // tabPanelTitle is the tab bar of an instance whose dimensions haven't
 // listed more than v0.1.0's two: where tests before R2 found the panel by
 // its "Top SQL" title.
-const tabPanelTitle = "SQL · waits"
+const tabPanelTitle = "Top SQL · Top waits"
 
 // aboutLine is the tab panel's first line, saying what its rows are:
 // where its title's right side said it before R2 (spec D3).
@@ -85,14 +85,11 @@ func (d *driver) key(k string) {
 
 func TestTabBarListsTheInstancesTabsInOrder(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupUsers, aws.GroupHosts)
-	if got := tabTitle(d); !strings.Contains(got, "SQL · waits · hosts · users") {
-		t.Errorf("tab bar %q, want SQL · waits · hosts · users (D5)", got)
+	if got := tabTitle(d); !strings.Contains(got, "Top SQL · Top waits · Top hosts · Top users") {
+		t.Errorf("tab bar %q, want Top SQL · Top waits · Top hosts · Top users, as the console names them (D5)", got)
 	}
-	if !strings.Contains(d.view(), d.m.st.pill.Render(" SQL ")) {
+	if !strings.Contains(d.view(), d.m.st.tabPill.Render(" Top SQL ")) {
 		t.Error("the open tab, SQL, isn't highlighted")
-	}
-	if strings.Contains(tabTitle(d), "Top SQL") {
-		t.Errorf("tab bar %q still says Top SQL", tabTitle(d))
 	}
 }
 
@@ -118,7 +115,7 @@ func TestTabBarShortensThenShowsOnlyTheOpenTab(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupHosts, aws.GroupUsers, aws.GroupSessionTypes, aws.GroupApplications, aws.GroupDatabases)
 	d.key("4") // users
 	full := plain(d.m.tabBar(200))
-	if !strings.Contains(full, "SQL · waits · hosts · users · session types · applications · databases") {
+	if !strings.Contains(full, "Top SQL · Top waits · Top hosts · Top users · Top session types · Top applications · Top databases") {
 		t.Errorf("wide bar %q, want every name in full", full)
 	}
 	short := plain(d.m.tabBar(50))
@@ -126,8 +123,8 @@ func TestTabBarShortensThenShowsOnlyTheOpenTab(t *testing.T) {
 		t.Errorf("narrow bar %q, want the short names (F11)", short)
 	}
 	only := plain(d.m.tabBar(20))
-	if strings.TrimSpace(only) != "‹ users ›" {
-		t.Errorf("narrowest bar %q, want ‹ users › (F11)", only)
+	if strings.TrimSpace(only) != "‹ Top users ›" {
+		t.Errorf("narrowest bar %q, want ‹ Top users › (F11)", only)
 	}
 }
 
@@ -170,22 +167,6 @@ func TestGoingByTheEngineIsSaidOnce(t *testing.T) {
 	d.key("enter")
 	if d.m.flash.text != "" {
 		t.Errorf("second open flashed %q, want nothing: it's said once", d.m.flash.text)
-	}
-}
-
-func TestTabCyclesAndShiftTabReverses(t *testing.T) {
-	d, _ := openTabs(t, aws.GroupHosts)
-	for _, step := range []struct {
-		key  string
-		want aws.Group
-	}{
-		{"tab", aws.GroupWaits}, {"tab", aws.GroupHosts}, {"tab", aws.GroupSQL},
-		{"shift+tab", aws.GroupHosts}, {"shift+tab", aws.GroupWaits},
-	} {
-		d.key(step.key)
-		if d.m.view.tab != step.want {
-			t.Fatalf("after %s tab = %v, want %v (D5)", step.key, d.m.view.tab, step.want)
-		}
 	}
 }
 
@@ -266,9 +247,10 @@ func TestTabKeysGoToTheFilterWhileTyping(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupHosts)
 	d.key("/")
 	d.typeText("3")
-	d.send(press("tab"))
-	if d.m.view.tab != aws.GroupSQL || d.m.view.filter != "3" {
-		t.Errorf("in a filter: tab %v, filter %q; want SQL and 3 (D21)", d.m.view.tab, d.m.view.filter)
+	d.send(press("2"))
+	d.send(press("right"))
+	if d.m.view.tab != aws.GroupSQL || d.m.view.filter != "32" {
+		t.Errorf("in a filter: tab %v, filter %q; want SQL and 32 (D21)", d.m.view.tab, d.m.view.filter)
 	}
 }
 
@@ -688,19 +670,6 @@ func TestHelpListsTheTabNumbers(t *testing.T) {
 	d.key("?")
 	if v := plain(d.view()); !strings.Contains(v, "Tabs") || !strings.Contains(v, "1–7") {
 		t.Errorf("? help lacks the Tabs group and 1–7 (D5):\n%s", v)
-	}
-}
-
-func TestKeyBarShowsTabWhenThereIsRoom(t *testing.T) {
-	d, _ := openTabs(t, aws.GroupHosts)
-	d.resize(200, 40)
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "tab tabs") {
-		t.Errorf("200-column key bar %q lacks tab tabs (D20)", bar)
-	}
-	d.resize(160, 40)
-	bar := plain(lastLine(d.view()))
-	if strings.Contains(bar, "tab tabs") || !strings.Contains(bar, "z local/UTC") {
-		t.Errorf("160-column key bar %q, want tab dropped before v0.1.0's keys (D20)", bar)
 	}
 }
 

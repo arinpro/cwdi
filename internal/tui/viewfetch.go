@@ -110,6 +110,9 @@ type viewState struct {
 	// telemetry says Telemetry is the panel under the chart, not Load
 	// analysis (R3 spec T1).
 	telemetry bool
+	// focus is where ↑↓ and tab act: the panel's rows or one of its two
+	// tab rows (R3 spec T29, ADR 0021).
+	focus focusLevel
 	// cw and pi are Metrics' CloudWatch and Performance Insights data,
 	// fetched independently (T20) over metrics.bounds, as the Events
 	// tab's ev is. telAsked says Telemetry has been fetched at all (T2),
@@ -183,6 +186,7 @@ func (m *Model) openView(i aws.Instance) tea.Cmd {
 	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
 		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1,
 		cw: panel[aws.Metrics]{id: noFetch}, pi: panel[piResult]{id: noFetch}, ev: panel[aws.Events]{id: noFetch}}
+	m.view.focus = startFocus(i) // on Top SQL, as the console (T29)
 	m.notice = ""
 	m.setScreen(screenInstance) // with PI off, it offers no fetch keys (AC21)
 	v := &m.view

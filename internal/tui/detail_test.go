@@ -118,17 +118,17 @@ func TestTabMovesBetweenTabsNotFocus(t *testing.T) {
 	if l := line(d.view(), "›"); !strings.Contains(l, "stock") {
 		t.Fatalf("cursor line after j = %q, want the next statement", l)
 	}
-	// No focus to move: the tab is the view's only list. Tab opens the
-	// next tab and shift+tab comes back, on the first row (spec D5, D21).
-	d.send(press("tab"))
+	// → on the sub row opens the next tab and ← comes back, and ↓ lands
+	// on the first row (spec D5, D21; T29).
+	d.stepTab("right")
 	d.settleAll()
 	if d.m.view.tab != aws.GroupWaits {
-		t.Fatalf("Tab opened %v, want the waits tab", d.m.view.tab)
+		t.Fatalf("→ opened %v, want the waits tab", d.m.view.tab)
 	}
-	d.send(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	d.stepTab("left")
 	d.settleAll()
 	if l := line(d.view(), "›"); d.m.view.tab != aws.GroupSQL || !strings.Contains(l, "orders") {
-		t.Fatalf("after Tab and shift+Tab: tab %v, cursor line %q; want SQL, on the heaviest", d.m.view.tab, l)
+		t.Fatalf("after → and ←: tab %v, cursor line %q; want SQL, on the heaviest", d.m.view.tab, l)
 	}
 	d.send(press("j"))
 	d.send(press("k"))

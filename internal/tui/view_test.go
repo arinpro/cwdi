@@ -117,7 +117,24 @@ func open(t *testing.T, f *awstest.Fake) *driver {
 	return openConfig(t, f, func(*Config) {})
 }
 
+// openConfig is openFresh, then ↓ until focus is on the panel's rows,
+// where tests written before ADR 0021's amendment start: the view opens
+// on its Top SQL tab (T29), and the focus tests use openFresh to see it.
 func openConfig(t *testing.T, f *awstest.Fake, change func(*Config)) *driver {
+	t.Helper()
+	d := openFresh(t, f, change)
+	for range 2 {
+		if d.m.screen != screenInstance || d.m.view.focus == focusRows || !d.m.tabRowsLive() {
+			break
+		}
+		d.key("down")
+	}
+	return d
+}
+
+// openFresh lists f's instances, opens the first and waits for its view,
+// focus where a view starts.
+func openFresh(t *testing.T, f *awstest.Fake, change func(*Config)) *driver {
 	t.Helper()
 	d := driveConfig(t, f, change)
 	d.settle()
@@ -952,5 +969,18 @@ func TestRelistingClearsTheInstanceFlagsNotice(t *testing.T) {
 	d.settleAll()
 	if v := d.view(); strings.Contains(v, "can't open") {
 		t.Errorf("r re-listed but the old --instance notice stayed:\n%s", v)
+	}
+}
+
+func TestChartLinesLeavingGivesThePanelWhatItNeeds(t *testing.T) {
+	for _, tc := range []struct{ avail, need, want int }{
+		{20, 8, 11},  // room enough: the share as before
+		{20, 9, 10},  // a line short: the chart gives it up
+		{20, 12, 10}, // more short than the chart can spare: its minimum
+		{40, 9, 22},  // wide room: unchanged
+	} {
+		if got := chartLinesLeaving(tc.avail, tc.need); got != tc.want {
+			t.Errorf("chartLinesLeaving(%d, %d) = %d, want %d", tc.avail, tc.need, got, tc.want)
+		}
 	}
 }

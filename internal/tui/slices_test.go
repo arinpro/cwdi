@@ -146,7 +146,7 @@ func TestSliceChangeKeepsTabFilterCursorClearsWait(t *testing.T) {
 	d.key("o")
 	d.key("enter")
 	d.key("j")
-	d.key("left") // the chart's cursor
+	d.key("c") // the chart's cursor
 	filter, cursor, at := d.m.view.filter, d.m.view.cursor, d.m.view.cursorAt
 	if cursor != 1 || filter == "" || d.m.view.only == "" {
 		t.Fatalf("set-up: cursor %d, filter %q, following %q; want 1, a filter, a wait", cursor, filter, d.m.view.only)
@@ -490,7 +490,7 @@ func TestChartCursorUnderHostsKeepsWholeNames(t *testing.T) {
 	for d.m.view.slice != aws.GroupHosts {
 		d.key("b")
 	}
-	d.key("left")
+	d.key("c")
 	if l := legendLine(d); !strings.Contains(l, "fe80::abcd") {
 		t.Errorf("narrow readout %q, want a host's name whole, not its last part", l)
 	}
@@ -502,9 +502,9 @@ func TestKeyBarAt224FitsEveryKeyUnderEverySlice(t *testing.T) {
 	for range len(sliceOrder) {
 		for _, cursor := range []bool{false, true} {
 			if cursor {
-				d.key("left")
+				d.key("c")
 			}
-			if bar := plain(lastLine(d.view())); !strings.Contains(bar, "tab tabs") || !strings.Contains(bar, "b/B slice") || !strings.Contains(bar, "? help") {
+			if bar := plain(lastLine(d.view())); !strings.Contains(bar, "b/B slice") || !strings.Contains(bar, "? help") {
 				t.Errorf("by %s, cursor %v: key bar %q, want every key", sliceInfos[d.m.view.slice].name, cursor, bar)
 			}
 		}

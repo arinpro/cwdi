@@ -149,8 +149,8 @@ func TestSliceChangeResplitsTheStatements(t *testing.T) {
 func TestTabChangeCollapses(t *testing.T) {
 	d, f := openDigests(t)
 	d.key("+")
-	d.key("tab")
-	d.key("shift+tab")
+	d.stepTab("right")
+	d.stepTab("left")
 	if d.m.view.open != nil || f.Calls("Statements") != 1 {
 		t.Errorf("tab and back: open %v, %d Statements calls; want collapsed, no new call (D21)", d.m.view.open, f.Calls("Statements"))
 	}
@@ -331,8 +331,8 @@ func TestNarrowKeyBarDropsPlusMinusFirst(t *testing.T) {
 		if strings.Contains(bar, "+/- expand") {
 			continue
 		}
-		if !strings.Contains(bar, "space scope") || !strings.Contains(bar, "tab tabs") {
-			t.Errorf("at %d columns the bar %q lost space or tab with +/-, or before it", w, bar)
+		if !strings.Contains(bar, "space scope") || !strings.Contains(bar, "b/B slice") {
+			t.Errorf("at %d columns the bar %q lost space or b with +/-, or before it", w, bar)
 		}
 		return
 	}

@@ -33,8 +33,9 @@ const (
 )
 
 // openTelemetryTab shows Telemetry with its Events tab open (events) or
-// its Metrics: 8, 9, tab and shift+tab (T1). Within Telemetry it makes
-// no call (T27); from Load analysis it fetches as switchPanel does.
+// its Metrics: 8, 9, ←→ on its tab row and clicks (T1). Within
+// Telemetry it makes no call (T27); from Load analysis it fetches as
+// switchPanel does.
 func (m *Model) openTelemetryTab(events bool) tea.Cmd {
 	cmd := m.switchPanel(true)
 	v := &m.view
@@ -126,6 +127,13 @@ func (m *Model) cursorToEvent() {
 // with its widget count and Events with its event count, once fetched
 // (T1).
 func (m *Model) telemetryTabs(widgets int) string {
+	bar, _ := m.telemetryTabSpans(widgets)
+	return bar
+}
+
+// telemetryTabSpans is telemetryTabs and where its two tabs sit: 0
+// Metrics, 1 Events (T30).
+func (m *Model) telemetryTabSpans(widgets int) (string, []tabSpan) {
 	v := &m.view
 	// No count until there's a list: none fetched yet, a first fetch
 	// failed, or a denial dropped it.
@@ -137,13 +145,11 @@ func (m *Model) telemetryTabs(widgets int) string {
 		}
 		events += " (" + n + ")"
 	}
-	tab := func(name string, open bool) string {
-		if open {
-			return m.st.pill.Render(" " + name + " ")
-		}
-		return m.st.dim.Render(" " + name + " ")
+	open := 0
+	if v.onEvents {
+		open = 1
 	}
-	return tab(fmt.Sprintf("Metrics (%d)", widgets), !v.onEvents) + m.st.dim.Render("·") + tab(events, v.onEvents)
+	return m.tabRowParts([]string{fmt.Sprintf("Metrics (%d)", widgets), events}, open, m.openTabStyle(focusSub), "·")
 }
 
 // eventsLayout is the Events tab's layout in a box of n lines: its
@@ -209,7 +215,7 @@ func (m *Model) eventsPanel(n int, title string) []string {
 		ev := list[k]
 		marker := "  "
 		if k == v.event {
-			marker = "› "
+			marker = m.rowMark() + " "
 		}
 		row := marker + ev.Time.In(m.location()).Format(eventTimeLayout) + "  "
 		if catW > 0 {
@@ -222,7 +228,7 @@ func (m *Model) eventsPanel(n int, title string) []string {
 		}
 		out = append(out, row)
 	}
-	box := m.st.box(m.width, n, title, "", out, true)
+	box := m.panelBox(n, title, out)
 	return m.st.scrollbar(box, len(notes), room, start, len(list))
 }
 

@@ -147,20 +147,20 @@ error.
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Time range |
 | Instance | `a` | Auto refresh on or off |
-| Instance | `←→` or `hl` | Chart cursor (on Telemetry's metrics, after `c`) |
 | Instance | `c` | Show or hide the chart cursor |
+| Instance | `←→` or `hl` | Move the chart cursor, once `c` shows it |
 | Instance | `w`, `W` | One series of the slice on its own: next, previous |
 | Instance | `b`, `B` | Next slice, previous slice |
 | Instance | `Space` | Scope the chart to the row, or clear it |
 | Instance | `+`, `-` | Expand a SQL digest into its statements, collapse it |
-| Instance | `tab`, `shift+tab`, `1`–`7` | Next tab, previous tab, a tab by number |
-| Instance | `m`, `8`, `9` | Telemetry under the chart (`8` its metrics, `9` its events), or back to the tabs |
+| Instance | `←→` or `hl` on a tab row | Previous tab, next tab. A view opens on its Top SQL tab |
+| Instance | `↓` from a tab row, `↑` on the first row | Move focus down to the rows, and back up to the tab rows (the open panel's tabs, then DB Load Analysis and Database Telemetry) |
+| Instance | `1`–`7`, `8`, `9` | Shortcuts: a tab by number; Telemetry's metrics, its events |
 | Instance | `s`, `S` | Sort the tab by the next column, reverse it |
 | Instance | `Esc` | Hide the cursor, clear the filter, clear the scope, or go back |
-| Telemetry | `↑↓←→` | On Metrics, move between charts: a row, or one back or on |
+| Telemetry | `↑↓←→` | On Metrics, move between charts: a row, or one back or on (`←→` move the cursor while it shows) |
 | Telemetry | `Enter`, `Esc` | Open a chart full size, with its values at the cursor; back to the charts |
 | Telemetry | `↑↓` | Full size, scroll the series when they don't all fit |
-| Telemetry | `tab`, `shift+tab` | Switch between Metrics and Events |
 | Telemetry | `↑↓`, `Enter` | On Events, select an event; move the chart's cursor to it |
 | SQL detail | `↑↓`, `PgUp` `PgDn`, `g` `G` | Scroll |
 | SQL detail | `y` | Copy the statement |

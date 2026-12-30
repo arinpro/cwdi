@@ -104,3 +104,12 @@ reverses its lower case (`S`, `G`, `W`, `B`).
   `c cursor`; where they scroll or are off (a full-size widget), it keeps
   `←→ cursor` as before. The cursor's key drops late on narrow bars,
   where `←→ cursor` always did, so on Telemetry `m` goes first.
+- 2026-12-29, by ADR 0021's amendment (chosen by the author): `←→`
+  never show the chart's cursor, on any panel; only `c` does, and while
+  it shows, `←→` move it, except on a tab row, where they move the tabs.
+  On Metrics' grid `←→` still move between widgets while the cursor is
+  hidden. The key bar shows `c cursor` wherever there's load, and
+  `←→ cursor` while the cursor shows; `↑↓←→ move` stays on the grid
+  only. `tab` and `shift+tab` no longer switch Metrics and Events: `←→`
+  on Telemetry's tab row do, and `8`/`9` still open each. This is
+  breaking, and ships in 0.2.0.
