@@ -284,7 +284,8 @@ on all of them):
   legend with one colour per series; where series share a cell, the one
   later in the legend colours it. A legend too long for its line drops
   series from the end for `+N`; when not even the first name fits beside
-  the count, that name is cut with `…` rather than dropped. *(Amended
+  the count, that name is cut with `…` rather than dropped (in Braille;
+blocks shows its first series alone). *(Amended
   2026-12-30, after trying it: a widget whose names were all long said
   only `+2`.)* Widgets sit as many across as fit
   at 36 columns each, at least one, in rows that fill the panel's

@@ -307,9 +307,7 @@ func (s styles) widgetLegend(w widgetSpec, width int, mode chartMode) string {
 		}
 		return truncate(l, width)
 	}
-	kept := 0 // by the last draw: narrow returns what it drew last
 	draw := func(names []string, keep []int, dropped int) string {
-		kept = len(keep)
 		items := make([]string, 0, len(keep)+1)
 		for _, k := range keep {
 			mark := s.waits[k%len(s.waits)].Render("■")
@@ -327,11 +325,12 @@ func (s styles) widgetLegend(w widgetSpec, width int, mode chartMode) string {
 	for k := range shown {
 		shown[k] = k
 	}
-	if l := narrow(labels, shown, "", draw, width, false); kept > 0 || len(labels) == 0 {
-		return l
+	if width <= 0 || len(labels) == 0 || lipgloss.Width(draw(labels, []int{0}, len(labels)-1)) <= width {
+		return narrow(labels, shown, "", draw, width, false)
 	}
-	// Not even the first name fits beside the count: cut it to make room,
-	// so the legend still names a series rather than saying only "+N".
+	// Not even the first name fits beside the count, where narrow would
+	// drop every name for a bare "+N": cut it to make room, so the
+	// legend still names a series (T4).
 	more := 0
 	if len(labels) > 1 {
 		more = lipgloss.Width(fmt.Sprintf("  +%d", len(labels)-1))
