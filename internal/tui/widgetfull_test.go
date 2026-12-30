@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"strings"
@@ -388,4 +389,22 @@ func TestFullLayoutPlacesSeriesAfterTheCursorsTime(t *testing.T) {
 	if len(places) != 2 || places[0] != (legendPlace{0, 10}) {
 		t.Errorf("places %v with the cursor's time first, want read's item at line 0, cell 10", places)
 	}
+}
+
+func TestFullLegendCountsOnlyHiddenSeries(t *testing.T) {
+	w := lettered('z')
+	w.Cursor = 1 // its time opens the legend, on a line scrolled past
+	lines := fullLines(w, len(w.Series)-1, 34, 16)
+	legend := strings.Join(lines[axisLine(lines)+2:], "  ")
+	m := regexp.MustCompile(`\+(\d+)$`).FindStringSubmatch(legend)
+	shown := strings.Count(legend, "series-")
+	if m == nil || m[1] != fmt.Sprint(len(w.Series)-shown) {
+		t.Errorf("legend %q: %d series shown, want +%d, the series hidden, not the cursor's time", legend, shown, len(w.Series)-shown)
+	}
+}
+
+// drawFullLines is fullLayout's lines.
+func (s styles) drawFullLines(w widgetSpec, sel int, note string, width, height int, loc *time.Location) []string {
+	lines, _ := s.fullLayout(w, sel, note, width, height, loc)
+	return lines
 }

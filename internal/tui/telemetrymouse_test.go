@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"github.com/arinpro/cwdi/internal/tui/sanitize"
-
 	"fmt"
 	"strings"
 	"testing"
@@ -12,6 +10,7 @@ import (
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
+	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
 
 // clickAt is a left click at x, y.
@@ -367,5 +366,27 @@ func TestBlocksFullViewClickChoosesNothing(t *testing.T) {
 	}
 	if got := d.m.view.fullSel; got != -1 || !d.m.view.full {
 		t.Errorf("blocks: click on a band's heading, selection %d, full %v; want nothing chosen", got, d.m.view.full)
+	}
+}
+
+// A click on a legend item puts focus on the rows, as any click on a
+// widget does (T30): from a tab row, the next → steps the choice, not
+// the tabs.
+func TestClickALegendItemFromATabRowFocusesTheRows(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter") // CPU Utilization
+	d.key("up")    // the sub-tab row
+	x, y := legendItemAt(d.view(), specFor(t, d, "CPU Utilization").Series[0].Label)
+	d.send(clickAt(x+2, y))
+	d.settleAll()
+	if d.m.focus() != focusRows || d.m.view.fullSel != 0 {
+		t.Fatalf("click on a legend item from the tab row: focus %v, selection %d; want the rows, the first series", d.m.focus(), d.m.view.fullSel)
+	}
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ series") || strings.Contains(bar, "←→ tabs") {
+		t.Errorf("key bar %q, want ←→ series and no ←→ tabs", bar)
+	}
+	d.key("right")
+	if v := d.m.view; v.fullSel != 1 || !v.full || v.onEvents {
+		t.Errorf("right after the click: selection %d, full %v, events %v; want the choice stepped, the chart kept", v.fullSel, v.full, v.onEvents)
 	}
 }

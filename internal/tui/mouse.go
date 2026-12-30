@@ -146,7 +146,9 @@ func (m *Model) telemetryClick(x, y int) tea.Cmd {
 	v := &m.view
 	lines := strings.Split(ansi.Strip(m.render()), "\n")
 	if v.full {
-		m.legendClick(lines, x, y)
+		if m.legendClick(lines, x, y) {
+			m.setFocus(focusRows) // a click on a widget's legend (T30)
+		}
 		return nil
 	}
 	top, bottom := -1, -1
@@ -203,12 +205,13 @@ func (m *Model) telemetryClick(x, y int) tea.Cmd {
 // an item is a line under the time axis, from its mark (■ or □, after
 // the border's padding or two spaces) to the next item's, or the "+N";
 // the series is the one whose label the item starts with, the longest
-// if some are prefixes of others. A click elsewhere does nothing.
-func (m *Model) legendClick(lines []string, x, y int) {
+// if some are prefixes of others. A click elsewhere does nothing; it
+// reports whether the click was on an item.
+func (m *Model) legendClick(lines []string, x, y int) bool {
 	v := &m.view
 	specs := m.widgetSpecs(m.widgets())
 	if v.widget >= len(specs) || y < 0 || y >= len(lines) {
-		return
+		return false
 	}
 	axis := -1
 	for i := y - 1; i >= 0 && !strings.HasPrefix(lines[i], "╭"); i-- {
@@ -219,7 +222,7 @@ func (m *Model) legendClick(lines []string, x, y int) {
 	}
 	line := []rune(lines[y])
 	if axis < 0 || x >= len(line) { // blocks draws its axis under its bands
-		return
+		return false
 	}
 	starts := func(i int) bool {
 		return i+1 < len(line) && (line[i] == '■' || line[i] == '□') && line[i+1] == ' ' &&
@@ -230,7 +233,7 @@ func (m *Model) legendClick(lines []string, x, y int) {
 		from--
 	}
 	if from < 0 {
-		return
+		return false
 	}
 	to := from + 1
 	for to < len(line) && !starts(to) && !strings.HasPrefix(string(line[to:]), "  +") {
@@ -238,16 +241,17 @@ func (m *Model) legendClick(lines []string, x, y int) {
 	}
 	item := strings.TrimRight(string(line[from+2:to]), " │┃")
 	if x >= from+2+len([]rune(item)) {
-		return // the gap after it
+		return false // the gap after it
 	}
 	switch pick := itemSeries(item, specs[v.widget].Series); {
 	case pick < 0:
-		return
+		return false
 	case pick == v.fullSel:
 		v.fullSel = -1
 	default:
 		v.fullSel = pick
 	}
+	return true
 }
 
 // itemSeries is the series a legend item names, after its mark: the one

@@ -96,25 +96,20 @@ func (w widgetSpec) pointTime(p int, loc *time.Location) string {
 	return w.Start.Add(period * time.Duration(p)).In(loc).Format(layout)
 }
 
-// drawFullLines draws w full size in Braille (T6), as the console lays
-// out a chart: fullHead, the plot of every series and the time axis,
-// then the legend under them, ending at the bottom. The legend's items
-// sit side by side, wrapped to width; it takes legendRows of the room,
-// and when its lines don't all fit, those with sel's item are shown and
-// the last ends saying how many more. sel is the series ↑↓ chose, or -1:
-// its line is drawn on top and the others dim.
-func (s styles) drawFullLines(w widgetSpec, sel int, note string, width, height int, loc *time.Location) []string {
-	lines, _ := s.fullLayout(w, sel, note, width, height, loc)
-	return lines
-}
-
 // legendPlace is where a series' item sits in the full view's legend:
 // its line, counted over every line the items wrap to, shown or not,
 // and the cell its mark starts at.
 type legendPlace struct{ line, col int }
 
-// fullLayout is drawFullLines, with each series' place in its legend,
-// which ↑↓ move between (T6); none under a widget note.
+// fullLayout draws w full size in Braille (T6), as the console lays out
+// a chart: fullHead, the plot of every series and the time axis, then
+// the legend under them, ending at the bottom. The legend's items sit
+// side by side, wrapped to width; it takes legendRows of the room, and
+// when its lines don't all fit, those with sel's item are shown and the
+// last ends saying how many more. sel is the series ↑↓ chose, or -1: its
+// line is drawn on top and the others dim. It returns each series'
+// place in the legend too, which ↑↓ move between; none under a widget
+// note.
 func (s styles) fullLayout(w widgetSpec, sel int, note string, width, height int, loc *time.Location) ([]string, []legendPlace) {
 	if width <= 0 || height <= 0 {
 		return nil, nil
@@ -163,8 +158,8 @@ func (s styles) fullLegend(w widgetSpec, sel, width, room int, loc *time.Locatio
 	if at >= 0 {
 		first = max(0, min(lineOf[at]-shown+1, len(lines)-shown))
 	}
-	hidden := 0
-	for _, l := range lineOf {
+	hidden := 0 // series: the cursor's time isn't one
+	for _, l := range lineOf[len(items)-len(w.Series):] {
 		if l < first || l >= first+shown {
 			hidden++
 		}

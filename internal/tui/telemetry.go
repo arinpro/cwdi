@@ -446,8 +446,7 @@ func (m *Model) telemetryPanel(n int) []string {
 	out := m.telemetryStatus()
 	specs := m.widgetSpecs(ws)
 	if v.full && v.widget < len(specs) { // Expand keeps the table's count
-		s, height := specs[v.widget], n-2-len(out)
-		out = append(out, m.fullWidget(s, height)...)
+		out = append(out, m.fullWidget(specs[v.widget], n-2-len(out))...)
 		return m.panelBox(n, title, out)
 	}
 	notes := len(out)

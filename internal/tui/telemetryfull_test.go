@@ -618,3 +618,25 @@ func TestWrapItemsSaysWhereEachStarts(t *testing.T) {
 		t.Errorf("wrapItems = %q, lines %v, cols %v; want aaaa  bb|cccccc  d, [0 0 1 1], [0 6 0 8]", lines, lineOf, colOf)
 	}
 }
+
+// Before a frame draws the legend there are no places: ↑↓ step a series
+// at a time.
+func TestFullArrowsBeforeTheFirstFrameStepASeries(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter")
+	d.key("down")
+	d.key("down")
+	if got := d.m.view.fullSel; got != 1 {
+		t.Errorf("down twice before a frame: selection %d, want 1", got)
+	}
+}
+
+func TestOnFirstLine(t *testing.T) {
+	// The cursor's time alone on line 0: the series start on line 1.
+	places := []legendPlace{{1, 0}, {1, 20}, {2, 0}}
+	for sel, want := range []bool{true, true, false} {
+		if got := onFirstLine(places, sel); got != want {
+			t.Errorf("onFirstLine(%d) = %v, want %v: the series' first line, not the legend's", sel, got, want)
+		}
+	}
+}
