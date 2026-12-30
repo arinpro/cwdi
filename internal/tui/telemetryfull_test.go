@@ -252,6 +252,16 @@ func TestBrailleFullViewScrollsStats(t *testing.T) {
 	}
 }
 
+func TestFullNoteWidgetHasNoThumb(t *testing.T) {
+	d, _ := openPIOff(t, func(*Config) {})
+	d.resize(80, 24)
+	d.togglePanel()
+	d.key("enter") // CPU Utilization: PI is off, a note stands in for its series
+	if thumb := screenThumbRows(d.view()); len(thumb) != 0 {
+		t.Errorf("a note widget full size, a thumb on rows %v: there's no list to scroll", thumb)
+	}
+}
+
 func TestWheelScrollsTheFullViewsList(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.resize(80, 24)

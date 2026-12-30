@@ -20,10 +20,16 @@ func TestPlotRowsDrawGridLinesAtTheLabels(t *testing.T) {
 	w.Series = w.Series[:1] // 1 to 12: the top row has data only at its end
 	rows, gutter := ts.plotRows(w.Series, 0, w, w.axis(), 40, 6, modeBraille, 0)
 	labelled := map[int]bool{0: true, (len(rows) - 1) / 2: true, len(rows) - 1: true}
+	// The line is dim: in the border's colour, so it doesn't compete with
+	// the data. A run of it opens with that colour's sequence.
+	dim, _ := strings.CutSuffix(ts.edge.Render("─"), "─\x1b[m")
 	for r, row := range rows {
 		cells := string(plotCells(row, gutter))
 		if got := strings.Contains(cells, "─"); got != labelled[r] {
 			t.Errorf("row %d (labelled %v) has a grid line %v: %q", r, labelled[r], got, cells)
+		}
+		if labelled[r] && !strings.Contains(row, dim+"─") {
+			t.Errorf("row %d's grid line isn't in the border's dim colour: %q", r, row)
 		}
 	}
 	top := plotCells(rows[0], gutter)
