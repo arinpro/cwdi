@@ -338,9 +338,9 @@ func TestItemSeries(t *testing.T) {
 func TestFullChoiceUpdatesTheKeyBar(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter") // CPU Utilization
-	d.key("down")
+	d.key("right")
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc clear") {
-		t.Errorf("key bar %q after ↓, want esc clear", bar)
+		t.Errorf("key bar %q after →, want esc clear", bar)
 	}
 	d.key("esc")
 	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc grid") {
