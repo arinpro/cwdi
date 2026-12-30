@@ -298,9 +298,11 @@ func TestPIOffSkipsTheMissingSubRow(t *testing.T) {
 func TestFullSizeWidgetKeepsFocus(t *testing.T) {
 	d, _ := openTelemetry(t)
 	d.key("enter")
+	d.key("down")
+	d.key("down")
 	d.key("up")
-	if !d.m.view.full || d.m.view.focus != focusRows {
-		t.Errorf("↑ in a full-size widget: full %v focus %v, want it scrolling, focus kept (T29)", d.m.view.full, d.m.view.focus)
+	if !d.m.view.full || d.m.view.focus != focusRows || d.m.view.fullSel != 0 {
+		t.Errorf("↑ from a full-size widget's second series: full %v focus %v selection %d, want the first chosen, focus kept (T29)", d.m.view.full, d.m.view.focus, d.m.view.fullSel)
 	}
 }
 

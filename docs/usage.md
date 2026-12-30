@@ -263,8 +263,9 @@ choose a series: its line is drawn over the others, which dim, and its
 name is bold, as hovering a legend item does in the console; a click on
 the chosen name clears the choice. Once a series is chosen, `←→` move
 the choice along the legend while the cursor is hidden; once `c` shows
-it, they move the cursor. The legend shows the
-chosen series even when not all fit.
+it, they move the cursor. `↑` from the first series, or with none
+chosen, moves focus up to the tab row, as from the top row of charts.
+The legend shows the chosen series even when not all fit.
 A title too long for a chart in the grid is cut with `…`; full size, it
 is shown whole. On a chart full size, `Esc` first hides the cursor,
 then clears a chosen series, then goes back to the charts; the top row and `1`–`7` leave Telemetry, which opens on the charts

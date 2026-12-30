@@ -217,8 +217,11 @@ on all of them):
   Performance Insights off), focus skips it both ways. The focused tab
   row's open tab is drawn bright, with a `›` at the start of the row; the
   other row's open tab is grey, and the table's `›` dims. In a full-size
-  widget `↑↓` scroll its series, as now; focus can't leave it until `esc`
-  closes it. While a tab row has focus:
+  widget `↑↓` choose its series (in blocks, scroll its bands); *(amended
+  2026-12-30, after trying it)* `↑` from its first series, or with none
+  chosen (in blocks, with its bands at the top), moves focus to the
+  sub-tab row, as from the grid's top row, the widget staying open until
+  a tab is opened or `esc` closes it. While a tab row has focus:
   - `←→`/`h l` open the row's previous or next tab, stopping at its
     ends, even while the chart's cursor shows: focus decides what they
     move.

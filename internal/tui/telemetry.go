@@ -267,7 +267,8 @@ func (m *Model) rowMove(by int) int {
 // fullKey handles a key while a widget is open full size (T6): esc
 // leaves a shown cursor to the view's keys, which hide it, then clears
 // a chosen series, then goes back to the grid (T1). In Braille ↑↓ choose a series to draw over the rest, ↓
-// from none the first and ↑ the last, stopping at the ends, and once one
+// from none the first, stopping at the last (↑ from the first, or with
+// none, climbs to the tab row first: focusKey, atFirst), and once one
 // is chosen ←→ step along the legend too, whose items sit side by side,
 // while the cursor is hidden: once shown, they move it; in blocks ↑↓ scroll its bands,
 // stopping with the last at the bottom. The rest
@@ -300,9 +301,6 @@ func (m *Model) fullKey(msg tea.KeyPressMsg) bool {
 		switch ws := m.widgets(); {
 		case m.chartMode() == modeBraille:
 			if n := m.fullPick(); n > 0 {
-				if v.fullSel < 0 && by < 0 {
-					v.fullSel = n
-				}
 				v.fullSel = max(0, min(v.fullSel+by, n-1))
 			}
 		case m.chartMode() == modeBlocks && v.widget < len(ws):

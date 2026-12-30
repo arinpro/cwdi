@@ -32,15 +32,18 @@ func (m *Model) hasSub() bool {
 
 // atFirst reports whether ↑ on the panel's rows would move nowhere: the
 // first row of the table, a widget in the grid's top row, the first
-// event, or none of them. A full-size widget's ↑ scrolls its series
-// instead, so it never is (T29).
+// event, or none of them; a full-size widget with its first series
+// chosen or none (in blocks, its bands scrolled to the top), as the
+// grid's top row climbs (T29).
 func (m *Model) atFirst() bool {
 	v := &m.view
 	switch {
 	case !v.telemetry:
 		return v.cursor == 0
+	case v.full && m.chartMode() == modeBlocks:
+		return v.fullTop == 0
 	case v.full:
-		return false
+		return v.fullSel <= 0
 	case v.onEvents:
 		return v.event == 0
 	}

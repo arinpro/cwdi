@@ -272,7 +272,10 @@ func TestFullLegendFitsAt80x24(t *testing.T) {
 	if thumb := screenThumbRows(v); len(thumb) != 0 {
 		t.Errorf("a thumb on rows %v: the legend doesn't scroll", thumb)
 	}
-	d.key("up") // the last series, hidden until chosen
+	d.key("down")
+	for range 6 {
+		d.key("down") // on to the last series, hidden until chosen
+	}
 	if got := legendText(d.view()); !strings.Contains(got, "os.cpuUtilization.nice") {
 		t.Errorf("80×24, the last series selected, legend %q, want it shown", got)
 	}
@@ -323,12 +326,46 @@ func TestFullArrowsSelectASeries(t *testing.T) {
 	}
 }
 
-func TestFullUpFromNoneSelectsTheLast(t *testing.T) {
+// As from the grid's top row, ↑ from a full-size widget's first series,
+// or with none chosen, moves focus to the tab row; ↓ comes back (T29).
+func TestFullUpFromTheFirstSeriesFocusesTheTabRow(t *testing.T) {
 	d, _ := openTelemetry(t)
-	d.key("enter")
+	d.key("enter") // CPU Utilization
 	d.key("up")
-	if got := d.m.view.fullSel; got != 6 {
-		t.Errorf("up with none selected, selection %d, want the last, 6", got)
+	if v := d.m.view; d.m.focus() != focusSub || !v.full || v.fullSel != -1 {
+		t.Fatalf("up with none chosen: focus %v, full %v, selection %d; want the tab row, the chart kept", d.m.focus(), v.full, v.fullSel)
+	}
+	d.key("down")
+	if d.m.focus() != focusRows || d.m.view.fullSel != -1 {
+		t.Fatalf("then down: focus %v, selection %d; want the chart's rows back, none chosen", d.m.focus(), d.m.view.fullSel)
+	}
+	d.key("down")
+	d.key("down")
+	d.key("up")
+	if got := d.m.view.fullSel; got != 0 || d.m.focus() != focusRows {
+		t.Fatalf("down twice, up: selection %d, focus %v; want the first series, focus kept", got, d.m.focus())
+	}
+	d.key("up")
+	if v := d.m.view; d.m.focus() != focusSub || v.fullSel != 0 || !v.full {
+		t.Errorf("up from the first series: focus %v, selection %d, full %v; want the tab row, the choice and chart kept", d.m.focus(), v.fullSel, v.full)
+	}
+	d.key("right") // Events, from the tab row
+	if v := d.m.view; v.full || !v.onEvents {
+		t.Errorf("right on the tab row: full %v, events %v; want Events, the chart closed", v.full, v.onEvents)
+	}
+}
+
+func TestBlocksFullUpFromTheTopFocusesTheTabRow(t *testing.T) {
+	d := blocksTelemetry(t, 120, 30)
+	d.key("enter")
+	d.key("down")
+	d.key("up")
+	if d.m.focus() != focusRows || d.m.view.fullTop != 0 {
+		t.Fatalf("blocks: down, up: focus %v, top %d; want the bands scrolled back, focus kept", d.m.focus(), d.m.view.fullTop)
+	}
+	d.key("up")
+	if d.m.focus() != focusSub || !d.m.view.full {
+		t.Errorf("blocks: up with the first band at the top: focus %v, full %v; want the tab row", d.m.focus(), d.m.view.full)
 	}
 }
 
@@ -509,5 +546,18 @@ func TestFullSideArrowsMoveAShownCursorFirst(t *testing.T) {
 	d.key("right")
 	if v := d.m.view; v.fullSel != 1 {
 		t.Errorf("right once the cursor is hidden: selection %d, want the choice stepped to 1", v.fullSel)
+	}
+}
+
+// The wheel never climbs to the tab rows (T30): up from the first series
+// leaves the choice and focus where they are.
+func TestWheelUpStopsAtTheFirstSeries(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("enter")
+	d.key("down") // the first series
+	d.send(wheel(tea.MouseWheelUp))
+	d.settleAll()
+	if v := d.m.view; v.fullSel != 0 || d.m.focus() != focusRows || !v.full {
+		t.Errorf("wheel up from the first series: selection %d, focus %v, full %v; want nothing changed", v.fullSel, d.m.focus(), v.full)
 	}
 }
