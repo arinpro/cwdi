@@ -136,7 +136,7 @@ func (m *Model) click(y int) tea.Cmd {
 		!strings.HasPrefix(strings.TrimLeft(lines[y], " │›◆"), labels[row]) { // ◆: the scoped row
 		return nil
 	}
-	fromTab := m.screen == screenInstance && m.focus() != focusRows
+	fromTab := m.focus() != focusRows
 	if m.screen == screenInstance {
 		m.setFocus(focusRows) // a click on a row (T30)
 	}

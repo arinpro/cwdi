@@ -88,12 +88,12 @@ the selected row acts on it as `Enter` does: opens it on Top SQL, and
 scopes the chart to it, or clears the scope, on the other tabs. A
 click on a tab in either tab row opens
 it and puts focus on that row, the tab highlighted, with no row shown
-chosen; `↓`, a click on a row or the wheel enters the rows. From a tab
-row a click only selects, even the row that was selected before, so
-nothing opens until you see it chosen. In
+chosen; `↓`, a click on a row or the wheel enters the rows. In
 Telemetry, a click selects a chart or an event, and a click on the
 selected one opens the chart full size or moves the cursor to the
-event, as `Enter` does; on a chart full size, a click on a series' name
+event, as `Enter` does. From a tab row a click on a row, chart or event
+only selects it, even the one selected before, so nothing opens until
+you see it chosen. On a chart full size, a click on a series' name
 in the legend highlights its line. A box with more rows than it shows, such as a
 long top SQL, list, statement or Telemetry's charts, has a scrollbar in
 its right border. To select text on screen while cwdi

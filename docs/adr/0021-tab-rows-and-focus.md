@@ -86,8 +86,8 @@ Option A.
   rows, they cycle the sub-tabs, as before.
 - The focused row's open tab is drawn bright, with a `›` before it. The other row's open tab is grey~~, and the table's `›` dims~~. *(Amended 2026-12-31, by the owner after trying it:)* while a tab row has focus, the table and the event list draw no selection at all; `↓` shows it again on the same row.
 - While a tab row has focus, `↓` moves focus down one level and `esc`
-  returns it to the rows. Keys that act on rows (scope, expand, filter,
-  sort, copy, first and last row, `enter` to open) first return focus to
+  returns it to the rows. Keys that act on rows (~~scope, expand,~~ filter,
+  sort, copy, first and last row~~, `enter` to open~~) first return focus to
   the rows, then act, so a shipped key pressed after an overshooting `↑`
   still does what it did; only `esc` takes one press more. *(Amended
   2026-12-31, by the owner, once the selection was no longer drawn
