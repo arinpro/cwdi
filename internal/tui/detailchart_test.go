@@ -625,7 +625,9 @@ func TestDetailChartKeepsTheInstancesNameForItsDigest(t *testing.T) {
 
 // A digest the instance's chart doesn't draw (past its ten series)
 // has no name there to keep: its own chart names it afresh, but never
-// with a name a digest on the instance's chart has, nor its colour.
+// with a name a digest on the instance's chart has. With fewer than ten
+// labels on screen its colour is its own too; past ten the palette
+// repeats, as the rows' bars do.
 func TestDetailChartNamesADigestOffTheInstancesChartApart(t *testing.T) {
 	d, f := openDigests(t)
 	a := aws.Series{Key: "s1", Name: "SELECT * FROM orders WHERE id = ?", Points: pts(2, 2)}

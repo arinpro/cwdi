@@ -63,9 +63,10 @@ type chartState struct {
 	legendAt []legendSpan
 	// prior are labels already on screen, the instance's for a digest's
 	// chart: a series takes its label there by key, "(2)" and all, and
-	// a new one is numbered on from them, so a digest never takes
-	// another's name or colour (D9, amended). The instance's chart has
-	// none.
+	// with it its colour, and a new one is numbered on from them, so a
+	// digest never takes another's name (D9, amended). A new label's
+	// colour is the next in the palette, which repeats after its ten as
+	// the rows' bars do. The instance's chart has none.
 	prior *labelSet
 }
 
