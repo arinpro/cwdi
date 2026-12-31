@@ -560,3 +560,34 @@ func TestDetailBarKeepsCopyWithTheCursorAt80(t *testing.T) {
 		}
 	}
 }
+
+// When the instance's refusal of a probed slice lands while the digest's
+// chart is still asked by that slice, that call is cancelled, not left
+// in flight beside the one by waits, and esc then leaves none.
+func TestARefusedProbeCancelsTheDetailChartsCall(t *testing.T) {
+	d, f := openDigests(t)
+	f.LoadErrs = map[aws.Group]error{aws.GroupSQL: rejected}
+	f.Block = make(chan struct{})
+	f.BlockOnly = map[string]bool{"Load": true}
+	d.send(press("b")) // by SQL, probing
+	waitFor(t, func() bool { return d.m.view.sliceProbe })
+	d.send(press("enter"))
+	waitFor(t, func() bool { return d.m.detail.chart != nil && d.m.detail.chart.load.id != noFetch })
+	c := d.m.detail.chart
+	old := c.load.id
+	c.cursorOn, c.only = true, "report_ro" // as if it had drawn by the slice
+	// The instance's answer first, both real calls still blocked.
+	d.send(fetchDoneMsg{id: d.m.view.load.id, result: loadResult{err: rejected}})
+	if _, ok := d.m.fetches[old]; ok {
+		t.Errorf("the digest's chart's call by the refused slice is still in flight")
+	}
+	if c.cursorOn || c.only != "" {
+		t.Errorf("cursor %v, alone %q kept from the refused slice; want them cleared", c.cursorOn, c.only)
+	}
+	close(f.Block)
+	d.settleAll()
+	d.key("esc")
+	if n := len(d.m.fetches); n != 0 {
+		t.Errorf("%d calls in flight after esc, want none", n)
+	}
+}

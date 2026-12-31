@@ -232,10 +232,11 @@ func (m *Model) rejectSlice() tea.Cmd {
 	refused := v.slice
 	cmd := m.switchSlice(aws.GroupWaits)
 	// A digest's chart opened while the slice was probed was asked by it
-	// too: it follows the instance back to waits (D17). Its refusal, if
-	// still in flight, lands on an old id and is dropped.
+	// too: it follows the instance back to waits (D17), its call by the
+	// refused slice cancelled and what it showed by it cleared.
 	if c := m.detail.chart; c != nil && c.slice == refused {
-		c.slice = aws.GroupWaits // w/W is off until it draws: no wait alone to clear
+		m.finish(c.load.id)
+		c.slice, c.cursorOn, c.only = aws.GroupWaits, false, ""
 		cmd = tea.Batch(cmd, m.fetchDetailChart())
 	}
 	return cmd
