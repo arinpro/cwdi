@@ -622,3 +622,28 @@ func TestDetailChartKeepsTheInstancesNameForItsDigest(t *testing.T) {
 		t.Errorf("the digest drawn in %q on its chart, want the instance's %q", got, d.m.st.styleFor(inst, want).Render("x"))
 	}
 }
+
+// A digest the instance's chart doesn't draw (past its ten series)
+// has no name there to keep: its own chart names it afresh, but never
+// with a name a digest on the instance's chart has, nor its colour.
+func TestDetailChartNamesADigestOffTheInstancesChartApart(t *testing.T) {
+	d, f := openDigests(t)
+	a := aws.Series{Key: "s1", Name: "SELECT * FROM orders WHERE id = ?", Points: pts(2, 2)}
+	f.LoadBySlice[aws.GroupSQL] = aws.Load{Total: pts(2, 2), BySlice: []aws.Series{a}}
+	d.key("b") // by SQL
+	d.settleAll()
+	taken := labelsOf(&d.m.view).series[0]
+	f.LoadBySlice[aws.GroupSQL] = aws.Load{Total: pts(1, 1), BySlice: []aws.Series{
+		{Key: "s2", Name: "SELECT * FROM orders WHERE customer = ?", Points: pts(1, 1)}}}
+	d.key("down")
+	d.key("enter")
+	d.settleAll()
+	_, got := seriesOf(d.m.detail.chart)
+	if len(got) == 0 || got[0] == taken {
+		t.Fatalf("the digest's chart names its series %q, the name of the instance's %q", got, taken)
+	}
+	cs := d.m.detailColours()
+	if d.m.st.styleFor(cs, got[0]).Render("x") == d.m.st.styleFor(cs, taken).Render("x") {
+		t.Errorf("%q drawn in %q's colour", got[0], taken)
+	}
+}

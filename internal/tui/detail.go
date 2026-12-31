@@ -114,7 +114,8 @@ func (m *Model) openDetail(row aws.Row) tea.Cmd {
 	if row.ID == "" {
 		return cmd // AWS refuses an empty filter (aws.ErrInvalidScope)
 	}
-	m.detail.chart = &chartState{load: panel[aws.Load]{id: noFetch}, slice: m.view.slice, names: labelsOf(&m.view).byKey}
+	prior := labelsOf(&m.view)
+	m.detail.chart = &chartState{load: panel[aws.Load]{id: noFetch}, slice: m.view.slice, prior: &prior}
 	return tea.Batch(cmd, m.fetchDetailChart())
 }
 

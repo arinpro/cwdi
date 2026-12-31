@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -26,8 +27,10 @@ type labelSet struct {
 	stmts []string
 	// order is every label once, the chart's first: the colours' order.
 	order []string
-	// byKey is each series' or partition's label by its key.
+	// byKey is each series' or partition's label by its key, and taken
+	// how many labels each name has taken, for "(2)", "(3)", ….
 	byKey map[string]string
+	taken map[string]int
 }
 
 // labelsOf labels v's series and partitions. Keys tell apart series whose
@@ -43,6 +46,9 @@ func labelsFor(c *chartState, top aws.Top, open *expansion) labelSet {
 	sql := c.slice == aws.GroupSQL
 	byKey := map[string]string{}
 	taken := map[string]int{"other": 1}
+	if c.prior != nil {
+		taken = maps.Clone(c.prior.taken)
+	}
 	var set labelSet
 	label := func(key, name string) string {
 		key = cmp.Or(key, name)
@@ -53,10 +59,13 @@ func labelsFor(c *chartState, top aws.Top, open *expansion) labelSet {
 		if sql {
 			l = firstWords(l, sqlLabelWidth)
 		}
-		if given, ok := c.names[key]; ok {
-			l = given // the instance's own, (2) and all
+		var given string
+		if c.prior != nil {
+			given = c.prior.byKey[key]
 		}
-		if n := taken[l]; n > 0 {
+		if given != "" {
+			l = given // the instance's own, (2) and all
+		} else if n := taken[l]; n > 0 {
 			taken[l] = n + 1
 			l = fmt.Sprintf("%s (%d)", l, n+1)
 		} else {
@@ -89,7 +98,7 @@ func labelsFor(c *chartState, top aws.Top, open *expansion) labelSet {
 			set.stmts = append(set.stmts, label(key, name))
 		}
 	}
-	set.byKey = byKey
+	set.byKey, set.taken = byKey, taken
 	return set
 }
 
