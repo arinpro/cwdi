@@ -369,6 +369,12 @@ func TestDetailChartGivesADigestsOwnWaitAColour(t *testing.T) {
 // most the detail lists, and a seven-line statement.
 func fourWaits(t *testing.T, w, h int) *driver {
 	t.Helper()
+	return fourWaitsWith(t, w, h, func(*awstest.Fake) {})
+}
+
+// fourWaitsWith is fourWaits, with change made to its fake first.
+func fourWaitsWith(t *testing.T, w, h int, change func(*awstest.Fake)) *driver {
+	t.Helper()
 	waits := []string{"CPU", "IO:DataFileRead", "LWLock:BufferMapping", "Lock:tuple"}
 	f := fakeWith(viewInst())
 	f.LoadResult = aws.Load{
@@ -383,6 +389,7 @@ func fourWaits(t *testing.T, w, h int) *driver {
 	f.TopResult.Start, f.TopResult.End = sqlStart, sqlEnd
 	f.Examples = map[string]string{"s1": "q1"}
 	f.SQLTexts = map[string]aws.SQLText{"q1": {Status: "AVAILABLE", Text: "SELECT o.id\nFROM orders o\nJOIN customers c ON c.id = o.customer_id\nWHERE o.status = 'open'\nORDER BY o.id\nLIMIT 50\n-- end"}}
+	change(f)
 	d := open(t, f)
 	d.resize(w, h)
 	d.settleAll()
@@ -394,19 +401,69 @@ func fourWaits(t *testing.T, w, h int) *driver {
 	return d
 }
 
-// At 80×24 the chart shrinks so three lines of the statement show, its
-// plot down to two rows (your choice A, 2026-12-31).
+// statementLines are the lines inside the detail's box under its
+// "statement with values" divider: the statement shown, then its notes.
+func statementLines(v string) []string {
+	var out []string
+	in := false
+	for _, l := range strings.Split(plain(v), "\n") {
+		switch {
+		case strings.Contains(l, "statement with values"):
+			in = true
+		case in && strings.HasPrefix(l, "╰"):
+			return out
+		case in:
+			out = append(out, strings.TrimSpace(strings.Trim(l, "│┃")))
+		}
+	}
+	return out
+}
+
+// chartHeight is the height of the digest's chart's box in v.
+func chartHeight(v string) int {
+	box := strings.Split(chartBox(plain(v)), "\n")
+	top := slices.IndexFunc(box, func(l string) bool { return strings.Contains(l, "Database load") })
+	return len(box) - 1 - top
+}
+
+// At 80×24, cwdi's smallest, the chart shrinks to 7 lines, its plot
+// two rows, so three lines of the statement show under the detail's
+// head of four waits (D9, amended).
 func TestDetailChartAt80x24ShowsThreeLinesOfText(t *testing.T) {
 	d := fourWaits(t, 80, 24)
-	v := plain(d.view())
-	lines := strings.Split(v, "\n")
-	if len(lines) != 24 {
-		t.Errorf("%d lines, want 24", len(lines))
+	v := d.view()
+	if n := len(strings.Split(v, "\n")); n != 24 {
+		t.Errorf("%d lines, want 24", n)
 	}
-	for _, want := range []string{"Database load", "SELECT o.id", "FROM orders o", "JOIN customers c"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("80×24 lacks %q:\n%s", want, v)
-		}
+	if n := chartHeight(v); n != 7 {
+		t.Errorf("the chart takes %d lines at 80×24, want 7", n)
+	}
+	want := []string{"SELECT o.id", "FROM orders o", "JOIN customers c ON c.id = o.customer_id"}
+	if got := statementLines(v); !slices.Equal(got, want) {
+		t.Errorf("statement shows %q, want %q", got, want)
+	}
+}
+
+// Where the statement has notes under it, such as AWS shortening it,
+// they share its three lines: the chart keeps its size, and the rest of
+// the statement scrolls (D9, amended 2026-12-31).
+func TestDetailChartAt80x24SharesTheTextsLinesWithItsNotes(t *testing.T) {
+	d := fourWaitsWith(t, 80, 24, func(f *awstest.Fake) {
+		tx := f.SQLTexts["q1"]
+		tx.Truncated = true
+		f.SQLTexts["q1"] = tx
+	})
+	v := d.view()
+	got := statementLines(v)
+	if chartHeight(v) != 7 || len(got) != 3 || got[0] != "SELECT o.id" || !strings.Contains(got[2], "truncated") {
+		t.Errorf("chart %d lines, statement and notes %q; want 7, then 2 lines and the note", chartHeight(v), got)
+	}
+	if bar := plain(lastLine(v)); !strings.Contains(bar, "↑↓ scroll") {
+		t.Errorf("bar %q, want ↑↓ scroll offered", bar)
+	}
+	d.key("G")
+	if got := statementLines(d.view()); len(got) != 3 || got[1] != "-- end" {
+		t.Errorf("after G the statement shows %q, want its last line over the note", got)
 	}
 }
 

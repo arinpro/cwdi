@@ -178,8 +178,10 @@ Against the same instance with the AWS CLI:
   *(Amended 2026-12-31:)* A digest's detail draws its own load chart
   above it: one call scoped to the digest, by the instance's slice and
   over the instance chart's range, with `c`, `←→`, `w`/`W` and clicks
-  acting on it alone. It takes 40% of the screen, and shrinks to a
-  two-row plot so three lines of the statement always show; `esc`
+  acting on it alone. It takes 40% of the space under the header, and
+  shrinks to a two-row plot so three lines always show for the
+  statement and any notes under it (AWS shortened it, a copy failed),
+  the rest of the statement scrolling; `esc`
   hides its cursor first, then goes back to the instance as it was
   left, with no call. A statement under an expanded digest, or a
   digest with no ID, has no chart.

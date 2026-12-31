@@ -168,22 +168,19 @@ func (m *Model) detailColours() map[string]lipgloss.Style {
 	return m.st.coloursFor(order)
 }
 
-// minDetailChart is the least a digest's chart takes: its borders, a
-// plot of two rows, the tick line, the times and the legend.
-const minDetailChart = 2 + 2 + 3
-
 // detailChartShare is the percentage of the body a digest's chart takes
 // when the detail has room.
 const detailChartShare = 40
 
 // detailChartLines is how many of the body's lines the digest's chart
-// takes: its share, never under its least, and never more than leaves
-// the detail its borders, its head and three lines of the statement
-// (your choice A, 2026-12-31). Both fit at 80×24, cwdi's smallest: the
-// head is at most 9 lines (maxDetailWaits), which leaves the chart 7.
+// takes: its share, but never more than leaves the detail its borders,
+// its head and three lines for the statement and any notes under it
+// (D9, amended). At 80×24, cwdi's smallest, the head is at most 8 lines
+// (four waits, folded at maxDetailWaits), which leaves the chart 7: its
+// borders, a plot of two rows, the tick line, the times and the legend.
 func (m *Model) detailChartLines(body int) int {
 	need := 2 + len(m.detailHead(m.inner())) + 1 + 3 // borders, head, divider, text
-	return min(max(minDetailChart, body*detailChartShare/100), body-need)
+	return min(body*detailChartShare/100, body-need)
 }
 
 // newDetail sets the detail up for row, a digest, starting no call.
