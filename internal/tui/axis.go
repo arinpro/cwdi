@@ -107,8 +107,8 @@ func placedAxis(start, end time.Time, width int, loc *time.Location, layout stri
 // the cursor's readout gives a bar's own time. One bar is labelled with
 // its time alone. With no points, there are no bars, so it spans the
 // range.
-func (m *Model) xAxis(g chartGeom) (ticks, labels string) {
-	b := m.view.loadBounds
+func (m *Model) xAxis(c *chartState, g chartGeom) (ticks, labels string) {
+	b := c.loadBounds
 	width := g.spec.Width
 	layout := timeLayout(b.Start, b.End, m.location())
 	last := g.layout.Count() - 1

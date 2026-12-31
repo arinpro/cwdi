@@ -50,6 +50,11 @@ type detailState struct {
 	// later doesn't move them.
 	waits   []string
 	palette []string
+	// chart is the digest's own load chart, over the instance chart's
+	// range and by its slice, or nil for a statement's detail, which
+	// has none (D9, amended). It's the detail's alone: the instance's
+	// chart is never touched, so esc has nothing to put back.
+	chart *chartState
 	// slice is what waits are: only a wait's name shortens to its event.
 	slice aws.Group
 	k, n  int
@@ -101,10 +106,82 @@ type (
 
 // openDetail shows row's statement: from memory when this session has it,
 // otherwise with at most an ExampleSQL and a SQLText call (AC9, AC12).
+// A digest with an ID gets its own load chart too (D9, amended).
 func (m *Model) openDetail(row aws.Row) tea.Cmd {
 	m.newDetail(row)
 	m.setScreen(screenSQL)
-	return m.loadDetail()
+	cmd := m.loadDetail()
+	if row.ID == "" {
+		return cmd // AWS refuses an empty filter (aws.ErrInvalidScope)
+	}
+	prior := labelsOf(&m.view)
+	m.detail.chart = &chartState{load: panel[aws.Load]{id: noFetch}, slice: m.view.slice, prior: &prior}
+	return tea.Batch(cmd, m.fetchDetailChart())
+}
+
+// detailChartResult is the digest's chart's answer, over bounds.
+type detailChartResult struct {
+	load   aws.Load
+	bounds timerange.Bounds
+	err    error
+}
+
+// fetchDetailChart asks for the digest's load, split by the instance's
+// slice over the range its chart last answered for (the range asked,
+// before a first answer), so the two charts line up. The vCPU line is
+// the instance's: no question of its own (D4).
+func (m *Model) fetchDetailChart() tea.Cmd {
+	defer m.syncKeys()
+	v, c := &m.view, m.detail.chart
+	b := v.loadBounds
+	if b.Start.IsZero() {
+		b = v.asked
+	}
+	scope := &scoped{tab: aws.GroupSQL, row: m.detail.row}
+	q := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, Slice: wire(c.slice), Scope: scope.query(),
+		RetainedFrom: m.cfg.Now().Add(-m.retention())}
+	insights := m.cfg.Insights
+	var cmd tea.Cmd
+	c.load.id, cmd = m.fetch(func(ctx context.Context) tea.Msg {
+		l, err := insights.Load(ctx, q)
+		return detailChartResult{load: l, bounds: b, err: err}
+	})
+	return cmd
+}
+
+// detailChartFailed says the digest's chart failed and isn't asked
+// again yet: r asks.
+func (m *Model) detailChartFailed() bool {
+	c := m.detail.chart
+	return c != nil && c.load.err != nil && c.load.id == noFetch
+}
+
+// detailColours are the digest's chart's colours: the detail's LOAD
+// bar's order, so a wait has one colour on screen, then any wait the
+// instance's rows didn't name.
+func (m *Model) detailColours() map[string]lipgloss.Style {
+	order := slices.Clone(m.detail.palette)
+	for _, l := range labelsFor(m.detail.chart, aws.Top{}, nil).order {
+		if !slices.Contains(order, l) {
+			order = append(order, l)
+		}
+	}
+	return m.st.coloursFor(order)
+}
+
+// detailChartShare is the percentage of the body a digest's chart takes
+// when the detail has room.
+const detailChartShare = 40
+
+// detailChartLines is how many of the body's lines the digest's chart
+// takes: its share, but never more than leaves the detail its borders,
+// its head and three lines for the statement and any notes under it
+// (D9, amended). At 80×24, cwdi's smallest, the head is at most 8 lines
+// (four waits, folded at maxDetailWaits), which leaves the chart 7: its
+// borders, a plot of two rows, the tick line, the times and the legend.
+func (m *Model) detailChartLines(body int) int {
+	need := 2 + len(m.detailHead(m.inner())) + 1 + 3 // borders, head, divider, text
+	return min(body*detailChartShare/100, body-need)
 }
 
 // newDetail sets the detail up for row, a digest, starting no call.
@@ -241,6 +318,14 @@ func (m *Model) detailResult(id int, result tea.Msg) tea.Cmd {
 			d.show(r.text, m.inner())
 			m.syncKeys()
 		}
+	case detailChartResult:
+		c := d.chart
+		if c == nil || id != c.load.id {
+			return nil // left with esc, or another detail's
+		}
+		c.load.settle(r.load, r.err, m.cfg.Now())
+		c.loadBounds = r.bounds // a failed chart draws no axis
+		m.syncKeys()
 	case copyResult:
 		if id != d.copyID {
 			return nil // left with Esc: the copy is abandoned
@@ -353,15 +438,44 @@ func (m *Model) detailKey(msg tea.KeyPressMsg) tea.Cmd {
 	d := &m.detail
 	page := max(1, d.room)
 	switch {
+	case key.Matches(msg, m.keys.Return) && d.chart != nil && d.chart.cursorOn:
+		// The chart's cursor goes first, as everywhere (B18).
+		d.chart.cursorOn = false
+		m.syncKeys()
 	case key.Matches(msg, m.keys.Return):
-		// Back to the view, cancelling the detail's call and any copy
-		// (AC17); the view kept its data and cursor.
+		// Back to the view, cancelling the detail's calls and any copy
+		// (AC17); the view, never touched here, is as it was left.
 		m.finish(d.id)
 		m.finish(d.copyID)
 		d.id, d.copyID = noFetch, noFetch
+		if d.chart != nil {
+			m.finish(d.chart.load.id)
+			d.chart = nil
+		}
 		m.setScreen(screenInstance)
 	case key.Matches(msg, m.keys.Refresh):
-		return m.loadDetail()
+		// What's missing: the text, and the chart after a failure.
+		cmd := m.loadDetail()
+		if m.detailChartFailed() {
+			cmd = tea.Batch(cmd, m.fetchDetailChart())
+		}
+		return cmd
+	case key.Matches(msg, m.keys.Cursor):
+		// Offered over a drawn chart alone, as the keys below.
+		if d.chart.cursorOn {
+			d.chart.cursorOn = false
+			m.syncKeys()
+			break
+		}
+		m.moveCursor(d.chart, 0)
+	case key.Matches(msg, m.keys.Left):
+		m.moveCursor(d.chart, -1)
+	case key.Matches(msg, m.keys.Right):
+		m.moveCursor(d.chart, 1)
+	case key.Matches(msg, m.keys.Wait):
+		m.stepWait(d.chart, 1)
+	case key.Matches(msg, m.keys.WaitBack):
+		m.stepWait(d.chart, -1)
 	case key.Matches(msg, m.keys.Up):
 		d.scrollBy(-1)
 	case key.Matches(msg, m.keys.Down):

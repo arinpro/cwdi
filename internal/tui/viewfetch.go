@@ -36,26 +36,68 @@ func (p *panel[T]) settle(data T, err error, now time.Time) {
 	p.data, p.have, p.fetched, p.err = data, true, now, nil
 }
 
-// viewState is the instance view: its instance, its two panels and the
-// vCPU count for the chart's line.
+// chartState is a load chart's own state: its data and the range they
+// cover, its split, its cursor and the wait it shows alone. The
+// instance's chart is the view's; a digest's detail draws its own (D9,
+// amended), so neither touches the other.
+type chartState struct {
+	load panel[aws.Load]
+	// loadBounds are the instants and period of load's data, which the
+	// x-axis labels: not those of a refresh still in flight (B8).
+	loadBounds timerange.Bounds
+	// slice is what the chart, and the instance's rows, are split by:
+	// zero is Waits, as LoadQuery's is (spec D1).
+	slice aws.Group
+	// cursorOn says the chart's cursor is shown, at cursorAt: a time, not
+	// a column, so a refresh or a resize keeps it on the same moment
+	// (B18).
+	cursorOn bool
+	cursorAt time.Time
+	// only is the wait the chart shows alone, by its label, or "" for
+	// all of them (B19): a name, so a refresh keeps it.
+	only string
+	// legendAt is where the last frame drew each series' name in the
+	// chart's legend or readout, which a click reads (D3): drawing knows
+	// each name's columns, so a click needs no guess at cut, shortened
+	// or wide names.
+	legendAt []legendSpan
+	// prior are labels already on screen, the instance's for a digest's
+	// chart: a series takes its label there by key, "(2)" and all, and
+	// with it its colour, and a new one is numbered on from them, so a
+	// digest never takes another's name (D9, amended). A new label's
+	// colour is the next in the palette, which repeats after its ten as
+	// the rows' bars do. The instance's chart has none.
+	prior *labelSet
+}
+
+// toggleOnly shows label's series alone, or all again when it already
+// is (D3).
+func (c *chartState) toggleOnly(label string) {
+	if c.only == label {
+		c.only = ""
+		return
+	}
+	c.only = label
+}
+
+// drawn reports that the chart has points to draw, and so bars for the
+// cursor to stand on. Its data is empty until a first answer.
+func (c *chartState) drawn() bool { return anyPoint(c.load.data.Total) }
+
+// viewState is the instance view: its instance, its chart and rows, and
+// the vCPU count for the chart's line.
 type viewState struct {
 	inst aws.Instance
 	// describeID is the Describe call of a view opened by --instance,
 	// until it answers; the panels wait for it.
 	describeID int
-	load       panel[aws.Load]
-	// loadBounds are the instants and period of load's data, which the
-	// x-axis labels: not those of a refresh still in flight (B8).
-	loadBounds timerange.Bounds
+	chartState
 	// asked are the bounds the last refresh asked for, which a tab opened
 	// since fetches over: the chart's, once its call answers.
 	asked timerange.Bounds
 	// top is the open tab's rows, tab that tab (spec D5).
 	top panel[aws.Top]
 	tab aws.Group
-	// slice is what the chart and the rows are split by: zero is Waits,
-	// as LoadQuery's is (spec D1).
-	slice aws.Group
 	// scope is the row the chart is narrowed to, or nil (spec D9).
 	scope *scoped
 	// open is the SQL tab's expanded digest, or nil (spec D13).
@@ -99,19 +141,6 @@ type viewState struct {
 	// rangeErr is why the range can't be fetched (R1b B6): the view says
 	// so instead of making calls.
 	rangeErr error
-	// cursorOn says the chart's cursor is shown, at cursorAt: a time, not
-	// a column, so a refresh or a resize keeps it on the same moment
-	// (B18).
-	cursorOn bool
-	cursorAt time.Time
-	// only is the wait the chart shows alone, by its label, or "" for
-	// all of them (B19): a name, so a refresh keeps it.
-	only string
-	// legendAt is where the last frame drew each series' name in the load
-	// chart's legend or readout, which a click reads (D3): drawing knows
-	// each name's columns, so a click needs no guess at cut, shortened
-	// or wide names.
-	legendAt []legendSpan
 	// telemetry says Telemetry is the panel under the chart, not Load
 	// analysis (R3 spec T1).
 	telemetry bool
@@ -192,8 +221,8 @@ func (m *Model) openView(i aws.Instance) tea.Cmd {
 	if k := m.view.keep; k != nil {
 		tab, slice = k.tab, k.slice // the last view never got to choose
 	}
-	m.view = viewState{inst: i, describeID: noFetch, load: panel[aws.Load]{id: noFetch},
-		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1,
+	m.view = viewState{inst: i, describeID: noFetch, chartState: chartState{load: panel[aws.Load]{id: noFetch}, slice: aws.GroupWaits},
+		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, dimsID: noFetch, vcpuID: noFetch, gen: m.view.gen + 1,
 		cw: panel[aws.Metrics]{id: noFetch}, pi: panel[piResult]{id: noFetch}, ev: panel[aws.Events]{id: noFetch}}
 	m.view.focus = startFocus(i) // on Top SQL, as the console (T29)
 	m.notice = ""
@@ -253,8 +282,8 @@ func (m *Model) fetchTop(b timerange.Bounds) tea.Cmd {
 // openByID opens the view of the instance named by --instance: one
 // filtered Describe call, then the view's own calls (AC9).
 func (m *Model) openByID(id string) tea.Cmd {
-	m.view = viewState{inst: aws.Instance{ID: id}, load: panel[aws.Load]{id: noFetch},
-		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch,
+	m.view = viewState{inst: aws.Instance{ID: id}, chartState: chartState{load: panel[aws.Load]{id: noFetch}, slice: aws.GroupWaits},
+		top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, dimsID: noFetch, vcpuID: noFetch,
 		cw: panel[aws.Metrics]{id: noFetch}, pi: panel[piResult]{id: noFetch}, ev: panel[aws.Events]{id: noFetch}}
 	m.setScreen(screenInstance)
 	instances := m.cfg.Instances
@@ -396,7 +425,7 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 		if r.err == nil {
 			v.loadBounds = r.bounds
 		}
-		if _, labels := seriesOf(v); v.only != "" && !slices.Contains(labels, v.only) {
+		if _, labels := seriesOf(&v.chartState); v.only != "" && !slices.Contains(labels, v.only) {
 			// The refresh no longer names it: all again, the row cursor
 			// kept on its statement as w/W keep it.
 			id := m.cursorRow()
@@ -495,7 +524,7 @@ func (m *Model) viewResult(id int, result tea.Msg) tea.Cmd {
 			return nil // from a listing or open since replaced
 		}
 		m.roles = rolesState{id: noFetch, writer: r.writer, err: r.err}
-	case exampleResult, textResult, copyResult:
+	case exampleResult, textResult, copyResult, detailChartResult:
 		return m.detailResult(id, r)
 	}
 	return nil

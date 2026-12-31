@@ -53,6 +53,9 @@ type keyMap struct {
 	// scopes is set where enter scopes the chart, on the rows of a tab
 	// other than Top SQL's, rather than opening (D9, amended).
 	scopes bool
+	// detail is set on the SQL detail, whose own key, y, the bar keeps
+	// past its chart's w/W.
+	detail bool
 }
 
 func newKeyMap() keyMap {
@@ -126,6 +129,8 @@ func (k keyMap) narrowDrops(telemetry bool) []key.Binding {
 	switch {
 	case k.tabRow:
 		return []key.Binding{k.Cursor, k.Return, k.Up, k.Down, k.Left}
+	case k.detail:
+		return []key.Binding{k.Expand, k.Slice, k.Zone, k.Back, k.Refresh, k.Wait, k.Copy, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Open, k.Up}
 	case telemetry:
 		return []key.Binding{k.Expand, k.Open, k.Slice, k.Zone, k.Back, k.Refresh, k.Copy, k.Wait, k.Return, k.Sort, k.Cursor, k.Filter, k.Window, k.Left, k.Up}
 	}

@@ -150,12 +150,12 @@ func TestListAndDetailThumbsFollowTheirScroll(t *testing.T) {
 	f := fakeDetail()
 	f.SQLTexts["q1"] = aws.SQLText{Text: longText(200), Status: "AVAILABLE"}
 	d := openDetail(t, f, func(*Config) {})
-	start := listRow(t, d.view(), "line_1") // the statement's first line
+	start := boxRow(t, d.view(), "SQL detail", "line_1") // the statement's first line, under the chart
 	if r := thumbRows(t, d.view(), "SQL detail"); len(r) == 0 || r[0] != start {
 		t.Errorf("detail at the top: thumb on %v, want it from the statement's first line, %d", r, start)
 	}
 	d.send(press("G"))
-	end := listRow(t, d.view(), "line_200")
+	end := boxRow(t, d.view(), "SQL detail", "line_200")
 	if r := thumbRows(t, d.view(), "SQL detail"); len(r) == 0 || r[len(r)-1] != end {
 		t.Errorf("detail at the end: thumb on %v, want it ending on the last line, %d", r, end)
 	}
@@ -165,9 +165,15 @@ func TestListAndDetailThumbsFollowTheirScroll(t *testing.T) {
 // border, that ends with text s (inside the border).
 func listRow(t *testing.T, v, s string) int {
 	t.Helper()
+	return boxRow(t, v, "", s)
+}
+
+// boxRow is listRow in the first box whose top border holds title.
+func boxRow(t *testing.T, v, title, s string) int {
+	t.Helper()
 	top := -1
 	for i, l := range strings.Split(plain(v), "\n") {
-		if top < 0 && strings.HasPrefix(l, "╭") {
+		if top < 0 && strings.HasPrefix(l, "╭") && strings.Contains(l, title) {
 			top = i
 		}
 		if top < 0 {
