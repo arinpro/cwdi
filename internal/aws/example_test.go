@@ -58,9 +58,22 @@ func ExampleVCPUs() {
 		fmt.Println(err)
 		return
 	}
-	in := aws.Instance{Class: "db.r6g.large"}
+	in := aws.Instance{Class: "db.r6g.large", ResourceID: "db-ABC"}
+	// ADR 0019's order: ProcessorFeatures, then the load call's counter,
+	// then EC2.
 	n, askLoad := in.KnownVCPUs()
-	if n == 0 && !askLoad && !in.Serverless() {
+	if n == 0 && askLoad {
+		end := time.Now()
+		l, err := s.Insights().Load(context.Background(), aws.LoadQuery{
+			ResourceID: in.ResourceID, Start: end.Add(-time.Hour), End: end, Period: time.Minute, WithVCPUs: true,
+		})
+		for _, p := range l.VCPUs {
+			if err == nil && !p.Missing && p.Value > 0 {
+				n = int(p.Value) // the latest point with a value
+			}
+		}
+	}
+	if n == 0 && !in.Serverless() {
 		// One EC2 call for the class at most; a later lookup is cached.
 		n, err = s.VCPUs().ForClass(context.Background(), in.Class)
 	}
@@ -181,4 +194,39 @@ func ExampleEventsReader() {
 			fmt.Println(e.Time.Format(time.RFC3339), e.Categories, e.FromCluster)
 		}
 	}
+}
+
+func ExampleWidgetsFor() {
+	ws := aws.WidgetsFor("oracle-ee") // an Oracle edition: Oracle's widgets
+	fmt.Println(len(ws), ws[0].Title, ws[0].Unit)
+	for _, s := range ws[3].Series {
+		fmt.Println(ws[3].Title+":", s.Name, s.Stat)
+	}
+	fmt.Println(aws.WidgetsFor("db2-se") == nil)
+	// Output:
+	// 14 CPU Utilization Percent
+	// EBS I/O operations: os.diskIO.readIOsPS avg
+	// EBS I/O operations: os.diskIO.writeIOsPS avg
+	// true
+}
+
+func ExampleExpand() {
+	ws := aws.WidgetsFor("postgres")[4:6] // the two per-volume widgets
+	list := aws.CounterList{Names: map[string]bool{
+		"os.diskIO.nvme1n1.readIOsPS": true, "os.diskIO.nvme2n1.readIOsPS": true,
+		"os.diskIO.rdsdev.readIOsPS":   true, // an aggregate, not a device: left out
+		"os.diskIO.nvme1n1.writeIOsPS": true,
+	}}
+	for _, w := range aws.Expand(ws, list) {
+		for _, s := range w.Series {
+			fmt.Println(w.Title+":", s.Volume)
+		}
+	}
+	denied := aws.Expand(ws, aws.CounterList{ByTable: true, Denied: true})
+	fmt.Println(len(denied), len(denied[0].Series))
+	// Output:
+	// EBS IO read operations by volume: nvme1n1
+	// EBS IO read operations by volume: nvme2n1
+	// EBS IO write operations by volume: nvme1n1
+	// 2 0
 }

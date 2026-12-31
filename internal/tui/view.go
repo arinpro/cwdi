@@ -42,22 +42,40 @@ const (
 
 // viewKey handles a key on the instance screen.
 func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
+	if cmd, ok := m.focusKey(msg); ok {
+		return cmd
+	}
+	if m.view.telemetry {
+		if cmd, ok := m.telemetryKey(msg); ok {
+			return cmd
+		}
+	}
 	switch {
+	case key.Matches(msg, m.keys.PanelTab):
+		return m.openTelemetryTab(msg.Code == '9') // 8 Metrics, 9 Events
 	case key.Matches(msg, m.keys.Return) && m.view.cursorOn:
 		// The chart's cursor goes first, then a kept filter (B18).
 		m.view.cursorOn = false
 		m.syncKeys()
-	case key.Matches(msg, m.keys.Left):
-		m.moveCursor(-1)
+	case key.Matches(msg, m.keys.Cursor):
+		// c: the cursor on its newest bar, or hidden, as esc hides it.
+		if m.view.cursorOn {
+			m.view.cursorOn = false
+			m.syncKeys()
+			break
+		}
+		m.moveCursor(&m.view.chartState, 0)
+	case key.Matches(msg, m.keys.Left): // offered only while c shows the cursor
+		m.moveCursor(&m.view.chartState, -1)
 	case key.Matches(msg, m.keys.Right):
-		m.moveCursor(1)
+		m.moveCursor(&m.view.chartState, 1)
 	case key.Matches(msg, m.keys.Wait), key.Matches(msg, m.keys.WaitBack):
 		// The rows change: the cursor stays on its statement if listed.
 		id, by := m.cursorRow(), 1
 		if key.Matches(msg, m.keys.WaitBack) {
 			by = -1
 		}
-		m.stepWait(by)
+		m.stepWait(&m.view.chartState, by)
 		m.keepCursorOn(id)
 	case key.Matches(msg, m.keys.Return) && m.view.filter != "":
 		// A kept filter goes first; the next Esc leaves.
@@ -98,14 +116,6 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 			s.by, s.up = sortLoad, false
 		}
 		m.view.cursor = 0
-	case key.Matches(msg, m.keys.Tab), key.Matches(msg, m.keys.TabBack):
-		by := 1
-		if key.Matches(msg, m.keys.TabBack) {
-			by = -1
-		}
-		return m.switchTab(m.nextTab(by))
-	case key.Matches(msg, m.keys.Scope):
-		return m.toggleScope()
 	case key.Matches(msg, m.keys.Expand):
 		if msg.String() == "-" {
 			if l, ok := m.lineAt(); ok && collapsible(&m.view, l) {
@@ -134,9 +144,11 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.view.cursor = 0
 	case key.Matches(msg, m.keys.Bottom):
 		m.view.cursor = max(0, len(m.lines())-1)
+	case key.Matches(msg, m.keys.Open) && m.view.tab != aws.GroupSQL:
+		return m.toggleScope() // D9, amended: enter scopes
 	case key.Matches(msg, m.keys.Open):
 		l, ok := m.lineAt()
-		if m.view.tab != aws.GroupSQL || !m.view.top.have || !ok || l.note != "" {
+		if !m.view.top.have || !ok || l.note != "" {
 			return nil
 		}
 		if l.child {
@@ -276,7 +288,7 @@ func (m *Model) following(rows []aws.Row, waits []string) []aws.Row {
 		if v.only != "other" {
 			return at(slices.Index(waits, v.only))
 		}
-		_, named := seriesOf(v)
+		_, named := seriesOf(&v.chartState)
 		rest := r.Total
 		for k, w := range waits {
 			if w != "other" && slices.Contains(named, w) {
@@ -328,7 +340,7 @@ func (m *Model) unsplitIn(waits []string) string {
 		}
 		return ""
 	}
-	_, labels := seriesOf(v)
+	_, labels := seriesOf(&v.chartState)
 	for _, l := range labels {
 		if l != "other" && !slices.Contains(waits, l) {
 			return l
@@ -440,6 +452,23 @@ func (m *Model) renderInstance(lines int) string {
 	case !i.PIEnabled:
 		// It explains, and offers no fix: cwdi changes nothing (AC21).
 		out = append(out, piOffText)
+		// Telemetry's CloudWatch series still draw (R3 spec T17), under
+		// the top row that switches to them (T29).
+		switch avail := lines - len(out); {
+		case v.telemetry && v.picker != nil:
+			out = append(out, m.renderPicker(avail)...)
+		case v.telemetry && v.rangeErr != nil:
+			out = append(out, m.st.err.Render(truncate(v.rangeErr.Error(), m.width)))
+		case v.telemetry:
+			row, _ := m.topRow()
+			out = append(out, row)
+			out = append(out, m.telemetryPanel(avail-1)...)
+		case m.tabRowsLive():
+			// Only while it takes keys: with the range refused it can't
+			// (B6), as the PI-on view's panel isn't drawn then.
+			row, _ := m.topRow()
+			out = append(out, row)
+		}
 	case v.rangeErr != nil:
 		out = append(out, m.st.err.Render(truncate(v.rangeErr.Error(), m.width)))
 		if v.picker != nil { // the way out of a refused range (B4)
@@ -451,15 +480,28 @@ func (m *Model) renderInstance(lines int) string {
 		if v.picker != nil {
 			// The chart takes what the picker doesn't need.
 			below := m.renderPicker(avail - minChartLines)
-			out = append(out, m.loadPanel(max(minChartLines, avail-len(below)), colours)...)
+			out = append(out, m.loadPanel(&v.chartState, max(minChartLines, avail-len(below)), colours, m.scopeNote())...)
 			out = append(out, below...)
 			break
 		}
 		// A fixed share each, so the layout holds still as a refresh
 		// brings more statements or fewer.
 		chartN := chartLines(avail)
-		out = append(out, m.loadPanel(chartN, colours)...)
-		out = append(out, m.tabPanel(avail-chartN, colours)...)
+		if v.telemetry && !v.onEvents && !v.full {
+			// Metrics' grid: its borders, its status lines and a bare
+			// widget (a plot row, the axis and the legend).
+			chartN = chartLinesLeaving(avail, 2+len(m.telemetryStatus())+widgetChrome+1)
+		}
+		out = append(out, m.loadPanel(&v.chartState, chartN, colours, m.scopeNote())...)
+		// The top row takes its line from the panel, not the chart
+		// (T29).
+		row, _ := m.topRow()
+		out = append(out, row)
+		if v.telemetry {
+			out = append(out, m.telemetryPanel(avail-chartN-1)...)
+		} else {
+			out = append(out, m.tabPanel(avail-chartN-1, colours)...)
+		}
 	}
 	if lines > 0 && len(out) > lines {
 		out = out[:lines]
@@ -472,6 +514,17 @@ func (m *Model) renderInstance(lines int) string {
 // its minSQLLines whenever both minimums fit, so it needs no clamp.
 func chartLines(avail int) int {
 	return max(minChartLines, avail*chartShare/100)
+}
+
+// chartLinesLeaving is chartLines, less what the panel under the top
+// row needs to reach need lines, down to minChartLines: at 80×24 under
+// a role note and two status lines, the top row's line would otherwise
+// cut Metrics' widgets below their axis and legend (T4, T29). Wherever
+// the panel has room the shares stay as they are.
+func chartLinesLeaving(avail, need int) int {
+	chartN := chartLines(avail)
+	short := need - (avail - chartN - 1) // the top row's line
+	return max(minChartLines, chartN-max(0, short))
 }
 
 // minChartLines is the least the load panel takes, borders included: 5
@@ -487,45 +540,46 @@ const (
 	minSQLLines = 2 + 1 + 1
 )
 
-// loadPanel draws the chart's box in n lines: a status line when the
-// last fetch failed, the chart, its time axis and its legend, under a
-// caption naming the zone and the vCPU count (AC6, AC8).
-func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
-	v := &m.view
-	p := &v.load
+// loadPanel draws chart c's box in n lines: note (the scope, say) and a
+// status line when the last fetch failed, then the chart, its time axis
+// and its legend, under a caption naming the zone and the vCPU count
+// (AC6, AC8).
+func (m *Model) loadPanel(c *chartState, n int, colours map[string]lipgloss.Style, note string) []string {
+	p := &c.load
 	w := m.inner()
 	title := lipgloss.NewStyle().Bold(true).Render("Database load")
-	by := sliceInfos[v.slice].name
+	by := sliceInfos[c.slice].name
 	switch {
 	case m.width >= statsWidth:
 		title += m.st.dim.Render(" · average active sessions (AAS) by " + by)
-	case v.slice == aws.GroupWaits:
+	case c.slice == aws.GroupWaits:
 		title += m.st.dim.Render(" · AAS") // v0.1.0's (D20)
 	default:
 		title += m.st.dim.Render(" · by " + by) // the slice before the unit (D1)
 	}
 	line := m.vcpuLabel()
-	if v.only != "" {
+	if c.only != "" {
 		line = "vCPU line hidden" // one wait is on its own scale (B19)
 	}
 	right := m.st.dim.Render(m.zoneName() + " · " + line)
 	status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), errorText(p.err))
 	var out []string
-	if v.scope != nil {
-		out = append(out, m.st.accent.Render(m.scopeText())) // D9; box cuts it to fit
+	if note != "" {
+		out = append(out, m.st.accent.Render(note)) // the scope (D9); box cuts it to fit
 	}
 	if status != "" {
 		out = append(out, status)
 	}
+	c.legendAt = nil // until a legend with names is drawn
 	if !p.have {
 		return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
 	}
-	g := m.chartGeometry()
+	g := m.geometryOf(c)
 	spec, labels, gutter, scale := g.spec, g.labels, g.gutter, g.scale
 	top, mid, zero := g.top, g.mid, g.zero
 	cursor, tintLo, tintHi := -1, -1, -1
-	if v.cursorOn {
-		cursor = g.bar(v.cursorAt)
+	if c.cursorOn {
+		cursor = g.bar(c.cursorAt)
 		tintLo, tintHi = g.layout.Cols(cursor)
 	}
 	// Under the chart: the tick line, the time labels and the legend,
@@ -550,7 +604,7 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		}
 		out = append(out, m.st.dim.Render(fmt.Sprintf("%*s ", gutter, label))+m.st.colourCells(l, owners[r], styles, tintLo, tintHi))
 	}
-	ticks, times := m.xAxis(g)
+	ticks, times := m.xAxis(c, g)
 	pad := strings.Repeat(" ", gutter+1)
 	out = append(out, m.st.dim.Render(pad+ticks), m.st.dim.Render(pad+times))
 	switch {
@@ -558,12 +612,14 @@ func (m *Model) loadPanel(n int, colours map[string]lipgloss.Style) []string {
 		out = append(out, noLoadText) // F5: gaps, not a flat zero line (FB5)
 	case cursor >= 0:
 		when := g.read(cursor).at.In(m.location()).Format(g.readoutLayout(m.location()))
-		out = append(out, m.st.readout(when, labels, g.read(cursor), colours, w, v.only == "", v.slice == aws.GroupWaits))
-	case len(p.data.BySlice) == 0 && v.slice != aws.GroupWaits:
+		line, spans := m.st.readout(when, labels, g.read(cursor), colours, w, c.only == "", c.slice == aws.GroupWaits)
+		out, c.legendAt = append(out, line), spans
+	case len(p.data.BySlice) == 0 && c.slice != aws.GroupWaits:
 		// The slice names no series: only other, which is all of it (F1).
 		out = append(out, m.st.other.Render("■")+" no "+by+" data")
 	default:
-		out = append(out, m.st.legend(g.all, colours, w, v.only, v.slice == aws.GroupWaits))
+		line, spans := m.st.legend(g.all, colours, w, c.only, c.slice == aws.GroupWaits)
+		out, c.legendAt = append(out, line), spans
 	}
 	return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
 }
@@ -614,8 +670,8 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	w := m.inner()
 	// The title is the bar; what the rows are takes the first line
 	// (D3, D5), so a long bar never cuts it.
-	title := m.tabBar(m.width - 8)
-	box := func(lines []string) []string { return m.st.box(m.width, n, title, "", lines, true) } // the view's keys act here
+	title := m.tabBar(m.tabBarWidth())
+	box := func(lines []string) []string { return m.panelBox(n, title, lines) }
 	var out []string
 	if status := m.st.panelStatus(p.err, p.have, p.fetched.Format("15:04:05"), text); status != "" {
 		out = append(out, status)
@@ -698,9 +754,12 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	start := max(0, min(v.cursor-room+1, len(lines)-room))
 	from := len(out) // the rows' first line
 	stmtLabels := labelsOf(v).stmts
+	// With focus on a tab row no row is drawn selected, so only the tab
+	// stands out (T29, amended).
+	rowsFocused := m.focus() == focusRows
 	for k, l := range lines[start : start+room] {
 		r := l.row
-		selected := start+k == v.cursor
+		selected := rowsFocused && start+k == v.cursor
 		marker := "  "
 		isScope := v.scope != nil && rowKey(v.scope.row) == rowKey(r)
 		switch {
@@ -927,9 +986,10 @@ func (s styles) waitColours(v *viewState) map[string]lipgloss.Style {
 	return s.coloursFor(labelsOf(v).order)
 }
 
-// seriesOf is v's chart series and their labels (labelsOf).
-func seriesOf(v *viewState) ([]chart.Series, []string) {
-	return loadSeries(v.load.data, labelsOf(v).series)
+// seriesOf is chart c's series and their labels (labelsFor): a series'
+// label doesn't depend on the rows, which are labelled after.
+func seriesOf(c *chartState) ([]chart.Series, []string) {
+	return loadSeries(c.load.data, labelsFor(c, aws.Top{}, nil).series)
 }
 
 // coloursFor gives the waits in order the theme's wait colours in turn,
@@ -972,6 +1032,8 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 			st = s.line
 		case o == chart.Gap:
 			st = s.dim
+		case o == chart.Grid:
+			st = s.edge
 		default:
 			plainRun = true
 		}
@@ -994,27 +1056,56 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 // unless two would share one; when even those don't fit, the lightest
 // waits go, "other" stays, and +N counts what went. labels are the
 // waits, heaviest first, then "other"; colours are keyed by full name.
-func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string, events bool) string {
+func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string, events bool) (string, []legendSpan) {
+	var spans []legendSpan
 	draw := func(names []string, keep []int, dropped int) string {
-		items := make([]string, 0, len(keep)+1)
+		var items itemLine
 		for _, k := range keep {
 			if only != "" && labels[k] != only {
 				// One wait shown alone: the others recede (B19).
-				items = append(items, s.edge.Render("■ "+names[k]))
+				items.add(s.edge.Render("■ "+names[k]), labels[k])
 				continue
 			}
-			items = append(items, colours[labels[k]].Render("■")+" "+names[k])
+			items.add(colours[labels[k]].Render("■")+" "+names[k], labels[k])
 		}
 		if dropped > 0 {
-			items = append(items, s.dim.Render(fmt.Sprintf("+%d", dropped)))
+			items.add(s.dim.Render(fmt.Sprintf("+%d", dropped)), "")
 		}
-		return strings.Join(items, "  ")
+		spans = items.spans
+		return strings.Join(items.items, "  ")
 	}
 	all := make([]int, len(labels))
 	for k := range all {
 		all[k] = k
 	}
-	return narrow(labels, all, only, draw, width, events)
+	return narrow(labels, all, only, draw, width, events), spans
+}
+
+// legendSpan is where a legend or readout line drew a series' name, its
+// mark included: columns from, up to to, from the line's start.
+type legendSpan struct {
+	from, to int
+	label    string
+}
+
+// itemLine gathers a legend line's items, joined by two spaces, and the
+// columns of those that name a series (a label; "" for +n, a time or a
+// total), measured as drawn, so wide characters count twice.
+type itemLine struct {
+	items []string
+	spans []legendSpan
+	col   int
+}
+
+func (l *itemLine) add(item, label string) {
+	if len(l.items) > 0 {
+		l.col += 2
+	}
+	w := lipgloss.Width(item)
+	if label != "" {
+		l.spans = append(l.spans, legendSpan{from: l.col, to: l.col + w, label: label})
+	}
+	l.items, l.col = append(l.items, item), l.col+w
 }
 
 // eventNames is each label's part after its last ":", the label itself

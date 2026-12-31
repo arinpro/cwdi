@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
 )
@@ -149,8 +151,8 @@ func TestSliceChangeResplitsTheStatements(t *testing.T) {
 func TestTabChangeCollapses(t *testing.T) {
 	d, f := openDigests(t)
 	d.key("+")
-	d.key("tab")
-	d.key("shift+tab")
+	d.stepTab("right")
+	d.stepTab("left")
 	if d.m.view.open != nil || f.Calls("Statements") != 1 {
 		t.Errorf("tab and back: open %v, %d Statements calls; want collapsed, no new call (D21)", d.m.view.open, f.Calls("Statements"))
 	}
@@ -178,13 +180,14 @@ func TestAnotherInstanceOpensCollapsed(t *testing.T) {
 	}
 }
 
-func TestScopeAndWaitKeepTheDigestOpen(t *testing.T) {
+func TestDetailAndWaitKeepTheDigestOpen(t *testing.T) {
 	d, f := openDigests(t)
 	d.key("+")
-	d.key("space")
+	d.key("enter") // the digest's detail
+	d.key("esc")
 	d.key("w")
 	if d.m.view.open == nil || f.Calls("Statements") != 1 {
-		t.Errorf("scope and w: open %v, %d Statements calls; want kept, no call (D21)", d.m.view.open, f.Calls("Statements"))
+		t.Errorf("the detail and w: open %v, %d Statements calls; want kept, no call (D21)", d.m.view.open, f.Calls("Statements"))
 	}
 }
 
@@ -240,8 +243,9 @@ func TestEmptyDigestSaysNoStatementsCaptured(t *testing.T) {
 		t.Errorf("an empty digest doesn't say so, or collapsed (F10)")
 	}
 	d.key("j")
-	if d.m.keys.Scope.Enabled() {
-		t.Errorf("space offered on the note")
+	d.key("enter")
+	if d.m.screen != screenInstance || d.m.view.scope != nil {
+		t.Errorf("enter on the note opened or scoped something")
 	}
 }
 
@@ -271,14 +275,30 @@ func TestChildTextIsSanitisedOnOneLine(t *testing.T) {
 	}
 }
 
-func TestSpaceIsNotOfferedOnAChild(t *testing.T) {
-	d, f := openDigests(t)
-	d.key("+")
-	d.key("j")
-	loads := f.Calls("Load")
-	d.key("space")
-	if d.m.keys.Scope.Enabled() || d.m.view.scope != nil || f.Calls("Load") != loads {
-		t.Errorf("space on a statement scoped the chart (D12)")
+// On Top SQL enter opens the detail, a digest's or a statement's, and
+// never scopes the instance's chart: a digest's detail asks for a chart
+// of its own, a statement's for none, and esc asks for nothing (D9,
+// amended).
+func TestEnterOnTheSQLTabScopesNothing(t *testing.T) {
+	for _, c := range []struct {
+		keys  []string
+		chart int // the detail's own chart's calls
+	}{{nil, 1}, {[]string{"+", "j"}, 0}} {
+		d, f := openDigests(t)
+		for _, k := range c.keys {
+			d.key(k)
+		}
+		loads := f.Calls("Load")
+		d.key("enter")
+		d.settleAll()
+		if d.m.screen != screenSQL || d.m.view.scope != nil || f.Calls("Load")-loads != c.chart {
+			t.Errorf("enter after %q: screen %v, scope %v, %d chart calls; want the detail, unscoped, %d", c.keys, d.m.screen, d.m.view.scope, f.Calls("Load")-loads, c.chart)
+		}
+		d.key("esc")
+		d.settleAll()
+		if d.m.view.scope != nil || f.Calls("Load")-loads != c.chart {
+			t.Errorf("esc after %q: scope %v, %d chart calls; want no more", c.keys, d.m.view.scope, f.Calls("Load")-loads-c.chart)
+		}
 	}
 }
 
@@ -331,8 +351,8 @@ func TestNarrowKeyBarDropsPlusMinusFirst(t *testing.T) {
 		if strings.Contains(bar, "+/- expand") {
 			continue
 		}
-		if !strings.Contains(bar, "space scope") || !strings.Contains(bar, "tab tabs") {
-			t.Errorf("at %d columns the bar %q lost space or tab with +/-, or before it", w, bar)
+		if !strings.Contains(bar, "b/B slice") {
+			t.Errorf("at %d columns the bar %q lost b with +/-, or before it", w, bar)
 		}
 		return
 	}
@@ -493,19 +513,14 @@ func TestStatementDetailHasItsSplitAndCount(t *testing.T) {
 	}
 }
 
-func TestBreadcrumbCountsDigests(t *testing.T) {
+func TestDetailCountsDigests(t *testing.T) {
 	d, _ := openDigests(t)
-	crumb := func() string { return line(plain(d.view()), "instances / db-1") }
 	d.key("+")
-	d.key("j") // q7
-	if c := crumb(); !strings.Contains(c, "SQL 1 of 2") {
-		t.Errorf("on s1's statement the crumb reads %q, want SQL 1 of 2", c)
-	}
 	d.key("G") // s2
-	if c := crumb(); !strings.Contains(c, "SQL 2 of 2") {
-		t.Errorf("on s2 the crumb reads %q, want SQL 2 of 2", c)
-	}
 	d.key("enter")
+	if c := line(plain(d.view()), "instances / db-1"); !strings.Contains(c, "SQL 2 of 2") {
+		t.Errorf("s2's detail crumb reads %q, want SQL 2 of 2: digests, not statements", c)
+	}
 	if !strings.Contains(plain(d.view()), "2 of 2") || strings.Contains(plain(d.view()), "4 of") {
 		t.Errorf("s2's detail doesn't read 2 of 2")
 	}
@@ -710,5 +725,165 @@ func TestSliceChangeAfterASkippedRefreshMakesOneCall(t *testing.T) {
 	d.key("b") // a new slice clears w: s2 shows
 	if got := f.Calls("Statements") - n; got != 1 {
 		t.Errorf("the slice change made %d Statements calls, want 1", got)
+	}
+}
+
+// loadLegendAt is where name's item starts in the load chart's legend:
+// the first line under the chart's time axis with it.
+func loadLegendAt(t *testing.T, d *driver, name string) (x, y int) {
+	t.Helper()
+	lines := strings.Split(plain(d.view()), "\n")
+	axis := -1
+	for i, l := range lines {
+		if axis < 0 && strings.Contains(l, "┬") {
+			axis = i
+		}
+		if axis >= 0 && i > axis {
+			if c := strings.Index(l, "■ "+name); c >= 0 {
+				return len([]rune(l[:c])), i
+			}
+		}
+	}
+	t.Fatalf("no %q in the load legend:\n%s", name, strings.Join(lines, "\n"))
+	return 0, 0
+}
+
+// A click on a name in the load chart's legend shows that series alone,
+// as w does, and a click on it again shows them all (D3; the console's
+// legend toggles so).
+func TestClickALoadLegendNameShowsItAlone(t *testing.T) {
+	d, _ := openDigests(t)
+	x, y := loadLegendAt(t, d, "IO:DataFileRead")
+	d.send(clickAt(x+3, y)) // on its name
+	if d.m.view.only != "IO:DataFileRead" {
+		t.Fatalf("click on IO:DataFileRead: alone %q, want it", d.m.view.only)
+	}
+	x, y = loadLegendAt(t, d, "IO:DataFileRead")
+	d.send(clickAt(x, y)) // its mark
+	if d.m.view.only != "" {
+		t.Errorf("second click: alone %q, want every series again", d.m.view.only)
+	}
+	x, y = loadLegendAt(t, d, "CPU")
+	d.send(clickAt(x+len([]rune("■ CPU"))+1, y)) // the gap after it
+	if d.m.view.only != "" {
+		t.Errorf("click between names: alone %q, want nothing chosen", d.m.view.only)
+	}
+	d.key("c") // the legend reads the cursor's values, then the total
+	_, y = loadLegendAt(t, d, "CPU")
+	before, _, ok := strings.Cut(strings.Split(plain(d.view()), "\n")[y], "total ")
+	if !ok {
+		t.Fatalf("no total in the readout:\n%s", plain(d.view()))
+	}
+	d.send(clickAt(len([]rune(before))+1, y)) // on the total
+	if d.m.view.only != "" {
+		t.Errorf("click on the readout's total: alone %q, want nothing chosen", d.m.view.only)
+	}
+	x, y = loadLegendAt(t, d, "CPU")
+	d.send(clickAt(x+2, y))
+	if d.m.view.only != "CPU" {
+		t.Errorf("click on CPU with the cursor shown: alone %q, want CPU", d.m.view.only)
+	}
+}
+
+// The click acts only where w does: not while the dimensions are asked
+// for, when D21's reset would drop the choice without a word.
+func TestClickALoadLegendNameWaitsForTheDimensions(t *testing.T) {
+	d, _ := openDigests(t)
+	x, y := loadLegendAt(t, d, "CPU")
+	d.m.view.keep = &kept{tab: aws.GroupHosts} // as while the dimensions are asked for (D21)
+	d.m.syncKeys()
+	d.send(clickAt(x+2, y))
+	if d.m.view.only != "" {
+		t.Errorf("click with the dimensions asked for: alone %q, want nothing", d.m.view.only)
+	}
+}
+
+// The click changes the rows as w does, so the cursor stays on a row:
+// the second statement, which CPU alone hides, leaves it on the first.
+func TestClickALoadLegendNameKeepsTheCursorOnARow(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("G") // s2: CPU 0, IO 1
+	x, y := loadLegendAt(t, d, "CPU")
+	d.send(clickAt(x+2, y))
+	if l, ok := d.m.lineAt(); d.m.view.only != "CPU" || !ok || l.row.ID != "s1" {
+		t.Errorf("click on CPU from s2: alone %q, cursor on %q (%v); want CPU, s1", d.m.view.only, l.row.ID, ok)
+	}
+}
+
+// Each span sits where its name is drawn, measured as drawn: event
+// names, two waits that share an event (kept whole), a wide name and a
+// readout's time and total, none of which a guess from the text gets
+// right.
+func TestLegendSpansSitOnTheirNames(t *testing.T) {
+	s := newStyles(newTheme(true))
+	labels := []string{"Lock:tuple", "LWLock:tuple", "IO:WalSync", "数据库", "other"}
+	colours := s.coloursFor(labels[:4])
+	check := func(name, line string, spans []legendSpan) {
+		t.Helper()
+		plainLine := plain(line)
+		if len(spans) != len(labels) {
+			t.Fatalf("%s: %d spans for %q, want %d", name, len(spans), plainLine, len(labels))
+		}
+		for _, sp := range spans {
+			// The cells from..to hold the mark, then the name as drawn:
+			// whole, or the part after its last ":".
+			cells := []rune{}
+			for _, r := range plainLine {
+				cells = append(cells, r)
+				if lipgloss.Width(string(r)) == 2 {
+					cells = append(cells, 0) // a wide rune's second cell
+				}
+			}
+			got := strings.ReplaceAll(string(cells[sp.from:min(sp.to, len(cells))]), "\x00", "")
+			short := sp.label[strings.LastIndex(sp.label, ":")+1:]
+			if !strings.HasPrefix(got, "■ "+sp.label) && !strings.HasPrefix(got, "■ "+short) {
+				t.Errorf("%s: span %d–%d for %q holds %q in %q", name, sp.from, sp.to, sp.label, got, plainLine)
+			}
+		}
+	}
+	line, spans := s.legend(labels, colours, 60, "", true) // too narrow for the full names
+	if !strings.Contains(plain(line), "■ WalSync") || !strings.Contains(plain(line), "■ Lock:tuple") {
+		t.Fatalf("legend %q, want event names with the twins kept whole", plain(line))
+	}
+	check("legend", line, spans)
+	r := reading{values: []float64{0.4, 0.3, 0.2, 0.1, 0.05}, total: 1.05}
+	line, spans = s.readout("21:45", labels, r, colours, 200, true, true)
+	check("readout", line, spans)
+}
+
+// With one wait shown alone and the cursor on, the readout names it
+// alone; a click on it shows them all again.
+func TestClickTheReadoutOfAWaitAloneShowsAll(t *testing.T) {
+	d, _ := openDigests(t)
+	d.key("c")
+	x, y := loadLegendAt(t, d, "CPU")
+	d.send(clickAt(x+2, y))
+	if d.m.view.only != "CPU" {
+		t.Fatalf("click on CPU in the readout: alone %q, want CPU", d.m.view.only)
+	}
+	x, y = loadLegendAt(t, d, "CPU")
+	d.send(clickAt(x+2, y))
+	if d.m.view.only != "" {
+		t.Errorf("click on CPU alone in the readout: alone %q, want all again", d.m.view.only)
+	}
+}
+
+// A legend line naming no series, as a slice with no data's, takes no
+// click: the last frame's names are gone with their line.
+func TestClickOnALegendWithoutNamesDoesNothing(t *testing.T) {
+	d, f := openSlices(t, aws.GroupUsers)
+	f.LoadBySlice[aws.GroupUsers] = aws.Load{Total: pts(1, 1, 1, 1), Other: pts(1, 1, 1, 1)}
+	_, y := loadLegendAt(t, d, "CPU") // waits' legend, drawn first
+	d.key("b")
+	d.key("b") // users: "■ no user data"
+	x, y2 := loadLegendAt(t, d, "no user data")
+	if y2 != y {
+		t.Fatalf("the legend moved from line %d to %d", y, y2)
+	}
+	for at := x; at < x+8; at++ {
+		d.send(clickAt(at, y))
+	}
+	if d.m.view.only != "" {
+		t.Errorf("click on \"no user data\": alone %q, want nothing", d.m.view.only)
 	}
 }

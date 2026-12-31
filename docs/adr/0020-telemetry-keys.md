@@ -1,6 +1,7 @@
 # 0020. Telemetry keys
 
-- Status: Accepted
+- Status: Accepted; how the panels are shown and switched amended by [ADR 0021](0021-tab-rows-and-focus.md) (visible tab rows moved by focus; no `m`)
+- Amended: 2026-12-29, before Telemetry shipped: the Metrics grid is navigated sideways, and `c` shows the cursor (chosen by the author; see Amendments)
 - Date: 2026-12-28
 - Deciders: @arinpro
 - Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), T1, T6, T11
@@ -89,3 +90,26 @@ reverses its lower case (`S`, `G`, `W`, `B`).
   80 columns.
 - **Watch:** the key bar's width. It narrows as ADR 0018 says, dropping
   `m` after `space` and `+`.
+
+## Amendments
+- 2026-12-29, before Telemetry shipped. Once the grid filled the panel
+  with rows (spec T4, amended), ↑↓ stepping one widget at a time read as
+  paging sideways. So on Metrics' grid, `↑↓` move the selection a row,
+  in its column, and `←→` move it a widget back or on. The chart cursor
+  moves there to a new key: `c` shows the cursor on its newest bar or
+  hides it, and while it shows, `←→` move it. `c` works on every panel
+  with a load chart. Elsewhere `←→` show and move the cursor as they have
+  since v0.1.0, since nothing else there moves sideways, so no shipped key
+  changes meaning. Where `↑↓` move, the key bar shows `↑↓←→ move` and
+  `c cursor`; where they scroll or are off (a full-size widget), it keeps
+  `←→ cursor` as before. The cursor's key drops late on narrow bars,
+  where `←→ cursor` always did, so on Telemetry `m` goes first.
+- 2026-12-29, by ADR 0021's amendment (chosen by the author): `←→`
+  never show the chart's cursor, on any panel; only `c` does, and while
+  it shows, `←→` move it, except on a tab row, where they move the tabs.
+  On Metrics' grid `←→` still move between widgets while the cursor is
+  hidden. The key bar shows `c cursor` wherever there's load, and
+  `←→ cursor` while the cursor shows; `↑↓←→ move` stays on the grid
+  only. `tab` and `shift+tab` no longer switch Metrics and Events: `←→`
+  on Telemetry's tab row do, and `8`/`9` still open each. This is
+  breaking, and ships in 0.2.0.

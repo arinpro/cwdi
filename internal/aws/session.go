@@ -63,12 +63,23 @@ type Session struct {
 	// noStats holds the instances, by resource id, whose statistics
 	// Performance Insights refused this session (R1b FB2).
 	noStats instanceSet
+	// noVCPUCounter holds the instances, by resource id, whose load call
+	// AWS rejected while it asked for os.general.numVCPUs; answeredSlices
+	// holds each slice an instance's load call has answered for, by
+	// resource id and slice. T26's retry needs both (R3 spec).
+	noVCPUCounter, answeredSlices instanceSet
 	// cwDenied holds the instances, by identifier, whose CloudWatch
 	// metrics AWS denied this session; eventsDenied holds the event
 	// sources, by eventSource.key, whose events it denied (R3 spec T13).
 	cwDenied, eventsDenied instanceSet
 	// dims caches each instance's groups from AWS (spec D16).
 	dims dimsCache
+	// counters caches each instance's counter list, by resource id, and
+	// counterListDenied holds those whose list AWS denied (R3 spec T9);
+	// rejectedBatches holds the requests, by counterJob.key, that AWS
+	// refused as naming an unknown counter (T21).
+	counters                           counterCache
+	counterListDenied, rejectedBatches instanceSet
 }
 
 // instanceSet is a set of keys, such as resource ids, safe for

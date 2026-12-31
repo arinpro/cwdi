@@ -19,7 +19,8 @@ const opInstanceTypes = "ec2:DescribeInstanceTypes"
 const serverlessClass = "db.serverless"
 
 // VCPUs looks up vCPU counts by instance class: ADR 0010's third source,
-// after ProcessorFeatures and Enhanced Monitoring (see Instance.KnownVCPUs).
+// after ProcessorFeatures and Performance Insights' os.general.numVCPUs
+// (ADR 0019; see Instance.KnownVCPUs).
 type VCPUs interface {
 	// ForClass returns the class's default vCPU count from EC2, or 0 when
 	// EC2 doesn't know the class. It makes at most one call per class for
@@ -139,10 +140,12 @@ func (v vcpus) lookUp(ctx context.Context, name string) (int, error) {
 	return n, nil
 }
 
-// KnownVCPUs returns ADR 0010's first two sources for i: the count its
-// ProcessorFeatures give (0 if none), and, when they give none, whether the
-// load call should ask for os.general.numVCPUs, which needs Enhanced
-// Monitoring on. A serverless instance has neither (spec AC8).
+// KnownVCPUs returns ADR 0010's first two sources for i, as ADR 0019
+// amends them: the count its ProcessorFeatures give (0 if none), and,
+// when they give none, whether the load call should ask Performance
+// Insights for os.general.numVCPUs, which it answers without Enhanced
+// Monitoring. A serverless instance has neither (spec AC8): its capacity
+// scales.
 func (i Instance) KnownVCPUs() (n int, askLoad bool) {
 	switch {
 	case i.Serverless():
@@ -150,7 +153,7 @@ func (i Instance) KnownVCPUs() (n int, askLoad bool) {
 	case i.ProcessorVCPUs > 0:
 		return i.ProcessorVCPUs, false
 	}
-	return 0, i.MonitoringInterval > 0
+	return 0, true
 }
 
 // Serverless reports whether i is Aurora Serverless v2, whose vCPU count

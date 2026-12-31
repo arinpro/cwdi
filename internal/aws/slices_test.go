@@ -78,7 +78,10 @@ func TestLoadSlicedBySQLKeysSeriesByDigest(t *testing.T) {
 	}
 }
 
-func TestLoadScopedFiltersTotalAndSliceNotVCPUs(t *testing.T) {
+// A scoped load filters its total and slice (D11) and leaves the vCPU
+// counter out: AWS may refuse the scope's filter, so T26 couldn't retry
+// it (R3 spec T26).
+func TestLoadScopedFiltersTotalAndSliceWithoutVCPUs(t *testing.T) {
 	rt := piFixture(t, "pi/load.json")
 	q := hour
 	q.WithVCPUs = true
@@ -87,16 +90,13 @@ func TestLoadScopedFiltersTotalAndSliceNotVCPUs(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 	queries := piRequest(t, rt.reqs[0])["MetricQueries"].(cbor.List)
-	if len(queries) != 3 {
-		t.Fatalf("%d metric queries, want 3", len(queries))
+	if len(queries) != 2 {
+		t.Fatalf("%d metric queries, want 2: total and slice, no counter", len(queries))
 	}
 	for i, name := range []string{"total", "by slice"} {
 		if f := filterOf(queries[i].(cbor.Map)); f["db.user.name"] != "report_ro" || len(f) != 1 {
 			t.Errorf("%s query filter = %v, want db.user.name=report_ro (D11)", name, f)
 		}
-	}
-	if f := filterOf(queries[2].(cbor.Map)); f != nil {
-		t.Errorf("vCPU query filter = %v, want none: an OS metric has no database dimensions", f)
 	}
 }
 

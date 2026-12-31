@@ -77,8 +77,9 @@ func TestClickSelectsThenOpensARow(t *testing.T) {
 func TestClickOutsideTheRowsDoesNothing(t *testing.T) {
 	d := open(t, fakeDetail())
 	v := d.view()
-	for _, s := range []string{"STATEMENT", "Database load", "cwdi", "q quit", tabPanelTitle} {
-		d.send(click(lineOf(v, s)))
+	// The tab rows past their tabs: on a tab a click opens it (T30).
+	for _, s := range []string{"STATEMENT", "Database load", "cwdi", "q quit", tabPanelTitle, "Load analysis"} {
+		d.send(clickAt(70, lineOf(v, s)))
 		if l := line(d.view(), "›"); !strings.Contains(l, "orders") || d.m.screen != screenInstance {
 			t.Errorf("a click on %q moved the cursor to %q or left the view (%v)", s, l, d.m.screen)
 		}

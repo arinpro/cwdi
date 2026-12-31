@@ -2,7 +2,6 @@ package tui
 
 import (
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -21,17 +20,20 @@ type tabInfo struct {
 	head string
 	// support says its rows have a Support ID column: hosts and users.
 	support bool
+	// title is the tab bar's name, as the console has it ("Top SQL");
+	// name is how messages and the breadcrumb say it.
+	title string
 }
 
 // tabInfos are the seven tabs, keyed by group.
 var tabInfos = map[aws.Group]tabInfo{
-	aws.GroupSQL:          {"SQL", "SQL", "statement", "statements", "STATEMENT", false},
-	aws.GroupWaits:        {"waits", "wait", "wait", "waits", "WAIT", false},
-	aws.GroupHosts:        {"hosts", "host", "host", "hosts", "HOST", true},
-	aws.GroupUsers:        {"users", "user", "user", "users", "USER", true},
-	aws.GroupSessionTypes: {"session types", "sess", "session type", "session types", "SESSION TYPE", false},
-	aws.GroupApplications: {"applications", "app", "application", "applications", "APPLICATION", false},
-	aws.GroupDatabases:    {"databases", "db", "database", "databases", "DATABASE", false},
+	aws.GroupSQL:          {"SQL", "SQL", "statement", "statements", "STATEMENT", false, "Top SQL"},
+	aws.GroupWaits:        {"waits", "wait", "wait", "waits", "WAIT", false, "Top waits"},
+	aws.GroupHosts:        {"hosts", "host", "host", "hosts", "HOST", true, "Top hosts"},
+	aws.GroupUsers:        {"users", "user", "user", "users", "USER", true, "Top users"},
+	aws.GroupSessionTypes: {"session types", "sess", "session type", "session types", "SESSION TYPE", false, "Top session types"},
+	aws.GroupApplications: {"applications", "app", "application", "applications", "APPLICATION", false, "Top applications"},
+	aws.GroupDatabases:    {"databases", "db", "database", "databases", "DATABASE", false, "Top databases"},
 }
 
 // tabOrder is the bar's order, which 1–7 number (ADR 0018).
@@ -62,35 +64,33 @@ func (m *Model) offered() []aws.Group {
 // pill. When the names don't fit in width it uses the short ones, and
 // below that only the open tab, between ‹ › (F11).
 func (m *Model) tabBar(width int) string {
-	tabs := m.offered()
-	draw := func(short bool) string {
-		parts := make([]string, 0, len(tabs))
-		for _, g := range tabs {
-			name := tabInfos[g].name
-			if short {
-				name = tabInfos[g].short
-			}
-			style := m.st.dim
-			if g == m.view.tab {
-				style = m.st.pill
-			}
-			parts = append(parts, style.Render(" "+name+" "))
-		}
-		return strings.Join(parts, m.st.dim.Render("·"))
-	}
-	for _, short := range []bool{false, true} {
-		if bar := draw(short); lipgloss.Width(bar) <= width {
-			return bar
-		}
-	}
-	return m.st.pill.Render("‹ " + tabInfos[m.view.tab].name + " ›")
+	bar, _ := m.tabBarSpans(width)
+	return bar
 }
 
-// nextTab is the offered tab by steps after the open one, wrapping.
-func (m *Model) nextTab(by int) aws.Group {
+// tabBarSpans is tabBar and where each tab sits in it, by its group
+// (T30). The narrowest form shows only the open tab.
+func (m *Model) tabBarSpans(width int) (string, []tabSpan) {
 	tabs := m.offered()
-	k := max(0, slices.Index(tabs, m.view.tab))
-	return tabs[((k+by)%len(tabs)+len(tabs))%len(tabs)]
+	open := m.openTabStyle(focusSub)
+	for _, short := range []bool{false, true} {
+		names := make([]string, len(tabs))
+		for k, g := range tabs {
+			names[k] = tabInfos[g].title
+			if short {
+				names[k] = tabInfos[g].short
+			}
+		}
+		bar, spans := m.tabRowParts(names, slices.Index(tabs, m.view.tab), open, "·")
+		if lipgloss.Width(bar) <= width {
+			for k := range spans {
+				spans[k].tab = int(tabs[spans[k].tab])
+			}
+			return bar, spans
+		}
+	}
+	bar := open.Render("‹ " + tabInfos[m.view.tab].title + " ›")
+	return bar, []tabSpan{{from: 0, to: lipgloss.Width(bar), tab: int(m.view.tab)}}
 }
 
 // switchTab opens tab g as D21's tab-change row says: one call for its

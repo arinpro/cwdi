@@ -330,9 +330,10 @@ func TestChartBoxFillsTheRestWithoutData(t *testing.T) {
 	d := open(t, f)
 	lines := strings.Split(plain(d.view()), "\n")
 	chart, sql := panelLines(d.view(), "Database load"), panelLines(d.view(), tabPanelTitle)
-	// The header, its blank line and the breadcrumb on top; the key bar below.
-	if top, bar := 3, 1; chart+sql != len(lines)-top-bar {
-		t.Errorf("chart %d + Top SQL %d lines, want them to fill %d lines:\n%s", chart, sql, len(lines)-top-bar, plain(d.view()))
+	// The header, its blank line and the breadcrumb on top; the key bar
+	// below; the top row between the two (T29).
+	if top, bar, row := 3, 1, 1; chart+row+sql != len(lines)-top-bar {
+		t.Errorf("chart %d + top row + Top SQL %d lines, want them to fill %d lines:\n%s", chart, sql, len(lines)-top-bar, plain(d.view()))
 	}
 }
 

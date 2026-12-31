@@ -44,6 +44,19 @@ type Insights interface {
 	SQLText(ctx context.Context, q aws.SQLTextQuery) (aws.SQLText, error)
 	Dimensions(ctx context.Context, q aws.DimensionsQuery) aws.Dims
 	Statements(ctx context.Context, q aws.StatementsQuery) (aws.Top, error)
+	// CounterList and Counters feed Telemetry's Metrics (R3 spec T9, T13).
+	CounterList(ctx context.Context, q aws.CounterListQuery) aws.CounterList
+	Counters(ctx context.Context, q aws.CountersQuery) (aws.Counters, error)
+}
+
+// CloudWatch is what Telemetry's Metrics read from CloudWatch (T13).
+type CloudWatch interface {
+	Metrics(ctx context.Context, q aws.MetricsQuery) (aws.Metrics, error)
+}
+
+// Events is what Telemetry's Events tab reads (R3 spec T10, T13).
+type Events interface {
+	Events(ctx context.Context, q aws.EventsQuery) (aws.Events, error)
 }
 
 // VCPUs looks up an instance class's vCPU count (ADR 0010).
@@ -58,6 +71,10 @@ type Config struct {
 	// Insights and VCPUs feed the instance view.
 	Insights Insights
 	VCPUs    VCPUs
+	// CloudWatch feeds Telemetry's CloudWatch series.
+	CloudWatch CloudWatch
+	// Events feeds Telemetry's Events tab.
+	Events Events
 	// Now is the clock that stamps fetched data (spec F1, F2).
 	Now func() time.Time
 	// Version is cwdi's version, which the header's badge shows.
@@ -79,6 +96,9 @@ type Config struct {
 	Instance string
 	// Refresh is the auto-refresh interval (--refresh); 0 is off.
 	Refresh time.Duration
+	// BlockCharts draws Telemetry's charts in block characters instead
+	// of Braille (--charts blocks, R3 spec T7).
+	BlockCharts bool
 	// Copier copies a statement's text for y (ADR 0011); main passes
 	// clipboard.New(os.Getenv).
 	Copier clipboard.Copier
@@ -154,9 +174,10 @@ func New(c Config) *Model {
 		list:    listState{id: noListing},
 		rng:     c.Range,
 		utc:     c.UTC,
-		view:    viewState{describeID: noFetch, load: panel[aws.Load]{id: noFetch}, top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, slice: aws.GroupWaits, dimsID: noFetch, vcpuID: noFetch},
-		detail:  detailState{id: noFetch, copyID: noFetch},
-		roles:   rolesState{id: noFetch},
+		view: viewState{describeID: noFetch, chartState: chartState{load: panel[aws.Load]{id: noFetch}, slice: aws.GroupWaits}, top: panel[aws.Top]{id: noFetch}, tab: aws.GroupSQL, dimsID: noFetch, vcpuID: noFetch,
+			cw: panel[aws.Metrics]{id: noFetch}, pi: panel[piResult]{id: noFetch}, ev: panel[aws.Events]{id: noFetch}},
+		detail: detailState{id: noFetch, copyID: noFetch},
+		roles:  rolesState{id: noFetch},
 
 		examples: map[exampleKey]string{},
 		texts:    map[string]aws.SQLText{},
@@ -357,6 +378,10 @@ func (m *Model) syncKeys() {
 	// Until the dimensions say which tab and slice a view keeps, its keys
 	// wait: a choice made sooner would be overwritten (D21).
 	live := onView && m.view.inst.PIEnabled && m.view.keep == nil
+	// With Performance Insights off there's no chart or table, but
+	// Telemetry still opens for its CloudWatch series (R3 spec T17).
+	piOff := onView && !m.view.inst.PIEnabled && m.view.describeID == noFetch
+	piOffTel := piOff && m.view.telemetry
 	set := func(on bool, bs ...*key.Binding) {
 		for _, b := range bs {
 			b.SetEnabled(on)
@@ -375,18 +400,31 @@ func (m *Model) syncKeys() {
 		m.keys.Back.SetHelp("", "")
 	}
 	set(onList || live, &m.keys.Filter)
-	// Esc hides the chart's cursor first, then clears a kept filter,
-	// before it leaves the view.
+	// Esc hides the chart's cursor first, then clears a full-size chart's
+	// chosen series or a kept filter, before it leaves the chart or the
+	// view.
 	m.keys.Return.SetHelp("esc", "back")
 	switch {
-	case onView && m.view.cursorOn:
+	case onView && m.view.cursorOn, onSQL && m.detail.chart != nil && m.detail.chart.cursorOn:
 		m.keys.Return.SetHelp("esc", "hide cursor")
+	case onView && m.view.full && m.view.fullSel >= 0:
+		m.keys.Return.SetHelp("esc", "clear")
+	case onView && m.view.full:
+		m.keys.Return.SetHelp("esc", "grid")
+	case onView && m.view.telemetry:
+		// Back to Load analysis, its filter and scope kept (T1).
 	case onView && m.view.filter != "":
 		m.keys.Return.SetHelp("esc", "clear")
 	case onView && m.view.scope != nil:
 		m.keys.Return.SetHelp("esc", "unscope")
 	}
 	set(onList || live || onSQL, &m.keys.Up, &m.keys.Down, &m.keys.Top, &m.keys.Bottom)
+	if piOff {
+		// Between widgets, and up to the top row, the panels' switch;
+		// ↓ only where it has somewhere to go (T29, AC21).
+		set(piOffTel || m.tabRowsLive(), &m.keys.Up)
+		set(piOffTel || m.focus() != focusRows, &m.keys.Down)
+	}
 	// In the SQL detail the arrows scroll the statement, offered only
 	// when it's taller than the pane; elsewhere they move a cursor.
 	m.keys.Up.SetHelp("↑↓", "move")
@@ -396,26 +434,107 @@ func (m *Model) syncKeys() {
 			m.keys.Up.SetHelp("↑↓", "scroll")
 		}
 	}
-	// enter opens a statement's detail: only the SQL tab has one.
-	set(onList || (live && m.view.tab == aws.GroupSQL), &m.keys.Open)
-	set(live, &m.keys.Tab, &m.keys.TabBack, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
+	// enter opens a statement's detail on the SQL tab, and on the others
+	// scopes the chart to the row (D9, amended).
 	l, ok := m.lineAt()
-	set(live && ok && scopable(l), &m.keys.Scope)
+	set(onList || (live && (m.view.tab == aws.GroupSQL || ok && scopable(l))), &m.keys.Open)
+	set(live, &m.keys.TabNum, &m.keys.Slice, &m.keys.SliceBack)
 	set(live && ok && (expandable(&m.view, l) || collapsible(&m.view, l)), &m.keys.Expand)
 	m.keys.Wait.SetHelp("w/W", sliceInfos[m.view.slice].short) // w follows the slice's series (D3)
 	set(!onList, &m.keys.Return)
-	set(live, &m.keys.Window, &m.keys.Sort, &m.keys.SortBack)
-	set(live && m.view.load.have && anyPoint(m.view.load.data.Total), &m.keys.Left, &m.keys.Right, &m.keys.Wait, &m.keys.WaitBack)
+	set(live || piOffTel, &m.keys.Window)
+	set(live, &m.keys.Sort, &m.keys.SortBack)
+	// c shows or hides the cursor wherever there's load to put it on,
+	// and only while it shows do ←→ move it: they never show it (ADR
+	// 0020 and 0021, amended). On a tab row ←→ move the tabs instead.
+	// A digest's detail has its own chart (D9, amended).
+	hasLoad := live && m.loadDrawn()
+	cursorOn := m.view.cursorOn
+	if c := m.detail.chart; onSQL && c != nil {
+		hasLoad, cursorOn = c.drawn(), c.cursorOn
+	}
+	set(hasLoad, &m.keys.Wait, &m.keys.WaitBack, &m.keys.Cursor)
+	set(hasLoad && cursorOn, &m.keys.Left, &m.keys.Right)
 	set(onSQL, &m.keys.PageUp, &m.keys.PageDown, &m.keys.Copy)
-	set(onList || live || (onSQL && !m.detail.have), &m.keys.Refresh)
+	// Telemetry keeps the chart's keys and the tab numbers, which go back
+	// to Load analysis; the table's keys reach nothing there, so they
+	// aren't offered (R3 spec T1, ADR 0020).
+	set(live || piOff, &m.keys.PanelTab)
+	if tel := live && m.view.telemetry; tel {
+		set(false, &m.keys.Top, &m.keys.Bottom, &m.keys.Open, &m.keys.Filter, &m.keys.Sort, &m.keys.SortBack,
+			&m.keys.Expand)
+	}
+	// enter opens the selected widget full size; there, ↑↓ scroll its
+	// series (R3 spec T6, T7). On Events, ↑↓ move between events and
+	// enter moves the chart's cursor to one, while there's a chart (T11).
+	m.keys.Open.SetHelp("enter", "open")
+	m.keys.scopes = live && m.view.tab != aws.GroupSQL && !m.view.telemetry // there enter opens a widget
+	m.keys.detail = m.screen == screenSQL
+	if m.keys.scopes {
+		m.keys.Open.SetHelp("enter", "scope")
+		if s := m.view.scope; ok && s != nil && rowKey(s.row) == rowKey(l.row) {
+			m.keys.Open.SetHelp("enter", "unscope")
+		}
+	}
+	if tel := (live || piOffTel) && m.view.telemetry; tel {
+		set(!m.view.full, &m.keys.Open)
+		// On the grid with the cursor off, ←→ move between widgets, with
+		// load or without (T4); c turns the cursor on for them.
+		if m.onGrid() {
+			set(true, &m.keys.Left, &m.keys.Right)
+		}
+		if m.view.onEvents {
+			set(m.canGoToEvent(), &m.keys.Open)
+			m.keys.Open.SetHelp("enter", "go to event")
+		}
+		if v := &m.view; v.full {
+			// In Braille, offered while there are series to choose between
+			// (T6); in blocks, while some bands don't fit. Some always
+			// show: at 80×24, cwdi's smallest, the head is the title (the
+			// engine table's fit one line) and at most the period note,
+			// which leaves 4 lines, and drawFull keeps a band from 2.
+			ws := m.widgets()
+			if m.chartMode() == modeBraille {
+				set(m.fullPick() > 1, &m.keys.Up, &m.keys.Down)
+				m.keys.Up.SetHelp("↑↓", "series")
+				if m.fullStepping() {
+					set(true, &m.keys.Left, &m.keys.Right)
+				}
+			} else {
+				set(v.widget < len(ws) && v.fullRoom < len(ws[v.widget].Series), &m.keys.Up, &m.keys.Down)
+				m.keys.Up.SetHelp("↑↓", "scroll")
+			}
+			if !m.keys.Up.Enabled() && m.tabRowsLive() {
+				// Nothing to choose or scroll: ↑ still climbs (T29).
+				m.keys.Up.SetEnabled(true)
+				m.keys.Up.SetHelp("↑", "tabs")
+			}
+		}
+	}
+	// On the grid ←→ move between widgets, sharing ↑↓'s item; while the
+	// cursor shows they move it, and the bar says so, esc naming how to
+	// hide it; otherwise c says how to show it (T4).
+	m.keys.Left.SetHelp("←→", "cursor")
+	m.keys.Cursor.SetHelp("c", "cursor")
+	switch {
+	case m.onGrid() && m.keys.Up.Enabled() && m.keys.Up.Help().Desc == "move":
+		m.keys.Up.SetHelp("↑↓←→", "move")
+		m.keys.Left.SetHelp("", "")
+	case m.fullStepping():
+		m.keys.Left.SetHelp("←→", "series") // c still shows the cursor
+	case m.keys.Left.Enabled():
+		m.keys.Cursor.SetHelp("", "")
+	}
+	set(onList || live || piOffTel || (onSQL && (!m.detail.have || m.detailChartFailed())), &m.keys.Refresh)
 	set(onList || onView, &m.keys.Zone)
 	// a rides on r's item, as S does on s's: one refresh item, so a reads
 	// as the refresh it is (B20).
-	set(live, &m.keys.Auto)
+	set(live || piOffTel, &m.keys.Auto)
 	m.keys.Refresh.SetHelp("r", "refresh")
-	if live {
+	if live || piOffTel {
 		m.keys.Refresh.SetHelp("r/a", "refresh/auto")
 	}
+	m.syncTabRowKeys(onView, piOff)
 }
 
 // profileName is how the UI names the profile: "default (SDK)" without
@@ -471,8 +590,21 @@ func (m *Model) render() string {
 		}
 	case screenInstance:
 		body = m.renderInstance(lines)
+		if m.view.full {
+			// As the detail's below: drawing a widget full size says how
+			// many series' stats fit, so whether ↑↓ scroll (R3 spec T6).
+			m.syncKeys()
+			foot = m.keyBar()
+		}
 	case screenSQL:
-		body = m.renderDetail(lines)
+		if m.detail.chart != nil {
+			// The digest's own chart over its detail, the detail drawn
+			// once: drawing it fits its scroll to its room.
+			n := m.detailChartLines(lines)
+			body = strings.Join(m.loadPanel(m.detail.chart, n, m.detailColours(), ""), "\n") + "\n" + m.renderDetail(lines-n)
+		} else {
+			body = m.renderDetail(lines)
+		}
 		// Drawing the detail fits its text to the pane, which says
 		// whether ↑↓ has anything to scroll: the bar, one line however
 		// it narrows, is drawn again to say so.
@@ -659,16 +791,29 @@ func (m *Model) clockTick() tea.Cmd {
 // short, just the age. ago says the durations.
 func (m *Model) freshness(short bool, ago func(time.Duration) string) string {
 	v := &m.view
-	if m.screen != screenInstance || !v.inst.PIEnabled {
+	if m.screen != screenInstance || !v.inst.PIEnabled && !v.telemetry {
 		return ""
 	}
-	var oldest time.Time
-	var failed error
-	for _, p := range []struct {
+	type shown struct {
 		have bool
 		at   time.Time
 		err  error
-	}{{v.load.have, v.load.fetched, v.load.err}, {v.top.have, v.top.fetched, v.top.err}} {
+	}
+	// The panels on screen: the chart, and the table or Telemetry's two
+	// sources, whichever is under it (R3 spec T1).
+	panels := []shown{{v.load.have, v.load.fetched, v.load.err}, {v.top.have, v.top.fetched, v.top.err}}
+	// With Performance Insights off, only CloudWatch has data (T17).
+	if v.telemetry {
+		// A CloudWatch or events denial drops its data from the screen
+		// (T16), so none of it is there to be old.
+		cwKept := v.cw.have && !isKind(v.cw.err, aws.KindDenied)
+		evKept := v.ev.have && !isKind(v.ev.err, aws.KindDenied)
+		panels = []shown{{v.load.have, v.load.fetched, v.load.err}, {cwKept, v.cw.fetched, v.cw.err}, {v.pi.have, v.pi.fetched, v.pi.err},
+			{evKept, v.ev.fetched, v.ev.err}}
+	}
+	var oldest time.Time
+	var failed error
+	for _, p := range panels {
 		if !p.have {
 			continue
 		}
@@ -751,7 +896,7 @@ func (m *Model) shortKeys(room int) string {
 		}
 	}
 	line := m.keyItems(on, false)
-	for _, drop := range m.keys.narrowDrops() {
+	for _, drop := range m.keys.narrowDrops(m.screen == screenInstance && m.view.telemetry) {
 		if lipgloss.Width(line) <= room {
 			break
 		}
@@ -898,16 +1043,9 @@ func (m *Model) crumb() string {
 		// doesn't move it.
 		path += sep + m.st.accent.Render(fmt.Sprintf("SQL %d of %d", m.detail.k, m.detail.n))
 	}
-	// The open tab and the cursor's row in it (spec §4), the first part
-	// to give way: the tab bar shows the tab too.
-	var place string
-	if m.screen == screenInstance && m.view.top.have {
-		name := tabInfos[m.view.tab].name
-		if rows := m.rows(); len(rows) > 0 {
-			name += fmt.Sprintf(" %d of %d", min(m.digestNumber(), len(rows)), len(rows))
-		}
-		place = sep + m.st.accent.Render(name) // the tab, even with no rows
-	}
+	// No tab or row on the instance screen: the tab rows name the open
+	// tab and the table marks its row, and on Telemetry a table's place
+	// would name what isn't on screen.
 	dot := m.st.dim.Render(" · ")
 	engine := strings.TrimSpace(sanitize.String(i.Engine) + " " + sanitize.String(i.EngineVersion))
 	var rest []string
@@ -922,7 +1060,7 @@ func (m *Model) crumb() string {
 	if s := sanitize.String(i.Status); s != "" {
 		status = m.st.status(s).Render("●") + " " + m.st.status(s).Render(s)
 	}
-	join := func(withPlace, withPrefix, withClass bool) string {
+	join := func(withPrefix, withClass bool) string {
 		parts := slices.Clone(rest)
 		if withClass && class != "" {
 			parts = append(parts, class)
@@ -934,20 +1072,17 @@ func (m *Model) crumb() string {
 		if withPrefix {
 			lead = prefix + path
 		}
-		if withPlace {
-			lead += place
-		}
 		return " " + strings.Join(append([]string{lead}, parts...), dot)
 	}
-	// The tab's place gives way first, then the class, then the
-	// "instances /" prefix: the role and the status say more, and the
-	// role stays after the longest identifier at 80 columns (R1b B13).
-	for _, fit := range [][2]bool{{true, true}, {false, true}, {false, false}} {
-		if line := join(fit[0], true, fit[1]); m.width <= 0 || lipgloss.Width(line) <= m.width {
+	// The class gives way first, then the "instances /" prefix: the role
+	// and the status say more, and the role stays after the longest
+	// identifier at 80 columns (R1b B13).
+	for _, fit := range [][2]bool{{true, true}, {true, false}} {
+		if line := join(fit[0], fit[1]); m.width <= 0 || lipgloss.Width(line) <= m.width {
 			return line
 		}
 	}
-	return truncate(join(false, false, false), m.width)
+	return truncate(join(false, false), m.width)
 }
 
 // rangeText is a fixed range as the header shows it, in the selected zone:

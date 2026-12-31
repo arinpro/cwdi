@@ -117,7 +117,24 @@ func open(t *testing.T, f *awstest.Fake) *driver {
 	return openConfig(t, f, func(*Config) {})
 }
 
+// openConfig is openFresh, then ↓ until focus is on the panel's rows,
+// where tests written before ADR 0021's amendment start: the view opens
+// on its Top SQL tab (T29), and the focus tests use openFresh to see it.
 func openConfig(t *testing.T, f *awstest.Fake, change func(*Config)) *driver {
+	t.Helper()
+	d := openFresh(t, f, change)
+	for range 2 {
+		if d.m.screen != screenInstance || d.m.view.focus == focusRows || !d.m.tabRowsLive() {
+			break
+		}
+		d.key("down")
+	}
+	return d
+}
+
+// openFresh lists f's instances, opens the first and waits for its view,
+// focus where a view starts.
+func openFresh(t *testing.T, f *awstest.Fake, change func(*Config)) *driver {
 	t.Helper()
 	d := driveConfig(t, f, change)
 	d.settle()
@@ -232,20 +249,20 @@ func TestVCPULineFromEachSource(t *testing.T) {
 		{name: "processor features (customised Oracle class)", change: func(i *aws.Instance) {
 			i.Engine, i.ProcessorVCPUs = "oracle-ee", 4
 		}, want: "vCPU: 4"},
-		{name: "enhanced monitoring metric", change: func(i *aws.Instance) {
-			i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
-		}, loadVCPUs: pts(nan, 8), want: "vCPU: 8", askLoad: true},
 		{name: "metric of 0 falls back to the class", change: func(i *aws.Instance) {
-			i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
-		}, loadVCPUs: pts(0), byClass: map[string]int{"db.r6g.large": 2}, want: "vCPU: 2", askLoad: true, classLookup: 1},
-		{name: "enhanced monitoring off asks the class", change: func(i *aws.Instance) {
 			i.ProcessorVCPUs = 0
-		}, byClass: map[string]int{"db.r6g.large": 2}, want: "vCPU: 2", classLookup: 1},
+		}, loadVCPUs: pts(0), byClass: map[string]int{"db.r6g.large": 2}, want: "vCPU: 2", askLoad: true, classLookup: 1},
+		{name: "the load call's counter, with or without enhanced monitoring (ADR 0019)", change: func(i *aws.Instance) {
+			i.ProcessorVCPUs = 0
+		}, loadVCPUs: pts(nan, 8), want: "vCPU: 8", askLoad: true},
+		{name: "no counter in the load falls back to the class", change: func(i *aws.Instance) {
+			i.ProcessorVCPUs = 0
+		}, byClass: map[string]int{"db.r6g.large": 2}, want: "vCPU: 2", askLoad: true, classLookup: 1},
 		{name: "a class EC2 doesn't know", change: func(i *aws.Instance) {
 			i.ProcessorVCPUs = 0
-		}, want: "vCPU: unknown", classLookup: 1},
+		}, want: "vCPU: unknown", askLoad: true, classLookup: 1},
 		{name: "serverless is always unknown", change: func(i *aws.Instance) {
-			i.ProcessorVCPUs, i.Class, i.MonitoringInterval = 0, "db.serverless", 60
+			i.ProcessorVCPUs, i.Class = 0, "db.serverless"
 		}, want: "vCPU: unknown"},
 	}
 	for _, tc := range cases {
@@ -266,6 +283,16 @@ func TestVCPULineFromEachSource(t *testing.T) {
 				t.Errorf("Calls(ForClass) = %d, want %d", n, tc.classLookup)
 			}
 		})
+	}
+}
+
+func TestLoadQueryCarriesRetention(t *testing.T) {
+	i := viewInst()
+	i.Retention = 7 * 24 * time.Hour
+	f := fakeWith(i)
+	open(t, f)
+	if got, want := f.LastLoadQuery().RetainedFrom, testNow.Add(-7*24*time.Hour); !got.Equal(want) {
+		t.Errorf("load query RetainedFrom = %v, want %v: now less the instance's retention (R3 spec T26)", got, want)
 	}
 }
 
@@ -765,6 +792,12 @@ func TestVCPUMissOrDenialIsAskedAgainOnRefresh(t *testing.T) {
 		if got := f.Calls("ForClass"); got != n {
 			t.Errorf("after %d refreshes: Calls(ForClass) = %d, want %d (ADR 0010)", n-1, got, n)
 		}
+		// The load asks Performance Insights again too: a call that
+		// couldn't carry the counter (R3 spec T26) is followed by one
+		// that may.
+		if !f.LastLoadQuery().WithVCPUs {
+			t.Errorf("after %d refreshes the load didn't ask for the count again", n-1)
+		}
 	}
 	f.Errs = map[string]error{"ForClass": &aws.Error{Kind: aws.KindDenied, Op: "ec2:DescribeInstanceTypes", Action: "ec2:DescribeInstanceTypes"}}
 	d.send(press("r"))
@@ -779,7 +812,7 @@ func TestVCPUMissOrDenialIsAskedAgainOnRefresh(t *testing.T) {
 
 func TestLoadFailureStillAsksEC2ForTheCount(t *testing.T) {
 	i := viewInst()
-	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60
+	i.ProcessorVCPUs = 0
 	f := fakeWith(i)
 	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
 	f.Errs = map[string]error{"Load": &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"}}
@@ -936,5 +969,18 @@ func TestRelistingClearsTheInstanceFlagsNotice(t *testing.T) {
 	d.settleAll()
 	if v := d.view(); strings.Contains(v, "can't open") {
 		t.Errorf("r re-listed but the old --instance notice stayed:\n%s", v)
+	}
+}
+
+func TestChartLinesLeavingGivesThePanelWhatItNeeds(t *testing.T) {
+	for _, tc := range []struct{ avail, need, want int }{
+		{20, 8, 11},  // room enough: the share as before
+		{20, 9, 10},  // a line short: the chart gives it up
+		{20, 12, 10}, // more short than the chart can spare: its minimum
+		{40, 9, 22},  // wide room: unchanged
+	} {
+		if got := chartLinesLeaving(tc.avail, tc.need); got != tc.want {
+			t.Errorf("chartLinesLeaving(%d, %d) = %d, want %d", tc.avail, tc.need, got, tc.want)
+		}
 	}
 }

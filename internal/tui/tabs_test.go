@@ -46,7 +46,7 @@ func openTabs(t *testing.T, groups ...aws.Group) (*driver, *awstest.Fake) {
 // tabPanelTitle is the tab bar of an instance whose dimensions haven't
 // listed more than v0.1.0's two: where tests before R2 found the panel by
 // its "Top SQL" title.
-const tabPanelTitle = "SQL · waits"
+const tabPanelTitle = "Top SQL · Top waits"
 
 // aboutLine is the tab panel's first line, saying what its rows are:
 // where its title's right side said it before R2 (spec D3).
@@ -85,14 +85,11 @@ func (d *driver) key(k string) {
 
 func TestTabBarListsTheInstancesTabsInOrder(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupUsers, aws.GroupHosts)
-	if got := tabTitle(d); !strings.Contains(got, "SQL · waits · hosts · users") {
-		t.Errorf("tab bar %q, want SQL · waits · hosts · users (D5)", got)
+	if got := tabTitle(d); !strings.Contains(got, "Top SQL · Top waits · Top hosts · Top users") {
+		t.Errorf("tab bar %q, want Top SQL · Top waits · Top hosts · Top users, as the console names them (D5)", got)
 	}
-	if !strings.Contains(d.view(), d.m.st.pill.Render(" SQL ")) {
+	if !strings.Contains(d.view(), d.m.st.tabPill.Render(" Top SQL ")) {
 		t.Error("the open tab, SQL, isn't highlighted")
-	}
-	if strings.Contains(tabTitle(d), "Top SQL") {
-		t.Errorf("tab bar %q still says Top SQL", tabTitle(d))
 	}
 }
 
@@ -118,7 +115,7 @@ func TestTabBarShortensThenShowsOnlyTheOpenTab(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupHosts, aws.GroupUsers, aws.GroupSessionTypes, aws.GroupApplications, aws.GroupDatabases)
 	d.key("4") // users
 	full := plain(d.m.tabBar(200))
-	if !strings.Contains(full, "SQL · waits · hosts · users · session types · applications · databases") {
+	if !strings.Contains(full, "Top SQL · Top waits · Top hosts · Top users · Top session types · Top applications · Top databases") {
 		t.Errorf("wide bar %q, want every name in full", full)
 	}
 	short := plain(d.m.tabBar(50))
@@ -126,8 +123,8 @@ func TestTabBarShortensThenShowsOnlyTheOpenTab(t *testing.T) {
 		t.Errorf("narrow bar %q, want the short names (F11)", short)
 	}
 	only := plain(d.m.tabBar(20))
-	if strings.TrimSpace(only) != "‹ users ›" {
-		t.Errorf("narrowest bar %q, want ‹ users › (F11)", only)
+	if strings.TrimSpace(only) != "‹ Top users ›" {
+		t.Errorf("narrowest bar %q, want ‹ Top users › (F11)", only)
 	}
 }
 
@@ -170,22 +167,6 @@ func TestGoingByTheEngineIsSaidOnce(t *testing.T) {
 	d.key("enter")
 	if d.m.flash.text != "" {
 		t.Errorf("second open flashed %q, want nothing: it's said once", d.m.flash.text)
-	}
-}
-
-func TestTabCyclesAndShiftTabReverses(t *testing.T) {
-	d, _ := openTabs(t, aws.GroupHosts)
-	for _, step := range []struct {
-		key  string
-		want aws.Group
-	}{
-		{"tab", aws.GroupWaits}, {"tab", aws.GroupHosts}, {"tab", aws.GroupSQL},
-		{"shift+tab", aws.GroupHosts}, {"shift+tab", aws.GroupWaits},
-	} {
-		d.key(step.key)
-		if d.m.view.tab != step.want {
-			t.Fatalf("after %s tab = %v, want %v (D5)", step.key, d.m.view.tab, step.want)
-		}
 	}
 }
 
@@ -266,9 +247,10 @@ func TestTabKeysGoToTheFilterWhileTyping(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupHosts)
 	d.key("/")
 	d.typeText("3")
-	d.send(press("tab"))
-	if d.m.view.tab != aws.GroupSQL || d.m.view.filter != "3" {
-		t.Errorf("in a filter: tab %v, filter %q; want SQL and 3 (D21)", d.m.view.tab, d.m.view.filter)
+	d.send(press("2"))
+	d.send(press("right"))
+	if d.m.view.tab != aws.GroupSQL || d.m.view.filter != "32" {
+		t.Errorf("in a filter: tab %v, filter %q; want SQL and 32 (D21)", d.m.view.tab, d.m.view.filter)
 	}
 }
 
@@ -387,27 +369,39 @@ func TestWaitFollowsOnAnyTab(t *testing.T) {
 	}
 }
 
-func TestEnterIsOfferedOnlyOnTheSQLTab(t *testing.T) {
+// enter opens a statement on the SQL tab, and on the others scopes the
+// chart to the row, staying on the instance (D9, amended).
+func TestEnterOpensOnTheSQLTabAndScopesOnTheOthers(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupHosts)
-	if !d.m.keys.Open.Enabled() {
-		t.Error("enter isn't offered on the SQL tab")
+	if h := d.m.keys.Open.Help().Desc; !d.m.keys.Open.Enabled() || h != "open" {
+		t.Errorf("enter on the SQL tab: offered %v as %q, want open", d.m.keys.Open.Enabled(), h)
 	}
 	d.key("3")
-	if d.m.keys.Open.Enabled() {
-		t.Error("enter is offered on the hosts tab, where it does nothing")
+	if h := d.m.keys.Open.Help().Desc; !d.m.keys.Open.Enabled() || h != "scope" {
+		t.Errorf("enter on the hosts tab: offered %v as %q, want scope", d.m.keys.Open.Enabled(), h)
 	}
 	d.key("enter")
-	if d.m.screen != screenInstance {
-		t.Errorf("enter on a host opened screen %v", d.m.screen)
+	if d.m.screen != screenInstance || d.m.view.scope == nil {
+		t.Errorf("enter on a host: screen %v, scope %v; want the instance, scoped", d.m.screen, d.m.view.scope)
+	}
+	if h := d.m.keys.Open.Help().Desc; h != "unscope" {
+		t.Errorf("enter on the scoped host offered as %q, want unscope", h)
 	}
 }
 
-func TestBreadcrumbNamesTabAndRow(t *testing.T) {
+// The instance screen's breadcrumb names no tab or row: the tab rows
+// name the open tab and the table marks its row, and on Telemetry a
+// table's place would name what isn't on screen.
+func TestBreadcrumbNamesNoTabOrRow(t *testing.T) {
 	d, _ := openTabs(t, aws.GroupHosts)
 	d.key("3")
 	d.key("down")
-	if l := line(plain(d.view()), "instances /"); !strings.Contains(l, "instances / db-1 / hosts 2 of 2") {
-		t.Errorf("breadcrumb %q, want instances / db-1 / hosts 2 of 2", l)
+	if l := line(plain(d.view()), "instances /"); !strings.HasPrefix(strings.TrimSpace(l), "instances / db-1 · ") || strings.Contains(l, "of 2") {
+		t.Errorf("breadcrumb %q on hosts' second row, want instances / db-1 then the engine, no tab or row", l)
+	}
+	d.key("8") // Telemetry's Metrics
+	if l := line(plain(d.view()), "instances /"); strings.Contains(l, "SQL") || strings.Contains(l, "hosts") {
+		t.Errorf("breadcrumb %q on Telemetry, want no table's place", l)
 	}
 }
 
@@ -520,15 +514,6 @@ func TestCursorStaysOnItsRowAmongSharedNames(t *testing.T) {
 	d.key("r")
 	if r := d.m.rows()[d.m.view.cursor]; r.SupportID != "H-2" {
 		t.Errorf("after a refresh the cursor is on %s, want H-2 kept (F7)", r.SupportID)
-	}
-}
-
-func TestBreadcrumbNamesAnEmptyTab(t *testing.T) {
-	d, f := openTabs(t, aws.GroupHosts)
-	f.TopByTab[aws.GroupHosts] = aws.Top{}
-	d.key("3")
-	if l := line(plain(d.view()), "instances /"); !strings.Contains(l, "instances / db-1 / hosts") {
-		t.Errorf("breadcrumb %q, want the empty tab named", l)
 	}
 }
 
@@ -691,28 +676,15 @@ func TestHelpListsTheTabNumbers(t *testing.T) {
 	}
 }
 
-func TestKeyBarShowsTabWhenThereIsRoom(t *testing.T) {
-	d, _ := openTabs(t, aws.GroupHosts)
-	d.resize(200, 40)
-	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "tab tabs") {
-		t.Errorf("200-column key bar %q lacks tab tabs (D20)", bar)
-	}
-	d.resize(160, 40)
-	bar := plain(lastLine(d.view()))
-	if strings.Contains(bar, "tab tabs") || !strings.Contains(bar, "z local/UTC") {
-		t.Errorf("160-column key bar %q, want tab dropped before v0.1.0's keys (D20)", bar)
-	}
-}
-
-func TestBreadcrumbDropsTheTabsPlaceBeforeTheClass(t *testing.T) {
+func TestBreadcrumbKeepsTheClassAt80(t *testing.T) {
 	i := viewInst()
-	// A short identifier: at 80 columns the class fits once the tab's
-	// place has gone, and not with it.
+	// A short identifier: at 80 columns the class fits, as no tab's
+	// place takes its room.
 	i.ID, i.Class, i.EngineVersion, i.ReplicaOf = "db-1x", "db.r6g.16xlarge", "18.3", "db-primary"
 	d := open(t, fakeWith(i))
 	d.resize(80, 24)
 	l := line(plain(d.view()), "instances /")
 	if strings.Contains(l, "SQL 1 of 2") || !strings.Contains(l, "16xlarge") {
-		t.Errorf("breadcrumb %q, want the tab's place dropped and the class kept (spec §4, R1b B13)", l)
+		t.Errorf("breadcrumb %q, want no tab's place and the class kept (R1b B13)", l)
 	}
 }

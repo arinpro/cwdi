@@ -1,0 +1,23 @@
+{
+  "_comment": "The engine table's Performance Insights names for oracle (without per-volume patterns), as a real oracle instance answered them in one GetResourceMetrics batch each, us-east-1, 2026-12-28. AWS fails a whole batch on an unknown name, so each one here is a name AWS accepts; several are not in the instance's counter list.",
+  "accepted": [
+    "db.Redo.redo size.avg",
+    "db.User.logons cumulative.avg",
+    "os.cpuUtilization.guest.avg",
+    "os.cpuUtilization.irq.avg",
+    "os.cpuUtilization.nice.avg",
+    "os.cpuUtilization.steal.avg",
+    "os.cpuUtilization.system.avg",
+    "os.cpuUtilization.user.avg",
+    "os.cpuUtilization.wait.avg",
+    "os.diskIO.readIOsPS.avg",
+    "os.diskIO.writeIOsPS.avg",
+    "os.network.rx.avg",
+    "os.network.tx.avg",
+    "os.swap.cached.avg",
+    "os.swap.free.avg",
+    "os.swap.in.avg",
+    "os.swap.out.avg",
+    "os.swap.total.avg"
+  ]
+}

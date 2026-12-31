@@ -27,3 +27,23 @@ func ExamplePlot() {
 	// |──▄─█───█─█─────|
 	// |█ █ █ · █ █ █ ▄ |
 }
+
+// Two series over eight points in 8 cells by 2, each point's dots joined
+// to the next; the fourth write is missing, so its line breaks there.
+func ExampleLines() {
+	lines, _, lo, hi := chart.Lines(chart.LineSpec{
+		Width: 8, Height: 2,
+		Series: []chart.Series{
+			{Label: "read", Values: []float64{1, 2, 3, 4, 4, 3, 2, 1}},
+			{Label: "write", Values: []float64{0, 0, 1, math.NaN(), 2, 2, 1, 0}},
+		},
+	})
+	for _, l := range lines {
+		fmt.Printf("|%s|\n", l)
+	}
+	fmt.Println(lo, hi)
+	// Output:
+	// | ⡠⠔⠉⢉⣢⣀ |
+	// |⣊⡠⠂   ⠑⢕|
+	// 0 4
+}

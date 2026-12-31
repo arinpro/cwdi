@@ -34,8 +34,8 @@ cwdi --instance db-1 --window 30m
   application and database, each sorted and filtered on its own.
 - **Digests:** expand a SQL row into the literal statements that ran,
   each with its load, and read any one in full.
-- **Scope:** narrow the chart to one statement, user, host or other row,
-  as the console does.
+- **Scope:** narrow the chart to one user, host or other row, as the
+  console does.
 - **Slices:** split the chart, and every tab's bars, by wait, SQL, user,
   host, database, application or session type.
 - **SQL inspection:** the full statement with its values, highlighted,
@@ -116,6 +116,7 @@ Instances without Performance Insights are listed, marked `PI off`.
 ```
 cwdi [--profile NAME] [--region REGION] [--instance ID]
      [--window DURATION | --from TIME --to TIME] [--utc] [--refresh DURATION]
+     [--charts braille|blocks]
 cwdi --version
 cwdi --help
 ```
@@ -129,6 +130,7 @@ cwdi --help
 | `--from`, `--to` | A fixed range: `YYYY/MM/DD hh:mm:ss` or RFC 3339; local time unless it has an offset or `--utc` is set |
 | `--utc` | Read and show times in UTC |
 | `--refresh` | Start with auto refresh on, at this interval (at least `30s`) |
+| `--charts` | Draw Telemetry's charts in `braille` (default) or `blocks`, for fonts without Braille |
 
 Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage
 error.
@@ -140,25 +142,32 @@ error.
 | Any | `q`, `Ctrl-C` | Quit (in a filter or the picker, only `Ctrl-C`) |
 | List, instance | `↑↓` or `jk`, `g` `G` | Move, first, last |
 | List, instance | `/` | Filter |
-| List, instance | `Enter` | Open |
+| List, instance | `Enter` | Open; on the tabs other than Top SQL, scope the chart to the row, or clear it |
 | List, instance | `z` | Local time or UTC |
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Time range |
 | Instance | `a` | Auto refresh on or off |
-| Instance | `←→` or `hl` | Chart cursor |
+| Instance | `c` | Show or hide the chart cursor |
+| Instance | `←→` or `hl` | Move the chart cursor, once `c` shows it |
 | Instance | `w`, `W` | One series of the slice on its own: next, previous |
 | Instance | `b`, `B` | Next slice, previous slice |
-| Instance | `Space` | Scope the chart to the row, or clear it |
 | Instance | `+`, `-` | Expand a SQL digest into its statements, collapse it |
-| Instance | `tab`, `shift+tab`, `1`–`7` | Next tab, previous tab, a tab by number |
+| Instance | `←→` or `hl` on a tab row | Previous tab, next tab; while the chart cursor shows, they move it instead. A view opens on its Top SQL tab |
+| Instance | `↓` from a tab row, `↑` on the first row | Move focus down to the rows, and back up to the tab rows (the open panel's tabs, then DB Load Analysis and Database Telemetry) |
+| Instance | `1`–`7`, `8`, `9` | Shortcuts: a tab by number; Telemetry's metrics, its events |
 | Instance | `s`, `S` | Sort the tab by the next column, reverse it |
 | Instance | `Esc` | Hide the cursor, clear the filter, clear the scope, or go back |
+| Telemetry | `↑↓←→` | On Metrics, move between charts: a row, or one back or on (`←→` move the cursor while it shows) |
+| Telemetry | `Enter`, `Esc` | Open a chart full size, its legend under it with the values at the cursor; `Esc` hides the cursor, clears a chosen series, then goes back to the charts |
+| Telemetry | `↑↓`, `←→` | Full size, choose a series to highlight, a legend line at a time; once one is chosen, `←→` move the choice along the legend (they move the cursor while it shows). A click on a name chooses it, or clears it if chosen. With `--charts blocks`, `↑↓` scroll its bands |
+| Telemetry | `↑↓`, `Enter` | On Events, select an event; move the chart's cursor to it |
 | SQL detail | `↑↓`, `PgUp` `PgDn`, `g` `G` | Scroll |
 | SQL detail | `y` | Copy the statement |
 | SQL detail | `r` | Fetch text still missing |
 | SQL detail | `Esc` | Back |
 
-The mouse works too: scroll, click to select, and click again to open.
+The mouse works too: scroll, click to select, and click again to open;
+a click on a tab opens it.
 The [user guide](docs/usage.md) covers every screen, key and flag in
 detail.
 
@@ -185,6 +194,7 @@ apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
         "pi:DescribeDimensionKeys",
         "pi:GetDimensionKeyDetails",
         "pi:ListAvailableResourceDimensions",
+        "pi:ListAvailableResourceMetrics",
         "ec2:DescribeInstanceTypes",
         "cloudwatch:GetMetricData"
       ],
@@ -207,6 +217,10 @@ apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
 - `pi:ListAvailableResourceDimensions` tells cwdi which ways to split
   load an instance has, once per instance per session. Without it, cwdi
   goes by the instance's engine and says so; everything else works.
+- `pi:ListAvailableResourceMetrics` (from R3) tells cwdi which disk
+  volumes an instance has, once per instance per session, for
+  Telemetry's two per-volume charts. Without it, those two charts say
+  so; everything else works.
 - `cloudwatch:GetMetricData` (from R3) reads the CloudWatch metrics on
   the Telemetry panel (memory, storage, IOPS, IO latency and throughput),
   only while that panel is on screen; CloudWatch bills it per metric.
@@ -215,7 +229,9 @@ apart (ADR 0009, [SECURITY.md](SECURITY.md#what-cwdi-promises)).
   member's cluster events, on Telemetry's Events tab. Without it, that
   tab says so; everything else works.
 - `ec2:DescribeInstanceTypes` is the last place cwdi looks for an
-  instance's vCPU count; without it the vCPU line may say `unknown`.
+  instance's vCPU count, after its processor settings and Performance
+  Insights, which gives it on nearly every instance; without it the vCPU
+  line says `unknown` only where neither gave one.
 - `kms:Decrypt` is needed only when a customer-managed KMS key encrypts
   Performance Insights data; AWS checks it for the top tables and
   statement text (the load chart works without it).
