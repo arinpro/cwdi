@@ -563,6 +563,7 @@ func TestInstanceScreenHelpOffersOnlyItsKeys(t *testing.T) {
 	d := drive(t, &awstest.Fake{Pages: [][]aws.Instance{{inst("a", "mysql")}}})
 	d.settle()
 	d.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	d.send(press("down")) // to the rows, from the Top SQL tab (T29)
 	for _, help := range []bool{false, true} {
 		if help {
 			d.send(press("?"))

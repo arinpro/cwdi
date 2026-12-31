@@ -1,0 +1,74 @@
+<!-- Captured from a real account (us-east-1, 2026-12-28, #59): DescribeEvents for the instance, an Aurora PostgreSQL Serverless v2 member and its cluster; the account and identifiers are placeholders, and every time is moved by the same amount to the three hours before the tests' clock. -->
+<DescribeEventsResponse xmlns="http://rds.amazonaws.com/doc/2014-10-31/">
+  <DescribeEventsResult>
+    <Events>
+      <Event>
+        <Date>2026-12-18T11:25:34.601Z</Date>
+        <SourceArn>arn:aws:rds:us-east-1:123456789012:db:cwdi-test</SourceArn>
+        <SourceIdentifier>cwdi-test</SourceIdentifier>
+        <SourceType>db-instance</SourceType>
+        <EventCategories>
+          <EventCategory>notification</EventCategory>
+        </EventCategories>
+        <Message>Cluster topology is updated.</Message>
+      </Event>
+      <Event>
+        <Date>2026-12-18T11:27:43.066Z</Date>
+        <SourceArn>arn:aws:rds:us-east-1:123456789012:db:cwdi-test</SourceArn>
+        <SourceIdentifier>cwdi-test</SourceIdentifier>
+        <SourceType>db-instance</SourceType>
+        <EventCategories/>
+        <Message>The parameter max_wal_senders was set to a value incompatible with replication. It has been adjusted from 10 to 20.</Message>
+      </Event>
+      <Event>
+        <Date>2026-12-18T11:28:20.285Z</Date>
+        <SourceArn>arn:aws:rds:us-east-1:123456789012:db:cwdi-test</SourceArn>
+        <SourceIdentifier>cwdi-test</SourceIdentifier>
+        <SourceType>db-instance</SourceType>
+        <EventCategories/>
+        <Message>The parameter max_wal_senders was set to a value incompatible with replication. It has been adjusted from 10 to 20.</Message>
+      </Event>
+      <Event>
+        <Date>2026-12-18T11:28:32.964Z</Date>
+        <SourceArn>arn:aws:rds:us-east-1:123456789012:db:cwdi-test</SourceArn>
+        <SourceIdentifier>cwdi-test</SourceIdentifier>
+        <SourceType>db-instance</SourceType>
+        <EventCategories>
+          <EventCategory>availability</EventCategory>
+        </EventCategories>
+        <Message>DB instance restarted</Message>
+      </Event>
+      <Event>
+        <Date>2026-12-18T11:28:52.765Z</Date>
+        <SourceArn>arn:aws:rds:us-east-1:123456789012:db:cwdi-test</SourceArn>
+        <SourceIdentifier>cwdi-test</SourceIdentifier>
+        <SourceType>db-instance</SourceType>
+        <EventCategories>
+          <EventCategory>creation</EventCategory>
+        </EventCategories>
+        <Message>DB instance created</Message>
+      </Event>
+      <Event>
+        <Date>2026-12-18T11:30:00.000Z</Date>
+        <SourceArn>arn:aws:rds:us-east-1:123456789012:db:cwdi-test</SourceArn>
+        <SourceIdentifier>cwdi-test</SourceIdentifier>
+        <SourceType>db-instance</SourceType>
+        <EventCategories>
+          <EventCategory>configuration change</EventCategory>
+        </EventCategories>
+        <Message>Monitoring Interval changed to 0</Message>
+      </Event>
+      <Event>
+        <Date>2026-12-18T11:30:00.000Z</Date>
+        <SourceArn>arn:aws:rds:us-east-1:123456789012:db:cwdi-test</SourceArn>
+        <SourceIdentifier>cwdi-test</SourceIdentifier>
+        <SourceType>db-instance</SourceType>
+        <EventCategories/>
+        <Message>Performance Insights has been enabled</Message>
+      </Event>
+    </Events>
+  </DescribeEventsResult>
+  <ResponseMetadata>
+    <RequestId>00000000-0000-0000-0000-000000000000</RequestId>
+  </ResponseMetadata>
+</DescribeEventsResponse>

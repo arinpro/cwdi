@@ -245,10 +245,9 @@ func TestKnownVCPUs(t *testing.T) {
 		askLoad bool
 	}{
 		{"customised Oracle class", Instance{Class: "db.r5.4xlarge.tpc2.mem4x", ProcessorVCPUs: 4}, 4, false},
-		{"Enhanced Monitoring on", Instance{Class: "db.r6g.large", MonitoringInterval: 60}, 0, true},
-		{"Enhanced Monitoring off", Instance{Class: "db.r6g.large"}, 0, false},
-		{"ProcessorFeatures win over the load metric", Instance{ProcessorVCPUs: 8, MonitoringInterval: 60}, 8, false},
-		{"serverless is never known", Instance{Class: "db.serverless", MonitoringInterval: 60, ProcessorVCPUs: 4}, 0, false},
+		{"no ProcessorFeatures asks the load, without Enhanced Monitoring (ADR 0019)", Instance{Class: "db.r6g.large"}, 0, true},
+		{"ProcessorFeatures win over the load metric", Instance{ProcessorVCPUs: 8}, 8, false},
+		{"serverless is never known", Instance{Class: "db.serverless", ProcessorVCPUs: 4}, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if n, ask := tc.in.KnownVCPUs(); n != tc.n || ask != tc.askLoad {

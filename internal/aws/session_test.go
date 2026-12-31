@@ -101,6 +101,7 @@ func TestEndpointReportsOverrideOnlyWhenSet(t *testing.T) {
 		{name: "one override for every service", env: map[string]string{"AWS_ENDPOINT_URL": "https://127.0.0.1:9297"}, want: "https://127.0.0.1:9297"},
 		{name: "an override for one service", env: map[string]string{"AWS_ENDPOINT_URL_PI": "https://pi.example.test"}, want: "https://pi.example.test"},
 		{name: "an override for EC2 only", env: map[string]string{"AWS_ENDPOINT_URL_EC2": "https://ec2.example.test"}, want: "https://ec2.example.test"},
+		{name: "an override for CloudWatch only", env: map[string]string{"AWS_ENDPOINT_URL_CLOUDWATCH": "https://cw.example.test"}, want: "https://cw.example.test"},
 		{
 			name: "different overrides per service",
 			env:  map[string]string{"AWS_ENDPOINT_URL_RDS": "https://rds.example.test", "AWS_ENDPOINT_URL_PI": "https://pi.example.test"},

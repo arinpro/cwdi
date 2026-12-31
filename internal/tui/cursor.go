@@ -41,13 +41,16 @@ type chartGeom struct {
 // scale, which depends on the chart's width. It starts at the zero
 // label's width and only grows, bounded by the widest label, so this
 // ends, and the labels are those of the width drawn.
-func (m *Model) chartGeometry() chartGeom {
-	v := &m.view
-	series, labels := seriesOf(v)
+func (m *Model) chartGeometry() chartGeom { return m.geometryOf(&m.view.chartState) }
+
+// geometryOf is chart c's geometry, as chartGeometry is the instance's.
+// The vCPU line is the instance's: a digest's chart is on its host.
+func (m *Model) geometryOf(c *chartState) chartGeom {
+	series, labels := seriesOf(c)
 	// All-zero or tiny load keeps a readable scale: the vCPU count, else
 	// one session (FB8).
-	g := chartGeom{spec: chart.Spec{Series: series, Line: float64(v.vcpus), Min: 1}, labels: labels, all: labels, gutter: len("0.00")}
-	if k := slices.Index(labels, v.only); v.only != "" && k >= 0 {
+	g := chartGeom{spec: chart.Spec{Series: series, Line: float64(m.view.vcpus), Min: 1}, labels: labels, all: labels, gutter: len("0.00")}
+	if k := slices.Index(labels, c.only); c.only != "" && k >= 0 {
 		// One wait alone is on its own scale, as in the console: no vCPU
 		// line, and a floor of a hundredth so an idle wait keeps an axis.
 		g.spec = chart.Spec{Series: series[k : k+1], Min: 0.01}
@@ -64,7 +67,7 @@ func (m *Model) chartGeometry() chartGeom {
 		}
 		break
 	}
-	total := v.load.data.Total
+	total := c.load.data.Total
 	g.firstAt = make([]time.Time, len(total))
 	g.totalAtEachPoint = make([]float64, len(total))
 	for i, p := range total {
@@ -74,7 +77,7 @@ func (m *Model) chartGeometry() chartGeom {
 			g.totalAtEachPoint[i] = p.Value
 		}
 	}
-	g.start, g.end = v.loadBounds.Start, v.loadBounds.End
+	g.start, g.end = c.loadBounds.Start, c.loadBounds.End
 	if len(total) > 1 {
 		g.start, g.end = total[0].Time, total[len(total)-1].Time
 	}
@@ -149,19 +152,18 @@ func (g chartGeom) read(k int) reading {
 	return r
 }
 
-// moveCursor moves the chart's cursor by one bar, or shows it on the
+// moveCursor moves chart c's cursor by one bar, or shows it on the
 // newest bar (B18). It does nothing without load to read.
-func (m *Model) moveCursor(by int) {
-	v := &m.view
-	if !v.load.have || !anyPoint(v.load.data.Total) {
+func (m *Model) moveCursor(c *chartState, by int) {
+	if !c.drawn() {
 		return
 	}
-	g := m.chartGeometry()
+	g := m.geometryOf(c)
 	last := g.layout.Count() - 1
-	if !v.cursorOn {
-		v.cursorOn, v.cursorAt = true, g.barTime(last)
+	if !c.cursorOn {
+		c.cursorOn, c.cursorAt = true, g.barTime(last)
 	} else {
-		v.cursorAt = g.barTime(min(last, max(0, g.bar(v.cursorAt)+by)))
+		c.cursorAt = g.barTime(min(last, max(0, g.bar(c.cursorAt)+by)))
 	}
 	m.syncKeys()
 }
@@ -172,8 +174,8 @@ func (m *Model) moveCursor(by int) {
 // render draws, as click does: a plot line sits between the chart's
 // title and its tick line, and starts with the y-axis's label or blanks.
 func (m *Model) chartClick(x, y int) bool {
-	v := &m.view
-	if m.screen != screenInstance || !v.inst.PIEnabled || !v.load.have || !anyPoint(v.load.data.Total) {
+	c := m.chartOnScreen()
+	if c == nil || !c.drawn() {
 		return false
 	}
 	lines := strings.Split(ansi.Strip(m.render()), "\n")
@@ -192,7 +194,7 @@ func (m *Model) chartClick(x, y int) bool {
 	if title < 0 || ticks < 0 || y <= title || y >= ticks {
 		return false
 	}
-	g := m.chartGeometry()
+	g := m.geometryOf(c)
 	// The box's border and padding, the gutter, then a space.
 	x0 := 2 + g.gutter + 1
 	row := []rune(lines[y])
@@ -206,9 +208,21 @@ func (m *Model) chartClick(x, y int) bool {
 	if col < 0 || col >= g.spec.Width {
 		return false
 	}
-	v.cursorOn, v.cursorAt = true, g.barTime(g.layout.Nearest(col))
+	c.cursorOn, c.cursorAt = true, g.barTime(g.layout.Nearest(col))
 	m.syncKeys()
 	return true
+}
+
+// chartOnScreen is the load chart drawn now: the instance's, or a
+// digest's own on its detail; nil where there's none.
+func (m *Model) chartOnScreen() *chartState {
+	switch {
+	case m.screen == screenInstance:
+		return &m.view.chartState // with PI off, never drawn
+	case m.screen == screenSQL && m.detail.chart != nil:
+		return m.detail.chart
+	}
+	return nil
 }
 
 // readout is the legend line while the cursor is on (B18): the column's
@@ -217,10 +231,10 @@ func (m *Model) chartClick(x, y int) bool {
 // Bands at zero are left out, so those with load fit. It narrows as the
 // legend does, to the event names and then by dropping waits from the
 // end for a "+n", keeping other and the total.
-func (s styles) readout(when string, labels []string, r reading, colours map[string]lipgloss.Style, width int, withTotal, events bool) string {
+func (s styles) readout(when string, labels []string, r reading, colours map[string]lipgloss.Style, width int, withTotal, events bool) (string, []legendSpan) {
 	head := s.accent.Render(when)
 	if r.gap {
-		return head + "  " + s.dim.Render("no data")
+		return head + "  " + s.dim.Render("no data"), nil
 	}
 	var shown []int
 	for k, v := range r.values {
@@ -231,40 +245,42 @@ func (s styles) readout(when string, labels []string, r reading, colours map[str
 		}
 	}
 	tail := s.dim.Render("total ") + loadText(r.total)
+	var spans []legendSpan
 	draw := func(names []string, keep []int, dropped int) string {
-		items := []string{head}
+		var items itemLine
+		items.add(head, "")
 		for _, k := range keep {
-			items = append(items, colours[labels[k]].Render("■")+" "+names[k]+" "+loadText(r.values[k]))
+			items.add(colours[labels[k]].Render("■")+" "+names[k]+" "+loadText(r.values[k]), labels[k])
 		}
 		if dropped > 0 {
-			items = append(items, s.dim.Render(fmt.Sprintf("+%d", dropped)))
+			items.add(s.dim.Render(fmt.Sprintf("+%d", dropped)), "")
 		}
 		if withTotal {
-			items = append(items, tail)
+			items.add(tail, "")
 		}
-		return strings.Join(items, "  ")
+		spans = items.spans
+		return strings.Join(items.items, "  ")
 	}
-	return narrow(labels, shown, "", draw, width, events)
+	return narrow(labels, shown, "", draw, width, events), spans
 }
 
-// stepWait shows the next wait alone, in the legend's order with other
-// last, then all of them again; by -1 steps back (B19).
-func (m *Model) stepWait(by int) {
-	v := &m.view
-	if !v.load.have || !anyPoint(v.load.data.Total) {
+// stepWait shows chart c's next wait alone, in the legend's order with
+// other last, then all of them again; by -1 steps back (B19).
+func (m *Model) stepWait(c *chartState, by int) {
+	if !c.drawn() {
 		return
 	}
-	_, labels := seriesOf(v)
+	_, labels := seriesOf(c)
 	// All is one more step in the cycle, after the last and before the
 	// first: index len(labels).
-	k := slices.Index(labels, v.only)
-	if v.only == "" || k < 0 {
+	k := slices.Index(labels, c.only)
+	if c.only == "" || k < 0 {
 		k = len(labels)
 	}
 	k = (k + by + len(labels) + 1) % (len(labels) + 1)
-	v.only = ""
+	c.only = ""
 	if k < len(labels) {
-		v.only = labels[k]
+		c.only = labels[k]
 	}
 }
 
@@ -323,3 +339,7 @@ func (g chartGeom) readoutLayout(loc *time.Location) string {
 	}
 	return layout
 }
+
+// loadDrawn reports that the load chart has points to draw, and so bars
+// for the cursor to stand on. Its data is empty until a first answer.
+func (m *Model) loadDrawn() bool { return m.view.drawn() }

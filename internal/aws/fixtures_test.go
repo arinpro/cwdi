@@ -54,7 +54,14 @@ func piReply(t *testing.T, status int, jsonBody []byte) *http.Response {
 // shape the PI model defines: __type plus the Message member.
 func piError(t *testing.T, status int, typ, msg string) *http.Response {
 	t.Helper()
-	b, err := json.Marshal(map[string]string{"__type": "com.amazonaws.pi#" + typ, "Message": msg})
+	return piErrorNS(t, status, "com.amazonaws.pi#"+typ, msg)
+}
+
+// piErrorNS answers with an RPCv2 CBOR error whose __type is the full
+// shape id, such as "com.amazonaws.cloudwatch#AccessDenied".
+func piErrorNS(t *testing.T, status int, typ, msg string) *http.Response {
+	t.Helper()
+	b, err := json.Marshal(map[string]string{"__type": typ, "Message": msg})
 	if err != nil {
 		t.Fatal(err)
 	}

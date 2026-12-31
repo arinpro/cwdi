@@ -1,12 +1,15 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/arinpro/cwdi/internal/aws"
 )
 
 // helpGroup is one heading of the ? help and its keys.
@@ -19,11 +22,28 @@ type helpGroup struct {
 // offers; a heading with none is left out.
 func (m *Model) helpGroups() []helpGroup {
 	k := m.keys
+	// The bar folds ←→ into ↑↓'s item; the help says what they do.
+	if k.Left.Enabled() && k.Left.Help().Key == "" {
+		k.Left.SetHelp("←→", "cursor; on Metrics, charts")
+	}
+	if k.Cursor.Enabled() {
+		k.Cursor.SetHelp("c", "cursor; then ←→ move it")
+	}
+	// The tab rows: how ↑ reaches them and that ←→ move along them; on
+	// one, ←→ are its, not the chart's (T29).
+	var arrows, climb key.Binding
+	if m.screen == screenInstance && m.tabRowsLive() {
+		arrows = key.NewBinding(key.WithKeys("left"), key.WithHelp("←→", "tabs, on a tab row"))
+		climb = key.NewBinding(key.WithKeys("up"), key.WithHelp("↑ first", "to the tab rows"))
+		if k.tabRow {
+			k.Left.SetHelp("", "")
+		}
+	}
 	all := []helpGroup{
 		{"Move", []key.Binding{k.Up, k.Top, k.PageUp, k.Open, k.Expand, k.Return, k.Back}},
 		{"Find", []key.Binding{k.Sort, k.Filter}},
-		{"Tabs", []key.Binding{k.Tab, k.TabNum}},
-		{"Chart", []key.Binding{k.Left, k.Wait, k.Slice, k.Scope}},
+		{"Tabs", []key.Binding{arrows, climb, k.TabNum, k.PanelTab}},
+		{"Chart", []key.Binding{k.Left, k.Cursor, k.Wait, k.Slice}},
 		{"Statement", []key.Binding{k.Copy}},
 		{"Time", []key.Binding{k.Window, k.Zone, k.Refresh}},
 		{"App", []key.Binding{k.Help, k.Quit}},
@@ -71,9 +91,30 @@ func (m *Model) helpBox() []string {
 		}
 		body = append(body, l+strings.Repeat(" ", max(0, col-lipgloss.Width(l)))+r)
 	}
+	if m.screen == screenInstance {
+		// What Telemetry costs, on the open instance (R3 spec T15).
+		n := len(cloudWatchMetrics(aws.WidgetsFor(m.view.inst.Engine)))
+		if text := cloudWatchCountText(n); text != "" {
+			for _, l := range strings.Split(ansi.Wrap(text, width-4, ""), "\n") {
+				body = append(body, m.st.dim.Render(l))
+			}
+		}
+	}
 	body = append(body, m.st.dim.Render("esc or ? closes"))
 	title := lipgloss.NewStyle().Bold(true).Render("Keys")
 	return m.st.box(width, min(len(body)+2, m.height), title, m.st.dim.Render(m.screenName()), body, true)
+}
+
+// cloudWatchCountText says how many metrics one Telemetry fetch asks
+// CloudWatch for, which bills each (T15); "" for none.
+func cloudWatchCountText(n int) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "Telemetry asks CloudWatch for 1 metric a fetch; CloudWatch bills each."
+	}
+	return fmt.Sprintf("Telemetry asks CloudWatch for %d metrics a fetch; CloudWatch bills each.", n)
 }
 
 // helpColumn lays out groups one under another, each key in the accent

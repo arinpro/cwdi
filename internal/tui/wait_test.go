@@ -77,7 +77,7 @@ func TestOneWaitDimsTheOthersInTheLegend(t *testing.T) {
 func TestReadoutWithOneWaitShowsOnlyIt(t *testing.T) {
 	d := openChart(t)
 	d.send(press("w"))
-	d.send(press("left"))
+	d.send(press("c"))
 	l := legendLine(d)
 	if !strings.Contains(l, "CPU 1.00") || strings.Contains(l, "IO:") || strings.Contains(l, "total") {
 		t.Errorf("readout %q with CPU alone, want CPU 1.00 only", l)
@@ -133,6 +133,7 @@ func TestWaitKeyShowsWithLoadData(t *testing.T) {
 func TestReadoutWithOneWaitShowsItAtZero(t *testing.T) {
 	d := openChart(t)
 	presses(d, "w", 3) // other: 0 in the oldest column
+	d.send(press("c"))
 	presses(d, "left", 200)
 	if l := legendLine(d); !strings.Contains(l, "other 0.00") {
 		t.Errorf("readout %q at other's zero, want other 0.00", l)

@@ -105,7 +105,7 @@ func TestStatementTextStaysOnScreenAndClipboard(t *testing.T) {
 
 	waitForText(t, s, "privacy-1")
 	press("\r")
-	waitForText(t, s, "SQL · waits") // the tab bar, the panel's title since R2
+	waitForText(t, s, "Top SQL · Top waits") // the tab bar, the panel's title since R2
 	// Performance Insights takes a while to show new activity: refresh
 	// until the sentinel statements' digest is listed, not only the
 	// setup's.
@@ -121,6 +121,10 @@ func TestStatementTextStaysOnScreenAndClipboard(t *testing.T) {
 		t.Fatal("the sentinel showed before any detail opened: it's no full-text-only literal")
 	}
 
+	// Focus starts on the Top SQL tab, where no row is chosen and enter
+	// only shows the selection (T29): go down to the rows first.
+	press("j")
+	time.Sleep(300 * time.Millisecond)
 	// Open rows from the top until one is the sentinel's statement; the
 	// setup's CREATE is a digest of its own.
 	opened := false

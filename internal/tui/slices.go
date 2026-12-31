@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -26,15 +27,28 @@ type labelSet struct {
 	stmts []string
 	// order is every label once, the chart's first: the colours' order.
 	order []string
+	// byKey is each series' or partition's label by its key, and taken
+	// how many labels each name has taken, for "(2)", "(3)", ….
+	byKey map[string]string
+	taken map[string]int
 }
 
 // labelsOf labels v's series and partitions. Keys tell apart series whose
 // names repeat, as two digests' first words can; a repeated label takes
 // " (2)", " (3)", … in the order the keys come, the chart's first.
 func labelsOf(v *viewState) labelSet {
-	sql := v.slice == aws.GroupSQL
+	return labelsFor(&v.chartState, v.top.data, v.open)
+}
+
+// labelsFor is labelsOf for chart c, with the rows top and the expanded
+// digest open, either empty for a chart that has no rows.
+func labelsFor(c *chartState, top aws.Top, open *expansion) labelSet {
+	sql := c.slice == aws.GroupSQL
 	byKey := map[string]string{}
 	taken := map[string]int{"other": 1}
+	if c.prior != nil {
+		taken = maps.Clone(c.prior.taken)
+	}
 	var set labelSet
 	label := func(key, name string) string {
 		key = cmp.Or(key, name)
@@ -45,7 +59,13 @@ func labelsOf(v *viewState) labelSet {
 		if sql {
 			l = firstWords(l, sqlLabelWidth)
 		}
-		if n := taken[l]; n > 0 {
+		var given string
+		if c.prior != nil {
+			given = c.prior.byKey[key]
+		}
+		if given != "" {
+			l = given // the instance's own, (2) and all
+		} else if n := taken[l]; n > 0 {
 			taken[l] = n + 1
 			l = fmt.Sprintf("%s (%d)", l, n+1)
 		} else {
@@ -55,10 +75,10 @@ func labelsOf(v *viewState) labelSet {
 		set.order = append(set.order, l)
 		return l
 	}
-	for _, s := range v.load.data.BySlice {
+	for _, s := range c.load.data.BySlice {
 		set.series = append(set.series, label(s.Key, s.Name))
 	}
-	t := v.top.data
+	t := top
 	for k, name := range t.Partitions {
 		key := ""
 		if k < len(t.PartitionKeys) {
@@ -66,10 +86,10 @@ func labelsOf(v *viewState) labelSet {
 		}
 		set.parts = append(set.parts, label(key, name))
 	}
-	if v.open != nil {
+	if open != nil {
 		// The statements' splits take the rows' labels, by key, so their
 		// bars match the chart's colours.
-		t := v.open.stmts.data
+		t := open.stmts.data
 		for k, name := range t.Partitions {
 			key := ""
 			if k < len(t.PartitionKeys) {
@@ -78,6 +98,7 @@ func labelsOf(v *viewState) labelSet {
 			set.stmts = append(set.stmts, label(key, name))
 		}
 	}
+	set.byKey, set.taken = byKey, taken
 	return set
 }
 
@@ -184,8 +205,13 @@ func (m *Model) switchSlice(s aws.Group) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	cmd := tea.Batch(m.fetchLoad(b), m.fetchTop(b))
-	cmd = tea.Batch(cmd, m.statementsFor(b))
+	cmd := m.fetchLoad(b)
+	if v.telemetry {
+		// The rows are hidden: they're split again when shown (T27).
+		v.topStale = true
+	} else {
+		cmd = tea.Batch(cmd, m.fetchTop(b), m.statementsFor(b))
+	}
 	v.sliceProbe = probe
 	return cmd
 }
@@ -218,5 +244,15 @@ func (m *Model) rejectSlice() tea.Cmd {
 	}
 	m.removedSlices[v.inst.ResourceID] = append(m.removedSlices[v.inst.ResourceID], v.slice)
 	m.setFlash("by "+sliceInfos[v.slice].name+" isn't available for this instance", false)
-	return m.switchSlice(aws.GroupWaits)
+	refused := v.slice
+	cmd := m.switchSlice(aws.GroupWaits)
+	// A digest's chart opened while the slice was probed was asked by it
+	// too: it follows the instance back to waits (D17), its call by the
+	// refused slice cancelled and what it showed by it cleared.
+	if c := m.detail.chart; c != nil && c.slice == refused {
+		m.finish(c.load.id)
+		c.slice, c.cursorOn, c.only = aws.GroupWaits, false, ""
+		cmd = tea.Batch(cmd, m.fetchDetailChart())
+	}
+	return cmd
 }

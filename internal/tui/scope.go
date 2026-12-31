@@ -69,6 +69,14 @@ func (m *Model) restartChart() tea.Cmd {
 	return m.fetchLoad(b)
 }
 
+// scopeNote is the instance chart's scope line, or "" while unscoped.
+func (m *Model) scopeNote() string {
+	if m.view.scope == nil {
+		return ""
+	}
+	return m.scopeText()
+}
+
 // scopeText is the scope line: the row's kind and name, its Support ID
 // when it has one (F7), and whether the rows still list it (D12).
 func (m *Model) scopeText() string {
@@ -86,7 +94,7 @@ func (m *Model) scopeText() string {
 	return text
 }
 
-// scopable says whether space can scope the chart to l: a row with a
-// name (AWS refuses an empty filter, aws.ErrInvalidScope), not a
-// digest's statement or a note (spec D12).
-func scopable(l tabLine) bool { return !l.child && l.note == "" && l.row.ID != "" }
+// scopable says whether enter can scope the chart to l: a row with a
+// name (AWS refuses an empty filter, aws.ErrInvalidScope). Only the tabs
+// other than Top SQL scope, and they have no statements or notes.
+func scopable(l tabLine) bool { return l.row.ID != "" }

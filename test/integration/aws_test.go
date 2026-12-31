@@ -32,7 +32,7 @@ const readPolicy = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Acti
 // through plain SDK clients: cwdi itself can't make those calls.
 
 // cwdiReads are the only operations cwdi may send (ADR 0009).
-var cwdiReads = []string{"DescribeDBInstances", "DescribeDBClusters", "GetResourceMetrics", "DescribeDimensionKeys", "GetDimensionKeyDetails", "ListAvailableResourceDimensions", "DescribeInstanceTypes"}
+var cwdiReads = []string{"DescribeDBInstances", "DescribeDBClusters", "GetResourceMetrics", "DescribeDimensionKeys", "GetDimensionKeyDetails", "ListAvailableResourceDimensions", "ListAvailableResourceMetrics", "DescribeInstanceTypes", "GetMetricData", "DescribeEvents"}
 
 const testPassword = "cwdi-test-password-1"
 
@@ -121,6 +121,11 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	// and reach it (ADR 0017).
 	_ = s.Insights().Dimensions(ctx, aws.DimensionsQuery{ResourceID: in.ResourceID, Engine: in.Engine})
 	_, _ = s.Insights().Statements(ctx, aws.StatementsQuery{ResourceID: in.ResourceID, Digest: "UNKNOWN", Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute})
+	// R3's reads: likewise signed and sent, served or not (ADR 0009).
+	_, _ = s.CloudWatch().Metrics(ctx, aws.MetricsQuery{InstanceID: in.ID, Start: time.Now().Add(-time.Hour), End: time.Now(), Now: time.Now(), Metrics: []aws.CWMetric{{Name: "FreeableMemory", Stat: "Average"}}})
+	_, _ = s.Events().Events(ctx, aws.EventsQuery{InstanceID: in.ID, Start: time.Now().Add(-time.Hour), End: time.Now(), Now: time.Now()})
+	list := s.Insights().CounterList(ctx, aws.CounterListQuery{ResourceID: in.ResourceID})
+	_, _ = s.Insights().Counters(ctx, aws.CountersQuery{ResourceID: in.ResourceID, Start: time.Now().Add(-time.Hour), End: time.Now(), Period: time.Minute, Widgets: aws.Expand(aws.WidgetsFor(in.Engine), list)})
 
 	calls := rec.Calls()
 	if len(calls) < 9 {
@@ -130,8 +135,10 @@ func TestEmulatorAcceptsEveryReadCwdiSigns(t *testing.T) {
 	for _, c := range calls {
 		reached[c.Op] = true
 	}
-	if !reached["ListAvailableResourceDimensions"] {
-		t.Errorf("Dimensions() never reached the emulator: %+v", calls)
+	for _, op := range []string{"ListAvailableResourceDimensions", "ListAvailableResourceMetrics", "GetMetricData", "DescribeEvents"} {
+		if !reached[op] {
+			t.Errorf("%s never reached the emulator: %+v", op, calls)
+		}
 	}
 	// Top, ExampleSQL and Statements each make one.
 	ddk := 0

@@ -10,6 +10,7 @@ Everything cwdi shows and every key and flag, in more detail than the
 ```
 cwdi [--profile NAME] [--region REGION] [--instance ID]
      [--window DURATION | --from TIME --to TIME] [--utc] [--refresh DURATION]
+     [--charts braille|blocks]
 cwdi --version
 cwdi --help
 ```
@@ -23,6 +24,7 @@ cwdi --help
 | `--from`, `--to` | A fixed range instead of a window, both required: `YYYY/MM/DD hh:mm:ss` or RFC 3339 (`2026-12-18T14:00:00Z`); without an offset, read in local time (or UTC with `--utc`). The end can't be in the future |
 | `--utc` | Read and show times in UTC instead of local time; `z` switches back |
 | `--refresh` | Auto-refresh interval, at least `30s`, and starts with it on; off by default (`a` turns it on, `r` refreshes once), and paused while a fixed range is shown |
+| `--charts` | How Telemetry draws its charts: `braille` (default), as lines of Braille dots, or `blocks`, as bars of block characters, for fonts without Braille. The load chart is bars either way |
 
 Exit codes: 0 for a normal quit, 1 for a runtime error, 2 for a usage error.
 
@@ -46,25 +48,29 @@ the nearest of, and `NO_COLOR` turns colour off.
 | List | `Esc` | Cancel calls in flight, or clear the filter |
 | Instance | `t` | Pick the time range (see below) |
 | Instance | `a` | Turn auto refresh on, every minute or at `--refresh`'s interval, or off; it lasts for the session, and the first refresh comes an interval later. The key bar pairs it with `r` (`r/a refresh/auto`) |
-| Instance | `tab`, `shift+tab` | Open the next or previous tab (see below) |
-| Instance | `1`–`7` | Open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing |
-| Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows |
+| Instance | `←`/`h`, `→`/`l` | On a tab row, open the previous or next tab of that row, unless the chart's cursor shows, which they move instead; a view opens with focus on its Top SQL tab (see Tabs) |
+| Instance | `1`–`7` | A shortcut from anywhere in the view: open a tab by its number: `1` SQL, `2` waits, `3` hosts, `4` users, `5` session types, `6` applications, `7` databases; a tab the instance doesn't have does nothing. From Telemetry, back to the tabs at that one |
+| Instance | `8`, `9` | A shortcut: open Telemetry's Metrics, or its Events |
+| Telemetry | `↑↓`, `←→` | On Metrics, move the selected chart a row, or a chart back or on; with the chart's cursor showing, `←→` move it. With a chart full size, `↑↓` choose a series to highlight and then `←→` move along the legend (with `--charts blocks`, `↑↓` scroll its bands) |
+| Instance | `c` | Show or hide the load chart's cursor, on its newest bar; while it shows, `←→` move it |
+| Telemetry | `Enter` | On Metrics, open the selected chart full size (see below), and `Esc` goes back to the charts; on Events, move the chart's cursor to the selected event |
+| Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows; `↑` on the first row moves focus to the tab rows, and `↓` back down (see Tabs) |
 | Instance | `s`, `S` | Sort the tab by the next column, or reverse the sort: on SQL load, calls/s, rows/s and ms/call, on the others load and name |
 | Instance | `/` | Filter the tab by text in its rows' names; `Esc` clears it, `Enter` keeps it |
-| Instance | `Enter` | On the SQL tab, open the statement's full text; on an expanded digest's statement, that statement's |
+| Instance | `Enter` | On the SQL tab, open the statement's full text; on an expanded digest's statement, that statement's. On the other tabs, scope the chart to the row; on the scoped row, clear it (see below) |
 | Instance | `+`, `-` | On the SQL tab, expand the highlighted digest into its statements, or collapse it (see below) |
-| Instance | `←`/`h`, `→`/`l` | Put a cursor on the load chart and move it a bar; a click on the chart puts it on the nearest bar (see below) |
-| Instance | `w`, `W` | Show the next or previous series of the slice alone on the chart (a wait, a user, …), and only the rows with load in it on the open tab; after the last, all again |
+| Instance | `←`/`h`, `→`/`l` | On the rows or a chart full size, move the load chart's cursor a bar while `c` shows it; a click on the chart puts it on the nearest bar (see below) |
+| Instance | `w`, `W` | Show the next or previous series of the slice alone on the chart (a wait, a user, …), and only the rows with load in it on the open tab; after the last, all again. A click on a name in the chart's legend, or in the cursor's readout, shows it alone, and again shows all |
 | Instance | `b`, `B` | Split the chart and the rows' bars by the next or previous slice |
-| Instance | `Space` | Scope the chart to the highlighted row; on the scoped row, clear it (see below) |
 | Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; else clear the scope; otherwise back to the list, cancelling the view's calls |
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll; the key bar offers `↑↓ scroll` when the statement doesn't fit, and `?` lists the rest |
 | SQL detail | `g`/`Home`, `G`/`End` | First or last line |
 | SQL detail | `y` | Copy the full text (see below) |
-| SQL detail | `r` | Fetch again what's missing, such as text still loading |
-| SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
+| SQL detail | `c`, `←`/`→`, `w`/`W` | On the digest's own chart: show or hide the cursor, move it, show one wait alone (see below) |
+| SQL detail | `r` | Fetch again what's missing, such as text still loading or a chart that failed |
+| SQL detail | `Esc` | Hide the chart's cursor; then back to the instance as you left it, cancelling the detail's calls and any copy |
 
-The key bar shows every key from 210 columns, a few more while auto
+The key bar shows every key from 224 columns, a few more while auto
 refresh counts down; a narrower terminal drops the least used keys
 first, `z` among them, shortening `r/a refresh/auto` to `r refresh`
 before dropping it, and `?` lists them all.
@@ -78,9 +84,20 @@ old`). For three seconds after a copy, a range change, `z` or `a`, it
 confirms what happened instead.
 
 The mouse works too: the wheel moves through rows or scrolls the detail,
-a click selects a row, and a click on the selected row opens it. A box
-with more rows than it shows, such as a long top SQL, list or statement,
-has a scrollbar in its right border. To select text on screen while cwdi
+but never up into the tab rows; a click selects a row, and a click on
+the selected row acts on it as `Enter` does: opens it on Top SQL, and
+scopes the chart to it, or clears the scope, on the other tabs. A
+click on a tab in either tab row opens
+it and puts focus on that row, the tab highlighted, with no row shown
+chosen; `↓`, a click on a row or the wheel enters the rows. In
+Telemetry, a click selects a chart or an event, and a click on the
+selected one opens the chart full size or moves the cursor to the
+event, as `Enter` does. From a tab row a click on a row, chart or event
+only selects it, even the one selected before, so nothing opens until
+you see it chosen. On a chart full size, a click on a series' name
+in the legend highlights its line. A box with more rows than it shows, such as a
+long top SQL, list, statement or Telemetry's charts, has a scrollbar in
+its right border. To select text on screen while cwdi
 has the mouse, hold `Shift` (`Option` in iTerm2 and Terminal.app).
 
 ## The header
@@ -150,7 +167,10 @@ When the chart's legend is too long for the terminal, waits go by their
 event name (`IO:DataFileRead` is `DataFileRead`), then the lightest go,
 counted as `+N`; `other` always stays.
 
-The chart's cursor reads one moment: the legend line becomes its time,
+`c` puts a cursor on the chart's newest bar, and while it shows `←→`
+move it a bar; a click on the chart puts it on the nearest bar, and
+moves focus to the rows so `←→` move it, as `c` does from a tab row,
+and `c` or `Esc` hide it. The cursor reads one moment: the legend line becomes its time,
 each wait with load then, and the total, as the bar's average, so it
 matches the bar, to the second on a chart drawn per second. Waits at
 zero are left out. Without colour (`NO_COLOR`) the bar isn't marked:
@@ -170,9 +190,10 @@ shows the whole statement. A new range shows all waits again.
 
 ## Tabs
 
-The panel under the chart is titled with the instance's tabs, as the
-console's: `SQL · waits · hosts · users · session types · applications
-· databases`, the open one highlighted. cwdi asks Performance Insights
+The panel under the chart is titled with the instance's tabs, named as
+the console's: `Top SQL · Top waits · Top hosts · Top users · Top
+session types · Top applications · Top databases`, the open one
+highlighted. cwdi asks Performance Insights
 once per instance and session which of them the instance has
 (`pi:ListAvailableResourceDimensions`); without that permission it goes
 by the instance's engine and says so once. SQL and waits are always
@@ -189,7 +210,121 @@ panel's first line says what the rows are, `top 25` when the call
 returned as many rows as it asks for, and which wait they follow while
 `w` shows one. When the terminal is narrow, the bar shortens the names
 (`SQL · wait · host · user · sess · app · db`), then shows only the open
-tab. The breadcrumb names the tab and the row the cursor is on.
+tab.
+
+Two tab rows sit under the chart, as in the console: the top one with
+`DB Load Analysis` and `Database Telemetry`, and the open panel's tabs
+beneath it, in the panel's border. A view opens with focus on the
+`Top SQL` tab, as the console's page does; `←→` move along the row with
+focus, stopping at its ends, and open each tab as they reach it. `↓`
+goes down a level, to the panel's first row; `↑` on that row (or with
+no rows) goes back up to the tabs, and again to the top row. The row
+with focus has a `›` before it and its open tab bright, and the rows
+show no selection. A key that acts on rows, such as `/` or `s`,
+pressed on a tab row returns focus to the rows and acts there; `Enter`
+and `+`/`-`, which act on the selected row, only return focus to the
+rows and show which it is, and the next press acts. Every other key,
+`Esc` included, works as it does on the rows. With Performance Insights off,
+DB Load Analysis has no tabs: a view opens with focus on the top row,
+and `↑` goes straight to it. The top row costs the panel a line. The
+numbers stay as shortcuts that work from anywhere in the view: `1`–`7`
+open a tab, `8` and `9` Telemetry's, and each puts focus on the rows.
+
+## Telemetry
+
+`Database Telemetry` in the top tab row (`↑` to it, then `→`, or a
+click) puts Telemetry under the chart in place of the tabs, and `DB
+Load Analysis` (`←`) brings the tabs back, with their filter and scope
+as they were; `8` opens it on its Metrics tab and `9` on its Events
+tab, and `←→` on its own tab row switch between the two; the top row
+reopens the one you left. Its
+Metrics tab draws the console's default metric charts, each in a box
+titled in its border, for the instance's engine, in the console's order,
+as many across as fit at 36 columns each: Performance Insights counters,
+and CloudWatch metrics, whose titles end in `cw`. Every chart covers the
+load chart's range, so the chart's cursor stands at the same time in
+each. The charts fill the panel in rows, the last cut off at its border,
+with a scrollbar when they don't all fit; the load chart keeps its size.
+`↑↓` move the selection a row, in its column, scrolling the charts a row
+at a time, and `←→` move it a chart back or on; the selected chart's row
+is always whole. `c` shows the load chart's cursor, and while it shows
+`←→` move it, as elsewhere; `c` or `Esc` hide it. `w` `W` still act on
+the load chart, and the tabs' keys do nothing until you go back. `Esc`
+hides the cursor, then goes back to the tabs; `1`–`7` go back at that
+tab.
+
+Each chart draws a dim line at its y-axis labels, under the data, as
+the console's charts do.
+
+`Enter` opens the selected chart full size, across the panel. Under
+the chart and its time axis, a legend names its series side by side,
+wrapping onto more lines when needed, up to a third of the panel; when
+there are more than fit, it ends with how many more, such as `+5`.
+Once `c` shows the cursor, the legend opens with the cursor's time and
+each series carries its value there, as hovering a chart does in the
+console; `←→` move the cursor as before. With Performance Insights
+off, no load in the range, or a failed load call, there's no cursor:
+each series carries its latest value instead, as it does while a new
+slice's load is on its way.
+`↑↓` (a legend line at a time, to the name above or below), the mouse
+wheel or a click on a series' name in the legend choose a series: its line is drawn over the others, which dim, and its
+name is bold, as hovering a legend item does in the console; a click on
+the chosen name clears the choice. Once a series is chosen, `←→` move
+the choice along the legend while the cursor is hidden; once `c` shows
+it, they move the cursor. `↑` from the legend's first line, or with
+none chosen, moves focus up to the tab row, as from the top row of charts,
+and clears the choice.
+The legend shows the chosen series even when not all fit.
+A title too long for a chart in the grid is cut with `…`; full size, it
+is shown whole. On a chart full size, `Esc` first hides the cursor,
+then clears a chosen series, then goes back to the charts; the top row and `1`–`7` leave Telemetry, which opens on the charts
+next time.
+
+With `--charts blocks`, a chart with more than one series draws its
+first as bars and says `1 of N` in its legend; full size, every series
+gets its own row of bars under a line with its name (and, with the
+cursor, its value, minimum and maximum), which `↑↓` scroll.
+
+CloudWatch keeps 1-minute data for 15 days, 5-minute data for 63 days
+and hourly data after that. For a range reaching further back, cwdi asks
+for the next coarser period, and a full-size chart with CloudWatch
+metrics says which, such as `CloudWatch: 5-minute points; it keeps
+1-minute data for 15 days`.
+
+### Events
+
+The Events tab lists the RDS events in the load chart's range, oldest
+first: when (in the chart's time zone), the event's categories and its
+note. For an Aurora instance, its cluster's events, a failover among
+them, are listed with its own. `↑↓` select an event, and `Enter` moves
+the chart's cursor to the bar holding it, so the load legend and every
+metric chart read that moment; the tabs' rows still cover the whole
+range. An event outside the chart's range, as one can be while a
+refresh is still coming, leaves the cursor where it is. The tab's title
+counts the events.
+
+A range with none says `No events in this range`. RDS keeps events for
+14 days: a range wholly older than that makes no call and says `RDS
+keeps events for 14 days`, and a range partly older lists what RDS kept,
+with that note. The list holds at most 1,000 events; past that it says
+`more than 1,000 events in this range; choose a shorter one`. Without
+`rds:DescribeEvents` the tab says `needs rds:DescribeEvents`, and
+without it for the cluster alone, the instance's events are listed
+under `cluster events: needs rds:DescribeEvents`. With Performance
+Insights off, the events still list; there's no load chart for
+`Enter` to move a cursor on.
+
+### Calls
+
+Telemetry makes no call until you first open it on an instance. It then
+asks CloudWatch for its metrics in one call (CloudWatch bills each
+metric; `?` says how many it asks for on the open instance),
+Performance Insights for its counters and RDS for its events (one call
+for the instance and one for its cluster, each paged as RDS answers),
+and asks again on
+`r`, a range change or an auto refresh only while it is on screen. While
+it is, the tabs aren't fetched; going back fetches the open one if a
+refresh ran meanwhile.
 
 ## Slices
 
@@ -216,12 +351,12 @@ never removed.
 
 ## Scope
 
-`Space` on a row narrows the chart to that row's load, still split by
-the slice: the user `report_ro`'s waits, say, or one statement's users.
+`Enter` on a row narrows the chart to that row's load, still split by
+the slice: the user `report_ro`'s waits, say.
 A line under the chart's title names the row, with its Support ID for
 a host or user (two hosts can both be named `Unknown`), and the row is
 marked `◆`. The tab's rows stay the whole instance's, as in the console.
-`Space` on another row moves the scope; on the scoped row, or `Esc`
+`Enter` on another row moves the scope; on the scoped row, or `Esc`
 once the cursor and filter are gone, clears it. Each makes one call,
 for the chart. A row with no name can't be scoped: AWS refuses an empty
 filter.
@@ -229,6 +364,9 @@ filter.
 The scope stays over slice changes and refreshes. If a refresh no
 longer lists the row, the line says it's not in the range's top 25 and
 the chart still shows its load. Changing tab or range clears it.
+
+On the SQL tab, `Enter` opens the statement's detail instead, so a
+statement doesn't scope the chart.
 
 Opening another instance keeps the tab and slice when that instance has
 them, and otherwise opens SQL by waits; the scope, `w`, the filter and
@@ -291,6 +429,15 @@ its own line (the three heaviest, the rest as `other`), and the
 statistics. cwdi keeps fetched
 text in memory for the session only, and never writes it to disk or to
 its error output.
+
+Above the detail, a digest's own load chart shows its load over the
+instance chart's range, split by the same slice: one call. `c`, `←→`,
+`w`/`W` and clicks work on it as on the instance's chart, without
+changing that one. It takes 40% of the space under the header and
+shrinks, down to a two-row plot, so that at least three lines show for
+the statement and any notes under it; `↑↓` scrolls the rest. A
+statement under an expanded digest, or a digest with no ID, has no
+chart of its own, as AWS can't scope a chart to one.
 
 **Where copied text goes.** On your own machine, `y` hands the text to
 the first clipboard tool found (`pbcopy`, `wl-copy`, `xclip` or `xsel`)

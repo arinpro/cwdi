@@ -128,15 +128,44 @@ func classify(op string, err error) error {
 	case deniedCodes[e.Code]:
 		e.Kind = KindDenied
 		e.Action = deniedAction(apiErr.ErrorMessage())
-		if e.Action == "" && (op == opListInstances || op == opClusters || op == opInstanceTypes) {
+		if e.Action == "" && ownPermission(op, e.Code) {
 			// AC22: a call that needs only its own permission names it
-			// even when AWS doesn't, as EC2's short denial doesn't.
+			// even when AWS's message doesn't reach cwdi.
 			e.Action = op
 		}
+	case e.Code == "InvalidArgumentException" && strings.Contains(apiErr.ErrorMessage(), kmsDecrypt):
+		// AC22: Performance Insights encrypted with a customer-managed key
+		// answers top SQL and statement text this way without kms:Decrypt
+		// (captured in #37); it's a denial, not a bad argument.
+		e.Kind = KindDenied
+		e.Action = kmsDecrypt
 	case notFoundCodes[e.Code]:
 		e.Kind = KindNotFound
 	}
 	return e
+}
+
+// kmsDecrypt is the permission a customer-managed key needs.
+const kmsDecrypt = "kms:Decrypt"
+
+// ownPermission says whether a denial with code of op can only be of op's
+// own permission. RDS and EC2 calls need nothing else; EC2's short denial
+// names no action. A Performance Insights AccessDeniedException is IAM
+// refusing the call itself, and its message never reaches cwdi: AWS names
+// it Message, and the SDK reads only message for an error its model lacks
+// (captured in #37). A key's denial comes as InvalidArgumentException.
+// CloudWatch's comes the same way, its code set to AccessDenied by the
+// query-compatible header AWS adds (captured in #59).
+func ownPermission(op, code string) bool {
+	switch op {
+	case opListInstances, opClusters, opInstanceTypes, opEvents:
+		return true
+	case opLoad, opTopSQL, opSQLText, opDimensions:
+		return code == "AccessDeniedException"
+	case opMetrics:
+		return code == "AccessDenied"
+	}
+	return false
 }
 
 // deniedPrefix starts the action in AWS's denial messages.

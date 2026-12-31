@@ -1,0 +1,32 @@
+{
+  "_comment": "The engine table's Performance Insights names for mysql (without per-volume patterns), as a real mysql instance answered them in one GetResourceMetrics batch each, us-east-1, 2026-12-28. AWS fails a whole batch on an unknown name, so each one here is a name AWS accepts; several are not in the instance's counter list.",
+  "accepted": [
+    "db.Cache.Innodb_buffer_pool_reads.avg",
+    "db.Cache.innoDB_buffer_pool_hit_rate.avg",
+    "db.Cache.innoDB_buffer_pool_hits.avg",
+    "db.Locks.Innodb_row_lock_time.avg",
+    "db.Locks.innodb_deadlocks.avg",
+    "db.Locks.innodb_row_lock_waits.avg",
+    "db.SQL.Com_select.avg",
+    "db.SQL.Innodb_rows_deleted.avg",
+    "db.SQL.Innodb_rows_inserted.avg",
+    "db.SQL.Innodb_rows_updated.avg",
+    "db.SQL.Queries.avg",
+    "db.Transactions.active_transactions.avg",
+    "db.Transactions.trx_rseg_history_len.avg",
+    "db.Users.Aborted_clients.avg",
+    "db.Users.Aborted_connects.avg",
+    "db.Users.Connections.avg",
+    "db.Users.Threads_connected.avg",
+    "db.Users.Threads_running.avg",
+    "os.cpuUtilization.guest.avg",
+    "os.cpuUtilization.irq.avg",
+    "os.cpuUtilization.nice.avg",
+    "os.cpuUtilization.steal.avg",
+    "os.cpuUtilization.system.avg",
+    "os.cpuUtilization.user.avg",
+    "os.cpuUtilization.wait.avg",
+    "os.network.rx.avg",
+    "os.network.tx.avg"
+  ]
+}

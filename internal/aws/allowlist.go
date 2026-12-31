@@ -11,7 +11,15 @@ import (
 // operation name. All are reads. It is the single source of truth for
 // ADR 0009: adding to it needs a reason in the PR.
 var allowed = map[string]map[string]bool{
-	"RDS": {"DescribeDBInstances": true, "DescribeDBClusters": true},
+	"RDS": {
+		"DescribeDBInstances": true, "DescribeDBClusters": true,
+		// Telemetry's Events tab (R3 spec T10); optional in the IAM
+		// policy, as a denial says so in that tab alone.
+		"DescribeEvents": true,
+	},
+	// Telemetry's CloudWatch series (R3 spec T13); optional in the IAM
+	// policy, as a denial says so in those series alone.
+	"CloudWatch": {"GetMetricData": true},
 	"PI": {
 		"GetResourceMetrics":     true,
 		"DescribeDimensionKeys":  true,
@@ -19,6 +27,10 @@ var allowed = map[string]map[string]bool{
 		// Which slices and tabs an instance has (ADR 0017); optional in
 		// the IAM policy, as a denial falls back to the engine table.
 		"ListAvailableResourceDimensions": true,
+		// Which counters an instance has, for the volumes Telemetry's
+		// per-volume widgets draw (R3 spec T9); optional, as a denial
+		// leaves only those two widgets empty.
+		"ListAvailableResourceMetrics": true,
 	},
 	// The vCPU line's last source when the instance and its load don't
 	// give the count (ADR 0010).

@@ -146,7 +146,7 @@ func TestSliceChangeKeepsTabFilterCursorClearsWait(t *testing.T) {
 	d.key("o")
 	d.key("enter")
 	d.key("j")
-	d.key("left") // the chart's cursor
+	d.key("c") // the chart's cursor
 	filter, cursor, at := d.m.view.filter, d.m.view.cursor, d.m.view.cursorAt
 	if cursor != 1 || filter == "" || d.m.view.only == "" {
 		t.Fatalf("set-up: cursor %d, filter %q, following %q; want 1, a filter, a wait", cursor, filter, d.m.view.only)
@@ -362,7 +362,8 @@ func TestRefreshAfterASliceChangeIsNotItsFirstAnswer(t *testing.T) {
 func TestNarrowLegendKeepsAHostsWholeName(t *testing.T) {
 	labels := []string{"fe80::1", "10.0.0.7:5432", "other"}
 	s := newStyles(newTheme(true))
-	got := plain(s.legend(labels, s.coloursFor(labels[:2]), 30, "", false))
+	line, _ := s.legend(labels, s.coloursFor(labels[:2]), 30, "", false)
+	got := plain(line)
 	if !strings.Contains(got, "fe80::1") {
 		t.Errorf("narrow host legend %q, want names whole, not cut after a colon", got)
 	}
@@ -370,7 +371,7 @@ func TestNarrowLegendKeepsAHostsWholeName(t *testing.T) {
 
 func TestSliceChangeAsksNoVCPUCount(t *testing.T) {
 	i := viewInst()
-	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60 // the load call asks first
+	i.ProcessorVCPUs = 0 // the load call asks first
 	f := slicesFake(aws.GroupUsers)
 	f.Pages = [][]aws.Instance{{i}}
 	f.VCPUsByClass = map[string]int{"db.r6g.large": 2}
@@ -385,7 +386,7 @@ func TestSliceChangeAsksNoVCPUCount(t *testing.T) {
 
 func TestSliceChangeBeforeTheFirstChartKeepsAskingTheVCPUCount(t *testing.T) {
 	i := viewInst()
-	i.ProcessorVCPUs, i.MonitoringInterval = 0, 60 // only the load call asks
+	i.ProcessorVCPUs = 0 // only the load call asks
 	f := slicesFake(aws.GroupUsers)
 	f.Pages = [][]aws.Instance{{i}}
 	d := open(t, f) // EC2 doesn't know the class: the count stays unknown
@@ -474,7 +475,8 @@ func TestNarrowReadoutKeepsAHostsWholeName(t *testing.T) {
 	labels := []string{"fe80::1", "10.0.0.7:5432", "other"}
 	s := newStyles(newTheme(true))
 	r := reading{values: []float64{1, 1, 1}, total: 3}
-	got := plain(s.readout("12:00", labels, r, s.coloursFor(labels[:2]), 45, false, false))
+	line, _ := s.readout("12:00", labels, r, s.coloursFor(labels[:2]), 45, false, false)
+	got := plain(line)
 	if !strings.Contains(got, "fe80::1") {
 		t.Errorf("narrow host readout %q, want names whole, not cut after a colon", got)
 	}
@@ -490,21 +492,21 @@ func TestChartCursorUnderHostsKeepsWholeNames(t *testing.T) {
 	for d.m.view.slice != aws.GroupHosts {
 		d.key("b")
 	}
-	d.key("left")
+	d.key("c")
 	if l := legendLine(d); !strings.Contains(l, "fe80::abcd") {
 		t.Errorf("narrow readout %q, want a host's name whole, not its last part", l)
 	}
 }
 
-func TestKeyBarAt210FitsEveryKeyUnderEverySlice(t *testing.T) {
+func TestKeyBarAt224FitsEveryKeyUnderEverySlice(t *testing.T) {
 	d, _ := openSlices(t, aws.GroupHosts, aws.GroupUsers, aws.GroupSessionTypes, aws.GroupApplications, aws.GroupDatabases)
-	d.resize(210, 40)
+	d.resize(224, 40)
 	for range len(sliceOrder) {
 		for _, cursor := range []bool{false, true} {
 			if cursor {
-				d.key("left")
+				d.key("c")
 			}
-			if bar := plain(lastLine(d.view())); !strings.Contains(bar, "tab tabs") || !strings.Contains(bar, "b/B slice") || !strings.Contains(bar, "? help") {
+			if bar := plain(lastLine(d.view())); !strings.Contains(bar, "b/B slice") || !strings.Contains(bar, "? help") {
 				t.Errorf("by %s, cursor %v: key bar %q, want every key", sliceInfos[d.m.view.slice].name, cursor, bar)
 			}
 		}
@@ -542,7 +544,7 @@ func TestHelpListsTheSliceKeys(t *testing.T) {
 }
 
 func TestSQLSeriesUseTheDigestsFirstWords(t *testing.T) {
-	v := &viewState{slice: aws.GroupSQL}
+	v := &viewState{chartState: chartState{slice: aws.GroupSQL}}
 	v.load.data.BySlice = []aws.Series{{Key: "d1", Name: "SELECT name, email FROM customers WHERE id = ?"}}
 	if got := labelsOf(v).series; got[0] != "SELECT name, email FROM" {
 		t.Errorf("label %q, want the first words that fit %d cells", got[0], sqlLabelWidth)
@@ -554,7 +556,7 @@ func TestSQLSeriesUseTheDigestsFirstWords(t *testing.T) {
 }
 
 func TestRepeatedSeriesNamesGetDistinctLabelsAndColours(t *testing.T) {
-	v := &viewState{slice: aws.GroupSQL}
+	v := &viewState{chartState: chartState{slice: aws.GroupSQL}}
 	v.load.data.BySlice = []aws.Series{
 		{Key: "d1", Name: "SELECT * FROM orders WHERE id = ?"},
 		{Key: "d2", Name: "SELECT * FROM orders WHERE customer = ?"},
@@ -575,7 +577,7 @@ func TestRepeatedSeriesNamesGetDistinctLabelsAndColours(t *testing.T) {
 }
 
 func TestSameTextUnderTwoKeysIsTwoSeries(t *testing.T) {
-	v := &viewState{slice: aws.GroupSQL}
+	v := &viewState{chartState: chartState{slice: aws.GroupSQL}}
 	v.load.data.BySlice = []aws.Series{{Key: "d1", Name: "COMMIT"}, {Key: "d2", Name: "COMMIT"}}
 	if got := labelsOf(v).series; !slices.Equal(got, []string{"COMMIT", "COMMIT (2)"}) {
 		t.Errorf("labels %q, want one per digest", got)

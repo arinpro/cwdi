@@ -104,11 +104,12 @@ func TestDimensionsForAnUnknownEngineOffersWaitsAndSQL(t *testing.T) {
 func TestEngineGroupsByFamily(t *testing.T) {
 	all := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers, GroupSessionTypes, GroupApplications, GroupDatabases}
 	mysql := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers, GroupDatabases}
-	other := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers}
+	oracle := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers}
+	sqlserver := []Group{GroupSQL, GroupWaits, GroupHosts, GroupUsers, GroupApplications, GroupDatabases}
 	tests := map[string][]Group{
 		"postgres": all, "aurora-postgresql": all,
 		"mysql": mysql, "mariadb": mysql, "aurora-mysql": mysql,
-		"oracle-ee": other, "custom-oracle-ee-cdb": other, "sqlserver-se": other, "custom-sqlserver-web": other,
+		"oracle-ee": oracle, "custom-oracle-ee-cdb": oracle, "sqlserver-se": sqlserver, "custom-sqlserver-web": sqlserver,
 	}
 	for name, want := range tests {
 		e, ok := EngineFor(name)

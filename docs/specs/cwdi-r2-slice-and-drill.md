@@ -81,8 +81,10 @@ Against the same instance with the AWS CLI:
 2. **Seven top tables:** SQL, waits, hosts, users, session types,
    applications, databases. Each row's load is split by the chart's
    current slice. Columns match the console's.
-3. **Scope the chart to any row** of any tab: one at a time, kept across
-   slice changes, cleared by switching tabs, `space` or `esc`.
+3. **Scope the chart to any row** of any tab (*amended 2026-12-30:* of
+   any tab but SQL, whose rows open the statement): one at a time, kept across
+   slice changes, cleared by switching tabs, `enter` (`space` until
+   0.2.0, D9 amended) or `esc`.
 4. **Expand a SQL digest** into its literal statements, each with its own
    load; `enter` on one opens that exact statement's detail.
 5. **Only what the engine supports:** slices and tabs are offered only
@@ -124,7 +126,11 @@ Against the same instance with the AWS CLI:
   fetched, with no call. The panel's first line says what the rows
   follow (`following user report_ro`), where B19's panel title did.
   Sliced by Waits, they behave as in v0.1.0. A slice change shows all
-  series again (D21).
+  series again (D21). *(Amended 2026-12-30, after trying it, as the
+  console's legend does:)* a click on a series' name in the load chart's
+  legend, or in the cursor's readout there, shows it alone as `w` would,
+  and a click on it again shows all; a click on `+N`, the readout's time
+  or total, or between names does nothing.
 - [x] **D4** Changing the slice makes one `GetResourceMetrics` call for
   the chart, one `DescribeDimensionKeys` call to re-split the open tab's
   rows by the new slice and, while a digest is expanded, one to re-split
@@ -163,7 +169,22 @@ Against the same instance with the AWS CLI:
   chart's title reads `scope: user report_ro`, and the chart shows only
   that row's load, still sliced by the current slice. `space` on the
   scoped row, or `esc`, clears it; `space` on another row of the same tab
-  moves it there.
+  moves it there. *(Amended 2026-12-30, after trying it, as a row has
+  one action, as in the console:)* `enter` scopes, and `space` does
+  nothing. On the tabs other than SQL, `enter` scopes as `space` did.
+  On the SQL tab `enter` opens the statement's detail as before, so its
+  rows no longer scope the chart; a statement's own load chart is to
+  come on its detail screen, as the console shows it there.
+  *(Amended 2026-12-31:)* A digest's detail draws its own load chart
+  above it: one call scoped to the digest, by the instance's slice and
+  over the instance chart's range, with `c`, `←→`, `w`/`W` and clicks
+  acting on it alone. It takes 40% of the space under the header, and
+  shrinks to a two-row plot so three lines always show for the
+  statement and any notes under it (AWS shortened it, a copy failed),
+  the rest of the statement scrolling; `esc`
+  hides its cursor first, then goes back to the instance as it was
+  left, with no call. A statement under an expanded digest, or a
+  digest with no ID, has no chart.
 - [x] **D10** The scope survives slice changes and refreshes. A tab
   change, a range change or opening another instance clears it.
 - [x] **D11** While scoped, the chart's calls carry the scope as their
@@ -172,7 +193,8 @@ Against the same instance with the AWS CLI:
 - [x] **D12** If a refresh no longer returns the scoped row, the chart
   shows zero load for it and the scope line stays; it is never dropped
   silently. `space` does nothing on a digest's child statement: child
-  rows can't be scoped, as in the console.
+  rows can't be scoped, as in the console. *(Amended 2026-12-30, D9:)*
+  no SQL row scopes; `enter` on one opens its detail.
 
 ### Digests
 - [x] **D13** On the SQL tab, `+` expands the highlighted digest into up
@@ -220,7 +242,7 @@ Against the same instance with the AWS CLI:
   panel as v0.1.0 shows any failed call (F3, F4).
 
 ### Cost and compatibility
-- [x] **D18** A refresh makes R1b B14's calls (one `GetResourceMetrics`
+- [x] **D18** *(Amended by [R3](cwdi-r3-telemetry.md) T26 and T27.)* A refresh makes R1b B14's calls (one `GetResourceMetrics`
   for the chart, one `DescribeDimensionKeys` for the open tab, at most one
   vCPU lookup, and B14's exceptions: FB2's single retry and the
   `DescribeDBClusters` lookups), plus one `DescribeDimensionKeys` while a
@@ -241,7 +263,7 @@ Against the same instance with the AWS CLI:
   list the new keys, and a test checks the key bar against the bindings.
 
 ### What each event does
-- [x] **D21** Every event changes the view's state and makes calls as
+- [x] **D21** *(Amended by [R3](cwdi-r3-telemetry.md) T27.)* Every event changes the view's state and makes calls as
   this table says, and tests cover each cell. "Kept" means unchanged;
   `GRM` is `GetResourceMetrics`, `DDK` is `DescribeDimensionKeys`.
 
@@ -250,7 +272,7 @@ Against the same instance with the AWS CLI:
   | Refresh (`r`, auto) | kept | kept | kept (D12) | kept, statements refetched | kept if the series is still there, else all (B19) | kept | on its row if still listed | kept | B14's, plus 1 DDK if a digest is expanded |
   | Slice change (`b`/`B`, D17 removal) | new | kept | kept | kept, statements re-split | cleared | kept | kept | kept | 1 GRM, 1 DDK, plus 1 DDK if a digest is expanded |
   | Tab change (`tab`, `1`–`7`, D17 removal) | kept | new | cleared | collapsed | kept | cleared | first row | kept | 1 DDK, plus 1 GRM if a scope was cleared |
-  | Scope set, moved or cleared (`space`, `esc`) | kept | kept | new | kept | kept if the series is still there, else all | kept | kept | kept | 1 GRM |
+  | Scope set, moved or cleared (`enter`, `esc`; `space` until 0.2.0) | kept | kept | new | kept | kept if the series is still there, else all | kept | kept | kept | 1 GRM |
   | Expand (`+` on a collapsed digest) | kept | kept | kept | the highlighted digest (another collapses) | kept | kept | on the digest | kept | 1 DDK |
   | `+` on an expanded digest | kept | kept | kept | kept | kept | kept | kept | kept | none |
   | Collapse (`-`) | kept | kept | kept | none | kept | kept | on the digest | kept | none |
@@ -272,7 +294,7 @@ Against the same instance with the AWS CLI:
 |---|---|---|
 | `b` / `B` | next / previous slice | Performance Insights on (a failed slice must not trap the chart) |
 | `tab` / `shift+tab`, `1`–`7` | next / previous tab, jump to a tab | not in a filter or the picker |
-| `space` | scope to the highlighted row, or clear | a row (not a child statement) is highlighted |
+| `enter` (`space` until 0.2.0) | scope to the highlighted row, or clear (D9, amended) | a named row on a tab other than SQL is highlighted |
 | `+` / `-` | expand / collapse a digest | SQL tab; a digest (`+`), or an expanded digest or its child (`-`), highlighted |
 | `w` / `W` | one series of the current slice | as B19 |
 | `esc` | hides the chart cursor, then clears the filter, then the scope, then goes back | as now (B18), plus the scope step before going back |
@@ -282,12 +304,16 @@ goes to it, as in v0.1.0 (D21).
 
 The key bar adds `b/B slice`, `tab tabs`, `space scope` and `+/- expand`,
 ahead of the time keys; `1`–`7` appear only in `?`. Narrowing drops
-`space` and `+` before `b`.
+`space` and `+` before `b`. *(Amended 2026-12-30, D9:)* `enter scope`
+or `enter unscope` takes `space scope`'s place and drop order, on the
+tabs other than SQL.
 
 **Screen:** the chart's title is `Database load · by <slice>`, with the
 scope line under it when scoped. The panel under the chart is titled with
 the tab bar. The breadcrumb names the tab and row (`instances / db-1 /
-users 2 of 5`).
+users 2 of 5`). *(Amended 2026-12-30: no longer: R3's tab rows name the
+open tab and the table marks its row, and on Telemetry the place named
+a table not on screen. The SQL detail keeps its own `SQL 2 of 5`.)*
 
 **`internal/aws`:** `Load` takes the slice (a dimension group) and an
 optional scope (one dimension = value) and returns that slice's series.

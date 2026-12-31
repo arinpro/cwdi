@@ -21,7 +21,7 @@ were made for that service and retired when cwdi became a CLI (0007).
 | [0007](0007-retire-service-adrs-for-a-cli.md) | Retire the service ADRs now that cwdi is a CLI | Accepted |
 | [0008](0008-tui-and-charting-library.md) | TUI and charting library | Accepted |
 | [0009](0009-read-only-enforcement.md) | How read-only is enforced | Accepted |
-| [0010](0010-vcpu-count-source.md) | Source of the vCPU count | Accepted |
+| [0010](0010-vcpu-count-source.md) | Source of the vCPU count | Accepted; second step amended by 0019 |
 | [0011](0011-clipboard-copy.md) | Clipboard copy | Accepted |
 | [0012](0012-aws-test-strategy.md) | AWS test strategy | Accepted |
 | [0013](0013-time-ranges-and-resolution.md) | Time ranges and resolution | Accepted; keys superseded by 0015 |
@@ -30,3 +30,6 @@ were made for that service and retired when cwdi became a CLI (0007).
 | [0016](0016-account-in-the-header.md) | The account in the header | Accepted |
 | [0017](0017-an-instances-dimensions.md) | How cwdi knows an instance's dimensions | Accepted |
 | [0018](0018-r2-keys.md) | Keys for slices, tabs, scope and digests | Accepted |
+| [0019](0019-vcpu-count-without-enhanced-monitoring.md) | The vCPU count without Enhanced Monitoring | Accepted |
+| [0020](0020-telemetry-keys.md) | Telemetry keys | Accepted; panel switching amended by 0021 |
+| [0021](0021-tab-rows-and-focus.md) | Tab rows and focus | Accepted |

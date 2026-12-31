@@ -65,7 +65,7 @@ func TestListColoursStatusAndHeadings(t *testing.T) {
 
 func TestTopSQLBoxIsAlwaysAccent(t *testing.T) {
 	d := open(t, hourFake())
-	for _, k := range []string{"", "tab"} {
+	for _, k := range []string{"", "2"} {
 		if k != "" {
 			d.send(press(k))
 		}
@@ -94,12 +94,10 @@ func TestSQLRowCarriesTheSelectionBar(t *testing.T) {
 	if l := rawLine(d.view(), "UPDATE stock"); strings.Contains(l, sel) {
 		t.Errorf("another row %q has the bar", l)
 	}
-	d.send(press("tab"))
-	d.settleAll()
-	d.send(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
-	d.settleAll()
+	d.stepTab("right")
+	d.stepTab("left")
 	if l := rawLine(d.view(), "SELECT * FROM orders"); !strings.Contains(l, sel) {
-		t.Errorf("cursor row %q lost the bar after Tab and back", l)
+		t.Errorf("cursor row %q lost the bar after → and ← on the tabs", l)
 	}
 }
 

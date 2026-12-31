@@ -1,0 +1,5 @@
+{
+  "_comment": "Captured from a real account (us-east-1, 2026-12-28, #37) through the SDK's CBOR protocol, with a federation token whose policy left out kms:Decrypt; the account, user and IDs are placeholders. Performance Insights encrypted with a customer-managed key: load works without kms:Decrypt, but top SQL (DescribeDimensionKeys) and statement text (GetDimensionKeyDetails) both answer this.",
+  "Message": "Unable to decrypt data for resource:db-X. Please check if you have kms:Decrypt permissions.",
+  "__type": "amazonaws.pi.shared#InvalidArgumentException"
+}

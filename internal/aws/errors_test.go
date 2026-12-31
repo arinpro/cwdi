@@ -69,7 +69,9 @@ func TestDenialNamesTheMissingAction(t *testing.T) {
 			wantAction: "pi:GetResourceMetrics", wantCode: "NotAuthorizedException",
 		},
 		{
-			name: "a customer-managed key names kms:Decrypt",
+			// Load works without kms:Decrypt in fact (#37); this is the
+			// parse of a NotAuthorizedException naming another action.
+			name: "a NotAuthorizedException naming another action keeps that action",
 			call: loadCall,
 			respond: func(t *testing.T) *http.Response {
 				return piError(t, http.StatusBadRequest, "NotAuthorizedException",
@@ -231,5 +233,93 @@ func TestRetriesStayCappedWhenTheUserAsksForMore(t *testing.T) {
 	}
 	if n := rt.count("GetResourceMetrics"); n != maxAttempts {
 		t.Errorf("%d attempts with max_attempts 10, want the cap of %d", n, maxAttempts)
+	}
+}
+
+// The denials AWS really returned (#37) name the missing action (AC22).
+// Performance Insights denies with AccessDeniedException, whose message
+// the SDK loses (AWS sends "Message"; for an error its model lacks the SDK
+// reads only "message"), so the call's own permission is the one denied
+// (the fixtures go to the SDK as captured, keys and all); and a
+// customer-managed key without kms:Decrypt isn't a denial at all but an
+// InvalidArgumentException asking for that permission, answered by top SQL
+// and statement text, while load still works.
+func TestRealDenialsNameTheAction(t *testing.T) {
+	topCall := func(ctx context.Context, s *Session) error {
+		_, err := s.Insights().Top(ctx, TopQuery{ResourceID: "db-X", Engine: "postgres", Start: fixedNow.Add(-time.Hour), End: fixedNow, Period: time.Minute})
+		return err
+	}
+	textCall := func(ctx context.Context, s *Session) error {
+		_, err := s.Insights().SQLText(ctx, SQLTextQuery{ResourceID: "db-X", SQLID: "ABC"})
+		return err
+	}
+	clustersCall := func(ctx context.Context, s *Session) error {
+		_, err := s.Instances().ClusterRoles(ctx, "")
+		return err
+	}
+	metricsCall := func(ctx context.Context, s *Session) error {
+		_, err := s.CloudWatch().Metrics(ctx, MetricsQuery{InstanceID: "db1", Start: fixedNow.Add(-time.Hour), End: fixedNow, Now: fixedNow, Metrics: []CWMetric{{"FreeableMemory", "Average"}}})
+		return err
+	}
+	eventsCall := func(ctx context.Context, s *Session) error {
+		_, err := s.Events().Events(ctx, EventsQuery{InstanceID: "db1", Start: fixedNow.Add(-time.Hour), End: fixedNow, Now: fixedNow})
+		return err
+	}
+	tests := []struct {
+		name       string
+		call       func(context.Context, *Session) error
+		respond    func(t *testing.T) *http.Response
+		wantAction string
+	}{
+		{"RDS DescribeDBClusters", clustersCall, func(t *testing.T) *http.Response {
+			return rdsReply(http.StatusForbidden, readFixture(t, "rds/error-access-denied-clusters.xml"))
+		}, "rds:DescribeDBClusters"},
+		{"PI GetResourceMetrics", loadCall, func(t *testing.T) *http.Response {
+			return piReply(t, http.StatusForbidden, readFixture(t, "pi/error-access-denied.json"))
+		}, "pi:GetResourceMetrics"},
+		{"PI DescribeDimensionKeys", topCall, func(t *testing.T) *http.Response {
+			return piReply(t, http.StatusForbidden, readFixture(t, "pi/error-access-denied.json"))
+		}, "pi:DescribeDimensionKeys"},
+		{"PI GetDimensionKeyDetails", textCall, func(t *testing.T) *http.Response {
+			return piReply(t, http.StatusForbidden, readFixture(t, "pi/error-access-denied.json"))
+		}, "pi:GetDimensionKeyDetails"},
+		{"CloudWatch GetMetricData", metricsCall, cwDeniedReply, "cloudwatch:GetMetricData"},
+		{"RDS DescribeEvents", eventsCall, func(t *testing.T) *http.Response {
+			return rdsReply(http.StatusForbidden, readFixture(t, "rds/error-access-denied-events.xml"))
+		}, "rds:DescribeEvents"},
+		{"RDS DescribeEvents, a message naming nothing", eventsCall, func(*testing.T) *http.Response {
+			return rdsReply(http.StatusForbidden, []byte(`<ErrorResponse><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>Access Denied</Message></Error></ErrorResponse>`))
+		}, "rds:DescribeEvents"},
+		{"a key's kms:Decrypt on top SQL", topCall, func(t *testing.T) *http.Response {
+			return piReply(t, http.StatusBadRequest, readFixture(t, "pi/error-kms-decrypt.json"))
+		}, "kms:Decrypt"},
+		{"a key's kms:Decrypt on statement text", textCall, func(t *testing.T) *http.Response {
+			return piReply(t, http.StatusBadRequest, readFixture(t, "pi/error-kms-decrypt.json"))
+		}, "kms:Decrypt"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response { return tc.respond(t) }}
+			err := tc.call(context.Background(), newTestSession(t, rt))
+			e, ok := errors.AsType[*Error](err)
+			if !ok || e.Kind != KindDenied || e.Action != tc.wantAction {
+				t.Fatalf("error = %#v, want KindDenied naming %s", err, tc.wantAction)
+			}
+			if !strings.Contains(err.Error(), tc.wantAction) {
+				t.Errorf("message %q does not name %s", err.Error(), tc.wantAction)
+			}
+		})
+	}
+}
+
+// Only the key's message makes an InvalidArgumentException a denial; a
+// bad argument stays an error of its own.
+func TestInvalidArgumentIsNotADenial(t *testing.T) {
+	rt := &fixtureTransport{respond: func(string, *http.Request) *http.Response {
+		return piError(t, http.StatusBadRequest, "InvalidArgumentException", "This Key ID is not valid.")
+	}}
+	err := loadCall(context.Background(), newTestSession(t, rt))
+	if e, ok := errors.AsType[*Error](err); !ok || e.Kind != KindOther || e.Code != "InvalidArgumentException" {
+		t.Fatalf("error = %#v, want KindOther with code InvalidArgumentException", err)
 	}
 }

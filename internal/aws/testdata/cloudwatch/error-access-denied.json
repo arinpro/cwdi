@@ -1,0 +1,5 @@
+{
+  "_comment": "Captured from a real account (us-east-1, 2026-12-28, #59) through the SDK's CBOR protocol, with a federation token whose policy left out cloudwatch:GetMetricData; the account and user are placeholders. AWS also sends X-Amzn-Query-Error: AccessDenied;Sender, so the SDK reports code AccessDenied, and it doesn't read Message: its error message is UnknownError.",
+  "Message": "User: arn:aws:sts::123456789012:federated-user/cwdi-test is not authorized to perform: cloudwatch:GetMetricData because no session policy allows the cloudwatch:GetMetricData action",
+  "__type": "com.amazon.coral.service#AccessDeniedException"
+}

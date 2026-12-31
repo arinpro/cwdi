@@ -57,8 +57,8 @@ func waitForText(t *testing.T, s *screen, wants ...string) {
 
 // TestBinaryOpensAnInstanceAgainstTheEmulator runs the race-built binary
 // in a terminal against the emulator (AC1 end to end): it starts with
-// the SDK default chain, lists the instance, opens its view on Enter and
-// exits 0 on q.
+// the SDK default chain, lists the instance, opens its view on Enter,
+// opens Telemetry from the top tab row and exits 0 on q.
 func TestBinaryOpensAnInstanceAgainstTheEmulator(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
@@ -94,11 +94,21 @@ func TestBinaryOpensAnInstanceAgainstTheEmulator(t *testing.T) {
 	if _, err := term.Write([]byte("\r")); err != nil {
 		t.Fatal(err)
 	}
-	waitForText(t, s, "SQL · waits") // the tab bar, the panel's title since R2
+	waitForText(t, s, "Top SQL · Top waits") // the tab bar, the panel's title since R2
 	// The load panel answers with a chart, or with the emulator's 501 for
 	// grouped metrics, shown like any AWS error (F14, ADR 0012).
 	waitForText(t, s, "vCPU", "pi:GetResourceMetrics")
 	waitForText(t, s, "no SQL load in this window", "load in AAS ·") // top SQL answered: no load, or rows counted on its first line
+	// The view opens with focus on the Top SQL tab: ↑ reaches the top
+	// tab row, and → there opens Telemetry: its Metrics box, titled with
+	// the widget count, once CloudWatch and the counters are asked for
+	// (R3 spec T1, T13, T29).
+	for _, k := range []string{"\x1b[A", "\x1b[C"} {
+		if _, err := term.Write([]byte(k)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitForText(t, s, "Metrics (")
 	if _, err := term.Write([]byte("q")); err != nil {
 		t.Fatal(err)
 	}

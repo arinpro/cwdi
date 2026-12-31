@@ -11,6 +11,8 @@ const (
 	// Gap marks the bottom cell of a column with no data at all, so a
 	// missing period never reads as an idle database (spec F5).
 	Gap = -3
+	// Grid is an empty cell a caller drew a grid line in, at a y label.
+	Grid = -4
 )
 
 // blocks are the glyphs for a cell filled 0 to 8 eighths from the bottom.

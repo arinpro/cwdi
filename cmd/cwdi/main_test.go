@@ -160,7 +160,7 @@ func TestRunStartsUIOnTerminalAndExits0(t *testing.T) {
 func TestRunPassesInstanceWindowRefreshToUI(t *testing.T) {
 	isolateAWS(t)
 	ui := &fakeUI{}
-	code, _, stderr := runOnTerminal(ui, "--region", "eu-west-1", "--instance", "db-1", "--window", "6h", "--refresh", "45s")
+	code, _, stderr := runOnTerminal(ui, "--region", "eu-west-1", "--instance", "db-1", "--window", "6h", "--refresh", "45s", "--charts", "blocks")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
@@ -168,7 +168,10 @@ func TestRunPassesInstanceWindowRefreshToUI(t *testing.T) {
 	if c.Instance != "db-1" || c.Range.Name() != "6h" || c.Refresh != 45*time.Second {
 		t.Errorf("UI config: instance %q, window %q, refresh %v; want db-1, 6h, 45s", c.Instance, c.Range.Name(), c.Refresh)
 	}
-	if c.Insights == nil || c.VCPUs == nil || c.Now == nil {
+	if !c.BlockCharts {
+		t.Error("UI config: BlockCharts false, want --charts blocks passed on (R3 spec T7)")
+	}
+	if c.Insights == nil || c.VCPUs == nil || c.CloudWatch == nil || c.Events == nil || c.Now == nil {
 		t.Errorf("UI config lacks the view's readers or clock: %+v", c)
 	}
 	if cp := c.Copier; cp.Env == nil || cp.LookPath == nil || cp.Run == nil {

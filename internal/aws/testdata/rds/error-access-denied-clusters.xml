@@ -1,0 +1,9 @@
+<!-- Captured from a real account (us-east-1, 2026-12-27, #37) with a federation token whose policy left out rds:DescribeDBClusters; the account, user and IDs are placeholders. -->
+<ErrorResponse xmlns="http://rds.amazonaws.com/doc/2014-10-31/">
+  <Error>
+    <Type>Sender</Type>
+    <Code>AccessDenied</Code>
+    <Message>User: arn:aws:sts::123456789012:federated-user/reader is not authorized to perform: rds:DescribeDBClusters on resource: arn:aws:rds:us-east-1:123456789012:cluster:* because no session policy allows the rds:DescribeDBClusters action</Message>
+  </Error>
+  <RequestId>4f1c8a2e-0000-0000-0000-000000000004</RequestId>
+</ErrorResponse>
