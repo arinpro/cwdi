@@ -211,11 +211,13 @@ func (m *Model) eventsPanel(n int, title string) []string {
 	}
 	catW = min(catW, maxCategoryWidth)
 	out := notes
+	rowsFocused := m.focus() == focusRows // else none drawn selected (T29)
 	for k := start; k < min(len(list), start+room); k++ {
 		ev := list[k]
+		selected := rowsFocused && k == v.event
 		marker := "  "
-		if k == v.event {
-			marker = m.rowMark() + " "
+		if selected {
+			marker = "› "
 		}
 		row := marker + ev.Time.In(m.location()).Format(eventTimeLayout) + "  "
 		if catW > 0 {
@@ -223,7 +225,7 @@ func (m *Model) eventsPanel(n int, title string) []string {
 		}
 		// The note comes from AWS: sanitised, then cut to the box (T18).
 		row += truncate(oneLine(sanitize.String(ev.Message)), max(0, w-lipgloss.Width(row)))
-		if k == v.event {
+		if selected {
 			row = m.st.on(m.st.sel, row, w)
 		}
 		out = append(out, row)

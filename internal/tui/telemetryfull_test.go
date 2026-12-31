@@ -489,8 +489,11 @@ func TestPIOffFullSize(t *testing.T) {
 	if d.m.view.full || !d.m.view.telemetry {
 		t.Error("esc, want the grid")
 	}
-	d.key("up") // CPU Utilization: Performance Insights is off, a note alone
+	d.key("left") // CPU Utilization: Performance Insights is off, a note alone
 	d.key("enter")
+	if !d.m.view.full || d.m.view.widget != 0 {
+		t.Fatalf("enter on CPU Utilization: full %v widget %d, want it full size", d.m.view.full, d.m.view.widget)
+	}
 	if bar := plain(lastLine(d.view())); strings.Contains(bar, "↑↓") {
 		t.Errorf("key bar %q offers ↑↓ on a widget that shows only its note: nothing scrolls", bar)
 	}

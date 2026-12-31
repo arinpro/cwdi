@@ -190,8 +190,7 @@ func TestHostsScopeBySupportID(t *testing.T) {
 	if l := line(plain(d.view()), "◆ "); l == "" {
 		t.Errorf("the scoped row isn't marked once the cursor leaves it")
 	}
-	d.key("k")
-	d.key("enter") // the other Unknown: moves, not clears
+	d.key("enter") // the other Unknown, under the cursor since k: moves, not clears
 	if q := f.LastLoadQuery().Scope; q.SupportID != "H-1" {
 		t.Errorf("enter on the other Unknown gave scope %+v, want H-1: a shared name isn't the same row", q)
 	}

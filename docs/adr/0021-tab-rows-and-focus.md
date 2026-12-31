@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-29
+- Amended: 2026-12-31, by the owner: from a tab row, keys and clicks that act on the selected row first only show it
 - Amended: 2026-12-30, before merge, after trying it: the focused row's open tab is not underlined, as the underline looked out of place; the `›` marks focus without colour (chosen by the author)
 - Deciders: @arinpro
 - Spec: [cwdi R3, telemetry](../specs/cwdi-r3-telemetry.md), T1, T27, T29, T30
@@ -83,12 +84,17 @@ Option A.
   of a table, the widget grid or the event list moves up a level.
 - `tab`/`shift+tab` cycle the tabs of the focused row. With focus on the
   rows, they cycle the sub-tabs, as before.
-- The focused row's open tab is drawn bright, with a `›` before it. The other row's open tab is grey, and the table's `›` dims.
+- The focused row's open tab is drawn bright, with a `›` before it. The other row's open tab is grey~~, and the table's `›` dims~~. *(Amended 2026-12-31, by the owner after trying it:)* while a tab row has focus, the table and the event list draw no selection at all; `↓` shows it again on the same row.
 - While a tab row has focus, `↓` moves focus down one level and `esc`
-  returns it to the rows. Keys that act on rows (scope, expand, filter,
-  sort, copy, first and last row, `enter` to open) first return focus to
+  returns it to the rows. Keys that act on rows (~~scope, expand,~~ filter,
+  sort, copy, first and last row~~, `enter` to open~~) first return focus to
   the rows, then act, so a shipped key pressed after an overshooting `↑`
-  still does what it did; only `esc` takes one press more. Every other
+  still does what it did; only `esc` takes one press more. *(Amended
+  2026-12-31, by the owner, once the selection was no longer drawn
+  there:)* `enter` and `+`/`-`, which act on the selected row, only
+  return focus to the rows and show it; the next press acts. So does a
+  click on a row, widget or event, and the wheel's first tick: nothing
+  acts on a row the screen doesn't show as chosen. Every other
   key works as on the rows. The R3 spec's T29 lists each
   key. With focus on the rows, `esc` unwinds as ADR 0020 and ADR 0018
   say.

@@ -216,7 +216,11 @@ on all of them):
   time. Where the panel has no sub-tab row (Load analysis with
   Performance Insights off), focus skips it both ways. The focused tab
   row's open tab is drawn bright, with a `›` at the start of the row; the
-  other row's open tab is grey, and the table's `›` dims. In a full-size
+  other row's open tab is grey~~, and the table's `›` dims~~. *(Amended
+  2026-12-31, after trying it: the dim `›` still lit its row, so the
+  first row looked chosen.)* While a tab row has focus the table and the
+  event list draw no selection, neither `›` nor a lit row; `↓` brings it
+  back on the row it was on. In a full-size
   widget `↑↓` choose its series (in blocks, scroll its bands); *(amended
   2026-12-30, after trying it)* `↑` from its legend's first line, or with none
   chosen (in blocks, with its bands at the top), moves focus to the
@@ -228,9 +232,12 @@ on all of them):
     the row keys below do: a shown cursor decides, not focus.
   - Keys that act on the rows first return focus to the rows, then act
     as they would there, so what shipped keeps working after an
-    overshooting `↑`: `+`/`-`, `/`, `s`/`S`, `g`/`G`
-    (`Home`/`End`), and `enter` opening the selected row or widget
+    overshooting `↑`: `/`, `s`/`S`, `g`/`G` (`Home`/`End`)
     (`y` acts only in the SQL detail, which has no tab rows).
+    *(Amended 2026-12-31: with the selection not drawn, `enter` and
+    `+`/`-` acted on a row the screen didn't show as chosen.)* `enter`
+    and `+`/`-`, which act on the selected row, widget or event, only
+    return focus to the rows, showing the selection; the next acts.
   - Every other key works as it does on the rows: `esc` (hide the
     cursor, clear the filter, clear the scope, leave Telemetry, back to
     the list), `c`, `w`/`W`, `b`/`B`, `t`, `r`, `a`, `z`, `?`,
@@ -249,8 +256,14 @@ on all of them):
   the focus. The top row costs one line: at 80×24 the panel shows one row
   fewer.
 - [x] **T30** The mouse, as R1b's #24 has it for rows. A click on a tab
-  in either tab row opens it, as `←→` to it would (T27's calls), and
-  puts focus on the rows. A click on a widget selects it, and a click on
+  in either tab row opens it, as `←→` to it would (T27's calls)~~, and
+  puts focus on the rows~~. *(Amended 2026-12-31, after trying it: the
+  first row lit up instead of the tab clicked. A click on a tab now
+  puts focus on that tab's row, the tab highlighted, as in the console;
+  `↓` or a click on a row enters the rows.)* *(Amended 2026-12-31: from
+  a tab row, where no selection is drawn, a click on a row, widget or
+  event only selects it, even the selected one; the next click acts.)*
+  A click on a widget selects it, and a click on
   the selected widget opens it full size, as `enter` does; a click on an
   event selects it, and a click on the selected event moves the cursor
   to it. On a full-size widget, a click on a legend item chooses its
@@ -258,7 +271,9 @@ on all of them):
   rows; in a full-size widget, a click on a legend name does, and a click
   that chooses nothing (the plot, a gap, `+N`, blocks) leaves focus. The wheel moves through rows, widgets or events as `↑↓` do, but
   never moves focus to or between tab rows: while a tab row has focus,
-  it first returns focus to the rows. A click on the load chart moves
+  its first tick only returns focus to the rows, showing the selection
+  where it was *(amended 2026-12-31; it also moved a row, so the
+  selection appeared one below)*. A click on the load chart moves
   its cursor *(amended 2026-12-30, after trying it: it left focus on a
   tab row, so the next `→` stepped its tabs, not the cursor)* and puts
   focus on the rows, so `←→` move the cursor; so does `c` showing it
