@@ -416,3 +416,38 @@ func TestClickAWidgetLegendItemLeavesTheLoadAlone(t *testing.T) {
 		t.Errorf("click on the load legend's wait: alone %q, want it", d.m.view.only)
 	}
 }
+
+// From a tab row neither the selected widget nor the selected event is
+// drawn selected, so a click on it only selects it; the next opens it
+// (T30, amended).
+func TestClickFromATabRowOnTheSelectedWidgetOrEventOnlySelectsIt(t *testing.T) {
+	d, _ := openTelemetry(t)
+	_, top := metricsBody(t, d)
+	d.key("up")
+	if d.m.view.focus == focusRows || d.m.view.widget != 0 {
+		t.Fatalf("focus %v widget %d, want a tab row, the first widget", d.m.view.focus, d.m.view.widget)
+	}
+	d.send(clickAt(widgetX(d, 0), top+3))
+	if v := d.m.view; v.full || v.focus != focusRows || v.widget != 0 {
+		t.Errorf("first click on the selected widget: full %v focus %v widget %d; want it selected, not open", v.full, v.focus, v.widget)
+	}
+	d.send(clickAt(widgetX(d, 0), top+3))
+	if !d.m.view.full {
+		t.Errorf("second click: the widget isn't full size")
+	}
+
+	e, _ := openEvents(t, 120, 40, func(*awstest.Fake) {})
+	y := lineOf(e.view(), "Backing up")
+	e.key("up") // from the first event, selected as the list opens
+	if e.m.view.focus == focusRows || e.m.view.event != 0 {
+		t.Fatalf("focus %v event %d, want a tab row, the backup selected", e.m.view.focus, e.m.view.event)
+	}
+	e.send(click(y))
+	if v := e.m.view; v.cursorOn || v.focus != focusRows || v.event != 0 {
+		t.Errorf("first click on the selected event: cursor %v focus %v event %d; want it selected, the cursor off", v.cursorOn, v.focus, v.event)
+	}
+	e.send(click(y))
+	if !e.m.view.cursorOn {
+		t.Errorf("second click: the chart's cursor isn't on the event")
+	}
+}

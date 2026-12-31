@@ -106,7 +106,8 @@ func startFocus(i aws.Instance) focusLevel {
 // rows. On the rows only ↑ at the first row is its: it climbs a level.
 // On a tab row ←→ step its tabs while the chart's cursor is hidden; a
 // key that acts on rows, ←→ with the cursor shown among them, returns
-// focus to them and then acts there, and
+// focus to them and then acts there, but enter and +/-, which act on
+// the selected row a tab row's focus doesn't draw, only return it; and
 // every other key, esc included, works as on the rows (ADR 0021,
 // amended). None makes a call but a tab change's (T27).
 func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
@@ -146,8 +147,12 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 			by = -1
 		}
 		return m.stepRow(by), true
-	case key.Matches(msg, k.Open), key.Matches(msg, k.Expand),
-		key.Matches(msg, k.Filter), key.Matches(msg, k.Sort), key.Matches(msg, k.SortBack),
+	case key.Matches(msg, k.Open), key.Matches(msg, k.Expand):
+		// They act on the selected row, which a tab row's focus doesn't
+		// draw: the first only enters the rows and shows it (T29, amended).
+		m.setFocus(focusRows)
+		return nil, true
+	case key.Matches(msg, k.Filter), key.Matches(msg, k.Sort), key.Matches(msg, k.SortBack),
 		key.Matches(msg, k.Top), key.Matches(msg, k.Bottom),
 		key.Matches(msg, k.TabNum), key.Matches(msg, k.PanelTab),
 		key.Matches(msg, k.Cursor) && !m.view.cursorOn: // the cursor takes ←→, as a click on the chart

@@ -35,9 +35,11 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		if m.screen == screenInstance {
 			// The wheel moves through the rows, never to the tab rows:
-			// from a tab row it returns focus to the rows first (T30).
+			// from a tab row its first tick only returns focus to the
+			// rows, showing the selection where it was (T30).
 			if m.view.focus != focusRows {
 				m.setFocus(focusRows)
+				return nil
 			}
 			if code == tea.KeyUp && m.atFirst() {
 				return nil
@@ -134,10 +136,13 @@ func (m *Model) click(y int) tea.Cmd {
 		!strings.HasPrefix(strings.TrimLeft(lines[y], " │›◆"), labels[row]) { // ◆: the scoped row
 		return nil
 	}
+	fromTab := m.screen == screenInstance && m.focus() != focusRows
 	if m.screen == screenInstance {
 		m.setFocus(focusRows) // a click on a row (T30)
 	}
-	if row == *cursor {
+	// From a tab row the selection isn't drawn: a click only selects,
+	// even on the selected row (T30, amended).
+	if row == *cursor && !fromTab {
 		_, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 		return cmd
 	}
@@ -176,6 +181,9 @@ func (m *Model) telemetryClick(x, y int) tea.Cmd {
 		return nil
 	}
 	n, rel := bottom-top+1, y-top-1 // rel: the body line clicked
+	// From a tab row the selection isn't drawn: a click only selects,
+	// even the selected widget or event (T30, amended).
+	fromTab := m.focus() != focusRows
 	open := func() tea.Cmd {
 		_, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 		return cmd
@@ -187,7 +195,7 @@ func (m *Model) telemetryClick(x, y int) tea.Cmd {
 			return nil
 		}
 		m.setFocus(focusRows) // a click on an event (T30)
-		if k == v.event {
+		if k == v.event && !fromTab {
 			return open()
 		}
 		v.event = k
@@ -202,7 +210,7 @@ func (m *Model) telemetryClick(x, y int) tea.Cmd {
 		return nil
 	}
 	m.setFocus(focusRows) // a click on a widget (T30)
-	if k == v.widget {
+	if k == v.widget && !fromTab {
 		return open()
 	}
 	v.widget = k

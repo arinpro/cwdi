@@ -314,7 +314,6 @@ func TestRowKeysOnTabRowReturnToRowsAndAct(t *testing.T) {
 	}{
 		{"/", func(d *driver) bool { return d.m.view.filtering }},
 		{"s", func(d *driver) bool { return d.m.sort().by == sortCalls }},
-		{"enter", func(d *driver) bool { return d.m.screen == screenSQL }},
 		{"G", func(d *driver) bool { return d.m.view.cursor == len(d.m.lines())-1 }},
 		{"2", func(d *driver) bool { return d.m.view.tab == aws.GroupWaits }},
 		{"8", func(d *driver) bool { return d.m.view.telemetry && !d.m.view.onEvents }},
@@ -546,6 +545,10 @@ func TestEventListShowsNoSelectionWithFocusOnATabRow(t *testing.T) {
 	d.key("up")
 	if v := d.view(); rowMarked(v) || selShown(d, v) {
 		t.Errorf("focus on the sub row, want no event marked or lit (T29)")
+	}
+	d.key("down")
+	if v := d.view(); !rowMarked(v) || !selShown(d, v) || d.m.view.event != 0 {
+		t.Errorf("↓ back to the events: marked %v lit %v event %d; want the first event selected again", rowMarked(v), selShown(d, v), d.m.view.event)
 	}
 }
 
@@ -798,8 +801,12 @@ func TestWheelNeverMovesFocusToTabRows(t *testing.T) {
 	d.key("up")
 	d.key("up")
 	d.send(wheel(tea.MouseWheelDown))
-	if d.m.view.focus != focusRows || d.m.view.cursor != 1 {
-		t.Errorf("wheel down on the top row: focus %v cursor %d, want the rows, then the next row (T30)", d.m.view.focus, d.m.view.cursor)
+	if d.m.view.focus != focusRows || d.m.view.cursor != 0 {
+		t.Errorf("wheel down on the top row: focus %v cursor %d, want the rows, the selection where it was (T30, amended)", d.m.view.focus, d.m.view.cursor)
+	}
+	d.send(wheel(tea.MouseWheelDown))
+	if d.m.view.cursor != 1 {
+		t.Errorf("a second tick: cursor %d, want the next row", d.m.view.cursor)
 	}
 	d.key("up")
 	d.key("up")
@@ -845,8 +852,12 @@ func TestMoreRowKeysOnTabRowReturnToRowsAndAct(t *testing.T) {
 	d, _ := openDigests(t)
 	d.key("up")
 	d.key("+")
-	if d.m.view.open == nil || d.m.view.focus != focusRows {
-		t.Errorf("+ on the sub row: expanded %v focus %v, want the digest open, focus on the rows (T29)", d.m.view.open != nil, d.m.view.focus)
+	if d.m.view.open != nil || d.m.view.focus != focusRows || !selShown(d, d.view()) {
+		t.Errorf("+ on the sub row: expanded %v focus %v selection shown %v; want nothing expanded, focus on the rows, the selection shown (T29, amended)", d.m.view.open != nil, d.m.view.focus, selShown(d, d.view()))
+	}
+	d.key("+")
+	if d.m.view.open == nil {
+		t.Errorf("+ again, on the rows: the digest isn't expanded")
 	}
 
 	d = onTopRow(t)
@@ -1045,9 +1056,10 @@ func TestNoTabRowLooksFocusedUntilTheRowsAreLive(t *testing.T) {
 	}
 }
 
-// On another tab's tab row, enter returns focus to the rows and scopes,
-// as space did before 0.2.0 (T29).
-func TestEnterOnATabRowScopesTheRow(t *testing.T) {
+// A tab row's focus draws no selection, so enter there acts on no row:
+// it enters the rows and shows the selection, and the next enter scopes
+// (T29, amended). On Top SQL it opens no detail.
+func TestEnterOnATabRowOnlyEntersTheRows(t *testing.T) {
 	d := onTopRow(t)
 	d.key("down") // the Load analysis tab row
 	d.key("3")    // hosts
@@ -1056,8 +1068,37 @@ func TestEnterOnATabRowScopesTheRow(t *testing.T) {
 		t.Fatalf("focus stayed on the rows")
 	}
 	d.key("enter")
-	if d.m.view.focus != focusRows || d.m.view.scope == nil {
-		t.Errorf("enter on the hosts tab row: focus %v, scope %v; want the rows, scoped", d.m.view.focus, d.m.view.scope)
+	if d.m.view.focus != focusRows || d.m.view.scope != nil || !selShown(d, d.view()) {
+		t.Errorf("enter on the hosts tab row: focus %v, scope %v, selection shown %v; want the rows, unscoped, the selection shown", d.m.view.focus, d.m.view.scope, selShown(d, d.view()))
+	}
+	d.key("enter")
+	if d.m.view.scope == nil {
+		t.Errorf("enter again, on the rows: no scope")
+	}
+
+	d = onTopRow(t)
+	d.key("enter")
+	if d.m.screen != screenInstance || d.m.view.focus != focusRows {
+		t.Errorf("enter on the top row over Top SQL: screen %v focus %v, want the rows, no detail", d.m.screen, d.m.view.focus)
+	}
+}
+
+// From a tab row a click on the row it would act on, which isn't drawn
+// selected, only selects it; the next click acts (T30, amended).
+func TestClickFromATabRowOnTheSelectedRowOnlySelectsIt(t *testing.T) {
+	d := open(t, fakeDetail())
+	d.key("up")
+	y := lineOf(d.view(), "SELECT")
+	if d.m.view.focus != focusSub || y < 0 || d.m.view.cursor != 0 {
+		t.Fatalf("focus %v, first row at %d, cursor %d; want the sub row, a row on screen, the first", d.m.view.focus, y, d.m.view.cursor)
+	}
+	d.send(click(y))
+	if d.m.screen != screenInstance || d.m.view.focus != focusRows || d.m.view.cursor != 0 {
+		t.Errorf("first click: screen %v focus %v cursor %d; want the first row selected, no detail", d.m.screen, d.m.view.focus, d.m.view.cursor)
+	}
+	d.send(click(y))
+	if d.m.screen != screenSQL {
+		t.Errorf("second click on the selected row: screen %v, want its detail", d.m.screen)
 	}
 }
 

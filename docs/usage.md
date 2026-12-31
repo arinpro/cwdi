@@ -87,8 +87,10 @@ but never up into the tab rows; a click selects a row, and a click on
 the selected row acts on it as `Enter` does: opens it on Top SQL, and
 scopes the chart to it, or clears the scope, on the other tabs. A
 click on a tab in either tab row opens
-it and puts focus on that row, the tab highlighted; `↓` or a click on
-a row enters the rows. In
+it and puts focus on that row, the tab highlighted, with no row shown
+chosen; `↓`, a click on a row or the wheel enters the rows. From a tab
+row a click only selects, even the row that was selected before, so
+nothing opens until you see it chosen. In
 Telemetry, a click selects a chart or an event, and a click on the
 selected one opens the chart full size or moves the cursor to the
 event, as `Enter` does; on a chart full size, a click on a series' name
@@ -216,10 +218,12 @@ beneath it, in the panel's border. A view opens with focus on the
 focus, stopping at its ends, and open each tab as they reach it. `↓`
 goes down a level, to the panel's first row; `↑` on that row (or with
 no rows) goes back up to the tabs, and again to the top row. The row
-with focus has a `›` before it and its open tab bright. A key that acts
-on rows, such as `/`, `s` or `Enter`, pressed on a tab row
-returns focus to the rows and acts there; every other key, `Esc`
-included, works as it does on the rows. With Performance Insights off,
+with focus has a `›` before it and its open tab bright, and the rows
+show no selection. A key that acts on rows, such as `/` or `s`,
+pressed on a tab row returns focus to the rows and acts there; `Enter`
+and `+`/`-`, which act on the selected row, only return focus to the
+rows and show which it is, and the next press acts. Every other key,
+`Esc` included, works as it does on the rows. With Performance Insights off,
 DB Load Analysis has no tabs: a view opens with focus on the top row,
 and `↑` goes straight to it. The top row costs the panel a line. The
 numbers stay as shortcuts that work from anywhere in the view: `1`–`7`
