@@ -591,3 +591,34 @@ func TestARefusedProbeCancelsTheDetailChartsCall(t *testing.T) {
 		t.Errorf("%d calls in flight after esc, want none", n)
 	}
 }
+
+// Sliced by SQL, a digest whose first words another's share is told
+// apart on the instance's chart by "(2)": its own chart keeps that name
+// and its colour, rather than naming itself afresh and so taking the
+// other's.
+func TestDetailChartKeepsTheInstancesNameForItsDigest(t *testing.T) {
+	d, f := openDigests(t)
+	two := []aws.Series{
+		{Key: "s1", Name: "SELECT * FROM orders WHERE id = ?", Points: pts(2, 2)},
+		{Key: "s2", Name: "SELECT * FROM orders WHERE customer = ?", Points: pts(1, 1)},
+	}
+	f.LoadBySlice[aws.GroupSQL] = aws.Load{Total: pts(3, 3), BySlice: two}
+	d.key("b") // by SQL
+	d.settleAll()
+	want := labelsOf(&d.m.view).series[1]
+	if !strings.HasSuffix(want, "(2)") {
+		t.Fatalf("instance labels %q, want the second marked (2)", labelsOf(&d.m.view).series)
+	}
+	f.LoadBySlice[aws.GroupSQL] = aws.Load{Total: pts(1, 1), BySlice: two[1:]} // the digest's own
+	d.key("down")
+	d.key("enter")
+	d.settleAll()
+	c := d.m.detail.chart
+	if _, got := seriesOf(c); len(got) == 0 || got[0] != want {
+		t.Errorf("the digest's chart names its series %q, want the instance's %q", got, want)
+	}
+	inst := d.m.st.coloursFor(labelsOf(&d.m.view).order)
+	if got := d.m.st.styleFor(d.m.detailColours(), want).Render("x"); got != d.m.st.styleFor(inst, want).Render("x") {
+		t.Errorf("the digest drawn in %q on its chart, want the instance's %q", got, d.m.st.styleFor(inst, want).Render("x"))
+	}
+}

@@ -26,6 +26,8 @@ type labelSet struct {
 	stmts []string
 	// order is every label once, the chart's first: the colours' order.
 	order []string
+	// byKey is each series' or partition's label by its key.
+	byKey map[string]string
 }
 
 // labelsOf labels v's series and partitions. Keys tell apart series whose
@@ -50,6 +52,9 @@ func labelsFor(c *chartState, top aws.Top, open *expansion) labelSet {
 		l := sanitize.String(name)
 		if sql {
 			l = firstWords(l, sqlLabelWidth)
+		}
+		if given, ok := c.names[key]; ok {
+			l = given // the instance's own, (2) and all
 		}
 		if n := taken[l]; n > 0 {
 			taken[l] = n + 1
@@ -84,6 +89,7 @@ func labelsFor(c *chartState, top aws.Top, open *expansion) labelSet {
 			set.stmts = append(set.stmts, label(key, name))
 		}
 	}
+	set.byKey = byKey
 	return set
 }
 

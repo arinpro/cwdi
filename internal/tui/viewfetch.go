@@ -61,6 +61,11 @@ type chartState struct {
 	// each name's columns, so a click needs no guess at cut, shortened
 	// or wide names.
 	legendAt []legendSpan
+	// names are labels to give series by key before any of their own:
+	// a digest's chart takes the instance's, so a digest keeps the
+	// "(2)" that tells it from another sharing its first words, and
+	// with it its colour (D9, amended). The instance's chart has none.
+	names map[string]string
 }
 
 // toggleOnly shows label's series alone, or all again when it already
