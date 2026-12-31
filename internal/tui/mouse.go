@@ -110,7 +110,13 @@ func (m *Model) click(y int) tea.Cmd {
 	default:
 		return nil
 	}
+	// The rows are found by the selection's ›, which is drawn only while
+	// they have focus (T29): draw them as if they had, which moves
+	// nothing on screen, to find where the click is.
+	held := m.view.focus
+	m.view.focus = focusRows
 	lines := strings.Split(ansi.Strip(m.render()), "\n")
+	m.view.focus = held
 	marker := -1
 	for i, l := range lines {
 		// The marker starts a row, inside the box's border: statement

@@ -754,16 +754,19 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 	start := max(0, min(v.cursor-room+1, len(lines)-room))
 	from := len(out) // the rows' first line
 	stmtLabels := labelsOf(v).stmts
+	// With focus on a tab row no row is drawn selected, so only the tab
+	// stands out (T29, amended).
+	rowsFocused := m.focus() == focusRows
 	for k, l := range lines[start : start+room] {
 		r := l.row
-		selected := start+k == v.cursor
+		selected := rowsFocused && start+k == v.cursor
 		marker := "  "
 		isScope := v.scope != nil && rowKey(v.scope.row) == rowKey(r)
 		switch {
 		case selected && isScope:
-			marker = m.rowMark() + "◆"
+			marker = "›◆"
 		case selected:
-			marker = m.rowMark() + " "
+			marker = "› "
 		case isScope:
 			marker = "◆ " // the row the chart is scoped to
 		}

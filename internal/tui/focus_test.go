@@ -513,24 +513,51 @@ func TestOpenTabsGreyUnlessTheirRowHasFocus(t *testing.T) {
 	}
 }
 
-func TestTableMarkerDimsWithFocusOnATabRow(t *testing.T) {
+// selShown reports whether v draws a selection: a row on the selection's
+// background.
+func selShown(d *driver, v string) bool {
+	open, _, _ := strings.Cut(d.m.st.sel.Render("x"), "x")
+	return strings.Contains(v, open)
+}
+
+// With focus on a tab row the table draws no selection, neither › nor
+// its row lit, so only the tab stands out; ↓ brings it back (T29,
+// amended).
+func TestTableShowsNoSelectionWithFocusOnATabRow(t *testing.T) {
 	d, _ := openTabs(t)
-	dim := d.m.st.dim.Render("›")
-	if strings.Contains(d.view(), dim) {
-		t.Fatalf("the table's › is dim with focus on the rows")
+	if v := d.view(); !rowMarked(v) || !selShown(d, v) {
+		t.Fatalf("focus on the rows, want the selected row marked and lit")
 	}
 	d.key("up")
-	if !strings.Contains(d.view(), dim) {
-		t.Errorf("focus on the sub row, want the table's › dim (T29)")
+	if v := d.view(); rowMarked(v) || selShown(d, v) {
+		t.Errorf("focus on the sub row, want no row marked or lit (T29)")
+	}
+	d.key("down")
+	if v := d.view(); !rowMarked(v) || !selShown(d, v) {
+		t.Errorf("↓ back to the rows, want the selected row marked and lit again")
 	}
 }
 
-func TestEventMarkerDimsWithFocusOnATabRow(t *testing.T) {
+func TestEventListShowsNoSelectionWithFocusOnATabRow(t *testing.T) {
 	d, _ := openEvents(t, 120, 40, func(*awstest.Fake) {})
-	d.key("up")
-	if !strings.Contains(d.view(), d.m.st.dim.Render("›")) {
-		t.Errorf("focus on the sub row, want the event list's › dim (T29)")
+	if v := d.view(); !rowMarked(v) || !selShown(d, v) {
+		t.Fatalf("focus on the events, want the selected one marked and lit")
 	}
+	d.key("up")
+	if v := d.view(); rowMarked(v) || selShown(d, v) {
+		t.Errorf("focus on the sub row, want no event marked or lit (T29)")
+	}
+}
+
+// rowMarked reports whether a line inside a box starts with the
+// selection's ›: "│ ›", not a tab row's "╭›" or "›".
+func rowMarked(v string) bool {
+	for _, l := range strings.Split(plain(v), "\n") {
+		if strings.HasPrefix(l, "│ ›") {
+			return true
+		}
+	}
+	return false
 }
 
 func TestPIOffDrawsTheTopRowUnderItsNote(t *testing.T) {
@@ -1004,8 +1031,8 @@ func TestNoTabRowLooksFocusedUntilTheRowsAreLive(t *testing.T) {
 			if strings.HasPrefix(lines[top], "›") || strings.HasPrefix(lines[boxTop], "╭›") {
 				t.Errorf("a tab row marked as focused while it takes no keys: %q, %q", lines[top], lines[boxTop])
 			}
-			if !tc.telemetry && strings.Contains(v, d.m.st.dim.Render("›")) {
-				t.Errorf("the table's › dim while the tab rows take no keys")
+			if !tc.telemetry && !rowMarked(v) {
+				t.Errorf("the table's › hidden while the tab rows take no keys: the rows have focus")
 			}
 			accent, _, _ := strings.Cut(d.m.st.edgeOn.Render("x"), "x")
 			got := strings.Count(v, accent)
@@ -1031,5 +1058,19 @@ func TestEnterOnATabRowScopesTheRow(t *testing.T) {
 	d.key("enter")
 	if d.m.view.focus != focusRows || d.m.view.scope == nil {
 		t.Errorf("enter on the hosts tab row: focus %v, scope %v; want the rows, scoped", d.m.view.focus, d.m.view.scope)
+	}
+}
+
+// A click on the panel that lands on no row, such as the table's
+// header, leaves focus on the tab row: finding the rows moves nothing.
+func TestClickOffTheRowsLeavesFocusOnTheTabRow(t *testing.T) {
+	d := open(t, fakeDetail())
+	d.key("up")
+	if d.m.view.focus != focusSub {
+		t.Fatalf("focus %v, want the sub row", d.m.view.focus)
+	}
+	d.send(click(lineOf(d.view(), "CALLS/S")))
+	if d.m.view.focus != focusSub {
+		t.Errorf("a click on the table's header moved focus to %v, want it left on the sub row", d.m.view.focus)
 	}
 }

@@ -248,15 +248,6 @@ func (m *Model) panelBox(n int, title string, body []string) []string {
 	return m.st.tabBox(m.width, n, title, body, f == focusRows, f == focusSub)
 }
 
-// rowMark is the panel's selection marker: dim while focus is on a tab
-// row, so the row with focus is the one that stands out (T29).
-func (m *Model) rowMark() string {
-	if m.focus() != focusRows {
-		return m.st.dim.Render("›")
-	}
-	return "›"
-}
-
 // syncTabRowKeys offers ←→ on a focused tab row and names in the key
 // bar where ↑ and ↓ go from it (T29): the bar shows only those, esc, ?
 // and q. With

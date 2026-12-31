@@ -216,7 +216,11 @@ on all of them):
   time. Where the panel has no sub-tab row (Load analysis with
   Performance Insights off), focus skips it both ways. The focused tab
   row's open tab is drawn bright, with a `›` at the start of the row; the
-  other row's open tab is grey, and the table's `›` dims. In a full-size
+  other row's open tab is grey, and the table's `›` dims. *(Amended
+  2026-12-31, after trying it: the dim `›` still lit its row, so the
+  first row looked chosen.)* While a tab row has focus the table and the
+  event list draw no selection, neither `›` nor a lit row; `↓` brings it
+  back on the row it was on. In a full-size
   widget `↑↓` choose its series (in blocks, scroll its bands); *(amended
   2026-12-30, after trying it)* `↑` from its legend's first line, or with none
   chosen (in blocks, with its bands at the top), moves focus to the
