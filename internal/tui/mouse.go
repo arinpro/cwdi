@@ -306,8 +306,12 @@ func (m *Model) tabClick(x, y int) (tea.Cmd, bool) {
 		return 0, false
 	}
 	var cmd tea.Cmd
+	// Focus goes to the row clicked, its tab highlighted, as in the
+	// console; ↓ or a click on a row enters the rows (T30, amended).
+	f := focusSub
 	switch {
 	case y == top:
+		f = focusTop
 		_, spans := m.topRow()
 		k, ok := hit(spans, 0)
 		if !ok {
@@ -331,7 +335,7 @@ func (m *Model) tabClick(x, y int) (tea.Cmd, bool) {
 			cmd = m.switchTab(g)
 		}
 	}
-	m.setFocus(focusRows)
+	m.setFocus(f)
 	return cmd, true
 }
 

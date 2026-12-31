@@ -250,7 +250,10 @@ on all of them):
   fewer.
 - [x] **T30** The mouse, as R1b's #24 has it for rows. A click on a tab
   in either tab row opens it, as `←→` to it would (T27's calls), and
-  puts focus on the rows. A click on a widget selects it, and a click on
+  puts focus on the rows. *(Amended 2026-12-31, after trying it: the
+  first row lit up instead of the tab clicked. A click on a tab now
+  puts focus on that tab's row, the tab highlighted, as in the console;
+  `↓` or a click on a row enters the rows.)* A click on a widget selects it, and a click on
   the selected widget opens it full size, as `enter` does; a click on an
   event selects it, and a click on the selected event moves the cursor
   to it. On a full-size widget, a click on a legend item chooses its

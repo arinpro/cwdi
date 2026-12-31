@@ -87,7 +87,8 @@ but never up into the tab rows; a click selects a row, and a click on
 the selected row acts on it as `Enter` does: opens it on Top SQL, and
 scopes the chart to it, or clears the scope, on the other tabs. A
 click on a tab in either tab row opens
-it. In
+it and puts focus on that row, the tab highlighted; `↓` or a click on
+a row enters the rows. In
 Telemetry, a click selects a chart or an event, and a click on the
 selected one opens the chart full size or moves the cursor to the
 event, as `Enter` does; on a chart full size, a click on a series' name

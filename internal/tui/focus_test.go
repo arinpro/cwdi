@@ -695,7 +695,7 @@ func tabAt(t *testing.T, d *driver, name string, from int) (x, y int) {
 
 func TestClickOnTopRowTabSwitchesPanels(t *testing.T) {
 	d, f := openTelemetryFresh(t)
-	d.key("up") // focus anywhere: a click puts it on the rows
+	d.key("down") // focus on the rows: a click puts it on the top row
 	_, chartEnd, top, _, _ := panelRows(t, d)
 	x, y := tabAt(t, d, "Telemetry", chartEnd+1)
 	if y != top {
@@ -704,8 +704,8 @@ func TestClickOnTopRowTabSwitchesPanels(t *testing.T) {
 	before := calls(f)
 	d.send(clickAt(x+len("Database Telemetry")-len("Database "), y)) // the pill's last cell
 	d.settleAll()
-	if !d.m.view.telemetry || d.m.view.focus != focusRows {
-		t.Fatalf("click on Telemetry: telemetry %v focus %v, want Telemetry, focus on the rows (T30)", d.m.view.telemetry, d.m.view.focus)
+	if !d.m.view.telemetry || d.m.view.focus != focusTop {
+		t.Fatalf("click on Telemetry: telemetry %v focus %v, want Telemetry, focus on the top row (T30)", d.m.view.telemetry, d.m.view.focus)
 	}
 	wantCalls(t, "a click on Telemetry, first time", made(f, before), map[string]int{"Metrics": 1, "CounterList": 1, "Counters": 1, "Events": 1})
 	before = calls(f)
@@ -719,16 +719,17 @@ func TestClickOnTopRowTabSwitchesPanels(t *testing.T) {
 }
 
 func TestClickOnSubRowTabOpensIt(t *testing.T) {
-	d, f := openTabs(t, aws.GroupHosts)
-	d.key("up")
-	d.key("up")
+	d, f := openTabs(t, aws.GroupHosts) // focus on the rows
 	_, _, _, boxTop, _ := panelRows(t, d)
 	x, y := tabAt(t, d, "hosts", boxTop)
 	before := calls(f)
 	d.send(clickAt(x+len("hosts"), y)) // the pill's last cell
 	d.settleAll()
-	if d.m.view.tab != aws.GroupHosts || d.m.view.focus != focusRows {
-		t.Fatalf("click on hosts: tab %v focus %v, want hosts, focus on the rows (T30)", d.m.view.tab, d.m.view.focus)
+	if d.m.view.tab != aws.GroupHosts || d.m.view.focus != focusSub {
+		t.Fatalf("click on hosts: tab %v focus %v, want hosts, focus on its tab row (T30)", d.m.view.tab, d.m.view.focus)
+	}
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ tabs") || !strings.Contains(bar, "↓ rows") {
+		t.Errorf("after a click on hosts the key bar is %q, want the tab row's", bar)
 	}
 	wantCalls(t, "a click on another tab", made(f, before), map[string]int{"Top": 1})
 
@@ -739,23 +740,24 @@ func TestClickOnSubRowTabOpensIt(t *testing.T) {
 	x, y = tabAt(t, d, "Events", boxTop)
 	d.send(clickAt(x+len("Events (0)"), y)) // the pill's last cell
 	d.settleAll()
-	if !d.m.view.onEvents {
-		t.Errorf("click on Events, want the Events tab (T30)")
+	if !d.m.view.onEvents || d.m.view.focus != focusSub {
+		t.Errorf("click on Events: events %v focus %v, want the Events tab, focus on its tab row (T30)", d.m.view.onEvents, d.m.view.focus)
 	}
 	wantCalls(t, "a click within Telemetry", made(f, before), map[string]int{})
 }
 
 func TestClickOnTheOpenTabOnlyMovesFocus(t *testing.T) {
-	d, f := openTabs(t)
-	d.key("up")
-	d.key("up")
+	d, f := openTabs(t) // focus on the rows
 	_, _, top, _, _ := panelRows(t, d)
 	x, _ := tabAt(t, d, "DB Load Analysis", top)
 	before := calls(f)
 	d.send(clickAt(x, top))
 	d.settleAll()
-	if d.m.view.telemetry || d.m.view.focus != focusRows {
-		t.Errorf("click on the open Load analysis: telemetry %v focus %v, want it kept, focus on the rows", d.m.view.telemetry, d.m.view.focus)
+	if d.m.view.telemetry || d.m.view.focus != focusTop {
+		t.Errorf("click on the open Load analysis: telemetry %v focus %v, want it kept, focus on the top row", d.m.view.telemetry, d.m.view.focus)
+	}
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "←→ tabs") || !strings.Contains(bar, "↓ sub-tabs") {
+		t.Errorf("after a click on the open tab the key bar is %q, want the top row's", bar)
 	}
 	wantCalls(t, "a click on the open tab", made(f, before), map[string]int{})
 }
