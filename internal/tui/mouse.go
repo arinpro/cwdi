@@ -61,7 +61,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			if m.chartClick(msg.X, msg.Y) {
 				// The cursor shows and takes ←→, so focus goes to the
 				// rows: a tab row keeping it would step its tabs (T30).
-				m.setFocus(focusRows)
+				// A detail's chart has no rows or tab rows.
+				if m.screen == screenInstance {
+					m.setFocus(focusRows)
+				}
 				return nil
 			}
 			if m.loadLegendClick(msg.X, msg.Y) {
@@ -360,8 +363,8 @@ func (m *Model) tabClick(x, y int) (tea.Cmd, bool) {
 // The legend is the line two under the chart's tick line, and the names
 // are where the frame drew them (legendAt).
 func (m *Model) loadLegendClick(x, y int) bool {
-	v := &m.view
-	if !m.keys.Wait.Enabled() { // as w: only where it's offered
+	c := m.chartOnScreen()
+	if c == nil || !m.keys.Wait.Enabled() { // as w: only where it's offered
 		return false
 	}
 	lines := strings.Split(ansi.Strip(m.render()), "\n") // and legendAt with it
@@ -380,17 +383,15 @@ func (m *Model) loadLegendClick(x, y int) bool {
 		return false
 	}
 	col := x - 2 // the box's border and padding
-	k := slices.IndexFunc(v.legendAt, func(s legendSpan) bool { return col >= s.from && col < s.to })
+	k := slices.IndexFunc(c.legendAt, func(s legendSpan) bool { return col >= s.from && col < s.to })
 	if k < 0 {
 		return false
 	}
-	// The rows change, as w's: the cursor stays on its statement if listed.
+	// The instance's rows change, as w's: the cursor stays on its
+	// statement if listed. A detail's chart changes no rows, so there it
+	// stays where it is.
 	id := m.cursorRow()
-	if label := v.legendAt[k].label; v.only == label {
-		v.only = ""
-	} else {
-		v.only = label
-	}
+	c.toggleOnly(c.legendAt[k].label)
 	m.keepCursorOn(id)
 	return true
 }

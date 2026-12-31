@@ -66,8 +66,9 @@ the nearest of, and `NO_COLOR` turns colour off.
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll; the key bar offers `↑↓ scroll` when the statement doesn't fit, and `?` lists the rest |
 | SQL detail | `g`/`Home`, `G`/`End` | First or last line |
 | SQL detail | `y` | Copy the full text (see below) |
-| SQL detail | `r` | Fetch again what's missing, such as text still loading |
-| SQL detail | `Esc` | Back to the instance, cancelling its calls and any copy |
+| SQL detail | `c`, `←`/`→`, `w`/`W` | On the digest's own chart: show or hide the cursor, move it, show one wait alone (see below) |
+| SQL detail | `r` | Fetch again what's missing, such as text still loading or a chart that failed |
+| SQL detail | `Esc` | Hide the chart's cursor; then back to the instance as you left it, cancelling the detail's calls and any copy |
 
 The key bar shows every key from 224 columns, a few more while auto
 refresh counts down; a narrower terminal drops the least used keys
@@ -428,6 +429,15 @@ its own line (the three heaviest, the rest as `other`), and the
 statistics. cwdi keeps fetched
 text in memory for the session only, and never writes it to disk or to
 its error output.
+
+Above the detail, a digest's own load chart shows its load over the
+instance chart's range, split by the same slice: one call. `c`, `←→`,
+`w`/`W` and clicks work on it as on the instance's chart, without
+changing that one. It takes 40% of the space under the header and
+shrinks, down to a two-row plot, so that at least three lines show for
+the statement and any notes under it; `↑↓` scrolls the rest. A
+statement under an expanded digest, or a digest with no ID, has no
+chart of its own, as AWS can't scope a chart to one.
 
 **Where copied text goes.** On your own machine, `y` hands the text to
 the first clipboard tool found (`pbcopy`, `wl-copy`, `xclip` or `xsel`)

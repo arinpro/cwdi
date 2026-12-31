@@ -544,7 +544,7 @@ func TestHelpListsTheSliceKeys(t *testing.T) {
 }
 
 func TestSQLSeriesUseTheDigestsFirstWords(t *testing.T) {
-	v := &viewState{slice: aws.GroupSQL}
+	v := &viewState{chartState: chartState{slice: aws.GroupSQL}}
 	v.load.data.BySlice = []aws.Series{{Key: "d1", Name: "SELECT name, email FROM customers WHERE id = ?"}}
 	if got := labelsOf(v).series; got[0] != "SELECT name, email FROM" {
 		t.Errorf("label %q, want the first words that fit %d cells", got[0], sqlLabelWidth)
@@ -556,7 +556,7 @@ func TestSQLSeriesUseTheDigestsFirstWords(t *testing.T) {
 }
 
 func TestRepeatedSeriesNamesGetDistinctLabelsAndColours(t *testing.T) {
-	v := &viewState{slice: aws.GroupSQL}
+	v := &viewState{chartState: chartState{slice: aws.GroupSQL}}
 	v.load.data.BySlice = []aws.Series{
 		{Key: "d1", Name: "SELECT * FROM orders WHERE id = ?"},
 		{Key: "d2", Name: "SELECT * FROM orders WHERE customer = ?"},
@@ -577,7 +577,7 @@ func TestRepeatedSeriesNamesGetDistinctLabelsAndColours(t *testing.T) {
 }
 
 func TestSameTextUnderTwoKeysIsTwoSeries(t *testing.T) {
-	v := &viewState{slice: aws.GroupSQL}
+	v := &viewState{chartState: chartState{slice: aws.GroupSQL}}
 	v.load.data.BySlice = []aws.Series{{Key: "d1", Name: "COMMIT"}, {Key: "d2", Name: "COMMIT"}}
 	if got := labelsOf(v).series; !slices.Equal(got, []string{"COMMIT", "COMMIT (2)"}) {
 		t.Errorf("labels %q, want one per digest", got)

@@ -276,24 +276,28 @@ func TestChildTextIsSanitisedOnOneLine(t *testing.T) {
 }
 
 // On Top SQL enter opens the detail, a digest's or a statement's, and
-// scopes nothing: no chart call, and esc finds the instance unscoped
-// (D9, amended).
+// never scopes the instance's chart: a digest's detail asks for a chart
+// of its own, a statement's for none, and esc asks for nothing (D9,
+// amended).
 func TestEnterOnTheSQLTabScopesNothing(t *testing.T) {
-	for _, keys := range [][]string{{}, {"+", "j"}} {
+	for _, c := range []struct {
+		keys  []string
+		chart int // the detail's own chart's calls
+	}{{nil, 1}, {[]string{"+", "j"}, 0}} {
 		d, f := openDigests(t)
-		for _, k := range keys {
+		for _, k := range c.keys {
 			d.key(k)
 		}
 		loads := f.Calls("Load")
 		d.key("enter")
 		d.settleAll()
-		if d.m.screen != screenSQL || d.m.view.scope != nil || f.Calls("Load") != loads || strings.Contains(plain(d.view()), "Database load") {
-			t.Errorf("enter after %q: screen %v, scope %v, %d chart calls; want the text alone", keys, d.m.screen, d.m.view.scope, f.Calls("Load")-loads)
+		if d.m.screen != screenSQL || d.m.view.scope != nil || f.Calls("Load")-loads != c.chart {
+			t.Errorf("enter after %q: screen %v, scope %v, %d chart calls; want the detail, unscoped, %d", c.keys, d.m.screen, d.m.view.scope, f.Calls("Load")-loads, c.chart)
 		}
 		d.key("esc")
 		d.settleAll()
-		if d.m.view.scope != nil || f.Calls("Load") != loads {
-			t.Errorf("esc after %q: scope %v, %d chart calls; want none", keys, d.m.view.scope, f.Calls("Load")-loads)
+		if d.m.view.scope != nil || f.Calls("Load")-loads != c.chart {
+			t.Errorf("esc after %q: scope %v, %d chart calls; want no more", c.keys, d.m.view.scope, f.Calls("Load")-loads-c.chart)
 		}
 	}
 }
