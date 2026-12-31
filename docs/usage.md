@@ -428,11 +428,11 @@ its error output.
 Above the detail, a digest's own load chart shows its load over the
 instance chart's range, split by the same slice: one call. `c`, `←→`,
 `w`/`W` and clicks work on it as on the instance's chart, without
-changing that one. It takes 40% of the screen and shrinks, down to a
-two-row plot, so that at least three lines show for the statement and
-any notes under it; `↑↓` scrolls the rest. A
-statement under an expanded digest has no chart of its own, as AWS
-can't scope a chart to one.
+changing that one. It takes 40% of the space under the header and
+shrinks, down to a two-row plot, so that at least three lines show for
+the statement and any notes under it; `↑↓` scrolls the rest. A
+statement under an expanded digest, or a digest with no ID, has no
+chart of its own, as AWS can't scope a chart to one.
 
 **Where copied text goes.** On your own machine, `y` hands the text to
 the first clipboard tool found (`pbcopy`, `wl-copy`, `xclip` or `xsel`)
