@@ -370,7 +370,8 @@ func (m *Model) loadLegendClick(x, y int) bool {
 		return false
 	}
 	// The instance's rows change, as w's: the cursor stays on its
-	// statement if listed. A detail's chart leaves them as they are.
+	// statement if listed. A detail's chart changes no rows, so there it
+	// stays where it is.
 	id := m.cursorRow()
 	c.toggleOnly(c.legendAt[k].label)
 	m.keepCursorOn(id)

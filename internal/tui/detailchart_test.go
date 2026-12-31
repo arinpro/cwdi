@@ -128,6 +128,11 @@ func TestTheInstancesProbeLandsWhileTheDetailIsOpen(t *testing.T) {
 	d.send(press("enter"))
 	close(f.Block)
 	d.settleAll()
+	// The digest's chart was asked by the slice refused: it follows the
+	// instance back to waits rather than show the refusal (D17).
+	if c := d.m.detail.chart; c.slice != aws.GroupWaits || c.load.err != nil || !c.drawn() || f.LastLoadQuery().Slice != wire(aws.GroupWaits) {
+		t.Errorf("digest's chart by %v, error %v, drawn %v; want it asked again by waits and drawn", c.slice, c.load.err, c.drawn())
+	}
 	d.key("esc")
 	d.settleAll()
 	if v := &d.m.view; v.slice != aws.GroupWaits || slices.Contains(d.m.slices(), aws.GroupSQL) || v.load.err != nil {
@@ -478,5 +483,23 @@ func TestAStaleChartAnswerIsDropped(t *testing.T) {
 	d.send(fetchDoneMsg{id: stale, result: detailChartResult{err: rejected}})
 	if c := d.m.detail.chart; c.load.err != nil || !c.drawn() {
 		t.Errorf("a stale answer landed: error %v, drawn %v", c.load.err, c.drawn())
+	}
+}
+
+// At 80 columns, with the cursor shown over a statement long enough to
+// scroll, the bar keeps y: the detail's own key goes last, w/W before it.
+func TestDetailBarKeepsCopyWithTheCursorAt80(t *testing.T) {
+	d, f := openDigests(t)
+	withText(f)
+	f.SQLTexts["q1"] = aws.SQLText{Status: "AVAILABLE", Text: strings.Repeat("SELECT 1\n", 60)}
+	d.resize(80, 24)
+	d.key("enter")
+	d.settleAll()
+	d.key("c")
+	bar := plain(lastLine(d.view()))
+	for _, want := range []string{"y copy SQL", "←→ cursor", "esc hide cursor"} {
+		if !strings.Contains(bar, want) {
+			t.Errorf("bar %q lacks %q", bar, want)
+		}
 	}
 }
