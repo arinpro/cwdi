@@ -212,8 +212,14 @@ func (m *Model) rows() []aws.Row {
 	v := &m.view
 	rows := m.loadRows()
 	if v.filter != "" {
-		f := strings.ToLower(v.filter)
-		rows = slices.DeleteFunc(rows, func(r aws.Row) bool { return !strings.Contains(strings.ToLower(r.Text), f) })
+		// A SQL row shows each whitespace run as one space: match it, and
+		// the filter, as shown, so what reads on screen is what matches.
+		shown := func(s string) string { return strings.ToLower(s) }
+		if v.tab == aws.GroupSQL {
+			shown = func(s string) string { return strings.ToLower(oneSpace(s)) }
+		}
+		f := shown(v.filter)
+		rows = slices.DeleteFunc(rows, func(r aws.Row) bool { return !strings.Contains(shown(r.Text), f) })
 	}
 	s := m.sort()
 	if v.tab != aws.GroupSQL {

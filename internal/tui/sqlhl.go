@@ -362,6 +362,13 @@ func rowText(text string, limit int) (line string, toks []sqlToken, used int) {
 	}
 }
 
+// oneSpace is text with each run of ASCII whitespace, line breaks
+// included, as one space and none at either end, as a SQL row shows it.
+func oneSpace(text string) string {
+	out, _ := collapse(text, math.MaxInt)
+	return out
+}
+
 // collapse is l with each run of ASCII whitespace as one space and none
 // at either end, as a browser shows text, stopping before limit bytes; n
 // is how many bytes of l it read. Other spaces and line separators, and
@@ -372,7 +379,7 @@ func collapse(l string, limit int) (out string, n int) {
 	for n < len(l) {
 		r, size := utf8.DecodeRuneInString(l[n:])
 		switch {
-		case r < utf8.RuneSelf && strings.IndexByte(" \t\n\v\f\r", byte(r)) >= 0:
+		case strings.ContainsRune(" \t\n\v\f\r", r):
 			space = b.Len() > 0
 		case b.Len()+size > limit:
 			return b.String(), n
