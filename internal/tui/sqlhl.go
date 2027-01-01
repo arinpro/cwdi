@@ -369,6 +369,18 @@ func oneSpace(text string) string {
 	return out
 }
 
+// asciiSpace is the whitespace a SQL row shows as one space, as a
+// browser does.
+const asciiSpace = " \t\n\v\f\r"
+
+// asciiSpaceToSpace maps ASCII whitespace to a space, for strings.Map.
+func asciiSpaceToSpace(r rune) rune {
+	if strings.ContainsRune(asciiSpace, r) {
+		return ' '
+	}
+	return r
+}
+
 // collapse is l with each run of ASCII whitespace as one space and none
 // at either end, as a browser shows text, stopping before limit bytes; n
 // is how many bytes of l it read. Other spaces and line separators, and
@@ -379,7 +391,7 @@ func collapse(l string, limit int) (out string, n int) {
 	for n < len(l) {
 		r, size := utf8.DecodeRuneInString(l[n:])
 		switch {
-		case strings.ContainsRune(" \t\n\v\f\r", r):
+		case strings.ContainsRune(asciiSpace, r):
 			space = b.Len() > 0
 		case b.Len()+size > limit:
 			return b.String(), n
