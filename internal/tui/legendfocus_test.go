@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
 )
@@ -421,5 +423,53 @@ func TestDownFromTheLegendAfterARefreshDropsTheFirstChoice(t *testing.T) {
 	d.key("down")
 	if d.m.view.only != "" {
 		t.Errorf("↓ after a refresh dropped w's CPU chose %q, want all waits", d.m.view.only)
+	}
+}
+
+// legendNameClick is a click on label's name in the load chart's
+// legend, where loadLegendClick looks: two lines under its tick line.
+func legendNameClick(t *testing.T, d *driver, label string) tea.MouseClickMsg {
+	t.Helper()
+	lines := strings.Split(plain(d.view()), "\n")
+	axis := -1
+	for i, l := range lines {
+		if strings.Contains(l, "Database load") {
+			for j := i + 1; j < len(lines) && axis < 0; j++ {
+				if strings.Contains(lines[j], "┬") {
+					axis = j
+				}
+			}
+			break
+		}
+	}
+	for _, s := range d.m.view.legendAt {
+		if s.label == label && axis >= 0 {
+			return clickAt(s.from+2, axis+2)
+		}
+	}
+	t.Fatalf("no %q in the legend", label)
+	return tea.MouseClickMsg{}
+}
+
+func TestClickOnTheLegendKeepsTheWaitAsEnterDoes(t *testing.T) {
+	d := open(t, fakeWith(viewInst()))
+	d.toLegend()
+	d.send(legendNameClick(t, d, "IO:DataFileRead"))
+	if d.m.view.only != "IO:DataFileRead" || d.m.focus() != focusRows {
+		t.Fatalf("a click on IO:DataFileRead from the legend: only %q, focus %v; want it kept, focus on the rows", d.m.view.only, d.m.focus())
+	}
+	d.toLegend()
+	d.key("down")
+	if d.m.view.only != "IO:DataFileRead" {
+		t.Errorf("↓ after the click undid it: only %q", d.m.view.only)
+	}
+}
+
+func TestNarrowKeyBarKeepsEscWhileAWaitIsChosen(t *testing.T) {
+	d := open(t, fakeWith(viewInst()))
+	d.resize(80, 24)
+	d.key("w")
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "esc all waits") {
+		t.Errorf("80-column bar %q, want esc all waits: esc no longer goes back", bar)
 	}
 }
