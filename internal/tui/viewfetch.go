@@ -147,6 +147,12 @@ type viewState struct {
 	// focus is where ↑↓ and tab act: the panel's rows or one of its two
 	// tab rows (R3 spec T29, ADR 0021).
 	focus focusLevel
+	// legendWas is the series shown alone as focus reached the legend
+	// ("" for all): ↓ off it shows that again, its highlight a hover.
+	legendWas string
+	// legendRow is the table's selected row as focus reached the legend:
+	// ↓ off it selects that row again, a hover having filtered the rows.
+	legendRow string
 	// cw and pi are Metrics' CloudWatch and Performance Insights data,
 	// fetched independently (T20) over metrics.bounds, as the Events
 	// tab's ev is. telAsked says Telemetry has been fetched at all (T2),

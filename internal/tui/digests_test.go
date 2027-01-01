@@ -841,7 +841,7 @@ func TestLegendSpansSitOnTheirNames(t *testing.T) {
 			}
 		}
 	}
-	line, spans := s.legend(labels, colours, 60, "", true) // too narrow for the full names
+	line, spans := s.legend(labels, colours, 60, "", true, false) // too narrow for the full names
 	if !strings.Contains(plain(line), "■ WalSync") || !strings.Contains(plain(line), "■ Lock:tuple") {
 		t.Fatalf("legend %q, want event names with the twins kept whole", plain(line))
 	}

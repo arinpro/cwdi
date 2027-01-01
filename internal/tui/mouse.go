@@ -68,6 +68,11 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 				return nil
 			}
 			if m.loadLegendClick(msg.X, msg.Y) {
+				if m.focus() == focusLegend {
+					// A click keeps the series, as enter does, so ↓ can't
+					// undo it (ADR 0021, amended).
+					m.setFocus(focusRows)
+				}
 				return nil
 			}
 			if cmd, ok := m.tabClick(msg.X, msg.Y); ok {
@@ -391,7 +396,11 @@ func (m *Model) loadLegendClick(x, y int) bool {
 	// statement if listed. A detail's chart changes no rows, so there it
 	// stays where it is.
 	id := m.cursorRow()
-	c.toggleOnly(c.legendAt[k].label)
+	if label := c.legendAt[k].label; m.focus() == focusLegend {
+		c.only = label // from the legend a click keeps it, as enter does
+	} else {
+		c.toggleOnly(label)
+	}
 	m.keepCursorOn(id)
 	return true
 }

@@ -21,6 +21,9 @@ const (
 	focusRows focusLevel = iota
 	focusSub
 	focusTop
+	// focusLegend is the load chart's legend, above the top row: ←→
+	// choose a wait there, as w and W do.
+	focusLegend
 )
 
 // hasSub reports whether the open panel draws a sub-tab row: Load
@@ -72,10 +75,24 @@ func (m *Model) tabRowsLive() bool {
 // B6), so nothing may act or be drawn as if they had focus. The stored
 // focus comes back once they're live.
 func (m *Model) focus() focusLevel {
-	if !m.tabRowsLive() {
+	switch {
+	case !m.tabRowsLive():
 		return focusRows
+	case m.view.focus == focusLegend && !m.legendLive():
+		// The legend went (a refresh failed or came back empty): its
+		// keys act as the top row's until it's drawn again.
+		return focusTop
 	}
 	return m.view.focus
+}
+
+// legendLive reports whether the load chart draws a legend whose series
+// ←→ can choose between: while it has load to draw (ADR 0021, amended).
+func (m *Model) legendLive() bool {
+	// As loadPanel draws it: a slice with load but no series of its own
+	// draws "no <slice> data" instead (F1), with nothing to highlight.
+	v := &m.view
+	return m.loadDrawn() && (len(v.load.data.BySlice) > 0 || v.slice == aws.GroupWaits)
 }
 
 // setFocus moves the focus to f and offers the keys that act there.
@@ -128,8 +145,42 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	switch {
 	case key.Matches(msg, k.Up):
-		if m.focus() == focusSub {
+		switch {
+		case m.focus() == focusSub:
 			m.setFocus(focusTop)
+		case m.focus() == focusTop && m.legendLive():
+			// As a tab row's focus highlights a tab, the legend's shows a
+			// wait: the one chosen, else the first, as w would choose.
+			m.view.legendWas, m.view.legendRow = m.view.only, m.cursorRow()
+			if m.view.only == "" {
+				m.chooseWait(1)
+			}
+			m.setFocus(focusLegend)
+		}
+		return nil, true
+	case key.Matches(msg, k.Down) && m.focus() == focusLegend:
+		// Leaving ends the hover: what showed before ↑ shows again, if
+		// the chart still draws it; a refresh meanwhile may have dropped
+		// it while keeping the one highlighted.
+		id, was := m.view.legendRow, m.view.legendWas
+		if _, labels := seriesOf(&m.view.chartState); !slices.Contains(labels, was) {
+			was = ""
+		}
+		m.view.only = was
+		m.keepCursorOn(id)
+		m.setFocus(focusTop)
+		return nil, true
+	case (key.Matches(msg, k.Left) || key.Matches(msg, k.Right)) && m.focus() == focusLegend:
+		// On the legend ←→ move the chosen wait, even while the cursor
+		// shows (focus is on the legend, not the chart), stopping at the
+		// ends as a tab row does, so one is always highlighted.
+		by := 1
+		if key.Matches(msg, k.Left) {
+			by = -1
+		}
+		_, labels := seriesOf(&m.view.chartState)
+		if k := slices.Index(labels, m.view.only); k < 0 || k+by >= 0 && k+by < len(labels) {
+			m.chooseWait(by)
 		}
 		return nil, true
 	case key.Matches(msg, k.Down):
@@ -269,12 +320,19 @@ func (m *Model) syncTabRowKeys(onView, piOff bool) {
 	if !k.tabRow {
 		return
 	}
+	all := sliceInfos[v.slice].all
 	k.Up.SetHelp("", "")
-	if m.focus() == focusSub {
+	switch {
+	case m.focus() == focusSub:
 		k.Up.SetHelp("↑", "top tabs")
+	case m.focus() == focusTop && m.legendLive():
+		k.Up.SetHelp("↑", all)
 	}
 	k.Down.SetHelp("↓", "rows")
-	if m.focus() == focusTop && m.hasSub() {
+	switch {
+	case m.focus() == focusLegend:
+		k.Down.SetHelp("↓", "tabs")
+	case m.focus() == focusTop && m.hasSub():
 		k.Down.SetHelp("↓", "sub-tabs")
 	}
 	k.Left.SetEnabled(true)
@@ -282,7 +340,10 @@ func (m *Model) syncTabRowKeys(onView, piOff bool) {
 	k.Up.SetEnabled(true)
 	k.Down.SetEnabled(true)
 	k.Left.SetHelp("←→", "tabs")
-	if v.cursorOn {
+	switch {
+	case m.focus() == focusLegend:
+		k.Left.SetHelp("←→", all)
+	case v.cursorOn:
 		k.Left.SetHelp("←→", "cursor")
 	}
 }

@@ -54,15 +54,15 @@ the nearest of, and `NO_COLOR` turns colour off.
 | Telemetry | `↑↓`, `←→` | On Metrics, move the selected chart a row, or a chart back or on; with the chart's cursor showing, `←→` move it. With a chart full size, `↑↓` choose a series to highlight and then `←→` move along the legend (with `--charts blocks`, `↑↓` scroll its bands) |
 | Instance | `c` | Show or hide the load chart's cursor, on its newest bar; while it shows, `←→` move it |
 | Telemetry | `Enter` | On Metrics, open the selected chart full size (see below), and `Esc` goes back to the charts; on Events, move the chart's cursor to the selected event |
-| Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows; `↑` on the first row moves focus to the tab rows, and `↓` back down (see Tabs) |
+| Instance | `↑`/`k`, `↓`/`j` | Move through the tab's rows; `↑` on the first row moves focus to the tab rows, then to the load chart's legend, and `↓` back down (see Tabs) |
 | Instance | `s`, `S` | Sort the tab by the next column, or reverse the sort: on SQL load, calls/s, rows/s and ms/call, on the others load and name |
 | Instance | `/` | Filter the tab by text in its rows' names; `Esc` clears it, `Enter` keeps it |
 | Instance | `Enter` | On the SQL tab, open the statement's full text; on an expanded digest's statement, that statement's. On the other tabs, scope the chart to the row; on the scoped row, clear it (see below) |
 | Instance | `+`, `-` | On the SQL tab, expand the highlighted digest into its statements, or collapse it (see below) |
 | Instance | `←`/`h`, `→`/`l` | On the rows or a chart full size, move the load chart's cursor a bar while `c` shows it; a click on the chart puts it on the nearest bar (see below) |
-| Instance | `w`, `W` | Show the next or previous series of the slice alone on the chart (a wait, a user, …), and only the rows with load in it on the open tab; after the last, all again. A click on a name in the chart's legend, or in the cursor's readout, shows it alone, and again shows all |
+| Instance | `w`, `W` | Show the next or previous series of the slice alone on the chart (a wait, a user, …), and only the rows with load in it on the open tab; after the last, all again. A click on a name in the chart's legend, or in the cursor's readout, shows it alone, and again shows all. On the legend, `←→` do the same as a hover (see Tabs) |
 | Instance | `b`, `B` | Split the chart and the rows' bars by the next or previous slice |
-| Instance | `Esc` | Hide the chart's cursor; else clear a kept filter; else clear the scope; otherwise back to the list, cancelling the view's calls |
+| Instance | `Esc` | Hide the chart's cursor; else show every series again, if one is shown alone; else clear a kept filter; else clear the scope; otherwise back to the list, cancelling the view's calls |
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll; the key bar offers `↑↓ scroll` when the statement doesn't fit, and `?` lists the rest |
 | SQL detail | `g`/`Home`, `G`/`End` | First or last line |
 | SQL detail | `y` | Copy the full text (see below) |
@@ -226,7 +226,17 @@ and `+`/`-`, which act on the selected row, only return focus to the
 rows and show which it is, and the next press acts. Every other key,
 `Esc` included, works as it does on the rows. With Performance Insights off,
 DB Load Analysis has no tabs: a view opens with focus on the top row,
-and `↑` goes straight to it. The top row costs the panel a line. The
+and `↑` goes straight to it.
+
+Above the top row, the load chart's legend takes focus too, as the
+console's legend is hovered: `↑` on the top row moves there while the
+chart draws a legend, and highlights a series shown alone, the one
+`w`/`W` chose or else the first. A `›` marks the legend's line. `←→`
+move the highlight, stopping at the ends, even while the cursor shows.
+`↓` ends the hover, showing what showed before `↑`; `Enter`, a click
+on a name, or a key that acts on the rows keeps the series and moves
+focus to the rows; `Esc` shows every series and returns to the top
+row. The top row costs the panel a line. The
 numbers stay as shortcuts that work from anywhere in the view: `1`–`7`
 open a tab, `8` and `9` Telemetry's, and each puts focus on the rows.
 

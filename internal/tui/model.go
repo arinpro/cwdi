@@ -198,6 +198,12 @@ func (m *Model) Init() tea.Cmd {
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
+	if v := &m.view; v.focus == focusLegend && v.only == "" {
+		// The legend has focus only while it highlights a series: what
+		// shows them all again (esc, w or W past the end, b, a click,
+		// a refresh without it) hands focus to the top row.
+		v.focus = focusTop
+	}
 	cmd = tea.Batch(cmd, m.shownAgain())
 	// Some keys' offers follow state a key press doesn't change, such as
 	// a listing ending, so they're brought up to date after every message.
@@ -409,6 +415,8 @@ func (m *Model) syncKeys() {
 	switch {
 	case onView && m.view.cursorOn, onSQL && m.detail.chart != nil && m.detail.chart.cursorOn:
 		m.keys.Return.SetHelp("esc", "hide cursor")
+	case onView && m.view.only != "":
+		m.keys.Return.SetHelp("esc", "all "+sliceInfos[m.view.slice].all)
 	case onView && m.view.full && m.view.fullSel >= 0:
 		m.keys.Return.SetHelp("esc", "clear")
 	case onView && m.view.full:
@@ -902,8 +910,8 @@ func (m *Model) shortKeys(room int) string {
 		if lipgloss.Width(line) <= room {
 			break
 		}
-		if drop.Help() == m.keys.Return.Help() && m.screen == screenInstance && (m.view.filter != "" || m.view.cursorOn) {
-			continue // Esc hides the cursor or clears the filter: the bar must say so
+		if drop.Help() == m.keys.Return.Help() && m.screen == screenInstance && (m.view.filter != "" || m.view.cursorOn || m.view.only != "") {
+			continue // Esc hides the cursor, shows all series or clears the filter: the bar must say so
 		}
 		if drop.Help() == m.keys.Refresh.Help() && m.keys.Auto.Enabled() {
 			// r/a narrows to r before r goes: r is the more used, and ?

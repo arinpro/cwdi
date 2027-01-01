@@ -284,6 +284,15 @@ func (m *Model) stepWait(c *chartState, by int) {
 	}
 }
 
+// chooseWait steps the view's chosen series as w (by 1) and W (-1) do,
+// keeping the table's cursor on its row if it's still listed.
+func (m *Model) chooseWait(by int) {
+	id := m.cursorRow()
+	m.stepWait(&m.view.chartState, by)
+	m.keepCursorOn(id)
+	m.syncKeys()
+}
+
 // narrow is the longest of draw's forms that fits width, as the legend
 // and the readout narrow: every label shown in full, then as event
 // names, then dropping waits from the end for a "+n". A last "other"

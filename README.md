@@ -153,10 +153,11 @@ error.
 | Instance | `b`, `B` | Next slice, previous slice |
 | Instance | `+`, `-` | Expand a SQL digest into its statements, collapse it |
 | Instance | `←→` or `hl` on a tab row | Previous tab, next tab; while the chart cursor shows, they move it instead. A view opens on its Top SQL tab |
-| Instance | `↓` from a tab row, `↑` on the first row | Move focus down to the rows, and back up to the tab rows (the open panel's tabs, then DB Load Analysis and Database Telemetry) |
+| Instance | `↓` from a tab row, `↑` on the first row | Move focus down to the rows, and back up to the tab rows (the open panel's tabs, then DB Load Analysis and Database Telemetry, then the load chart's legend) |
+| Instance | `←→` or `hl` on the legend | Highlight one series of the slice on its own, the first as `↑` reaches the legend: previous, next. `Enter` keeps it; `↓` shows what showed before; `Esc` shows them all and returns to the tab rows |
 | Instance | `1`–`7`, `8`, `9` | Shortcuts: a tab by number; Telemetry's metrics, its events |
 | Instance | `s`, `S` | Sort the tab by the next column, reverse it |
-| Instance | `Esc` | Hide the cursor, clear the filter, clear the scope, or go back |
+| Instance | `Esc` | Hide the cursor, show every series again, clear the filter, clear the scope, or go back |
 | Telemetry | `↑↓←→` | On Metrics, move between charts: a row, or one back or on (`←→` move the cursor while it shows) |
 | Telemetry | `Enter`, `Esc` | Open a chart full size, its legend under it with the values at the cursor; `Esc` hides the cursor, clears a chosen series, then goes back to the charts |
 | Telemetry | `↑↓`, `←→` | Full size, choose a series to highlight, a legend line at a time; once one is chosen, `←→` move the choice along the legend (they move the cursor while it shows). A click on a name chooses it, or clears it if chosen. With `--charts blocks`, `↑↓` scroll its bands |
