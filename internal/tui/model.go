@@ -457,7 +457,7 @@ func (m *Model) syncKeys() {
 	// c shows or hides the cursor wherever there's load to put it on,
 	// and only while it shows do ←→ move it: they never show it (ADR
 	// 0020 and 0021, amended). On a tab row ←→ move the tabs instead.
-	// A digest's detail has its own chart (D9, amended).
+	// A digest's detail, and a statement's, have its chart (D9, amended).
 	hasLoad := live && m.loadDrawn()
 	cursorOn := m.view.cursorOn
 	if c := m.detail.chart; onSQL && c != nil {
@@ -608,7 +608,7 @@ func (m *Model) render() string {
 		}
 	case screenSQL:
 		if m.detail.chart != nil {
-			// The digest's own chart over its detail, the detail drawn
+			// The digest's chart over its detail, the detail drawn
 			// once: drawing it fits its scroll to its room.
 			n := m.detailChartLines(lines)
 			body = strings.Join(m.loadPanel(m.detail.chart, n, m.detailColours(), ""), "\n") + "\n" + m.renderDetail(lines-n)

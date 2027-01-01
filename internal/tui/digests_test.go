@@ -276,14 +276,14 @@ func TestChildTextIsSanitisedOnOneLine(t *testing.T) {
 }
 
 // On Top SQL enter opens the detail, a digest's or a statement's, and
-// never scopes the instance's chart: a digest's detail asks for a chart
-// of its own, a statement's for none, and esc asks for nothing (D9,
+// never scopes the instance's chart: a digest's detail, and a
+// statement's, ask for the digest's chart, and esc asks for nothing (D9,
 // amended).
 func TestEnterOnTheSQLTabScopesNothing(t *testing.T) {
 	for _, c := range []struct {
 		keys  []string
 		chart int // the detail's own chart's calls
-	}{{nil, 1}, {[]string{"+", "j"}, 0}} {
+	}{{nil, 1}, {[]string{"+", "j"}, 1}} {
 		d, f := openDigests(t)
 		for _, k := range c.keys {
 			d.key(k)

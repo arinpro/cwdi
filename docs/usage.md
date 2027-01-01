@@ -66,7 +66,7 @@ the nearest of, and `NO_COLOR` turns colour off.
 | SQL detail | `↑`/`k`, `↓`/`j`, `PgUp`, `PgDn` | Scroll; the key bar offers `↑↓ scroll` when the statement doesn't fit, and `?` lists the rest |
 | SQL detail | `g`/`Home`, `G`/`End` | First or last line |
 | SQL detail | `y` | Copy the full text (see below) |
-| SQL detail | `c`, `←`/`→`, `w`/`W` | On the digest's own chart: show or hide the cursor, move it, show one wait alone (see below) |
+| SQL detail | `c`, `←`/`→`, `w`/`W` | On the digest's chart: show or hide the cursor, move it, show one wait alone (see below) |
 | SQL detail | `r` | Fetch again what's missing, such as text still loading or a chart that failed |
 | SQL detail | `Esc` | Hide the chart's cursor; then back to the instance as you left it, cancelling the detail's calls and any copy |
 
@@ -446,8 +446,9 @@ instance chart's range, split by the same slice: one call. `c`, `←→`,
 changing that one. It takes 40% of the space under the header and
 shrinks, down to a two-row plot, so that at least three lines show for
 the statement and any notes under it; `↑↓` scrolls the rest. A
-statement under an expanded digest, or a digest with no ID, has no
-chart of its own, as AWS can't scope a chart to one.
+statement under an expanded digest shows its digest's chart, as the
+console does: it scopes a statement's load to its digest. A digest
+with no ID has no chart, as AWS can't scope one to it.
 
 **Where copied text goes.** On your own machine, `y` hands the text to
 the first clipboard tool found (`pbcopy`, `wl-copy`, `xclip` or `xsel`)

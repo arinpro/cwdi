@@ -61,27 +61,100 @@ func TestEnterOnADigestOpensItsDetailUnderItsChart(t *testing.T) {
 	}
 }
 
-// A statement under an expanded digest, and a digest with no ID, open
-// their text alone: AWS can't scope a chart to them.
-func TestStatementOrNoIDDetailHasNoChart(t *testing.T) {
-	for name, setup := range map[string]func(*driver, *awstest.Fake){
-		"a statement": func(d *driver, _ *awstest.Fake) { d.key("+"); d.key("j") },
-		"no ID": func(d *driver, f *awstest.Fake) {
-			f.TopResult.Rows[0].ID = ""
-			d.key("r")
-			d.settleAll()
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			d, f := openDigests(t)
-			setup(d, f)
-			loads := f.Calls("Load")
-			d.key("enter")
-			d.settleAll()
-			if d.m.screen != screenSQL || d.m.detail.chart != nil || f.Calls("Load") != loads || strings.Contains(plain(d.view()), "Database load") {
-				t.Errorf("screen %v, chart %v, %d chart calls; want the text alone", d.m.screen, d.m.detail.chart, f.Calls("Load")-loads)
-			}
-		})
+// A digest with no ID opens its text alone: AWS refuses an empty filter.
+func TestNoIDDigestDetailHasNoChart(t *testing.T) {
+	d, f := openDigests(t)
+	f.TopResult.Rows[0].ID = ""
+	d.key("r")
+	d.settleAll()
+	loads := f.Calls("Load")
+	d.key("enter")
+	d.settleAll()
+	if d.m.screen != screenSQL || d.m.detail.chart != nil || f.Calls("Load") != loads || strings.Contains(plain(d.view()), "Database load") {
+		t.Errorf("screen %v, chart %v, %d chart calls; want the text alone", d.m.screen, d.m.detail.chart, f.Calls("Load")-loads)
+	}
+}
+
+// openStatementChart opens the detail of openDigests' first digest's
+// first statement.
+func openStatementChart(t *testing.T) (*driver, *awstest.Fake) {
+	t.Helper()
+	d, f := openDigests(t)
+	d.key("+")
+	d.settleAll()
+	d.key("j")
+	return d, f
+}
+
+// enter on a statement under an expanded digest opens its detail under
+// its digest's chart: the console scopes to db.sql_tokenized for a
+// statement too, as it has no chart of a statement alone (D9, amended
+// 2027-01-01). One call, as for the digest's own detail.
+func TestEnterOnAStatementOpensItUnderItsDigestsChart(t *testing.T) {
+	d, f := openStatementChart(t)
+	loads := f.Calls("Load")
+	bounds, slice := d.m.view.loadBounds, d.m.view.slice
+	d.key("enter")
+	d.settleAll()
+	q := f.LastLoadQuery()
+	if n := f.Calls("Load") - loads; n != 1 || q.Scope != (aws.Scope{Group: aws.GroupSQL, Key: "s1"}) {
+		t.Errorf("%d chart calls, the last scoped %+v; want 1, to the digest SQL/s1", n, q.Scope)
+	}
+	if q.Slice != wire(slice) || !q.Start.Equal(bounds.Start) || !q.End.Equal(bounds.End) || q.Period != bounds.Period || q.WithVCPUs {
+		t.Errorf("chart query %+v; want the instance's slice and range %+v, no vCPU question", q, bounds)
+	}
+	v := plain(d.view())
+	if d.m.detail.row.ID != "q7" || !strings.Contains(chartBox(v), "Database load") || !strings.Contains(v, "SELECT * FROM orders WHERE id = 7") {
+		t.Errorf("detail of %q; want q7's text under the chart:\n%s", d.m.detail.row.ID, v)
+	}
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "c cursor") || !strings.Contains(bar, "w/W") {
+		t.Errorf("bar %q; want the chart's keys", bar)
+	}
+	if d.m.view.scope != nil {
+		t.Errorf("the instance's chart was scoped: %v", d.m.view.scope)
+	}
+}
+
+// A statement's detail offers the keys its digest's does, at cwdi's
+// narrowest, a common and a wide terminal: the chart's keys included.
+func TestStatementDetailBarIsTheDigestDetails(t *testing.T) {
+	for _, w := range []int{80, 120, 224} {
+		d, f := openDigests(t)
+		withText(f)
+		f.SQLTexts["q7"] = f.SQLTexts["q1"] // the same text: the same scroll
+		d.resize(w, 40)
+		d.key("enter")
+		d.settleAll()
+		digest := plain(lastLine(d.view()))
+		d.key("esc")
+		d.settleAll()
+		d.key("+")
+		d.settleAll()
+		d.key("j")
+		d.key("enter")
+		d.settleAll()
+		if got := plain(lastLine(d.view())); d.m.detail.row.ID != "q7" || got != digest || !strings.Contains(got, "c cursor") {
+			t.Errorf("at %d columns, q7's bar %q (detail of %q); want the digest's %q", w, got, d.m.detail.row.ID, digest)
+		}
+	}
+}
+
+// A statement's chart that failed is asked again by r, still scoped to
+// its digest, not to the statement.
+func TestStatementChartFailureThenRAsksForTheDigest(t *testing.T) {
+	d, f := openStatementChart(t)
+	f.Errs = map[string]error{"Load": rejected}
+	d.key("enter")
+	d.settleAll()
+	if !d.m.detailChartFailed() {
+		t.Fatalf("the statement's chart didn't fail")
+	}
+	f.Errs = nil
+	loads := f.Calls("Load")
+	d.key("r")
+	d.settleAll()
+	if n, q := f.Calls("Load")-loads, f.LastLoadQuery(); n != 1 || q.Scope.Key != "s1" || !d.m.detail.chart.drawn() {
+		t.Errorf("r: %d chart calls scoped %+v, drawn %v; want 1, to s1, drawn", n, q.Scope, d.m.detail.chart.drawn())
 	}
 }
 
@@ -441,6 +514,37 @@ func TestDetailChartAt80x24ShowsThreeLinesOfText(t *testing.T) {
 	want := []string{"SELECT o.id", "FROM orders o", "JOIN customers c ON c.id = o.customer_id"}
 	if got := statementLines(v); !slices.Equal(got, want) {
 		t.Errorf("statement shows %q, want %q", got, want)
+	}
+}
+
+// A statement's detail at 80×24 keeps the same room as its digest's:
+// the chart 7 lines, three of the statement under a head of four waits.
+func TestStatementChartAt80x24ShowsThreeLinesOfText(t *testing.T) {
+	waits := []string{"CPU", "IO:DataFileRead", "LWLock:BufferMapping", "Lock:tuple"}
+	d := fourWaitsWith(t, 80, 24, func(f *awstest.Fake) {
+		f.StatementsResult = aws.Top{Partitions: waits, PartitionKeys: waits, Rows: []aws.Row{{ID: "q7", Text: "SELECT o.id FROM orders o", Total: 2, BySlice: []float64{1, 0.5, 0.3, 0.2}}}}
+		f.SQLTexts["q7"] = f.SQLTexts["q1"]
+	})
+	d.key("esc")
+	d.settleAll()
+	d.key("+")
+	d.settleAll()
+	d.key("j")
+	d.key("enter")
+	d.settleAll()
+	v := d.view()
+	if d.m.detail.row.ID != "q7" || d.m.detail.chart == nil {
+		t.Fatalf("detail of %q, chart %v; want q7's, with a chart", d.m.detail.row.ID, d.m.detail.chart)
+	}
+	if n := len(strings.Split(v, "\n")); n != 24 {
+		t.Errorf("%d lines, want 24", n)
+	}
+	if n := chartHeight(v); n != 7 {
+		t.Errorf("the chart takes %d lines at 80×24, want 7", n)
+	}
+	want := []string{"SELECT o.id", "FROM orders o", "JOIN customers c ON c.id = o.customer_id"}
+	if got := statementLines(v); !slices.Equal(got, want) {
+		t.Errorf("statement shows %q, want %q\n%s", got, want, plain(v))
 	}
 }
 
