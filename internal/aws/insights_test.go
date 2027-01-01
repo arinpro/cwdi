@@ -103,8 +103,8 @@ func TestLoadSendsGivenBoundsAndDropsLaterPoints(t *testing.T) {
 			t.Errorf("kept a point at %v, after now", p.Time)
 		}
 	}
-	if len(got.Total) != 3 {
-		t.Errorf("%d total points, want 3 (the future one dropped)", len(got.Total))
+	if n := len(sent(got.Total, fixtureFirst, fixedNow.Add(time.Minute))); n != 3 {
+		t.Errorf("%d total points at the fixture's times, want 3 (the future one dropped)", n)
 	}
 }
 
@@ -113,7 +113,7 @@ func TestLoadKeepsMissingPointsAsGaps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	gap := got.Total[1]
+	gap := sent(got.Total, fixtureFirst, fixedNow)[1]
 	if !gap.Missing || gap.Value != 0 {
 		t.Errorf("second point = %+v, want a missing point, not a zero (F5)", gap)
 	}
@@ -132,11 +132,12 @@ func TestLoadSplitsByWaitWithOther(t *testing.T) {
 		t.Errorf("waits = %v, want [CPU IO:DataFileRead]", names)
 	}
 	// First point: total 3.0, waits 2.0 + 0.5, so "other" is 0.5.
-	if o := got.Other[0]; o.Missing || math.Abs(o.Value-0.5) > 1e-9 {
+	other := sent(got.Other, fixtureFirst, fixedNow)
+	if o := other[0]; o.Missing || math.Abs(o.Value-0.5) > 1e-9 {
 		t.Errorf("other[0] = %+v, want 0.5", o)
 	}
-	if !got.Other[1].Missing {
-		t.Errorf("other[1] = %+v, want missing where the total is missing", got.Other[1])
+	if !other[1].Missing {
+		t.Errorf("other[1] = %+v, want missing where the total is missing", other[1])
 	}
 }
 

@@ -55,11 +55,11 @@ func TestLoadSlicedByUserGroupsByDbUser(t *testing.T) {
 			t.Errorf("series %d = %s/%s with %d points, want %s/%s with 3", i, s.Name, s.Key, len(s.Points), want[i].Name, want[i].Key)
 		}
 	}
-	if len(got.Total) != 3 || got.Total[0].Value != 3 {
-		t.Errorf("Total = %+v, want the ungrouped series", got.Total)
+	if total := sent(got.Total, fixtureFirst, fixedNow); len(total) != 3 || total[0].Value != 3 {
+		t.Errorf("Total = %+v, want the ungrouped series", total)
 	}
-	if got.Other[0].Value != 0.5 {
-		t.Errorf("Other[0] = %v, want 0.5: the total less the users", got.Other[0].Value)
+	if other := sent(got.Other, fixtureFirst, fixedNow); other[0].Value != 0.5 {
+		t.Errorf("Other[0] = %v, want 0.5: the total less the users", other[0].Value)
 	}
 }
 
@@ -333,14 +333,14 @@ func TestLoadSeriesWithAnEmptyNameIsNotTheTotal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if len(got.Total) != 1 || got.Total[0].Value != 3 {
-		t.Errorf("Total = %+v, want the ungrouped 3.0", got.Total)
+	if total := withData(got.Total); len(total) != 1 || total[0].Value != 3 {
+		t.Errorf("Total = %+v, want the ungrouped 3.0", total)
 	}
 	if len(got.BySlice) != 1 || got.BySlice[0].Key != "reporting" {
 		t.Errorf("BySlice = %+v, want reporting only: an unnamed member can't be told apart or scoped, so it's other, as in v0.1.0", got.BySlice)
 	}
-	if len(got.Other) != 1 || got.Other[0].Value != 2.5 {
-		t.Errorf("Other = %+v, want 2.5: the total less reporting", got.Other)
+	if other := sent(got.Other, fixtureFirst, fixtureFirst); len(other) != 1 || other[0].Value != 2.5 {
+		t.Errorf("Other = %+v, want 2.5: the total less reporting", other)
 	}
 }
 
@@ -410,11 +410,11 @@ func TestLoadScopedIgnoresTheFiltersEcho(t *testing.T) {
 	if len(got.BySlice) != 2 || got.BySlice[0].Name != "CPU" || got.BySlice[1].Name != "IO:DataFileRead" {
 		t.Errorf("BySlice = %+v, want CPU and IO:DataFileRead only: the db.user.id series echoes the filter", got.BySlice)
 	}
-	if len(got.Total) != 2 || got.Total[0].Value != 1 {
-		t.Errorf("Total = %+v, want the scoped total", got.Total)
+	if total := withData(got.Total); len(total) != 2 || total[0].Value != 1 {
+		t.Errorf("Total = %+v, want the scoped total", total)
 	}
-	if got.Other[0].Value != 0.125 {
-		t.Errorf("Other[0] = %v, want 0.125: the total less CPU and IO", got.Other[0].Value)
+	if other := sent(got.Other, fixtureFirst, fixedNow); other[0].Value != 0.125 {
+		t.Errorf("Other[0] = %v, want 0.125: the total less CPU and IO", other[0].Value)
 	}
 }
 
@@ -509,8 +509,8 @@ func TestLoadTakesTheFirstUngroupedSeriesAsTheTotal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if got.Total[0].Value != 3 {
-		t.Errorf("Total = %+v, want the first ungrouped series, 3.0", got.Total)
+	if total := sent(got.Total, fixtureFirst, fixedNow); total[0].Value != 3 {
+		t.Errorf("Total = %+v, want the first ungrouped series, 3.0", total)
 	}
 }
 

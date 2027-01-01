@@ -413,8 +413,8 @@ func number(v float64) string {
 
 // gridLine draws a grid line in a plot row at a y label, as the
 // console's charts do (R3 spec T5): each blank cell becomes ─, owned by
-// chart.Grid, and a cell with data or a gap's · keeps it, so the data
-// draws over the line.
+// chart.Grid, and a cell with data keeps it, so the data draws over the
+// line. A gap is blank, so the line runs across it, as on the console.
 func gridLine(line string, owners []int) string {
 	cells := []rune(line)
 	for x, c := range cells {

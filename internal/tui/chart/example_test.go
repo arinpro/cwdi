@@ -9,8 +9,8 @@ import (
 
 // Load by wait over eight periods, one missing, against 2 vCPUs, in 16
 // columns: a bar per period with a blank column after it. The missing
-// fourth bar is marked ·; the vCPU line runs across it and the gaps, and
-// breaks only where a load's block reaches its row.
+// fourth bar is blank, as on the console; the vCPU line runs across it
+// and the gaps, and breaks only where a load's block reaches its row.
 func ExamplePlot() {
 	lines, _ := chart.Plot(chart.Spec{
 		Width: 16, Height: 3, Line: 2,
@@ -25,7 +25,7 @@ func ExamplePlot() {
 	// Output:
 	// |        █ █     |
 	// |──▄─█───█─█─────|
-	// |█ █ █ · █ █ █ ▄ |
+	// |█ █ █   █ █ █ ▄ |
 }
 
 // Two series over eight points in 8 cells by 2, each point's dots joined

@@ -372,7 +372,7 @@ R1's F1 to F15 still apply.
 | FB2 | Performance Insights rejects a statistic (any `InvalidArgumentException` on a request that asked for statistics: AWS doesn't document the wording) | The first such refusal marks the instance as having no statistics for the session, and that call is retried once without them; later calls skip them, and the columns show `-`. If the fault was really elsewhere, the retry reports it as usual and the instance still shows `-`, which never leaves top SQL broken. Whether statistics are accepted can depend on the instance (engine version, `pg_stat_statements`), so it's remembered per instance. At most one extra call per instance per session |
 | FB3 | A statistic missing for one row | That cell shows `-`; nothing else changes |
 | FB4 | Retention unknown or changed | 7 days when the listing has no value; a later listing picks up a change |
-| FB5 | A range with no data | The chart draws gaps and shows R1's F5 message; no error |
+| FB5 | A range with no data | The chart draws its axes across the range, its gaps blank, and shows R1's F5 message; no error |
 | FB6 | A range past retention or in the future | Refused before any call. A future end: inline in the picker, exit 2 from flags (B3). Past retention: inline in the picker, and B6's message when a view opens with a range from flags (retention is only known from the listing) |
 | FB7 | Local times around a daylight-saving change | A local time that doesn't exist is refused (inline in the picker, exit 2 from flags); one that happens twice takes the earlier occurrence and the header shows the offset. UTC has neither |
 | FB8 | All-zero or tiny load | The y-axis keeps a minimum scale (the vCPU count if known, else 1.00); labels never collapse or divide by zero |
