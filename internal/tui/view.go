@@ -212,8 +212,14 @@ func (m *Model) rows() []aws.Row {
 	v := &m.view
 	rows := m.loadRows()
 	if v.filter != "" {
-		f := strings.ToLower(v.filter)
-		rows = slices.DeleteFunc(rows, func(r aws.Row) bool { return !strings.Contains(strings.ToLower(r.Text), f) })
+		// A SQL row shows each whitespace run as one space: match its
+		// text, and the filter's, with whitespace as the row shows it.
+		shown := strings.ToLower
+		if v.tab == aws.GroupSQL {
+			shown = func(s string) string { return strings.ToLower(oneSpace(s)) }
+		}
+		f := shown(v.filter)
+		rows = slices.DeleteFunc(rows, func(r aws.Row) bool { return !strings.Contains(shown(r.Text), f) })
 	}
 	s := m.sort()
 	if v.tab != aws.GroupSQL {
@@ -794,14 +800,27 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 			rest += pad(truncate(oneLine(sanitize.String(r.SupportID)), supportWidth), supportWidth) + " "
 		}
 		// Names come from AWS: sanitised, then cut to the column (F8).
-		text, waits := oneLine(sanitize.String(r.Text)), m.partitions()
+		room := w - lipgloss.Width(lead) - barWidth - lipgloss.Width(rest)
 		switch {
-		case l.child:
-			text, waits = childText(text), stmtLabels
-		case v.open != nil && sqlTab && r.ID == v.open.digest.ID:
-			text = "▾ " + text
+		case sqlTab:
+			// Coloured as the SQL detail colours it; sqlRow sanitises it
+			// line by line, so a comment ends at its line as it does there.
+			text := r.Text
+			switch {
+			case l.child:
+				text = childText(text)
+			case v.open != nil && r.ID == v.open.digest.ID:
+				text = "▾ " + text
+			}
+			rest += m.st.sqlRow(text, room)
+		default:
+			// The other tabs' names aren't SQL.
+			rest += truncate(oneLine(sanitize.String(r.Text)), room)
 		}
-		rest += truncate(text, w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
+		waits := m.partitions()
+		if l.child {
+			waits = stmtLabels
+		}
 		row := lead + m.st.bar(r, waits, top, colours) + rest
 		if selected {
 			// The selection fills the row, behind the wait bar's colours.

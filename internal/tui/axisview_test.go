@@ -217,7 +217,7 @@ func TestAxesFitAt80x24(t *testing.T) {
 			if l := xLabels(t, v); !strings.Contains(l, tc.layout) {
 				t.Errorf("x-axis %q, want labels like %q (B8)", l, tc.layout)
 			}
-			if !strings.Contains(v, "0.00") || !strings.Contains(v, "UPDATE stock") {
+			if !strings.Contains(v, "0.00") || !strings.Contains(plain(v), "UPDATE stock") {
 				t.Errorf("at 80×24 the y-axis or a top-SQL row is missing (FB11):\n%s", v)
 			}
 		})

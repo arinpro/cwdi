@@ -137,7 +137,7 @@ func TestClusterRolesDeniedShowsUnknownWithAction(t *testing.T) {
 	if h := crumbOf(d.view(), "db-rep"); !strings.Contains(h, "Replica") || strings.Contains(h, "unknown") {
 		t.Errorf("header %q, want Replica unaffected by the denial (FB1)", h)
 	}
-	if !strings.Contains(d.view(), "SELECT * FROM orders") {
+	if !strings.Contains(plain(d.view()), "SELECT * FROM orders") {
 		t.Errorf("the view didn't load after the denial (FB1):\n%s", d.view())
 	}
 	d.send(press("esc"))
@@ -167,7 +167,7 @@ func TestRoleHeaderFitsAt80Columns(t *testing.T) {
 	}
 	// Both top-SQL rows show: the note's line came out of the panels'
 	// room, not off the bottom of the view.
-	if !strings.Contains(v, "role unknown: missing permission") || !strings.Contains(v, "SELECT * FROM orders") || !strings.Contains(v, "UPDATE stock") {
+	if !strings.Contains(v, "role unknown: missing permission") || !strings.Contains(plain(v), "SELECT * FROM orders") || !strings.Contains(plain(v), "UPDATE stock") {
 		t.Errorf("at 80×24 the note or a top-SQL row is missing:\n%s", v)
 	}
 	for _, l := range strings.Split(v, "\n") {

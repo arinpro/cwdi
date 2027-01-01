@@ -8,6 +8,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
 
 // sqlClass is what a stretch of SQL is, for its colour.
@@ -285,6 +287,145 @@ func (s styles) highlight(lines []string) []string {
 	out := make([]string, len(lines))
 	for k, l := range lines {
 		out[k] = s.paint(l, lx.scan(l), 0, len(l))
+	}
+	return out
+}
+
+// sqlRow is SQL text from AWS on one row, cut to w cells as truncate
+// cuts it, and coloured as SQL. As the console shows a statement, each
+// run of whitespace, line breaks and tabs included, is one space. Each
+// line is sanitised and lexed on its own, with one lexer, as the SQL
+// detail does, so a line comment ends at its line and a block comment
+// carries on to the next. It builds, lexes and paints only about what
+// the row shows: a long statement's row costs what the column holds, not
+// the statement's length, on every redraw.
+func (s styles) sqlRow(text string, w int) string {
+	limit := math.MaxInt
+	if w > 0 {
+		limit = rowBytesPerCell * w
+	}
+	line, toks, used := rowText(text, limit)
+	if used < len(text) && lipgloss.Width(line) <= w {
+		// Text denser than the budget (zero-width marks, long emoji
+		// sequences) filled it and the row still fits: build it whole.
+		line, toks, _ = rowText(text, math.MaxInt)
+	}
+	if edge := clusterEdges(line); edge != nil {
+		// A line's first character can join the space before it, as a
+		// combining mark does: keep colour codes out of such a character.
+		toks = widen(toks, edge)
+	}
+	to, more := len(line), ""
+	if w > 0 && lipgloss.Width(line) > w {
+		if w == 1 {
+			return "…"
+		}
+		to, more = len(ansi.Truncate(line, w-1, "")), "…"
+	}
+	return s.paint(line, toks, 0, to) + more
+}
+
+// rowBytesPerCell is how many bytes of a statement a row builds for each
+// cell of its column: a character takes at most 4 bytes a cell, but for
+// denser text, which sqlRow builds whole.
+const rowBytesPerCell = 4
+
+// rowText is text's lines joined by one space, each collapsed, sanitised
+// and lexed, stopping before the row reaches limit bytes; used is how
+// many bytes of text it read, less than len(text) when it left text out.
+func rowText(text string, limit int) (line string, toks []sqlToken, used int) {
+	var (
+		lx sqlLexer
+		b  strings.Builder
+	)
+	for rest := text; ; {
+		l, after, found := strings.Cut(rest, "\n")
+		seg, n := collapse(l, limit-b.Len())
+		if seg != "" {
+			if b.Len() > 0 {
+				b.WriteByte(' ')
+			}
+			seg = sanitize.String(seg)
+			off := b.Len()
+			if off <= math.MaxInt32-len(seg) { // past int32 offsets, the rest is plain
+				for _, t := range lx.scan(seg) {
+					t.start, t.end = t.start+offset(off), t.end+offset(off)
+					toks = append(toks, t)
+				}
+			}
+			b.WriteString(seg)
+		}
+		if n < len(l) || !found {
+			return b.String(), toks, len(text) - len(rest) + n
+		}
+		rest = after
+	}
+}
+
+// oneSpace is text with each run of ASCII whitespace, line breaks
+// included, as one space and none at either end, as a SQL row shows it.
+func oneSpace(text string) string {
+	out, _ := collapse(text, math.MaxInt)
+	return out
+}
+
+// asciiSpace is the whitespace a SQL row shows as one space, as a
+// browser does.
+const asciiSpace = " \t\n\v\f\r"
+
+// asciiSpaceToSpace maps ASCII whitespace to a space, for strings.Map.
+func asciiSpaceToSpace(r rune) rune {
+	if strings.ContainsRune(asciiSpace, r) {
+		return ' '
+	}
+	return r
+}
+
+// collapse is l with each run of ASCII whitespace as one space and none
+// at either end, as a browser shows text, stopping before limit bytes; n
+// is how many bytes of l it read. Other spaces and line separators, and
+// bytes that aren't UTF-8, pass through for sanitize.String to show.
+func collapse(l string, limit int) (out string, n int) {
+	var b strings.Builder
+	space := false
+	for n < len(l) {
+		r, size := utf8.DecodeRuneInString(l[n:])
+		switch {
+		case strings.ContainsRune(asciiSpace, r):
+			space = b.Len() > 0
+		case b.Len()+size > limit:
+			return b.String(), n
+		default:
+			if space {
+				b.WriteByte(' ')
+				space = false
+			}
+			b.WriteString(l[n : n+size])
+		}
+		n += size
+	}
+	return b.String(), n
+}
+
+// widen moves each token's ends out to the nearest grapheme cluster
+// edges, as scan does within a line, dropping what the token before it
+// now covers.
+func widen(toks []sqlToken, edge []bool) []sqlToken {
+	out := toks[:0]
+	for _, t := range toks {
+		start, end := int(t.start), int(t.end)
+		for !edge[start] {
+			start--
+		}
+		for !edge[end] {
+			end++
+		}
+		if n := len(out); n > 0 {
+			start = max(start, int(out[n-1].end))
+		}
+		if end > start {
+			out = append(out, sqlToken{offset(start), offset(end), t.class})
+		}
 	}
 	return out
 }

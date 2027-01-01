@@ -270,7 +270,7 @@ func TestChildTextIsSanitisedOnOneLine(t *testing.T) {
 	f.StatementsResult.Rows[0].Text = "SELECT 1\n-- \x1b]52;c;aGk=\x07 evil"
 	d.key("+")
 	v := d.view()
-	if strings.Contains(v, "\x1b]52") || !strings.Contains(plain(v), `↳ SELECT 1\x0a-- \x1b]52`) {
+	if strings.Contains(v, "\x1b]52") || !strings.Contains(plain(v), `↳ SELECT 1 -- \x1b]52`) {
 		t.Errorf("a statement's escape or newline reached the screen (F8):\n%s", plain(v))
 	}
 }

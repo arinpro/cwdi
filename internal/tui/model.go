@@ -236,7 +236,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.list.filter += oneLine(msg.Content)
 			m.list.cursor = 0
 		case m.screen == screenInstance && m.view.filtering:
-			m.view.filter += oneLine(msg.Content)
+			// A statement pasted with its line breaks reads as its row
+			// shows it: each break or tab a space, not glued words.
+			m.view.filter += oneLine(strings.Map(asciiSpaceToSpace, msg.Content))
 			m.view.cursor = 0
 		}
 		return m, nil
