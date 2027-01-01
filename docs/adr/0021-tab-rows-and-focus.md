@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-29
+- Amended: 2027-01-01, by the owner: the load chart's legend is a focus above the top row, where `←→` choose a wait (see Amendments)
 - Amended: 2026-12-31, by the owner: from a tab row, keys and clicks that act on the selected row first only show it
 - Amended: 2026-12-30, before merge, after trying it: the focused row's open tab is not underlined, as the underline looked out of place; the `›` marks focus without colour (chosen by the author)
 - Deciders: @arinpro
@@ -160,3 +161,22 @@ SQL to Metrics takes seven presses. D was rejected because it breaks
   focus to the rows as other row keys do; hidden, they move the tabs.
   This reverses "focus decides" above: a shown cursor decides.
   The breadcrumb no longer names the tab (or its row): the tab rows do.
+- 2027-01-01, by the owner: the load chart's legend takes focus, as a
+  level above the top row, as the console's legend is hovered to pick
+  a series.
+  - `↑` on the top row moves focus to the legend while the chart draws
+    one (load to draw); with none (Performance Insights off, load not
+    fetched yet, failed or empty) it does nothing, as before. `↓` on
+    the legend returns to the top row; `↑` there does nothing.
+  - On the legend `←→` choose the previous or next series, shown alone,
+    as `W` and `w` do, past either end back to all. They do so even
+    while the cursor shows: here focus decides, as the `›` is on the
+    legend, not the chart. The cursor stays where it is.
+  - The `›` takes the chart box's left edge on the legend line, so the
+    legend keeps its width; the chosen series is drawn in the focus
+    pill. The key bar shows `←→ waits` and `↓ tabs` (by the slice:
+    `users`, and so on), and `↑ waits` on the top row.
+  - If the legend goes (a refresh fails or comes back empty), its keys
+    act as the top row's until it's drawn again. Other keys act as on
+    a tab row. It works the same with Telemetry open, as the load chart
+    is above both panels. A digest's detail chart takes no focus.

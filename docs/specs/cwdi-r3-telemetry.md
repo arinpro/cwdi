@@ -204,7 +204,11 @@ on all of them):
   first, as the grid's)* hides the cursor, then clears a full-size
   widget's chosen series (T6), then leaves the full-size widget, then
   goes back to Load analysis, never clearing its filter or scope.
-- [x] **T29** Focus (ADR 0021, amended), on the instance screen's panel
+  *(Amended 2027-01-01, ADR 0018: after the cursor, `esc` shows every
+  series again if `w`/`W` chose one, before the steps above.)*
+- [x] **T29** Focus (ADR 0021, amended; *2027-01-01: the load chart's
+  legend is a focus above the top row, where `←→` choose a series as
+  `w`/`W` do; see the ADR*), on the instance screen's panel
   only; on the instance list and the SQL detail `↑`/`k` keep their
   meaning. A view opens with focus on the sub-tab row, its Top SQL tab
   highlighted, as the console's page opens; with Performance Insights

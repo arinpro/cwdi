@@ -297,7 +297,7 @@ Against the same instance with the AWS CLI:
 | `enter` (`space` until 0.2.0) | scope to the highlighted row, or clear (D9, amended) | a named row on a tab other than SQL is highlighted |
 | `+` / `-` | expand / collapse a digest | SQL tab; a digest (`+`), or an expanded digest or its child (`-`), highlighted |
 | `w` / `W` | one series of the current slice | as B19 |
-| `esc` | hides the chart cursor, then clears the filter, then the scope, then goes back | as now (B18), plus the scope step before going back |
+| `esc` | hides the chart cursor, then clears the filter, then the scope, then goes back *(amended 2027-01-01, ADR 0018: shows every series again after the cursor, before the filter)* | as now (B18), plus the scope step before going back |
 
 While the `/` filter takes text or the range picker is open, every key
 goes to it, as in v0.1.0 (D21).
