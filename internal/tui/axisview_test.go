@@ -337,3 +337,25 @@ func TestAxisLayoutFollowsTheRangeNotThePoints(t *testing.T) {
 		t.Errorf("x-axis %q, want MM/DD hh:mm labels for a range across midnight", l)
 	}
 }
+
+func TestCOpensOnTheWindowsNewestBarEvenWithoutData(t *testing.T) {
+	// Decided: c opens on the newest bar, as the console's chart ends
+	// at now, even when Performance Insights hasn't sent its last minutes
+	// yet and that bar is padding; ←→ step from there to the data.
+	f := fakeWith(viewInst())
+	l := loadFromHalfway()
+	for i := len(l.Total) - 3; i < len(l.Total); i++ {
+		l.Total[i].Missing = true // the last 3 minutes not sent yet
+	}
+	f.LoadResult = l
+	d := open(t, f)
+	d.send(press("c"))
+	r := legendLine(d)
+	if !strings.Contains(r, "11:5") || !strings.Contains(r, "no data") {
+		t.Errorf("readout after c %q, want the window's last bar, with no data", r)
+	}
+	d.send(press("right"))
+	if after := legendLine(d); after != r {
+		t.Errorf("→ after c moved the readout from %q to %q: c didn't open on the last bar", r, after)
+	}
+}
