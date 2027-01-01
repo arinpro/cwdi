@@ -154,7 +154,7 @@ error.
 | Instance | `+`, `-` | Expand a SQL digest into its statements, collapse it |
 | Instance | `←→` or `hl` on a tab row | Previous tab, next tab; while the chart cursor shows, they move it instead. A view opens on its Top SQL tab |
 | Instance | `↓` from a tab row, `↑` on the first row | Move focus down to the rows, and back up to the tab rows (the open panel's tabs, then DB Load Analysis and Database Telemetry, then the load chart's legend) |
-| Instance | `←→` or `hl` on the legend | One series of the slice on its own: previous, next, as `W` and `w` do |
+| Instance | `←→` or `hl` on the legend | One series of the slice on its own, the first as `↑` reaches the legend: previous, next, as `W` and `w` do; `Esc` shows them all and returns to the tab rows |
 | Instance | `1`–`7`, `8`, `9` | Shortcuts: a tab by number; Telemetry's metrics, its events |
 | Instance | `s`, `S` | Sort the tab by the next column, reverse it |
 | Instance | `Esc` | Hide the cursor, show every series again, clear the filter, clear the scope, or go back |

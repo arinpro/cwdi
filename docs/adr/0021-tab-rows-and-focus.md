@@ -168,10 +168,14 @@ SQL to Metrics takes seven presses. D was rejected because it breaks
     one (load to draw); with none (Performance Insights off, load not
     fetched yet, failed or empty) it does nothing, as before. `↓` on
     the legend returns to the top row; `↑` there does nothing.
-  - On the legend `←→` choose the previous or next series, shown alone,
-    as `W` and `w` do, past either end back to all. They do so even
-    while the cursor shows: here focus decides, as the `›` is on the
-    legend, not the chart. The cursor stays where it is.
+  - As a tab row's focus highlights a tab, the legend's highlights a
+    series, shown alone: arriving there chooses the first, as `w`
+    would, unless `w`/`W` already chose one. `←→` choose the previous
+    or next, stopping at the ends as a tab row's do, so one is always
+    highlighted. They do so even while the cursor shows: here focus
+    decides, as the `›` is on the legend, not the chart. The cursor
+    stays where it is. `esc` there shows every series again and
+    returns focus to the top row.
   - The `›` takes the chart box's left edge on the legend line, so the
     legend keeps its width; the chosen series is drawn in the focus
     pill. The key bar shows `←→ waits` and `↓ tabs` (by the slice:
