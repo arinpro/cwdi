@@ -156,13 +156,10 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	case key.Matches(msg, k.Down) && m.focus() == focusLegend:
-		// Leaving ends the hover: what showed before ↑ shows again, if
-		// the slice still has it (b may have changed it meanwhile).
-		id, was := m.cursorRow(), m.view.legendWas
-		if _, labels := seriesOf(&m.view.chartState); !slices.Contains(labels, was) {
-			was = ""
-		}
-		m.view.only = was
+		// Leaving ends the hover: what showed before ↑ shows again. A
+		// slice change meanwhile took focus off the legend (Update).
+		id := m.cursorRow()
+		m.view.only = m.view.legendWas
 		m.keepCursorOn(id)
 		m.setFocus(focusTop)
 		return nil, true

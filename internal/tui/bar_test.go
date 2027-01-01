@@ -72,7 +72,7 @@ func TestLegendShortensBeforeDropping(t *testing.T) {
 	waits := []string{"Timeout:PgSleep", "CPU", "IO:WalSync", "LWLock:BufferMapping", "other"}
 	legend := func(labels []string, width int) string {
 		t.Helper()
-		line, _ := s.legend(labels, map[string]lipgloss.Style{}, width, "", true) // waits
+		line, _ := s.legend(labels, map[string]lipgloss.Style{}, width, "", true, false) // waits
 		got := plain(line)
 		if lipgloss.Width(got) > width {
 			t.Errorf("legend %q is %d wide, want at most %d", got, lipgloss.Width(got), width)

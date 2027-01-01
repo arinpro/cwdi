@@ -52,10 +52,6 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		id := m.cursorRow()
 		v.only = ""
 		m.keepCursorOn(id)
-		if m.focus() == focusLegend {
-			// The legend never has focus with nothing highlighted.
-			m.view.focus = focusTop
-		}
 		m.syncKeys()
 		return nil
 	}
@@ -592,7 +588,7 @@ func (m *Model) loadPanel(c *chartState, n int, colours map[string]lipgloss.Styl
 	c.legendAt = nil // until a legend with names is drawn
 	// The view's legend, when focus is on it: its line gets the › and
 	// its chosen wait the pill. A digest's detail chart has no focus.
-	focused := m.screen == screenInstance && m.focus() == focusLegend
+	focused := m.focus() == focusLegend // off the instance screen, the rows
 	legendRow := -1
 	if !p.have {
 		return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
@@ -641,7 +637,7 @@ func (m *Model) loadPanel(c *chartState, n int, colours map[string]lipgloss.Styl
 		// The slice names no series: only other, which is all of it (F1).
 		out = append(out, m.st.other.Render("■")+" no "+by+" data")
 	default:
-		line, spans := m.st.legendOn(g.all, colours, w, c.only, c.slice == aws.GroupWaits, focused)
+		line, spans := m.st.legend(g.all, colours, w, c.only, c.slice == aws.GroupWaits, focused)
 		legendRow, out, c.legendAt = len(out), append(out, line), spans
 	}
 	box := m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
@@ -1098,14 +1094,9 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 // unless two would share one; when even those don't fit, the lightest
 // waits go, "other" stays, and +N counts what went. labels are the
 // waits, heaviest first, then "other"; colours are keyed by full name.
-func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string, events bool) (string, []legendSpan) {
-	return s.legendOn(labels, colours, width, only, events, false)
-}
-
-// legendOn is legend, with the wait shown alone drawn in the focus pill
-// while focused: focus is on the legend, where ←→ choose it (ADR 0021,
-// amended).
-func (s styles) legendOn(labels []string, colours map[string]lipgloss.Style, width int, only string, events, focused bool) (string, []legendSpan) {
+// focused draws the series shown alone (only) in the focus pill, while
+// focus is on the legend, where ←→ choose it (ADR 0021, amended).
+func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string, events, focused bool) (string, []legendSpan) {
 	var spans []legendSpan
 	draw := func(names []string, keep []int, dropped int) string {
 		var items itemLine

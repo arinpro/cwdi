@@ -188,5 +188,11 @@ SQL to Metrics takes seven presses. D was rejected because it breaks
     `users`, and so on), and `↑ waits` on the top row.
   - If the legend goes (a refresh fails or comes back empty), its keys
     act as the top row's until it's drawn again. Other keys act as on
-    a tab row. It works the same with Telemetry open, as the load chart
-    is above both panels. A digest's detail chart takes no focus.
+    a tab row: a key that acts on the rows (`/`, `s`, `c`, a number, a
+    click) moves focus there and, as `enter`, keeps the highlighted
+    series; only `↓` ends the hover. The legend has focus only while it
+    highlights a series: whatever shows them all again (`esc`, `w`/`W`
+    past the end, `b`, a click on the highlighted name, a refresh
+    without it) hands focus to the top row. It works the same with
+    Telemetry open, as the load chart is above both panels. A digest's
+    detail chart takes no focus.

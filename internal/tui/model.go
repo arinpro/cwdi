@@ -198,6 +198,12 @@ func (m *Model) Init() tea.Cmd {
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
+	if v := &m.view; v.focus == focusLegend && v.only == "" {
+		// The legend has focus only while it highlights a series: what
+		// shows them all again (esc, w or W past the end, b, a click,
+		// a refresh without it) hands focus to the top row.
+		v.focus = focusTop
+	}
 	cmd = tea.Batch(cmd, m.shownAgain())
 	// Some keys' offers follow state a key press doesn't change, such as
 	// a listing ending, so they're brought up to date after every message.
