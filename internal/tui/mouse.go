@@ -68,6 +68,11 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 				return nil
 			}
 			if m.loadLegendClick(msg.X, msg.Y) {
+				if m.focus() == focusLegend {
+					// A click keeps the series, as enter does, so ↓ can't
+					// undo it (ADR 0021, amended).
+					m.setFocus(focusRows)
+				}
 				return nil
 			}
 			if cmd, ok := m.tabClick(msg.X, msg.Y); ok {

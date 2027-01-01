@@ -910,8 +910,8 @@ func (m *Model) shortKeys(room int) string {
 		if lipgloss.Width(line) <= room {
 			break
 		}
-		if drop.Help() == m.keys.Return.Help() && m.screen == screenInstance && (m.view.filter != "" || m.view.cursorOn) {
-			continue // Esc hides the cursor or clears the filter: the bar must say so
+		if drop.Help() == m.keys.Return.Help() && m.screen == screenInstance && (m.view.filter != "" || m.view.cursorOn || m.view.only != "") {
+			continue // Esc hides the cursor, shows all series or clears the filter: the bar must say so
 		}
 		if drop.Help() == m.keys.Refresh.Help() && m.keys.Auto.Enabled() {
 			// r/a narrows to r before r goes: r is the more used, and ?
