@@ -11,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
@@ -775,9 +776,11 @@ func TestMissingPointsInASeriesAreGaps(t *testing.T) {
 	}
 	d := open(t, f)
 	v := d.view()
-	// A run of gap marks: the header's · separators never come in a row.
-	if !strings.Contains(v, "···") || strings.Contains(v, noLoadText) {
-		t.Errorf("a missing point isn't drawn as a gap (F5):\n%s", v)
+	// The missing point's bar is blank, as on the console: two bars with
+	// nothing between, not a zero and not a mark.
+	row := zeroRow(t, ansi.Strip(v))
+	if bars := strings.Fields(row); len(bars) != 2 || strings.ContainsRune(row, '·') || strings.Contains(v, noLoadText) {
+		t.Errorf("bottom row %q, want two bars and a blank gap between (F5):\n%s", row, v)
 	}
 }
 

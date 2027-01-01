@@ -131,10 +131,14 @@ func TestEmptyRangeDrawsGapsWithAxesAndMessage(t *testing.T) {
 	nan := math.NaN()
 	f.LoadResult = aws.Load{Total: pts(nan, nan, nan), Other: pts(nan, nan, nan)}
 	v := open(t, f).view()
-	for _, want := range []string{noLoadText, "┬", "2.00", "0.00", "···"} {
+	for _, want := range []string{noLoadText, "┬", "2.00", "0.00"} {
 		if !strings.Contains(v, want) {
-			t.Errorf("view lacks %q: want gaps, axes on the vCPU scale and the F5 message (FB5):\n%s", want, v)
+			t.Errorf("view lacks %q: want axes on the vCPU scale and the F5 message (FB5):\n%s", want, v)
 		}
+	}
+	// Gaps are blank, as on the console: nothing marks a missing point.
+	if row := zeroRow(t, ansi.Strip(v)); strings.TrimSpace(row) != "" {
+		t.Errorf("the bottom row %q of an empty range, want it blank (FB5)", row)
 	}
 	if strings.Contains(v, "error") {
 		t.Errorf("an empty range shows an error (FB5):\n%s", v)
@@ -246,25 +250,30 @@ func TestAxisSpansTheWindowWhenDataCoversPartOfIt(t *testing.T) {
 		if first, last := labels[0], labels[len(labels)-1]; first != "11:00" || last < "11:58" {
 			t.Errorf("at %d×%d x-axis %v, want it from 11:00 to the window's end", size.Width, size.Height, labels)
 		}
-		var zero string
-		for l := range strings.SplitSeq(v, "\n") {
-			if strings.Contains(l, "0.00") {
-				zero = l
-				break
-			}
-		}
-		_, plot, _ := strings.Cut(zero, "0.00 ")
-		plot = strings.TrimRight(plot, "│ ")
-		cells := []rune(plot)
+		cells := []rune(zeroRow(t, v))
 		half := len(cells) / 2
-		// Before 11:30 the row holds only the gap marks of missing points.
-		if left := strings.Trim(string(cells[:half-2]), " ·"); left != "" {
-			t.Errorf("at %d×%d the bottom row's left half is %q, want no bars: no data before 11:30", size.Width, size.Height, left)
+		// Before 11:30 the row is blank, as on the console: no bars, and
+		// no mark for the missing points.
+		if left := strings.TrimSpace(string(cells[:half-2])); left != "" {
+			t.Errorf("at %d×%d the bottom row's left half is %q, want it blank: no data before 11:30", size.Width, size.Height, left)
 		}
-		if strings.Trim(string(cells[half:]), " ·") == "" {
+		if strings.TrimSpace(string(cells[half:])) == "" {
 			t.Errorf("at %d×%d no bars in the right half:\n%s", size.Width, size.Height, v)
 		}
 	}
+}
+
+// zeroRow is the plot's bottom row in a view without styling: the cells
+// after the "0.00" label, up to the box's edge.
+func zeroRow(t *testing.T, view string) string {
+	t.Helper()
+	for l := range strings.SplitSeq(view, "\n") {
+		if _, plot, ok := strings.Cut(l, "0.00 "); ok {
+			return strings.TrimRight(plot, "│ ")
+		}
+	}
+	t.Fatalf("no 0.00 row in the view:\n%s", view)
+	return ""
 }
 
 func TestAxisKeepsItsBoundsWhenARefreshFails(t *testing.T) {

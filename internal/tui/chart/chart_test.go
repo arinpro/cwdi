@@ -54,8 +54,6 @@ func golden(t *testing.T, name string, s Spec) {
 				b.WriteString(".")
 			case LineCell:
 				b.WriteString("-")
-			case Gap:
-				b.WriteString("g")
 			default:
 				b.WriteString(string("0123456789abcdef"[o]))
 			}
@@ -101,9 +99,9 @@ func TestPlotCellBelongsToTheBandAtItsTop(t *testing.T) {
 }
 
 func TestPlotDrawsMissingPointsAsGaps(t *testing.T) {
-	// F5: a column where every series is missing is a gap, marked as one,
-	// unlike the zero load in the last column; one missing series among
-	// others counts as nothing in that column.
+	// F5: a column where every series is missing is a gap, left blank as
+	// on the console, as is the zero load in the last column; one missing
+	// series among others counts as nothing in that column.
 	golden(t, "gaps", Spec{Width: 12, Height: 2, Series: []Series{
 		{Label: "CPU", Values: []float64{2, nan, 2, nan, 2, 0}},
 		{Label: "IO", Values: []float64{2, nan, nan, 1, 2, 0}},
@@ -125,9 +123,10 @@ func TestPlotLineThroughTheStack(t *testing.T) {
 	}})
 }
 
-func TestPlotGapKeepsItsMarkUnderABottomRowLine(t *testing.T) {
+func TestPlotLineCrossesAGapInTheBottomRow(t *testing.T) {
 	// A small vCPU count next to a spike puts the line in the bottom row;
-	// the gap must still read as a gap, not as the idle column beside it.
+	// as on the console, it runs across the missing period, which has no
+	// mark of its own to keep.
 	golden(t, "gap-under-line", Spec{Width: 8, Height: 3, Line: 1, Series: []Series{
 		{Label: "CPU", Values: []float64{12, nan, 0, 0.5}},
 	}})

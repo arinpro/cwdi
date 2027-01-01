@@ -1030,8 +1030,6 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 			st = styles[o]
 		case o == chart.LineCell:
 			st = s.line
-		case o == chart.Gap:
-			st = s.dim
 		case o == chart.Grid:
 			st = s.edge
 		default:

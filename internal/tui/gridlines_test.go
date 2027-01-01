@@ -46,8 +46,8 @@ func TestBlockRowsDrawGridLinesAroundTheBars(t *testing.T) {
 	if !strings.ContainsRune(string(top), '─') || !strings.ContainsRune(string(top), '█') {
 		t.Errorf("top row %q: want the tall bar's block and a grid line beside it", string(top))
 	}
-	if !strings.ContainsRune(string(bottom), '·') {
-		t.Errorf("bottom row %q: the missing period's · gave way to the grid line", string(bottom))
+	if strings.ContainsRune(string(bottom), '·') {
+		t.Errorf("bottom row %q: a missing period is marked; want it blank, as on the console", string(bottom))
 	}
 }
 

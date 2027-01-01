@@ -8,9 +8,6 @@ const (
 	Empty = -1
 	// LineCell is a cell the horizontal line is drawn in.
 	LineCell = -2
-	// Gap marks the bottom cell of a column with no data at all, so a
-	// missing period never reads as an idle database (spec F5).
-	Gap = -3
 	// Grid is an empty cell a caller drew a grid line in, at a y label.
 	Grid = -4
 )
@@ -18,11 +15,8 @@ const (
 // blocks are the glyphs for a cell filled 0 to 8 eighths from the bottom.
 var blocks = []rune(" ▁▂▃▄▅▆▇█")
 
-// lineGlyph draws the horizontal line, and gapGlyph a gap's bottom cell.
-const (
-	lineGlyph = '─'
-	gapGlyph  = '·'
-)
+// lineGlyph draws the horizontal line.
+const lineGlyph = '─'
 
 // Series is one band of the stack: a label for the caller's legend, and
 // values in time order, where NaN is a missing point (spec F5). Every
@@ -47,20 +41,20 @@ type Spec struct {
 }
 
 // Plot draws s: Height lines of Width cells, top line first, and each
-// cell's owner, a series index, Empty, LineCell or Gap, for colouring.
+// cell's owner, a series index, Empty or LineCell, for colouring.
 //
 // Values that aren't finite count as missing, and negative ones as zero,
 // point by point; then the points are drawn as separate bars, laid out
 // as Lay says, each series averaged over a bar's points. A bar where
-// every series is missing is a gap: blank, with Gap in its bottom cells;
-// one missing among others counts as nothing. The columns between bars
+// every series is missing is a gap, left blank as on the console, where
+// the line runs across it; one missing among others counts as nothing. The columns between bars
 // are empty. The scale runs from 0 to the largest of the tallest bar,
 // the line and Min. A cell holding more
 // than one band shows the fill of all of them and belongs to the band at
 // its top. The line is drawn in the row holding its level, only in cells
 // nothing else holds: a band reaching that row keeps its block, so every
-// load is drawn exactly and the line breaks there, and a gap keeps its
-// mark; it runs across the columns between bars. A line that isn't
+// load is drawn exactly and the line breaks there; it runs across the
+// gaps and the columns between bars. A line that isn't
 // finite or positive is none.
 func Plot(s Spec) (lines []string, owners [][]int) {
 	if s.Width <= 0 || s.Height <= 0 {
@@ -84,10 +78,7 @@ func Plot(s Spec) (lines []string, owners [][]int) {
 	for k := range p.layout.Count() {
 		lo, hi := p.layout.Cols(k)
 		for x := lo; x < hi; x++ {
-			switch {
-			case p.gaps[k]:
-				grid[0][x], owners[0][x] = gapGlyph, Gap
-			case perUnit > 0:
+			if !p.gaps[k] && perUnit > 0 {
 				fillColumn(grid, owners, x, k, p.bars, perUnit)
 			}
 		}
