@@ -174,7 +174,8 @@ Against the same instance with the AWS CLI:
   nothing. On the tabs other than SQL, `enter` scopes as `space` did.
   On the SQL tab `enter` opens the statement's detail as before, so its
   rows no longer scope the chart; a statement's own load chart is to
-  come on its detail screen, as the console shows it there.
+  come on its detail screen, as the console shows it there (it shows
+  the digest's: see the 2027-01-01 amendment below).
   *(Amended 2026-12-31:)* A digest's detail draws its own load chart
   above it: one call scoped to the digest, by the instance's slice and
   over the instance chart's range, with `c`, `←→`, `w`/`W` and clicks

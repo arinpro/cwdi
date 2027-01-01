@@ -115,6 +115,30 @@ func TestEnterOnAStatementOpensItUnderItsDigestsChart(t *testing.T) {
 	}
 }
 
+// A statement's detail offers the keys its digest's does, at cwdi's
+// narrowest, a common and a wide terminal: the chart's keys included.
+func TestStatementDetailBarIsTheDigestDetails(t *testing.T) {
+	for _, w := range []int{80, 120, 224} {
+		d, f := openDigests(t)
+		withText(f)
+		f.SQLTexts["q7"] = f.SQLTexts["q1"] // the same text: the same scroll
+		d.resize(w, 40)
+		d.key("enter")
+		d.settleAll()
+		digest := plain(lastLine(d.view()))
+		d.key("esc")
+		d.settleAll()
+		d.key("+")
+		d.settleAll()
+		d.key("j")
+		d.key("enter")
+		d.settleAll()
+		if got := plain(lastLine(d.view())); d.m.detail.row.ID != "q7" || got != digest || !strings.Contains(got, "c cursor") {
+			t.Errorf("at %d columns, q7's bar %q (detail of %q); want the digest's %q", w, got, d.m.detail.row.ID, digest)
+		}
+	}
+}
+
 // A statement's chart that failed is asked again by r, still scoped to
 // its digest, not to the statement.
 func TestStatementChartFailureThenRAsksForTheDigest(t *testing.T) {
