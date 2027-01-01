@@ -4,7 +4,6 @@ import (
 	"math"
 	"sort"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
@@ -303,12 +302,12 @@ func (s styles) highlight(lines []string) []string {
 func (s styles) sqlRow(text string, w int) string {
 	limit := math.MaxInt
 	if w > 0 {
-		limit = rowBytes(w)
+		limit = rowBytesPerCell * w
 	}
-	line, toks, early := rowText(text, limit)
-	if early && lipgloss.Width(line) <= w {
-		// Zero-width marks filled the budget and the row still fits:
-		// build it whole, as only such text gets here.
+	line, toks, used := rowText(text, limit)
+	if used < len(text) && lipgloss.Width(line) <= w {
+		// Text denser than the budget (zero-width marks, long emoji
+		// sequences) filled it and the row still fits: build it whole.
 		line, toks, _ = rowText(text, math.MaxInt)
 	}
 	if edge := clusterEdges(line); edge != nil {
@@ -326,20 +325,22 @@ func (s styles) sqlRow(text string, w int) string {
 	return s.paint(line, toks, 0, to) + more
 }
 
-// rowBytes is how much of a statement a row w cells wide builds: a cell
-// takes at most 4 bytes but for zero-width marks, which sqlRow handles.
-func rowBytes(w int) int { return 4 * w }
+// rowBytesPerCell is how many bytes of a statement a row builds for each
+// cell of its column: a character takes at most 4 bytes a cell, but for
+// denser text, which sqlRow builds whole.
+const rowBytesPerCell = 4
 
 // rowText is text's lines joined by one space, each collapsed, sanitised
-// and lexed, stopping before limit bytes; early says text was left out.
-func rowText(text string, limit int) (line string, toks []sqlToken, early bool) {
+// and lexed, stopping before the row reaches limit bytes; used is how
+// many bytes of text it read, less than len(text) when it left text out.
+func rowText(text string, limit int) (line string, toks []sqlToken, used int) {
 	var (
 		lx sqlLexer
 		b  strings.Builder
 	)
 	for rest := text; ; {
 		l, after, found := strings.Cut(rest, "\n")
-		seg, stopped := collapse(l, limit-b.Len())
+		seg, n := collapse(l, limit-b.Len())
 		if seg != "" {
 			if b.Len() > 0 {
 				b.WriteByte(' ')
@@ -354,37 +355,37 @@ func rowText(text string, limit int) (line string, toks []sqlToken, early bool) 
 			}
 			b.WriteString(seg)
 		}
-		if stopped || !found {
-			return b.String(), toks, stopped
+		if n < len(l) || !found {
+			return b.String(), toks, len(text) - len(rest) + n
 		}
 		rest = after
 	}
 }
 
-// collapse is l with each run of whitespace as one space and none at
-// either end, as a browser shows text, stopping before limit bytes; more
-// says it left text out. Bytes that aren't UTF-8 pass through as they
-// are, for sanitize.String to show.
-func collapse(l string, limit int) (out string, more bool) {
+// collapse is l with each run of ASCII whitespace as one space and none
+// at either end, as a browser shows text, stopping before limit bytes; n
+// is how many bytes of l it read. Other spaces and line separators, and
+// bytes that aren't UTF-8, pass through for sanitize.String to show.
+func collapse(l string, limit int) (out string, n int) {
 	var b strings.Builder
 	space := false
-	for i := 0; i < len(l); {
-		r, size := utf8.DecodeRuneInString(l[i:])
+	for n < len(l) {
+		r, size := utf8.DecodeRuneInString(l[n:])
 		switch {
-		case unicode.IsSpace(r):
+		case r < utf8.RuneSelf && strings.IndexByte(" \t\n\v\f\r", byte(r)) >= 0:
 			space = b.Len() > 0
 		case b.Len()+size > limit:
-			return b.String(), true
+			return b.String(), n
 		default:
 			if space {
 				b.WriteByte(' ')
 				space = false
 			}
-			b.WriteString(l[i : i+size])
+			b.WriteString(l[n : n+size])
 		}
-		i += size
+		n += size
 	}
-	return b.String(), false
+	return b.String(), n
 }
 
 // widen moves each token's ends out to the nearest grapheme cluster

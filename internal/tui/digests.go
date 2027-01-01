@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -216,7 +215,7 @@ func (m *Model) digestNumber() int {
 }
 
 // childText is how a statement's line reads after its bar.
-func childText(text string) string { return "↳ " + strings.TrimSpace(text) }
+func childText(text string) string { return "↳ " + text }
 
 // lineKey tells l from the tab's other lines: a statement's db.sql id
 // and a note are kept apart from the rows' keys.
