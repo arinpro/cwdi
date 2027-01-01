@@ -214,7 +214,7 @@ func (m *Model) rows() []aws.Row {
 	if v.filter != "" {
 		// A SQL row shows each whitespace run as one space: match it, and
 		// the filter, as shown, so what reads on screen is what matches.
-		shown := func(s string) string { return strings.ToLower(s) }
+		shown := strings.ToLower
 		if v.tab == aws.GroupSQL {
 			shown = func(s string) string { return strings.ToLower(oneSpace(s)) }
 		}
