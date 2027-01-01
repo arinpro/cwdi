@@ -105,7 +105,7 @@ func TestRowCutMatchesTheRowsPlainText(t *testing.T) {
 	}
 	for _, text := range texts {
 		for _, w := range []int{0, 1, 2, 5, 17, 40, 80, 500} {
-			want := truncate(sanitize.String(strings.Join(strings.Fields(text), " ")), w)
+			want := truncate(sanitize.String(strings.Join(asciiFields(text), " ")), w)
 			if got := plain(s.sqlRow(text, w)); got != want {
 				t.Errorf("sqlRow(%q, %d) reads %q, want %q", text, w, got, want)
 			}
@@ -218,5 +218,43 @@ func TestRowOfZeroWidthMarksPastTheBudgetStillShowsWhatFits(t *testing.T) {
 	want := truncate(sanitize.String(text), 80)
 	if got := plain(s.sqlRow(text, 80)); got != want {
 		t.Errorf("row reads %q, want %q", got, want)
+	}
+}
+
+// asciiFields is text split on runs of ASCII whitespace, the only
+// whitespace a browser collapses: other spaces and line separators stay.
+func asciiFields(text string) []string {
+	return strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune(" \t\n\v\f\r", r) })
+}
+
+func TestRowKeepsOtherSeparatorsEscaped(t *testing.T) {
+	// Only ASCII whitespace reads as a space, as in a browser: NEL and
+	// the Unicode line separators stay visible escapes, as on other tabs.
+	s := newStyles(newTheme(true))
+	for _, sep := range []string{"\u0085", "\u2028", "\u2029"} {
+		text := "SELECT a" + sep + "FROM t"
+		want := sanitize.String(text)
+		if got := plain(s.sqlRow(text, 80)); got != want {
+			t.Errorf("row reads %q, want %q", got, want)
+		}
+	}
+}
+
+func TestRowStopsReadingAtItsBudget(t *testing.T) {
+	// Past the column's budget a row reads no more of the statement, one
+	// line or many: its cost is the column's, not the statement's.
+	text := strings.Repeat("a\n", 500000)
+	if _, _, used := rowText(text, 320); used > 400 {
+		t.Errorf("rowText read %d bytes of %d for a 320-byte budget", used, len(text))
+	}
+}
+
+func TestRowReadsAStatementThatFitsWhole(t *testing.T) {
+	// A statement within the budget is read to its end, so the row isn't
+	// taken for cut and built a second time.
+	for _, text := range []string{"SELECT 1", "SELECT a\n\tFROM t  \n"} {
+		if _, _, used := rowText(text, 320); used != len(text) {
+			t.Errorf("rowText(%q) read %d bytes of %d", text, used, len(text))
+		}
 	}
 }
