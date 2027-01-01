@@ -396,7 +396,11 @@ func (m *Model) loadLegendClick(x, y int) bool {
 	// statement if listed. A detail's chart changes no rows, so there it
 	// stays where it is.
 	id := m.cursorRow()
-	c.toggleOnly(c.legendAt[k].label)
+	if label := c.legendAt[k].label; m.focus() == focusLegend {
+		c.only = label // from the legend a click keeps it, as enter does
+	} else {
+		c.toggleOnly(label)
+	}
 	m.keepCursorOn(id)
 	return true
 }
