@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
@@ -130,10 +131,14 @@ func TestEmptyRangeDrawsGapsWithAxesAndMessage(t *testing.T) {
 	nan := math.NaN()
 	f.LoadResult = aws.Load{Total: pts(nan, nan, nan), Other: pts(nan, nan, nan)}
 	v := open(t, f).view()
-	for _, want := range []string{noLoadText, "┬", "2.00", "0.00", "···"} {
+	for _, want := range []string{noLoadText, "┬", "2.00", "0.00"} {
 		if !strings.Contains(v, want) {
-			t.Errorf("view lacks %q: want gaps, axes on the vCPU scale and the F5 message (FB5):\n%s", want, v)
+			t.Errorf("view lacks %q: want axes on the vCPU scale and the F5 message (FB5):\n%s", want, v)
 		}
+	}
+	// Gaps are blank, as on the console: nothing marks a missing point.
+	if row := zeroRow(t, ansi.Strip(v)); strings.TrimSpace(row) != "" {
+		t.Errorf("the bottom row %q of an empty range, want it blank (FB5)", row)
 	}
 	if strings.Contains(v, "error") {
 		t.Errorf("an empty range shows an error (FB5):\n%s", v)
@@ -219,16 +224,56 @@ func TestAxesFitAt80x24(t *testing.T) {
 	}
 }
 
-func TestAxisSpansThePointsDrawn(t *testing.T) {
-	// The last hour's range, but data only for its second half: the
-	// columns hold 11:30 to 12:00, so the labels say so, in the range's
-	// layout.
-	f := fakeWith(viewInst())
-	f.LoadResult = loadOver(testNow.Add(-30*time.Minute), testNow)
-	l := xLabels(t, open(t, f).view())
-	if !strings.Contains(l, "     11:30") || !strings.Contains(l, "12:00") || strings.Contains(l, "11:00") {
-		t.Errorf("x-axis %q, want 11:30 to 12:00: the times the columns hold", l)
+// loadFromHalfway is the last hour's load as the AWS layer returns it
+// for an instance with data for only its second half: missing points
+// from 11:00, then a point a minute from 11:30.
+func loadFromHalfway() aws.Load {
+	total := make([]aws.Point, 0, 60)
+	for i := range 60 {
+		at := testNow.Add(-time.Hour + time.Duration(i)*time.Minute)
+		total = append(total, aws.Point{Time: at, Value: 1, Missing: i < 30})
 	}
+	return aws.Load{Total: total, Other: total}
+}
+
+func TestAxisSpansTheWindowWhenDataCoversPartOfIt(t *testing.T) {
+	// As on the console: the axis runs across the window asked for, and
+	// the bars sit at their times, here in the right half, not stretched
+	// across the width.
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 120, Height: 40}} {
+		f := fakeWith(viewInst())
+		f.LoadResult = loadFromHalfway()
+		d := open(t, f)
+		d.send(size)
+		v := ansi.Strip(d.view())
+		labels := strings.Fields(strings.Trim(xLabels(t, v), "│ "))
+		if first, last := labels[0], labels[len(labels)-1]; first != "11:00" || last < "11:58" {
+			t.Errorf("at %d×%d x-axis %v, want it from 11:00 to the window's end", size.Width, size.Height, labels)
+		}
+		cells := []rune(zeroRow(t, v))
+		half := len(cells) / 2
+		// Before 11:30 the row is blank, as on the console: no bars, and
+		// no mark for the missing points.
+		if left := strings.TrimSpace(string(cells[:half-2])); left != "" {
+			t.Errorf("at %d×%d the bottom row's left half is %q, want it blank: no data before 11:30", size.Width, size.Height, left)
+		}
+		if strings.TrimSpace(string(cells[half:])) == "" {
+			t.Errorf("at %d×%d no bars in the right half:\n%s", size.Width, size.Height, v)
+		}
+	}
+}
+
+// zeroRow is the plot's bottom row in a view without styling: the cells
+// after the "0.00" label, up to the box's edge.
+func zeroRow(t *testing.T, view string) string {
+	t.Helper()
+	for l := range strings.SplitSeq(view, "\n") {
+		if _, plot, ok := strings.Cut(l, "0.00 "); ok {
+			return strings.TrimRight(plot, "│ ")
+		}
+	}
+	t.Fatalf("no 0.00 row in the view:\n%s", view)
+	return ""
 }
 
 func TestAxisKeepsItsBoundsWhenARefreshFails(t *testing.T) {
@@ -290,5 +335,27 @@ func TestAxisLayoutFollowsTheRangeNotThePoints(t *testing.T) {
 	d := openConfig(t, f, func(c *Config) { c.Range = timerange.Relative(25 * time.Hour) })
 	if l := xLabels(t, d.view()); !strings.Contains(l, "12/19 11:30") {
 		t.Errorf("x-axis %q, want MM/DD hh:mm labels for a range across midnight", l)
+	}
+}
+
+func TestCOpensOnTheWindowsNewestBarEvenWithoutData(t *testing.T) {
+	// Decided: c opens on the newest bar, as the console's chart ends
+	// at now, even when Performance Insights hasn't sent its last minutes
+	// yet and that bar is padding; ←→ step from there to the data.
+	f := fakeWith(viewInst())
+	l := loadFromHalfway()
+	for i := len(l.Total) - 3; i < len(l.Total); i++ {
+		l.Total[i].Missing = true // the last 3 minutes not sent yet
+	}
+	f.LoadResult = l
+	d := open(t, f)
+	d.send(press("c"))
+	r := legendLine(d)
+	if !strings.Contains(r, "11:5") || !strings.Contains(r, "no data") {
+		t.Errorf("readout after c %q, want the window's last bar, with no data", r)
+	}
+	d.send(press("right"))
+	if after := legendLine(d); after != r {
+		t.Errorf("→ after c moved the readout from %q to %q: c didn't open on the last bar", r, after)
 	}
 }

@@ -351,8 +351,34 @@ func (in insights) Load(ctx context.Context, q LoadQuery) (Load, error) {
 			l.BySlice = append(l.BySlice, Series{Name: label, Key: key, Points: toPoints(m.DataPoints, end)})
 		}
 	}
+	l.Total = span(l.Total, start, end, q.Period)
 	l.Other = other(l.Total, l.BySlice)
 	return l, nil
+}
+
+// span pads points, in time order and a period apart, with missing points
+// back to start and on to end, so a chart of them spans the window asked
+// for, as the console's does, rather than only the part with data:
+// Performance Insights returns no points before an instance has any, nor
+// for the minutes it hasn't processed yet. The padding steps from the
+// first point, on Performance Insights' own grid. No points stays none,
+// which the TUI draws as "no load data" (F5). A period that isn't
+// positive can't step, so the points are left as they are.
+func span(points []Point, start, end time.Time, period time.Duration) []Point {
+	if len(points) == 0 || period <= 0 {
+		return points
+	}
+	first, last := points[0].Time, points[len(points)-1].Time
+	before := int(first.Sub(start) / period) // whole periods between start and first
+	out := make([]Point, 0, max(0, before)+len(points))
+	for i := before; i > 0; i-- {
+		out = append(out, Point{Time: first.Add(-time.Duration(i) * period), Missing: true})
+	}
+	out = append(out, points...)
+	for t := last.Add(period); t.Before(end); t = t.Add(period) {
+		out = append(out, Point{Time: t, Missing: true})
+	}
+	return out
 }
 
 // periodSeconds converts a period to whole seconds for the API, clamped to
