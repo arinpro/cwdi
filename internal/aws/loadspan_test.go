@@ -122,3 +122,19 @@ func TestLoadPaddingStepsFromThePointsTimes(t *testing.T) {
 		}
 	}
 }
+
+// sent is the points from from to to, both included: in a padded load,
+// the ones at the times a fixture sends, so a test of what Load makes of
+// them doesn't count the padding, which the tests above cover.
+func sent(points []Point, from, to time.Time) []Point {
+	var out []Point
+	for _, p := range points {
+		if !p.Time.Before(from) && !p.Time.After(to) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// fixtureFirst is the first time the load fixtures send a point at.
+var fixtureFirst = fixedNow.Add(-2 * time.Minute)

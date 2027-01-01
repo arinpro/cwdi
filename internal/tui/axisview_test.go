@@ -8,11 +8,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/arinpro/cwdi/internal/aws"
 	"github.com/arinpro/cwdi/internal/aws/awstest"
 	"github.com/arinpro/cwdi/internal/timerange"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // loadOver is a load of 61 points from start to end, both included,
@@ -224,7 +224,7 @@ func TestAxesFitAt80x24(t *testing.T) {
 // for an instance with data for only its second half: missing points
 // from 11:00, then a point a minute from 11:30.
 func loadFromHalfway() aws.Load {
-	var total []aws.Point
+	total := make([]aws.Point, 0, 60)
 	for i := range 60 {
 		at := testNow.Add(-time.Hour + time.Duration(i)*time.Minute)
 		total = append(total, aws.Point{Time: at, Value: 1, Missing: i < 30})
