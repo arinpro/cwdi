@@ -801,6 +801,11 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 		case v.open != nil && sqlTab && r.ID == v.open.digest.ID:
 			text = "▾ " + text
 		}
+		if sqlTab {
+			// Coloured as the SQL detail colours it; the other tabs' names
+			// aren't SQL. Colours add no cells, so the cut below still fits.
+			text = m.st.highlight([]string{text})[0]
+		}
 		rest += truncate(text, w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
 		row := lead + m.st.bar(r, waits, top, colours) + rest
 		if selected {
