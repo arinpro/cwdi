@@ -260,3 +260,63 @@ func TestKeyBarOnTheLegendSaysWhereKeysGo(t *testing.T) {
 		t.Errorf("legend's bar %q offers ↑ with nothing above", bar)
 	}
 }
+
+func TestDownFromTheLegendRestoresWhatShowedBefore(t *testing.T) {
+	// The legend's highlight is a hover, as the console's: leaving it
+	// shows what showed before ↑, all waits or the one w chose.
+	d := open(t, fakeWith(viewInst()))
+	d.toLegend()
+	d.key("right")
+	d.key("down")
+	if d.m.view.only != "" || d.m.focus() != focusTop {
+		t.Errorf("↓ off the legend entered with all waits: only %q, focus %v; want all waits, the top row", d.m.view.only, d.m.focus())
+	}
+	d = open(t, fakeWith(viewInst()))
+	_, labels := seriesOf(&d.m.view.chartState)
+	d.key("w")
+	d.key("w")
+	d.toLegend()
+	d.key("right")
+	d.key("down")
+	if d.m.view.only != labels[1] {
+		t.Errorf("↓ off the legend entered with w's %q chose %q, want w's back", labels[1], d.m.view.only)
+	}
+}
+
+func TestEnterOnTheLegendKeepsTheWait(t *testing.T) {
+	d := open(t, fakeWith(viewInst()))
+	d.toLegend()
+	d.key("right")
+	chosen := d.m.view.only
+	d.key("enter")
+	if d.m.view.only != chosen || d.m.focus() != focusRows {
+		t.Errorf("enter on the legend: only %q, focus %v; want %q kept, focus on the rows", d.m.view.only, d.m.focus(), chosen)
+	}
+	d.toLegend()
+	d.key("down")
+	if d.m.view.only != chosen {
+		t.Errorf("↓ off the legend after enter kept %q: only %q, want it still chosen", chosen, d.m.view.only)
+	}
+}
+
+func TestDownFromTheLegendAfterASliceChangeShowsAll(t *testing.T) {
+	// A wait chosen before b names no series of the new slice.
+	d, _ := openSlices(t, aws.GroupUsers)
+	d.key("w")
+	d.toLegend()
+	for range 10 {
+		if d.m.view.slice == aws.GroupUsers {
+			break
+		}
+		d.key("b")
+		d.settleAll()
+	}
+	if d.m.view.slice != aws.GroupUsers {
+		t.Fatalf("b never reached the users slice")
+	}
+	d.m.setFocus(focusLegend)
+	d.key("down")
+	if d.m.view.only != "" {
+		t.Errorf("↓ off the legend after b chose %q, want all series of the new slice", d.m.view.only)
+	}
+}
