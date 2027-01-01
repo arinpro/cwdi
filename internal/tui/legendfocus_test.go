@@ -368,3 +368,36 @@ func TestEscHidesTheCursorBeforeClearingTheWait(t *testing.T) {
 		t.Errorf("second esc: only %q, want all waits", d.m.view.only)
 	}
 }
+
+func TestUpOnTheTopRowStaysWhenTheSliceNamesNoSeries(t *testing.T) {
+	// A slice with load but no series of its own draws "no user data",
+	// not a legend: there's nothing for focus to highlight.
+	d, f := openSlices(t, aws.GroupUsers)
+	f.LoadBySlice[aws.GroupUsers] = aws.Load{Total: someLoad().Total}
+	for range 10 {
+		if d.m.view.slice == aws.GroupUsers {
+			break
+		}
+		d.key("b")
+		d.settleAll()
+	}
+	if d.m.view.slice != aws.GroupUsers || !strings.Contains(plain(d.view()), "no user data") {
+		t.Fatalf("the users slice without series isn't drawn:\n%s", plain(d.view()))
+	}
+	d.m.setFocus(focusTop)
+	d.key("up")
+	if d.m.focus() != focusTop || d.m.view.only != "" {
+		t.Errorf("↑ with no legend drawn: focus %v, only %q; want the top row, all", d.m.focus(), d.m.view.only)
+	}
+}
+
+func TestUpReachesALegendOfOtherAlone(t *testing.T) {
+	// Waits always draw a legend, "other" alone when no wait is named.
+	f := fakeWith(viewInst())
+	f.LoadResult = aws.Load{Total: someLoad().Total}
+	d := open(t, f)
+	d.toLegend()
+	if d.m.view.only != "other" {
+		t.Errorf("legend of other alone: only %q, want other highlighted", d.m.view.only)
+	}
+}
