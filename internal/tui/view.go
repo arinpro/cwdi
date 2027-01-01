@@ -794,19 +794,27 @@ func (m *Model) tabPanel(n int, colours map[string]lipgloss.Style) []string {
 			rest += pad(truncate(oneLine(sanitize.String(r.SupportID)), supportWidth), supportWidth) + " "
 		}
 		// Names come from AWS: sanitised, then cut to the column (F8).
-		text, waits := oneLine(sanitize.String(r.Text)), m.partitions()
+		room := w - lipgloss.Width(lead) - barWidth - lipgloss.Width(rest)
 		switch {
-		case l.child:
-			text, waits = childText(text), stmtLabels
-		case v.open != nil && sqlTab && r.ID == v.open.digest.ID:
-			text = "▾ " + text
+		case sqlTab:
+			// Coloured as the SQL detail colours it; sqlRow sanitises it
+			// line by line, so a comment ends at its line as it does there.
+			text := r.Text
+			switch {
+			case l.child:
+				text = childText(text)
+			case v.open != nil && r.ID == v.open.digest.ID:
+				text = "▾ " + text
+			}
+			rest += m.st.sqlRow(text, room)
+		default:
+			// The other tabs' names aren't SQL.
+			rest += truncate(oneLine(sanitize.String(r.Text)), room)
 		}
-		if sqlTab {
-			// Coloured as the SQL detail colours it; the other tabs' names
-			// aren't SQL. Colours add no cells, so the cut below still fits.
-			text = m.st.highlight([]string{text})[0]
+		waits := m.partitions()
+		if l.child {
+			waits = stmtLabels
 		}
-		rest += truncate(text, w-lipgloss.Width(lead)-barWidth-lipgloss.Width(rest))
 		row := lead + m.st.bar(r, waits, top, colours) + rest
 		if selected {
 			// The selection fills the row, behind the wait bar's colours.

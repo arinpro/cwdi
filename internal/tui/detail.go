@@ -611,7 +611,7 @@ func (m *Model) detailHead(w int) []string {
 			fmt.Sprintf("%4s", fmt.Sprintf("%.0f%%", 100*sh.v/d.row.Total))
 	}
 	out := []string{
-		truncate(m.st.highlight([]string{oneLine(sanitize.String(d.row.Text))})[0], w),
+		m.st.sqlRow(d.row.Text, w),
 		"",
 		truncate(m.st.head.Render(pad(sortHeads[sortLoad], loadW)+pad(sliceInfos[d.slice].head, waitW)+
 			fmt.Sprintf("%*s%*s%*s", rateWidth, sortHeads[sortCalls], rateWidth, sortHeads[sortRows], rateWidth, sortHeads[sortLatency])), w),

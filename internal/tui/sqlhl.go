@@ -8,6 +8,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
 
 // sqlClass is what a stretch of SQL is, for its colour.
@@ -287,4 +289,40 @@ func (s styles) highlight(lines []string) []string {
 		out[k] = s.paint(l, lx.scan(l), 0, len(l))
 	}
 	return out
+}
+
+// sqlRow is SQL text from AWS on one row, cut to w cells as truncate
+// cuts it, and coloured as SQL. It reads as sanitize.String shows the
+// text, a line break as \x0a, but it sanitises and lexes each line on its
+// own, as the SQL detail does, so a line comment ends at its line. It
+// paints only the cells it shows: a long statement's row costs what the
+// column holds, not the statement's length, on every redraw.
+func (s styles) sqlRow(text string, w int) string {
+	var (
+		lx   sqlLexer
+		b    strings.Builder
+		toks []sqlToken
+	)
+	for i, l := range strings.Split(text, "\n") {
+		if i > 0 {
+			b.WriteString(`\x0a`) // what sanitize.String shows for the break
+		}
+		l = sanitize.String(l)
+		off := b.Len()
+		if off <= math.MaxInt32-len(l) { // past int32 offsets, the rest is plain
+			for _, t := range lx.scan(l) {
+				t.start, t.end = t.start+int32(off), t.end+int32(off)
+				toks = append(toks, t)
+			}
+		}
+		b.WriteString(l)
+	}
+	line, to, more := b.String(), b.Len(), ""
+	if w > 0 && lipgloss.Width(line) > w {
+		if w == 1 {
+			return "…"
+		}
+		to, more = len(ansi.Truncate(line, w-1, "")), "…"
+	}
+	return s.paint(line, toks, 0, to) + more
 }
