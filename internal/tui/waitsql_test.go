@@ -138,8 +138,9 @@ func TestTextFilterAppliesOnTopOfTheWait(t *testing.T) {
 	if r := sqlRows(d); len(r) != 1 || !strings.Contains(r[0], "UPDATE stock") {
 		t.Errorf("IO:DataFileRead filtered by stock: rows %q, want s2 alone", r)
 	}
-	presses(d, "W", 1)   // CPU: s1 and s3
+	d.send(press("esc")) // all waits again (ADR 0018, amended)
 	d.send(press("esc")) // clears the kept filter
+	presses(d, "w", 1)   // CPU: s1 and s3
 	d.send(press("/"))
 	d.typeText("e")
 	d.send(press("enter"))

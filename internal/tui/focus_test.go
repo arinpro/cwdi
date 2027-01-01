@@ -124,7 +124,7 @@ func TestUpOnFirstRowClimbsToSubThenTop(t *testing.T) {
 	d.key("down")
 	d.key("down") // the second row
 	before := calls(f)
-	for _, want := range []focusLevel{focusRows, focusRows, focusSub, focusTop, focusTop} {
+	for _, want := range []focusLevel{focusRows, focusRows, focusSub, focusTop, focusLegend, focusLegend} {
 		if got := d.m.view.focus; got != want {
 			t.Fatalf("focus %v, want %v (T29)", got, want)
 		}
@@ -133,7 +133,7 @@ func TestUpOnFirstRowClimbsToSubThenTop(t *testing.T) {
 	if d.m.view.cursor != 0 {
 		t.Errorf("cursor %d after climbing, want 0", d.m.view.cursor)
 	}
-	for _, want := range []focusLevel{focusSub, focusRows} {
+	for _, want := range []focusLevel{focusTop, focusSub, focusRows} {
 		d.key("down")
 		if got := d.m.view.focus; got != want {
 			t.Fatalf("↓: focus %v, want %v (T29)", got, want)
@@ -594,7 +594,7 @@ func TestKeyBarOnTabRowsSaysWhereKeysGo(t *testing.T) {
 		want, gone []string
 	}{
 		{"", []string{"←→ tabs", "↑ top tabs", "↓ rows", "c cursor", "esc back", "q quit"}, []string{"enter", "/ filter", "tab "}},
-		{"up", []string{"←→ tabs", "↓ sub-tabs", "c cursor", "esc back"}, []string{"↑ "}},
+		{"up", []string{"←→ tabs", "↑ waits", "↓ sub-tabs", "c cursor", "esc back"}, nil},
 		{"right", []string{"←→ tabs", "↓ sub-tabs"}, nil},
 		{"down", []string{"←→ tabs", "↑ top tabs", "↓ rows"}, nil},
 		{"down", []string{"↑↓←→ move", "c cursor"}, []string{"top tabs", "←→ tabs"}},

@@ -1,0 +1,227 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/aws/awstest"
+)
+
+// toLegend climbs from the rows with ↑ until focus is on the load
+// chart's legend, failing if it never gets there.
+func (d *driver) toLegend() {
+	d.t.Helper()
+	for range 10 {
+		if d.m.focus() == focusLegend {
+			return
+		}
+		d.key("up")
+	}
+	d.t.Fatalf("↑ never reached the legend; focus %v", d.m.focus())
+}
+
+// loadLegend is the load chart's legend line as drawn, colour kept: the
+// line holding the fixture's first wait.
+func loadLegend(v string) string { return rawLine(v, "■ CPU") }
+
+func TestUpFromTheTopRowFocusesTheLegend(t *testing.T) {
+	for _, size := range [][2]int{{120, 40}, {80, 24}} {
+		d := open(t, fakeWith(viewInst()))
+		d.resize(size[0], size[1])
+		d.toLegend()
+		d.key("up") // nothing above it
+		if d.m.focus() != focusLegend {
+			t.Fatalf("%v: ↑ on the legend moved focus to %v", size, d.m.focus())
+		}
+		if l := plain(loadLegend(d.view())); !strings.HasPrefix(l, "›") {
+			t.Errorf("%v: focused legend %q, want › in place of the box's edge", size, l)
+		}
+		if row, _ := d.m.topRow(); strings.HasPrefix(plain(row), "›") {
+			t.Errorf("%v: the top row keeps its › with the legend focused: %q", size, plain(row))
+		}
+	}
+}
+
+func TestUpOnTheTopRowStaysWithoutALegend(t *testing.T) {
+	piOff := viewInst()
+	piOff.PIEnabled = false
+	for name, f := range map[string]*awstest.Fake{
+		"PI off": fakeWith(piOff),
+		"failed": func() *awstest.Fake {
+			f := fakeWith(viewInst())
+			f.Errs = map[string]error{"Load": &aws.Error{Kind: aws.KindThrottled, Op: "pi:GetResourceMetrics"}}
+			return f
+		}(),
+		"no load": func() *awstest.Fake { f := fakeWith(viewInst()); f.LoadResult = aws.Load{}; return f }(),
+	} {
+		d := openConfig(t, f, func(*Config) {})
+		d.m.setFocus(focusTop)
+		d.key("up")
+		if d.m.focus() != focusTop {
+			t.Errorf("%s: ↑ on the top row moved focus to %v with no legend", name, d.m.focus())
+		}
+		if bar := plain(lastLine(d.view())); strings.Contains(bar, "waits") {
+			t.Errorf("%s: bar %q offers the legend with none drawn", name, bar)
+		}
+	}
+}
+
+func TestSideArrowsOnTheLegendChooseAWaitAsWDoes(t *testing.T) {
+	d := open(t, fakeWith(viewInst()))
+	d.toLegend()
+	_, labels := seriesOf(&d.m.view.chartState)
+	d.key("right")
+	if got := d.m.view.only; got != labels[0] {
+		t.Fatalf("→ from all waits chose %q, want the first, %q", got, labels[0])
+	}
+	w := open(t, fakeWith(viewInst()))
+	w.key("w")
+	if w.m.view.only != d.m.view.only {
+		t.Errorf("→ on the legend and w differ: only %q vs %q", d.m.view.only, w.m.view.only)
+	}
+	for range labels {
+		d.key("right")
+	}
+	if d.m.view.only != "" {
+		t.Errorf("→ past the last wait chose %q, want all waits again", d.m.view.only)
+	}
+	d.key("left")
+	if got := d.m.view.only; got != labels[len(labels)-1] {
+		t.Errorf("← from all waits chose %q, want the last, %q", got, labels[len(labels)-1])
+	}
+	if d.m.focus() != focusLegend {
+		t.Errorf("choosing a wait moved focus to %v", d.m.focus())
+	}
+}
+
+func TestSideArrowsOnTheLegendChooseWaitsWhileTheCursorShows(t *testing.T) {
+	d := open(t, fakeWith(viewInst()))
+	d.key("c")
+	at := d.m.view.cursorAt
+	d.toLegend()
+	d.key("right")
+	if d.m.view.only == "" || d.m.focus() != focusLegend {
+		t.Errorf("→ on the legend with the cursor shown: only %q, focus %v; want a wait chosen there", d.m.view.only, d.m.focus())
+	}
+	if !d.m.view.cursorOn || d.m.view.cursorAt != at {
+		t.Errorf("→ on the legend moved the cursor: on %v, at %v, want %v", d.m.view.cursorOn, d.m.view.cursorAt, at)
+	}
+}
+
+func TestLegendHighlightsTheChosenWait(t *testing.T) {
+	for _, size := range [][2]int{{120, 40}, {80, 24}} {
+		d := open(t, fakeWith(viewInst()))
+		d.resize(size[0], size[1])
+		d.toLegend()
+		d.key("right")
+		if l := loadLegend(d.view()); !strings.Contains(l, d.m.st.focusPill.Render("CPU")) {
+			t.Errorf("%v: legend %q, want the chosen CPU in the focus pill", size, l)
+		}
+		d.key("down")
+		if l := loadLegend(d.view()); strings.Contains(l, d.m.st.focusPill.Render("CPU")) {
+			t.Errorf("%v: legend %q keeps the pill with focus gone from it", size, l)
+		}
+	}
+}
+
+func TestDownFromTheLegendGoesToTheTopRow(t *testing.T) {
+	d := open(t, fakeWith(viewInst()))
+	d.toLegend()
+	d.key("down")
+	if d.m.focus() != focusTop {
+		t.Errorf("↓ on the legend moved focus to %v, want the top row", d.m.focus())
+	}
+}
+
+func TestEscClearsTheChosenWaitBeforeTheFilter(t *testing.T) {
+	for _, from := range []string{"rows", "top row", "legend"} {
+		d := open(t, fakeWith(viewInst()))
+		d.key("/")
+		d.typeText("SELECT")
+		d.key("enter")
+		d.key("w")
+		switch from {
+		case "top row":
+			d.m.setFocus(focusTop)
+		case "legend":
+			d.toLegend()
+		}
+		d.key("esc")
+		if d.m.screen != screenInstance || d.m.view.only != "" || d.m.view.filter == "" {
+			t.Errorf("from the %s, esc: screen %v, only %q, filter %q; want the wait cleared, the filter kept",
+				from, d.m.screen, d.m.view.only, d.m.view.filter)
+		}
+		d.key("esc")
+		if d.m.screen != screenInstance || d.m.view.filter != "" {
+			t.Errorf("from the %s, a second esc: screen %v, filter %q; want the filter cleared", from, d.m.screen, d.m.view.filter)
+		}
+	}
+}
+
+func TestEscClearsTheChosenWaitBeforeLeaving(t *testing.T) {
+	d := open(t, fakeWith(viewInst()))
+	d.key("w")
+	if h := d.m.keys.Return.Help(); h.Desc != "all waits" {
+		t.Errorf("esc's help %q, want it to say it shows all waits", h.Desc)
+	}
+	d.key("esc")
+	if d.m.screen != screenInstance || d.m.view.only != "" {
+		t.Errorf("esc with a wait chosen: screen %v, only %q; want the view kept, all waits shown", d.m.screen, d.m.view.only)
+	}
+	d.key("esc")
+	if d.m.screen != screenList {
+		t.Errorf("a second esc stayed on screen %v, want the list", d.m.screen)
+	}
+}
+
+func TestEscClearsTheChosenWaitBeforeLeavingTelemetry(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.key("w")
+	d.key("esc")
+	if !d.m.view.telemetry || d.m.view.only != "" {
+		t.Errorf("esc with a wait chosen on Telemetry: telemetry %v, only %q; want Telemetry kept, all waits", d.m.view.telemetry, d.m.view.only)
+	}
+}
+
+func TestLegendFocusWorksWithTelemetryOpen(t *testing.T) {
+	d, _ := openTelemetry(t)
+	d.toLegend()
+	d.key("right")
+	if d.m.view.only == "" || !d.m.view.telemetry {
+		t.Errorf("→ on the legend over Telemetry: only %q, telemetry %v", d.m.view.only, d.m.view.telemetry)
+	}
+}
+
+func TestLegendFocusActsAsTheTopRowWhileTheLegendIsGone(t *testing.T) {
+	f := fakeWith(viewInst())
+	d := open(t, f)
+	d.toLegend()
+	f.LoadResult = aws.Load{}
+	d.key("r")
+	d.settleAll()
+	if d.m.focus() != focusTop {
+		t.Errorf("legend gone: focus %v, want the top row", d.m.focus())
+	}
+	if l := plain(loadLegend(d.view())); strings.HasPrefix(l, "›") {
+		t.Errorf("a › marks a legend that's gone: %q", l)
+	}
+}
+
+func TestKeyBarOnTheLegendSaysWhereKeysGo(t *testing.T) {
+	d := open(t, fakeWith(viewInst()))
+	d.m.setFocus(focusTop)
+	if bar := plain(lastLine(d.view())); !strings.Contains(bar, "↑ waits") {
+		t.Errorf("top row's bar %q, want ↑ waits", bar)
+	}
+	d.key("up")
+	bar := plain(lastLine(d.view()))
+	for _, w := range []string{"←→ waits", "↓ tabs", "esc back"} {
+		if !strings.Contains(bar, w) {
+			t.Errorf("legend's bar %q lacks %q", bar, w)
+		}
+	}
+	if strings.Contains(bar, "↑ ") {
+		t.Errorf("legend's bar %q offers ↑ with nothing above", bar)
+	}
+}
