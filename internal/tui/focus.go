@@ -89,7 +89,10 @@ func (m *Model) focus() focusLevel {
 // legendLive reports whether the load chart draws a legend whose series
 // ←→ can choose between: while it has load to draw (ADR 0021, amended).
 func (m *Model) legendLive() bool {
-	return m.loadDrawn()
+	// As loadPanel draws it: a slice with load but no series of its own
+	// draws "no <slice> data" instead (F1), with nothing to highlight.
+	v := &m.view
+	return m.loadDrawn() && (len(v.load.data.BySlice) > 0 || v.slice == aws.GroupWaits)
 }
 
 // setFocus moves the focus to f and offers the keys that act there.
