@@ -159,7 +159,7 @@ func TestOpenMakesOneLoadAndOneTopSQLCall(t *testing.T) {
 	}
 	v := d.view()
 	for _, want := range []string{"db-1", "CPU", "SELECT * FROM orders"} {
-		if !strings.Contains(v, want) {
+		if !strings.Contains(plain(v), want) {
 			t.Errorf("view lacks %q (AC5):\n%s", want, v)
 		}
 	}
@@ -353,7 +353,7 @@ func TestVCPUDenialShowsOnTheChartOnly(t *testing.T) {
 	if l := line(v, "vCPU"); !strings.Contains(l, "vCPU: unknown") || !strings.Contains(l, "missing permission ec2:DescribeInstanceTypes") {
 		t.Errorf("vCPU label = %q, want it unknown and naming the action (AC22)", l)
 	}
-	if !strings.Contains(v, "SELECT * FROM orders") || !chartDrawn(v) {
+	if !strings.Contains(plain(v), "SELECT * FROM orders") || !chartDrawn(v) {
 		t.Errorf("a vCPU denial blanked a panel (F4):\n%s", v)
 	}
 }
@@ -391,7 +391,7 @@ func TestTopSQLCapsAt25Rows(t *testing.T) {
 	}
 	d := openConfig(t, f, func(*Config) {})
 	d.send(tea.WindowSizeMsg{Width: 120, Height: 80})
-	if n := strings.Count(d.view(), "SELECT q"); n != 25 {
+	if n := strings.Count(plain(d.view()), "SELECT q"); n != 25 {
 		t.Errorf("view shows %d statements, want 25 (AC10)", n)
 	}
 }
@@ -559,7 +559,7 @@ func TestNetworkErrorKeepsDataMarkedStale(t *testing.T) {
 	d.settleAll()
 	v := d.view()
 	for _, want := range []string{"timed out", "stale · fetched 12:00:00", "SELECT * FROM orders"} {
-		if !strings.Contains(v, want) {
+		if !strings.Contains(plain(v), want) {
 			t.Errorf("view lacks %q (F2):\n%s", want, v)
 		}
 	}
@@ -590,7 +590,7 @@ func TestOnePanelFailingLeavesTheOther(t *testing.T) {
 			if !strings.Contains(v, "InternalFailure") {
 				t.Errorf("view lacks the %s error:\n%s", failing, v)
 			}
-			chart, sql := chartDrawn(v), strings.Contains(v, "SELECT * FROM orders")
+			chart, sql := chartDrawn(v), strings.Contains(plain(v), "SELECT * FROM orders")
 			if (failing == "Load") == chart || (failing == "Top") == sql {
 				t.Errorf("with %s failing: chart drawn %v, SQL drawn %v (F4):\n%s", failing, chart, sql, v)
 			}
@@ -653,7 +653,7 @@ func TestOpenByInstanceFlagDescribesOnceNotPerRefresh(t *testing.T) {
 			t.Errorf("Calls(%s) = %d, want %d (AC9)", method, n, want)
 		}
 	}
-	if v := d.view(); !strings.Contains(v, "SELECT * FROM orders") {
+	if v := d.view(); !strings.Contains(plain(v), "SELECT * FROM orders") {
 		t.Errorf("--instance didn't open the view:\n%s", v)
 	}
 	d.send(press("esc"))
