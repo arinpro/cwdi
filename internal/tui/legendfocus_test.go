@@ -299,10 +299,29 @@ func TestEnterOnTheLegendKeepsTheWait(t *testing.T) {
 	}
 }
 
-func TestDownFromTheLegendAfterASliceChangeShowsAll(t *testing.T) {
-	// A wait chosen before b names no series of the new slice.
-	d, _ := openSlices(t, aws.GroupUsers)
-	d.key("w")
+func TestLegendNeverKeepsFocusWithNothingHighlighted(t *testing.T) {
+	// Whatever shows every series again hands the legend's focus to the
+	// top row, as esc does: w or W past the end, b, a click on the
+	// highlighted name.
+	d := open(t, fakeWith(viewInst()))
+	d.toLegend()
+	_, labels := seriesOf(&d.m.view.chartState)
+	for range labels {
+		d.key("w")
+	}
+	if d.m.view.only != "" || d.m.focus() != focusTop {
+		t.Errorf("w past the last wait on the legend: only %q, focus %v; want all, the top row", d.m.view.only, d.m.focus())
+	}
+
+	d = open(t, fakeWith(viewInst()))
+	d.toLegend()
+	d.m.view.toggleOnly(d.m.view.only) // a click on the highlighted name
+	d.resize(120, 40)                  // any message
+	if d.m.focus() != focusTop {
+		t.Errorf("the highlighted name clicked off: focus %v, want the top row", d.m.focus())
+	}
+
+	d, _ = openSlices(t, aws.GroupUsers)
 	d.toLegend()
 	for range 10 {
 		if d.m.view.slice == aws.GroupUsers {
@@ -314,9 +333,38 @@ func TestDownFromTheLegendAfterASliceChangeShowsAll(t *testing.T) {
 	if d.m.view.slice != aws.GroupUsers {
 		t.Fatalf("b never reached the users slice")
 	}
-	d.m.setFocus(focusLegend)
+	if d.m.view.only != "" || d.m.focus() != focusTop {
+		t.Errorf("b on the legend: only %q, focus %v; want all of the new slice, the top row", d.m.view.only, d.m.focus())
+	}
+	d.key("up")
 	d.key("down")
 	if d.m.view.only != "" {
-		t.Errorf("↓ off the legend after b chose %q, want all series of the new slice", d.m.view.only)
+		t.Errorf("↑ then ↓ after b chose %q, want all series of the new slice", d.m.view.only)
+	}
+}
+
+func TestRowKeysFromTheLegendKeepTheWait(t *testing.T) {
+	// As enter does, a key that acts on the rows keeps what the screen
+	// shows: only ↓ ends the hover.
+	d := open(t, fakeWith(viewInst()))
+	d.toLegend()
+	chosen := d.m.view.only
+	d.key("/")
+	if d.m.view.only != chosen || d.m.focus() != focusRows {
+		t.Errorf("/ on the legend: only %q, focus %v; want %q kept, focus on the rows", d.m.view.only, d.m.focus(), chosen)
+	}
+}
+
+func TestEscHidesTheCursorBeforeClearingTheWait(t *testing.T) {
+	d := open(t, fakeWith(viewInst()))
+	d.key("w")
+	d.key("c")
+	d.key("esc")
+	if d.m.view.cursorOn || d.m.view.only == "" {
+		t.Errorf("first esc: cursor %v, only %q; want the cursor hidden, the wait kept", d.m.view.cursorOn, d.m.view.only)
+	}
+	d.key("esc")
+	if d.m.view.only != "" {
+		t.Errorf("second esc: only %q, want all waits", d.m.view.only)
 	}
 }
