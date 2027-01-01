@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -88,8 +89,9 @@ func TestOpenDigestAndItsStatementsAreHighlighted(t *testing.T) {
 }
 
 func TestRowCutMatchesTheRowsPlainText(t *testing.T) {
-	// Colouring changes no text: the row reads as the plain row did,
-	// sanitised and cut where it was, whatever the statement holds.
+	// As on the console, a row shows each run of whitespace, line breaks
+	// and tabs included, as one space; colouring changes no other text:
+	// the row is sanitised and cut where the plain text would be.
 	s := newStyles(newTheme(true))
 	texts := []string{
 		"SELECT * FROM orders WHERE id = ?",
@@ -103,7 +105,8 @@ func TestRowCutMatchesTheRowsPlainText(t *testing.T) {
 	}
 	for _, text := range texts {
 		for _, w := range []int{0, 1, 2, 5, 17, 40, 80, 500} {
-			if got, want := plain(s.sqlRow(text, w)), truncate(oneLine(sanitize.String(text)), w); got != want {
+			want := truncate(sanitize.String(strings.Join(strings.Fields(text), " ")), w)
+			if got := plain(s.sqlRow(text, w)); got != want {
 				t.Errorf("sqlRow(%q, %d) reads %q, want %q", text, w, got, want)
 			}
 		}
@@ -153,5 +156,67 @@ func TestRowCarriesABlockCommentOverItsLineBreak(t *testing.T) {
 	row := s.sqlRow("/* owner:\nbilling */ SELECT 1", 80)
 	if !strings.Contains(row, s.comment.Render("billing */")) || !strings.Contains(row, s.kw.Render("SELECT")) {
 		t.Errorf("row %q, want billing */ in the comment's style and SELECT a keyword", row)
+	}
+}
+
+func TestRowShowsLineBreaksAndTabsAsOneSpace(t *testing.T) {
+	// As on the console: a multi-line statement reads as one line of SQL,
+	// every keyword coloured, a tab's keyword too.
+	s := newStyles(newTheme(true))
+	row := s.sqlRow("SELECT a\nFROM t\n\tWHERE b = ?\r\n\tAND c = ?", 80)
+	if got := plain(row); got != "SELECT a FROM t WHERE b = ? AND c = ?" {
+		t.Errorf("row reads %q, want the statement on one line", got)
+	}
+	for _, kw := range []string{"SELECT", "FROM", "WHERE", "AND"} {
+		if !strings.Contains(row, s.kw.Render(kw)) {
+			t.Errorf("row %q, want %s highlighted", row, kw)
+		}
+	}
+}
+
+func TestRowBuildsOnlyWhatTheColumnShows(t *testing.T) {
+	// A row costs what its column holds, not the statement's length: a
+	// 1 MB statement, on one line or many, builds about a row's worth.
+	s := newStyles(newTheme(true))
+	for name, long := range map[string]string{
+		"one line":   strings.Repeat("SELECT a FROM t WHERE b = 'x' ", 35000),
+		"many lines": strings.Repeat("SELECT a\n\tFROM t WHERE b = 'x'\n", 35000),
+	} {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		row := s.sqlRow(long, 80)
+		runtime.ReadMemStats(&after)
+		if n := after.TotalAlloc - before.TotalAlloc; n > 64<<10 {
+			t.Errorf("%s: a row of a %d KB statement allocated %d KB, want under 64 KB", name, len(long)>>10, n>>10)
+		}
+		if !strings.HasSuffix(plain(row), "…") {
+			t.Errorf("%s: row %q, want it cut with …", name, plain(row))
+		}
+	}
+}
+
+func TestRowKeepsAColourOutOfACharacterAtALineJoin(t *testing.T) {
+	// A line that starts with a combining mark joins the space before it
+	// into one character: a colour code between them would split it.
+	s := newStyles(newTheme(true))
+	row := s.sqlRow("SELECT 'x\n\u0301y' FROM t", 80)
+	if strings.Contains(row, " \x1b[") && strings.Contains(row, "m\u0301") {
+		t.Errorf("row %q: a colour code splits the space from its combining mark", row)
+	}
+	if !strings.Contains(row, s.kw.Render("FROM")) {
+		t.Errorf("row %q, want FROM highlighted after the string", row)
+	}
+}
+
+func TestRowOfZeroWidthMarksPastTheBudgetStillShowsWhatFits(t *testing.T) {
+	// Combining marks take bytes but no cells: a row that stops building
+	// at its byte budget must still show all that fits, as the plain
+	// text does, and not cut it with "…".
+	s := newStyles(newTheme(true))
+	text := "x" + strings.Repeat("\u0301", 400) + " FROM t"
+	want := truncate(sanitize.String(text), 80)
+	if got := plain(s.sqlRow(text, 80)); got != want {
+		t.Errorf("row reads %q, want %q", got, want)
 	}
 }
