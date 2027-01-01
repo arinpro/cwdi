@@ -488,3 +488,17 @@ func TestClickOnTheHighlightedNameKeepsIt(t *testing.T) {
 		t.Errorf("a click on CPU shown alone, from the rows: only %q, want all", d.m.view.only)
 	}
 }
+
+func TestDownFromTheLegendRestoresTheSelectedRow(t *testing.T) {
+	// A hover filters the rows and may move the cursor off its row; ↓
+	// puts back the row selected before ↑, as it puts back the waits.
+	d := open(t, fakeWith(viewInst()))
+	d.key("down") // s2, which has no CPU load
+	want := d.m.cursorRow()
+	d.m.setFocus(focusTop) // as a click on a tab puts it
+	d.toLegend()           // CPU: s2 filtered out
+	d.key("down")
+	if got := d.m.cursorRow(); got != want {
+		t.Errorf("↓ off the legend left the cursor on %q, want %q, selected before ↑", got, want)
+	}
+}
