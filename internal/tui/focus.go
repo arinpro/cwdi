@@ -148,6 +148,7 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		case m.focus() == focusTop && m.legendLive():
 			// As a tab row's focus highlights a tab, the legend's shows a
 			// wait: the one chosen, else the first, as w would choose.
+			m.view.legendWas = m.view.only
 			if m.view.only == "" {
 				m.chooseWait(1)
 			}
@@ -155,6 +156,14 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	case key.Matches(msg, k.Down) && m.focus() == focusLegend:
+		// Leaving ends the hover: what showed before ↑ shows again, if
+		// the slice still has it (b may have changed it meanwhile).
+		id, was := m.cursorRow(), m.view.legendWas
+		if _, labels := seriesOf(&m.view.chartState); !slices.Contains(labels, was) {
+			was = ""
+		}
+		m.view.only = was
+		m.keepCursorOn(id)
 		m.setFocus(focusTop)
 		return nil, true
 	case (key.Matches(msg, k.Left) || key.Matches(msg, k.Right)) && m.focus() == focusLegend:
