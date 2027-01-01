@@ -50,11 +50,15 @@ type detailState struct {
 	// later doesn't move them.
 	waits   []string
 	palette []string
-	// chart is the digest's own load chart, over the instance chart's
-	// range and by its slice, or nil for a statement's detail, which
-	// has none (D9, amended). It's the detail's alone: the instance's
-	// chart is never touched, so esc has nothing to put back.
+	// chart is the digest's load chart, over the instance chart's range
+	// and by its slice, or nil for a digest with no ID (D9, amended).
+	// A statement's detail draws its digest's, as the console scopes a
+	// statement to its db.sql_tokenized. It's the detail's alone: the
+	// instance's chart is never touched, so esc has nothing to put back.
 	chart *chartState
+	// digest is the row chart is scoped to: row itself, or the digest a
+	// statement was expanded from.
+	digest aws.Row
 	// slice is what waits are: only a wait's name shortens to its event.
 	slice aws.Group
 	k, n  int
@@ -110,13 +114,20 @@ type (
 func (m *Model) openDetail(row aws.Row) tea.Cmd {
 	m.newDetail(row)
 	m.setScreen(screenSQL)
-	cmd := m.loadDetail()
-	if row.ID == "" {
-		return cmd // AWS refuses an empty filter (aws.ErrInvalidScope)
+	return tea.Batch(m.loadDetail(), m.startDetailChart(row))
+}
+
+// startDetailChart gives the detail digest's load chart, and asks for
+// it: none for a digest with no ID, as AWS refuses an empty filter
+// (aws.ErrInvalidScope).
+func (m *Model) startDetailChart(digest aws.Row) tea.Cmd {
+	if digest.ID == "" {
+		return nil
 	}
 	prior := labelsOf(&m.view)
+	m.detail.digest = digest
 	m.detail.chart = &chartState{load: panel[aws.Load]{id: noFetch}, slice: m.view.slice, prior: &prior}
-	return tea.Batch(cmd, m.fetchDetailChart())
+	return m.fetchDetailChart()
 }
 
 // detailChartResult is the digest's chart's answer, over bounds.
@@ -137,7 +148,7 @@ func (m *Model) fetchDetailChart() tea.Cmd {
 	if b.Start.IsZero() {
 		b = v.asked
 	}
-	scope := &scoped{tab: aws.GroupSQL, row: m.detail.row}
+	scope := &scoped{tab: aws.GroupSQL, row: m.detail.digest}
 	q := aws.LoadQuery{ResourceID: v.inst.ResourceID, Start: b.Start, End: b.End, Period: b.Period, Slice: wire(c.slice), Scope: scope.query(),
 		RetainedFrom: m.cfg.Now().Add(-m.retention())}
 	insights := m.cfg.Insights
@@ -199,8 +210,9 @@ func (m *Model) newDetail(row aws.Row) {
 }
 
 // openStatement shows an expanded digest's statement (spec D15): its own
-// text, with at most a SQLText call, as its db.sql id needs no example.
-// Its bar is its own split; it counts among the digest's statements.
+// text, with at most a SQLText call, as its db.sql id needs no example,
+// under its digest's chart (D9, amended 2027-01-01). Its bar is its own
+// split; it counts among the digest's statements.
 func (m *Model) openStatement(row aws.Row) tea.Cmd {
 	v := &m.view
 	// Under w the line shows the followed series' part; the detail
@@ -219,7 +231,7 @@ func (m *Model) openStatement(row aws.Row) tea.Cmd {
 	d.k = slices.IndexFunc(sortedRows(v.open.stmts.data), func(r aws.Row) bool { return r.ID == row.ID }) + 1
 	d.n = len(children)
 	m.setScreen(screenSQL)
-	return m.loadDetail()
+	return tea.Batch(m.loadDetail(), m.startDetailChart(v.open.digest))
 }
 
 // loadDetail fetches what the detail lacks: the example, then its text.

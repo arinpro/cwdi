@@ -184,7 +184,12 @@ Against the same instance with the AWS CLI:
   the rest of the statement scrolling; `esc`
   hides its cursor first, then goes back to the instance as it was
   left, with no call. A statement under an expanded digest, or a
-  digest with no ID, has no chart.
+  digest with no ID, has no chart. *(Amended 2027-01-01, after checking
+  the console:)* selecting a statement under an expanded digest scopes
+  the console's chart to its `db.sql_tokenized`, the digest, and the
+  console has no chart of one statement. So a statement's detail draws
+  its digest's chart, as the digest's detail does: the same one call,
+  keys and size. A digest with no ID still has none.
 - [x] **D10** The scope survives slice changes and refreshes. A tab
   change, a range change or opening another instance clears it.
 - [x] **D11** While scoped, the chart's calls carry the scope as their
@@ -209,7 +214,8 @@ Against the same instance with the AWS CLI:
   change re-splits them (one call, D4); collapsed, a digest's statements
   are dropped, so expanding it again always fetches current ones.
 - [x] **D15** `enter` on a child opens that statement's detail (today's
-  view, for that statement rather than the digest's top example).
+  view, for that statement rather than the digest's top example), under
+  its digest's chart (D9, amended 2027-01-01).
 
 ### Engines
 - [x] **D16** The slices and tabs offered are those of the seven whose
