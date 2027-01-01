@@ -401,3 +401,25 @@ func TestUpReachesALegendOfOtherAlone(t *testing.T) {
 		t.Errorf("legend of other alone: only %q, want other highlighted", d.m.view.only)
 	}
 }
+
+func TestDownFromTheLegendAfterARefreshDropsTheFirstChoice(t *testing.T) {
+	// A refresh can drop the wait w chose while the legend highlights
+	// another: ↓ then shows all, not a series the chart doesn't draw.
+	f := fakeWith(viewInst())
+	d := open(t, f)
+	d.key("w") // CPU
+	d.toLegend()
+	d.key("right") // IO:DataFileRead
+	l := someLoad()
+	l.BySlice = l.BySlice[1:] // CPU gone
+	f.LoadResult = l
+	d.key("r")
+	d.settleAll()
+	if d.m.view.only != "IO:DataFileRead" || d.m.focus() != focusLegend {
+		t.Fatalf("after the refresh: only %q, focus %v; want IO:DataFileRead on the legend", d.m.view.only, d.m.focus())
+	}
+	d.key("down")
+	if d.m.view.only != "" {
+		t.Errorf("↓ after a refresh dropped w's CPU chose %q, want all waits", d.m.view.only)
+	}
+}
