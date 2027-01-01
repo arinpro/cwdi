@@ -136,5 +136,17 @@ func sent(points []Point, from, to time.Time) []Point {
 	return out
 }
 
+// withData is points without the missing ones: in a padded load, what
+// a fixture with no missing points sent, however long the window.
+func withData(points []Point) []Point {
+	var out []Point
+	for _, p := range points {
+		if !p.Missing {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // fixtureFirst is the first time the load fixtures send a point at.
 var fixtureFirst = fixedNow.Add(-2 * time.Minute)

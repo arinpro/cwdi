@@ -333,7 +333,7 @@ func TestLoadSeriesWithAnEmptyNameIsNotTheTotal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if total := sent(got.Total, fixtureFirst, fixtureFirst); len(total) != 1 || total[0].Value != 3 {
+	if total := withData(got.Total); len(total) != 1 || total[0].Value != 3 {
 		t.Errorf("Total = %+v, want the ungrouped 3.0", total)
 	}
 	if len(got.BySlice) != 1 || got.BySlice[0].Key != "reporting" {
@@ -410,7 +410,7 @@ func TestLoadScopedIgnoresTheFiltersEcho(t *testing.T) {
 	if len(got.BySlice) != 2 || got.BySlice[0].Name != "CPU" || got.BySlice[1].Name != "IO:DataFileRead" {
 		t.Errorf("BySlice = %+v, want CPU and IO:DataFileRead only: the db.user.id series echoes the filter", got.BySlice)
 	}
-	if total := sent(got.Total, fixtureFirst, fixtureFirst.Add(time.Minute)); len(total) != 2 || total[0].Value != 1 {
+	if total := withData(got.Total); len(total) != 2 || total[0].Value != 1 {
 		t.Errorf("Total = %+v, want the scoped total", total)
 	}
 	if other := sent(got.Other, fixtureFirst, fixedNow); other[0].Value != 0.125 {

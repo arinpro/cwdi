@@ -104,8 +104,9 @@ func placedAxis(start, end time.Time, width int, loc *time.Location, layout stri
 // last bar's at its column, and the cells after the last bar continue
 // the line. The AWS layer pads the points with missing ones across the
 // window, so those bars are its ends, not the data's, and a window with
-// data for only part of it draws the rest empty. As on the console, a label sits where its time falls, so
-// with points grouped into bars its tick can fall between two of them;
+// data for only part of it draws the rest empty. As on the console, a
+// label sits where its time falls, so with points grouped into bars its
+// tick can fall between two of them;
 // the cursor's readout gives a bar's own time. One bar is labelled with
 // its time alone. With no points, there are no bars, so it spans the
 // range.
