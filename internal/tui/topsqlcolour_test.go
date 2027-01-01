@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/arinpro/cwdi/internal/aws"
+	"github.com/arinpro/cwdi/internal/tui/sanitize"
 )
 
 func TestTopSQLRowsHighlightTheStatement(t *testing.T) {
@@ -70,5 +71,87 @@ func TestOtherTabsDontHighlightNames(t *testing.T) {
 	v := d.view()
 	if row := rawLine(v, "select"); row == "" || strings.Contains(row, d.m.st.kw.Render("select")) {
 		t.Errorf("users row %q, want the name plain:\n%s", row, plain(v))
+	}
+}
+
+func TestOpenDigestAndItsStatementsAreHighlighted(t *testing.T) {
+	// The open digest's ▾ row and each ↳ statement under it are SQL too.
+	d, _ := openDigests(t)
+	d.key("+")
+	v := d.view()
+	kw := d.m.st.kw.Render("SELECT")
+	for _, text := range []string{"▾ SELECT * FROM orders WHERE id = ?", "↳ SELECT * FROM orders WHERE id = 7"} {
+		if row := rawLine(v, text); row == "" || !strings.Contains(row, kw) {
+			t.Errorf("row %q, want SELECT highlighted", row)
+		}
+	}
+}
+
+func TestRowCutMatchesTheRowsPlainText(t *testing.T) {
+	// Colouring changes no text: the row reads as the plain row did,
+	// sanitised and cut where it was, whatever the statement holds.
+	s := newStyles(newTheme(true))
+	texts := []string{
+		"SELECT * FROM orders WHERE id = ?",
+		strings.Repeat("SELECT very_long_column_name FROM t, ", 20),
+		"-- app=checkout\nSELECT * FROM orders",
+		"SELECT '終わり' FROM 表 WHERE x = 'ok ☺️'",
+		"SELECT 'unclosed FROM t",
+		"SELECT\ta,\r\n\tb FROM t",
+		"/* block\ncomment */ SELECT 1",
+		"SELECT '\x1b]52;c;aGk=\x07' \\ FROM t\u202e",
+	}
+	for _, text := range texts {
+		for _, w := range []int{0, 1, 2, 5, 17, 40, 80, 500} {
+			if got, want := plain(s.sqlRow(text, w)), truncate(oneLine(sanitize.String(text)), w); got != want {
+				t.Errorf("sqlRow(%q, %d) reads %q, want %q", text, w, got, want)
+			}
+		}
+	}
+}
+
+func TestRowWithALineCommentStillHighlightsItsSQL(t *testing.T) {
+	// A comment line ends at its line break: the row joins the lines, and
+	// the SQL after the comment is still SQL, as in the SQL detail.
+	f := fakeWith(viewInst())
+	f.TopResult.Rows[0].Text = "-- app=checkout\nSELECT * FROM orders WHERE id = ?"
+	d := open(t, f)
+	row := rawLine(d.view(), "app=checkout")
+	if !strings.Contains(row, d.m.st.kw.Render("SELECT")) {
+		t.Errorf("row %q, want SELECT highlighted after the comment's line", row)
+	}
+	if !strings.Contains(row, d.m.st.comment.Render("-- app=checkout")) {
+		t.Errorf("row %q, want the comment in its own style, up to its line's end", row)
+	}
+}
+
+func TestDetailSummaryWithALineCommentStillHighlightsItsSQL(t *testing.T) {
+	f := fakeDetail()
+	f.TopResult.Rows[0].Text = "-- app=checkout\nSELECT * FROM orders WHERE id = ?"
+	d := openDetail(t, f, func(*Config) {})
+	v := d.view()
+	_, v, _ = strings.Cut(v, "SQL detail") // the detail's box, under its chart
+	if row := rawLine(v, "app=checkout"); !strings.Contains(row, d.m.st.kw.Render("SELECT")) {
+		t.Errorf("detail summary %q, want SELECT highlighted after the comment's line", row)
+	}
+}
+
+func TestLongStatementRowColoursOnlyWhatShows(t *testing.T) {
+	// A row paints only the cells it shows, so a long statement costs
+	// what the column holds, not its whole length, on every redraw.
+	s := newStyles(newTheme(true))
+	long := strings.Repeat("SELECT a FROM t WHERE b = 'x' AND c = 42 ", 100) // 4 KB
+	if n := strings.Count(s.sqlRow(long, 60), "\x1b["); n > 60 {
+		t.Errorf("a 60-cell row of a 4 KB statement has %d escape sequences, want at most 60: colours for the cells cut off", n)
+	}
+}
+
+func TestRowCarriesABlockCommentOverItsLineBreak(t *testing.T) {
+	// As in the SQL detail, a block comment opened on one line is still
+	// a comment on the next, up to its end.
+	s := newStyles(newTheme(true))
+	row := s.sqlRow("/* owner:\nbilling */ SELECT 1", 80)
+	if !strings.Contains(row, s.comment.Render("billing */")) || !strings.Contains(row, s.kw.Render("SELECT")) {
+		t.Errorf("row %q, want billing */ in the comment's style and SELECT a keyword", row)
 	}
 }
