@@ -67,31 +67,67 @@ func TestUpOnTheTopRowStaysWithoutALegend(t *testing.T) {
 	}
 }
 
-func TestSideArrowsOnTheLegendChooseAWaitAsWDoes(t *testing.T) {
+func TestUpOntoTheLegendChoosesTheFirstWait(t *testing.T) {
+	// As a tab row's focus highlights a tab, the legend's shows a wait:
+	// the first, shown alone, as w would choose it.
 	d := open(t, fakeWith(viewInst()))
 	d.toLegend()
 	_, labels := seriesOf(&d.m.view.chartState)
-	d.key("right")
 	if got := d.m.view.only; got != labels[0] {
-		t.Fatalf("→ from all waits chose %q, want the first, %q", got, labels[0])
+		t.Errorf("↑ onto the legend chose %q, want the first wait, %q", got, labels[0])
 	}
 	w := open(t, fakeWith(viewInst()))
 	w.key("w")
 	if w.m.view.only != d.m.view.only {
-		t.Errorf("→ on the legend and w differ: only %q vs %q", d.m.view.only, w.m.view.only)
+		t.Errorf("↑ onto the legend and w differ: only %q vs %q", d.m.view.only, w.m.view.only)
 	}
-	for range labels {
+}
+
+func TestUpOntoTheLegendKeepsAChosenWait(t *testing.T) {
+	d := open(t, fakeWith(viewInst()))
+	d.key("w")
+	d.key("w")
+	chosen := d.m.view.only
+	d.toLegend()
+	if d.m.view.only != chosen {
+		t.Errorf("↑ onto the legend changed the chosen wait %q to %q", chosen, d.m.view.only)
+	}
+}
+
+func TestSideArrowsOnTheLegendStopAtItsEnds(t *testing.T) {
+	d := open(t, fakeWith(viewInst()))
+	d.toLegend()
+	_, labels := seriesOf(&d.m.view.chartState)
+	d.key("right")
+	if got := d.m.view.only; got != labels[1] {
+		t.Fatalf("→ on the legend chose %q, want the second wait, %q", got, labels[1])
+	}
+	for range len(labels) + 1 {
 		d.key("right")
 	}
-	if d.m.view.only != "" {
-		t.Errorf("→ past the last wait chose %q, want all waits again", d.m.view.only)
-	}
-	d.key("left")
 	if got := d.m.view.only; got != labels[len(labels)-1] {
-		t.Errorf("← from all waits chose %q, want the last, %q", got, labels[len(labels)-1])
+		t.Errorf("→ past the last wait chose %q, want it to stay on the last, %q", got, labels[len(labels)-1])
+	}
+	for range len(labels) + 1 {
+		d.key("left")
+	}
+	if got := d.m.view.only; got != labels[0] {
+		t.Errorf("← past the first wait chose %q, want it to stay on the first, %q", got, labels[0])
 	}
 	if d.m.focus() != focusLegend {
 		t.Errorf("choosing a wait moved focus to %v", d.m.focus())
+	}
+}
+
+func TestEscOnTheLegendShowsAllAndReturnsToTheTopRow(t *testing.T) {
+	// The legend never has focus with nothing highlighted: esc shows all
+	// waits and takes focus down to the top row.
+	d := open(t, fakeWith(viewInst()))
+	d.toLegend()
+	d.key("esc")
+	if d.m.view.only != "" || d.m.focus() != focusTop || d.m.screen != screenInstance {
+		t.Errorf("esc on the legend: only %q, focus %v, screen %v; want all waits, the top row, the view kept",
+			d.m.view.only, d.m.focus(), d.m.screen)
 	}
 }
 
@@ -114,7 +150,6 @@ func TestLegendHighlightsTheChosenWait(t *testing.T) {
 		d := open(t, fakeWith(viewInst()))
 		d.resize(size[0], size[1])
 		d.toLegend()
-		d.key("right")
 		if l := loadLegend(d.view()); !strings.Contains(l, d.m.st.focusPill.Render("CPU")) {
 			t.Errorf("%v: legend %q, want the chosen CPU in the focus pill", size, l)
 		}
@@ -216,7 +251,7 @@ func TestKeyBarOnTheLegendSaysWhereKeysGo(t *testing.T) {
 	}
 	d.key("up")
 	bar := plain(lastLine(d.view()))
-	for _, w := range []string{"←→ waits", "↓ tabs", "esc back"} {
+	for _, w := range []string{"←→ waits", "↓ tabs", "esc all waits"} {
 		if !strings.Contains(bar, w) {
 			t.Errorf("legend's bar %q lacks %q", bar, w)
 		}
