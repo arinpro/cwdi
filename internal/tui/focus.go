@@ -146,6 +146,11 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		case m.focus() == focusSub:
 			m.setFocus(focusTop)
 		case m.focus() == focusTop && m.legendLive():
+			// As a tab row's focus highlights a tab, the legend's shows a
+			// wait: the one chosen, else the first, as w would choose.
+			if m.view.only == "" {
+				m.chooseWait(1)
+			}
 			m.setFocus(focusLegend)
 		}
 		return nil, true
@@ -153,15 +158,17 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		m.setFocus(focusTop)
 		return nil, true
 	case (key.Matches(msg, k.Left) || key.Matches(msg, k.Right)) && m.focus() == focusLegend:
-		// On the legend ←→ choose a wait as W and w do, even while the
-		// cursor shows: focus is on the legend, not the chart.
-		id, by := m.cursorRow(), 1
+		// On the legend ←→ move the chosen wait, even while the cursor
+		// shows (focus is on the legend, not the chart), stopping at the
+		// ends as a tab row does, so one is always highlighted.
+		by := 1
 		if key.Matches(msg, k.Left) {
 			by = -1
 		}
-		m.stepWait(&m.view.chartState, by)
-		m.keepCursorOn(id)
-		m.syncKeys()
+		_, labels := seriesOf(&m.view.chartState)
+		if k := slices.Index(labels, m.view.only); k < 0 || k+by >= 0 && k+by < len(labels) {
+			m.chooseWait(by)
+		}
 		return nil, true
 	case key.Matches(msg, k.Down):
 		if m.focus() == focusTop && m.hasSub() {

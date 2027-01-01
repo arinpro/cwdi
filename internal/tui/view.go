@@ -52,6 +52,10 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		id := m.cursorRow()
 		v.only = ""
 		m.keepCursorOn(id)
+		if m.focus() == focusLegend {
+			// The legend never has focus with nothing highlighted.
+			m.view.focus = focusTop
+		}
 		m.syncKeys()
 		return nil
 	}
@@ -81,12 +85,11 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.moveCursor(&m.view.chartState, 1)
 	case key.Matches(msg, m.keys.Wait), key.Matches(msg, m.keys.WaitBack):
 		// The rows change: the cursor stays on its statement if listed.
-		id, by := m.cursorRow(), 1
+		by := 1
 		if key.Matches(msg, m.keys.WaitBack) {
 			by = -1
 		}
-		m.stepWait(&m.view.chartState, by)
-		m.keepCursorOn(id)
+		m.chooseWait(by)
 	case key.Matches(msg, m.keys.Return) && m.view.filter != "":
 		// A kept filter goes first; the next Esc leaves.
 		m.view.filter, m.view.cursor = "", 0
