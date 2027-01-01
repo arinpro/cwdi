@@ -167,7 +167,8 @@ SQL to Metrics takes seven presses. D was rejected because it breaks
   - `↑` on the top row moves focus to the legend while the chart draws
     one (load to draw); with none (Performance Insights off, load not
     fetched yet, failed or empty) it does nothing, as before. `↓` on
-    the legend returns to the top row; `↑` there does nothing.
+    the legend returns to the top row, ending its hover (below); `↑`
+    there does nothing.
   - As a tab row's focus highlights a tab, the legend's highlights a
     series, shown alone: arriving there chooses the first, as `w`
     would, unless `w`/`W` already chose one. `←→` choose the previous
@@ -176,6 +177,11 @@ SQL to Metrics takes seven presses. D was rejected because it breaks
     decides, as the `›` is on the legend, not the chart. The cursor
     stays where it is. `esc` there shows every series again and
     returns focus to the top row.
+  - The highlight is a hover, as the console's legend's: `↓` off the
+    legend shows what showed before `↑` (every series, or the one
+    `w`/`W` chose, if the slice still has it). `enter` keeps the
+    highlighted series, shown alone, and moves focus to the rows, as a
+    click on its name keeps it.
   - The `›` takes the chart box's left edge on the legend line, so the
     legend keeps its width; the chosen series is drawn in the focus
     pill. The key bar shows `←→ waits` and `↓ tabs` (by the slice:
