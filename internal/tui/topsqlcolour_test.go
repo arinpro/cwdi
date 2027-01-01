@@ -258,3 +258,24 @@ func TestRowReadsAStatementThatFitsWhole(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterMatchesTheSQLRowAsItShows(t *testing.T) {
+	// A row shows "SELECT a FROM t": the filter finds it by that text,
+	// whatever whitespace the statement has or the filter is typed with.
+	for _, typed := range []string{"a from", "a  from", "SELECT A FROM T"} {
+		f := fakeWith(viewInst())
+		f.TopResult = aws.Top{Rows: []aws.Row{
+			{ID: "s1", Text: "SELECT a\n\t  FROM t", Total: 2},
+			{ID: "s2", Text: "UPDATE u SET x = 1", Total: 1},
+		}}
+		d := openConfig(t, f, func(*Config) {})
+		d.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+		d.key("/")
+		d.typeText(typed)
+		d.key("enter")
+		v := plain(d.view())
+		if !strings.Contains(v, "SELECT a FROM t") || strings.Contains(v, "UPDATE u") {
+			t.Errorf("filter %q: want only the row reading SELECT a FROM t:\n%s", typed, v)
+		}
+	}
+}

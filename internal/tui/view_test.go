@@ -368,7 +368,7 @@ func TestTopSQLRowsShowAASAndWaitSplit(t *testing.T) {
 	if h := aboutLine(v); !strings.Contains(h, "load in AAS") {
 		t.Errorf("view lacks the AAS heading:\n%s", v)
 	}
-	if strings.Index(v, "SELECT * FROM orders") > strings.Index(v, "UPDATE stock") {
+	if strings.Index(plain(v), "SELECT * FROM orders") > strings.Index(plain(v), "UPDATE stock") {
 		t.Errorf("rows aren't sorted by load:\n%s", v)
 	}
 	// The bar of a row split between two waits holds both waits' cells.
@@ -761,7 +761,7 @@ func TestTopSQLSortedByLoad(t *testing.T) {
 	slices.Reverse(f.TopResult.Rows) // lightest first
 	d := open(t, f)
 	v := d.view()
-	if strings.Index(v, "SELECT * FROM orders") > strings.Index(v, "UPDATE stock") {
+	if strings.Index(plain(v), "SELECT * FROM orders") > strings.Index(plain(v), "UPDATE stock") {
 		t.Errorf("rows aren't sorted by load (AC10):\n%s", v)
 	}
 }
@@ -832,7 +832,7 @@ func TestWindowChangeDropsTheOldWindowsData(t *testing.T) {
 	pick(d, 3*time.Hour)
 	d.settleAll()
 	v := d.view()
-	if chartDrawn(v) || strings.Contains(v, "SELECT * FROM orders") || strings.Contains(v, "stale") {
+	if chartDrawn(v) || strings.Contains(plain(v), "SELECT * FROM orders") || strings.Contains(v, "stale") {
 		t.Errorf("the 1h window's data shows under window 3h:\n%s", v)
 	}
 	if !strings.Contains(v, throttled) {
