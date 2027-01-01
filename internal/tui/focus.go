@@ -21,6 +21,9 @@ const (
 	focusRows focusLevel = iota
 	focusSub
 	focusTop
+	// focusLegend is the load chart's legend, above the top row: ←→
+	// choose a wait there, as w and W do.
+	focusLegend
 )
 
 // hasSub reports whether the open panel draws a sub-tab row: Load
@@ -72,10 +75,21 @@ func (m *Model) tabRowsLive() bool {
 // B6), so nothing may act or be drawn as if they had focus. The stored
 // focus comes back once they're live.
 func (m *Model) focus() focusLevel {
-	if !m.tabRowsLive() {
+	switch {
+	case !m.tabRowsLive():
 		return focusRows
+	case m.view.focus == focusLegend && !m.legendLive():
+		// The legend went (a refresh failed or came back empty): its
+		// keys act as the top row's until it's drawn again.
+		return focusTop
 	}
 	return m.view.focus
+}
+
+// legendLive reports whether the load chart draws a legend whose series
+// ←→ can choose between: while it has load to draw (ADR 0021, amended).
+func (m *Model) legendLive() bool {
+	return m.loadDrawn()
 }
 
 // setFocus moves the focus to f and offers the keys that act there.
@@ -128,9 +142,26 @@ func (m *Model) focusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	switch {
 	case key.Matches(msg, k.Up):
-		if m.focus() == focusSub {
+		switch {
+		case m.focus() == focusSub:
 			m.setFocus(focusTop)
+		case m.focus() == focusTop && m.legendLive():
+			m.setFocus(focusLegend)
 		}
+		return nil, true
+	case key.Matches(msg, k.Down) && m.focus() == focusLegend:
+		m.setFocus(focusTop)
+		return nil, true
+	case (key.Matches(msg, k.Left) || key.Matches(msg, k.Right)) && m.focus() == focusLegend:
+		// On the legend ←→ choose a wait as W and w do, even while the
+		// cursor shows: focus is on the legend, not the chart.
+		id, by := m.cursorRow(), 1
+		if key.Matches(msg, k.Left) {
+			by = -1
+		}
+		m.stepWait(&m.view.chartState, by)
+		m.keepCursorOn(id)
+		m.syncKeys()
 		return nil, true
 	case key.Matches(msg, k.Down):
 		if m.focus() == focusTop && m.hasSub() {
@@ -269,12 +300,19 @@ func (m *Model) syncTabRowKeys(onView, piOff bool) {
 	if !k.tabRow {
 		return
 	}
+	all := sliceInfos[v.slice].all
 	k.Up.SetHelp("", "")
-	if m.focus() == focusSub {
+	switch {
+	case m.focus() == focusSub:
 		k.Up.SetHelp("↑", "top tabs")
+	case m.focus() == focusTop && m.legendLive():
+		k.Up.SetHelp("↑", all)
 	}
 	k.Down.SetHelp("↓", "rows")
-	if m.focus() == focusTop && m.hasSub() {
+	switch {
+	case m.focus() == focusLegend:
+		k.Down.SetHelp("↓", "tabs")
+	case m.focus() == focusTop && m.hasSub():
 		k.Down.SetHelp("↓", "sub-tabs")
 	}
 	k.Left.SetEnabled(true)
@@ -282,7 +320,10 @@ func (m *Model) syncTabRowKeys(onView, piOff bool) {
 	k.Up.SetEnabled(true)
 	k.Down.SetEnabled(true)
 	k.Left.SetHelp("←→", "tabs")
-	if v.cursorOn {
+	switch {
+	case m.focus() == focusLegend:
+		k.Left.SetHelp("←→", all)
+	case v.cursorOn:
 		k.Left.SetHelp("←→", "cursor")
 	}
 }

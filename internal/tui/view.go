@@ -45,6 +45,16 @@ func (m *Model) viewKey(msg tea.KeyPressMsg) tea.Cmd {
 	if cmd, ok := m.focusKey(msg); ok {
 		return cmd
 	}
+	if v := &m.view; key.Matches(msg, m.keys.Return) && !v.cursorOn && v.only != "" {
+		// After the cursor, esc shows every wait again, before it clears
+		// a filter, a scope or a full-size widget's choice, or leaves
+		// (ADR 0018, amended).
+		id := m.cursorRow()
+		v.only = ""
+		m.keepCursorOn(id)
+		m.syncKeys()
+		return nil
+	}
 	if m.view.telemetry {
 		if cmd, ok := m.telemetryKey(msg); ok {
 			return cmd
@@ -577,6 +587,10 @@ func (m *Model) loadPanel(c *chartState, n int, colours map[string]lipgloss.Styl
 		out = append(out, status)
 	}
 	c.legendAt = nil // until a legend with names is drawn
+	// The view's legend, when focus is on it: its line gets the › and
+	// its chosen wait the pill. A digest's detail chart has no focus.
+	focused := m.screen == screenInstance && m.focus() == focusLegend
+	legendRow := -1
 	if !p.have {
 		return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
 	}
@@ -619,15 +633,23 @@ func (m *Model) loadPanel(c *chartState, n int, colours map[string]lipgloss.Styl
 	case cursor >= 0:
 		when := g.read(cursor).at.In(m.location()).Format(g.readoutLayout(m.location()))
 		line, spans := m.st.readout(when, labels, g.read(cursor), colours, w, c.only == "", c.slice == aws.GroupWaits)
-		out, c.legendAt = append(out, line), spans
+		legendRow, out, c.legendAt = len(out), append(out, line), spans
 	case len(p.data.BySlice) == 0 && c.slice != aws.GroupWaits:
 		// The slice names no series: only other, which is all of it (F1).
 		out = append(out, m.st.other.Render("■")+" no "+by+" data")
 	default:
-		line, spans := m.st.legend(g.all, colours, w, c.only, c.slice == aws.GroupWaits)
-		out, c.legendAt = append(out, line), spans
+		line, spans := m.st.legendOn(g.all, colours, w, c.only, c.slice == aws.GroupWaits, focused)
+		legendRow, out, c.legendAt = len(out), append(out, line), spans
 	}
-	return m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
+	box := m.st.box(m.width, n, title, right, out, false) // the keys act on top SQL, not here
+	if focused && legendRow >= 0 && 1+legendRow < len(box)-1 {
+		// The › takes the box's left edge, as a tab row's takes its
+		// corner, so focus costs the legend no width.
+		if rest, ok := strings.CutPrefix(box[1+legendRow], m.st.edge.Render("│")); ok {
+			box[1+legendRow] = m.st.accent.Render("›") + rest
+		}
+	}
+	return box
 }
 
 // vcpuLabel names the chart's line: the count, or unknown with why when a
@@ -1074,6 +1096,13 @@ func (s styles) colourCells(line string, owners []int, styles []lipgloss.Style, 
 // waits go, "other" stays, and +N counts what went. labels are the
 // waits, heaviest first, then "other"; colours are keyed by full name.
 func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width int, only string, events bool) (string, []legendSpan) {
+	return s.legendOn(labels, colours, width, only, events, false)
+}
+
+// legendOn is legend, with the wait shown alone drawn in the focus pill
+// while focused: focus is on the legend, where ←→ choose it (ADR 0021,
+// amended).
+func (s styles) legendOn(labels []string, colours map[string]lipgloss.Style, width int, only string, events, focused bool) (string, []legendSpan) {
 	var spans []legendSpan
 	draw := func(names []string, keep []int, dropped int) string {
 		var items itemLine
@@ -1083,7 +1112,11 @@ func (s styles) legend(labels []string, colours map[string]lipgloss.Style, width
 				items.add(s.edge.Render("■ "+names[k]), labels[k])
 				continue
 			}
-			items.add(colours[labels[k]].Render("■")+" "+names[k], labels[k])
+			name := names[k]
+			if focused && labels[k] == only {
+				name = s.focusPill.Render(name)
+			}
+			items.add(colours[labels[k]].Render("■")+" "+name, labels[k])
 		}
 		if dropped > 0 {
 			items.add(s.dim.Render(fmt.Sprintf("+%d", dropped)), "")

@@ -409,6 +409,8 @@ func (m *Model) syncKeys() {
 	switch {
 	case onView && m.view.cursorOn, onSQL && m.detail.chart != nil && m.detail.chart.cursorOn:
 		m.keys.Return.SetHelp("esc", "hide cursor")
+	case onView && m.view.only != "":
+		m.keys.Return.SetHelp("esc", "all "+sliceInfos[m.view.slice].all)
 	case onView && m.view.full && m.view.fullSel >= 0:
 		m.keys.Return.SetHelp("esc", "clear")
 	case onView && m.view.full:
