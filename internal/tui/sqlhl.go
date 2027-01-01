@@ -311,7 +311,7 @@ func (s styles) sqlRow(text string, w int) string {
 		off := b.Len()
 		if off <= math.MaxInt32-len(l) { // past int32 offsets, the rest is plain
 			for _, t := range lx.scan(l) {
-				t.start, t.end = t.start+int32(off), t.end+int32(off)
+				t.start, t.end = t.start+offset(off), t.end+offset(off)
 				toks = append(toks, t)
 			}
 		}
