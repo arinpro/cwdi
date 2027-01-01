@@ -473,3 +473,18 @@ func TestNarrowKeyBarKeepsEscWhileAWaitIsChosen(t *testing.T) {
 		t.Errorf("80-column bar %q, want esc all waits: esc no longer goes back", bar)
 	}
 }
+
+func TestClickOnTheHighlightedNameKeepsIt(t *testing.T) {
+	// From the legend a click sets the series, as enter keeps it; off the
+	// legend a click on the one shown alone still shows them all.
+	d := open(t, fakeWith(viewInst()))
+	d.toLegend()
+	d.send(legendNameClick(t, d, "CPU"))
+	if d.m.view.only != "CPU" || d.m.focus() != focusRows {
+		t.Errorf("a click on the highlighted CPU: only %q, focus %v; want CPU kept, focus on the rows", d.m.view.only, d.m.focus())
+	}
+	d.send(legendNameClick(t, d, "CPU"))
+	if d.m.view.only != "" {
+		t.Errorf("a click on CPU shown alone, from the rows: only %q, want all", d.m.view.only)
+	}
+}
